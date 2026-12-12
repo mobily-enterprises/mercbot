@@ -29,7 +29,7 @@ const BOT_FIELDS = Object.freeze(["name", "color", "shape", "madeBy", "archivedA
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources
  */
 export function createBotDirectory(resources) {
-  const { bots, conversations, chatBots } = resources;
+  const { bots, conversations, chatBots, homeTemplates } = resources;
   /** @returns {DirectoryBot | null} */
   function asBot(record) {
     if (!record) return null;
@@ -50,6 +50,31 @@ export function createBotDirectory(resources) {
   async function listHomeBots(options) {
     const records = await bots.queryAll({ sort: ["id"], fields: ["name", "archivedAt"] }, passedOn(options));
     return records.map((record) => ({ id: String(record.id), name: record.name, archived: Boolean(record.archivedAt) }));
+  }
+
+  /**
+   * The home's bots in use (none archived, D-108) in id order, with what says each one's job (D-299): the library
+   * template it points at, its home template's description, and its additions. Two reads whatever the home's bots: its
+   * bots, then the description of every home template they point at (none when none does).
+   * @param {CallOptions} options
+   * @returns {Promise<Array<{ id: string, name: string, libraryTemplate: string | null, homeTemplate: { description: string } | null,
+   *   additions: string }>>}
+   */
+  async function homeBotJobs(options) {
+    const fields = ["name", "libraryTemplate", "homeTemplateId", "additions"];
+    const records = await bots.queryAll({ filters: { archived: false }, sort: ["id"], fields }, passedOn(options));
+    const wanted = [...new Set(records.filter((record) => record.homeTemplateId != null).map((record) => String(record.homeTemplateId)))];
+    const templates = wanted.length
+      ? await homeTemplates.queryAll({ filters: { id: wanted }, fields: ["description"] }, passedOn(options))
+      : [];
+    const described = new Map(templates.map((template) => [String(template.id), { description: template.description }]));
+    return records.map((record) => ({
+      id: String(record.id),
+      name: record.name,
+      libraryTemplate: record.libraryTemplate ?? null,
+      homeTemplate: record.homeTemplateId == null ? null : described.get(String(record.homeTemplateId)) ?? null,
+      additions: record.additions || ""
+    }));
   }
 
   /**
@@ -286,6 +311,7 @@ export function createBotDirectory(resources) {
     lockSeat,
     seatsOfBot,
     listHomeBots,
+    homeBotJobs,
     botNames,
     homeBotFaces,
     openableChats,

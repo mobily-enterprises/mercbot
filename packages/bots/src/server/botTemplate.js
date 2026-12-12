@@ -2,7 +2,7 @@
 // (home_templates), plus the bot's own additions. A bot changes only its additions, never its template's words, and
 // the template wins where they differ; people choose its template (Change template, botTemplates.js).
 import { BotsError } from "./botsError.js";
-import { LIBRARY } from "./templates.js";
+import { GENERAL, LIBRARY, oneLine } from "./templates.js";
 
 /**
  * The chip a bot shows beside its name (D-98): its template's tag, where the template is from ("library" or "home")
@@ -17,6 +17,29 @@ export function templateChipOf(row) {
   }
   if (row.home_template) return { tag: row.home_template.tag, source: "home", description: row.home_template.description };
   return null;
+}
+
+/** The longest a bot's job is said in another bot's state note (D-299): one short line, never its instructions. */
+export const JOB_LINE = 160;
+
+/** The first sentence of a bot's additions, on one line: past any heading, without a list item's or quote's mark. */
+function firstSentence(text) {
+  const lines = String(text || "").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
+  const words = lines.join(" ").replace(/^[*>-]+\s*/u, "").replace(/\s+/gu, " ").trim();
+  return words.match(/^.+?[.!?](?=\s|$)/u)?.[0] ?? words;
+}
+
+/**
+ * What a bot does, in one line of at most JOB_LINE characters, for the other bots of its home (D-299): its library
+ * template's description, or its home template's; the first sentence of its additions for a bot of no template (or of
+ * the library's general helper, whose additions are its only job); "" when nothing says.
+ * @param {{ libraryTemplate?: string | null, homeTemplate?: { description: string } | null, additions?: string }} bot
+ */
+export function jobOf(bot) {
+  const library = bot.libraryTemplate ? LIBRARY.get(bot.libraryTemplate) : null;
+  const own = firstSentence(bot.additions);
+  const job = library && !(library.slug === GENERAL.slug && own) ? library.description : bot.homeTemplate?.description || own;
+  return oneLine(job, JOB_LINE);
 }
 
 /**

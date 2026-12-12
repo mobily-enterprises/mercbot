@@ -74,6 +74,9 @@ const APP_DATA_UPGRADE_INPUT = z.object({
   dry_run: z.boolean().optional().describe("Run them and undo them, answering the counts: nothing changes")
 });
 
+/** "A", "A and B", or "A, B and C". */
+const inWords = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 /**
  * The Builder's template tools, given what the Builder's tools share (builderTools.js).
  * @param {object} shared
@@ -86,7 +89,7 @@ const APP_DATA_UPGRADE_INPUT = z.object({
 export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
   /**
    * The ready-made templates, short: by kind of use (audience) and words searched for, each its key, name, purpose, kinds
-   * of use, what it needs switched on (D-141) and the library bot it comes with, by name (D-148), so 60 of them stay a
+   * of use, what it needs switched on (D-141) and the library bots it comes with, by name (D-148, D-297), so 60 of them stay a
    * short answer.
    */
   async function templateList({ audience, search } = {}) {
@@ -94,9 +97,10 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
     const templates = apps.templateSummaries()
       .filter((entry) => !audience || entry.audiences.includes(audience))
       .filter((entry) => words.every((word) => `${entry.name} ${entry.description} ${entry.tables.join(" ")}`.toLowerCase().includes(word)))
-      .map(({ key, name, description, audiences, needs, bot }) => ({
-        key, name, description, audiences, ...(needs ? { needs } : {}), ...(bot ? { comesWith: LIBRARY.get(bot)?.name ?? bot } : {})
-      }));
+      .map(({ key, name, description, audiences, needs, bots }) => {
+        const comesWith = inWords(bots.map((bot) => LIBRARY.get(bot)?.name ?? bot));
+        return { key, name, description, audiences, ...(needs ? { needs } : {}), ...(comesWith ? { comesWith } : {}) };
+      });
     return { templates };
   }
   async function templateInstall({ key, sample, again, fresh }) {

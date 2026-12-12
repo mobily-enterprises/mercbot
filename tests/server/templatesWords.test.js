@@ -121,3 +121,14 @@ test("the Builder's template check sends an owner to Has updates! in BotApp Cent
   assert.doesNotMatch(templateCheck.description, /(?<!Bot)App Center/u);
   assert.match(templateCheck.description, /takes its update with Has updates! in BotApp Center\./u);
 });
+
+// The Builder says which bots a template comes with by their library names (D-148), all of them when it has several
+// (D-297), as its card does: "Chorus and Planner".
+test("the Builder's template list says every bot a template comes with, by name, joined as the card joins them", async () => {
+  const summary = (key, bots) => ({ key, name: key, description: "", audiences: [], tables: [], needs: null, bot: bots[0] || null, bots });
+  const templateSummaries = () => [summary("one", ["planner"]), summary("two", ["social-post-calendar", "planner"]), summary("three", ["coach", "learner", "planner"]), summary("none", [])];
+  const { templateList } = buildBuilderTemplateTools({ apps: { templateSummaries }, call: {}, ctx: async () => ({}), failed: (error) => ({ error: error.message }), after: [] });
+  const { templates } = await templateList.execute({}, {});
+  const names = ["planner", "social-post-calendar", "coach", "learner"].map((slug) => LIBRARY.get(slug).name);
+  assert.deepEqual(templates.map((entry) => entry.comesWith), [names[0], `${names[1]} and ${names[0]}`, `${names[2]}, ${names[3]} and ${names[0]}`, undefined]);
+});

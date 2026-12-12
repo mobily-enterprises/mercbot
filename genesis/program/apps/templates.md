@@ -122,10 +122,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   (the first 40 found) is kept once, matched by its id among those it already keeps however many that is, and judged by
   the main bot (`ai.work`); `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
-  timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148), and the runtime's `templateSummaries` adds `botName`, its name from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with <bot>"; the Templates tab filters by kind of use and searches
+  timeline, public, sends, from its definition), `needs`, `bots` (the library bots it comes with, in order, D-297) and `bot` (the first, or null, D-148, which Mercbot Online's first-run picker reads), and the runtime's `templateSummaries` adds `botNames`, their names from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with Chorus", "Comes with Chorus and Herald" or "A, B and C"; the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address, and a list that couldn't load says so in the tab with Try again,
   never that no template matches; the Builder's `template_list` filters by `audience` and `search`
-  and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bot's library name).
+  and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bots' library names, joined the same way).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
   tests run (D-139), errors under `scripts.<key>`; on update too. Roll-up fields are added once every table exists.
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
@@ -298,7 +298,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   comes with none may still name one (Keel CRM, Par Level Stock, Tender Quotes and invoices). Installing
   asks the bots for the home's bot on it, a working one first, made only when the home has none (`mercbot.app-connected`
   `appBot`), so a home has one Pantry however many of its apps it has; the app remembers it (`apps.bot_id`,
-  `migrations/20261207140000_apps_bot.cjs`). Study comes with Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
+  `migrations/20261207140000_apps_bot.cjs`). A template may come with several (D-297): `"bots": ["a", "b"]`, whose first
+  is the app's own bot, answering in it, and the others join the home with it; `"bot": "a"` means `["a"]`. `botsOf`
+  (templates.js) is the one reader of either, and `botsProblems` refuses a template naming both, an empty list or one
+  bot twice, at start and in the repository's apps (`catalogueProblems`). Installing asks for each, in order, and answers
+  `bot` (the app's) and `bots`; the install's note names them all ("with its bots, Chorus and Herald"). Study comes with Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
   button scripts never say whose, and its jobs put away everyone's progress in a lesson written again or put away.
 - **Calendar (D-214, D-250)** keeps events on the shared `events` table and its calendars on the home's shared calendar
   layer (D-246): `calendars`, `calendar_events` (an event's calendar, id and version there, one to one with the event)
@@ -332,11 +336,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   attempts, progress, answers, work, learners and messages are each person's own.
 - An installed app remembers its template and version (`apps.template_key`, `template_version`:
   `templateVersionOf`, a hash of its screens and tables, of its scripts when it has some, and of its bot when it comes
-  with one, D-148). `templateStatus` lists the home's apps made from templates
+  with one, D-148; one bot is hashed as `bot` however it's written, several as their list, D-297). `templateStatus` lists the home's apps made from templates
   as up to date, "an update is ready" or "can't tell" (made before apps remembered: matched by name);
   `updateFromTemplate` makes or completes its tables and saves the template's screens as the app's draft, answering
-  the screens it had (D-130), and gives an app without a bot its template's (`appBot`), saying so once in the app's
-  Activity (`apps.markTemplate`'s `cameWith`, `changes.appBot`: "Budget now comes with Nest Egg", D-148). The Builder's
+  the screens it had (D-130), and gives an app without a bot its template's first (`appBot`), saying so once in the app's
+  Activity (`apps.markTemplate`'s `cameWith`, `changes.appBot`: "Budget now comes with Nest Egg", D-148); the
+  template's other bots are asked for at each update, and one made then (`appBot`'s `made`) is told the same way (D-297). The Builder's
   `template_check` and `template_update` call them. An app's own bot introduces itself as it joins a person's chat with
   the app (`appBots.botIntroduction`, D-148).
 - A template makes one app in a home, more only as copies asked for (D-141): installing one the home has an app from

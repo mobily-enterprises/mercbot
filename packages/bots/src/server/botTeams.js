@@ -163,7 +163,8 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
   /**
    * The bot a ready-made app comes with (D-144): the home's bot on that library template (a working one first, whatever
    * it's called now), or one made on it now as Add bots makes one (make), so a home never gets a second. Answers its id
-   * and name; 400 for a template the library hasn't got.
+   * and name, and `made` when it was made now (an app's update tells the home of a bot it brings, D-297); 400 for a
+   * template the library hasn't got.
    * @param {string} slug
    * @param {import("./types.js").CallOptions} options
    */
@@ -182,7 +183,7 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
       if (error?.code !== "bots_team_all_in_home") throw error;
       return null;
     });
-    return done ? { id: done.added[0], name: template.name } : (await newBots.onTemplate(template.slug, options))[0];
+    return done ? { id: done.added[0], name: template.name, made: true } : (await newBots.onTemplate(template.slug, options))[0];
   }
 
   return Object.freeze({

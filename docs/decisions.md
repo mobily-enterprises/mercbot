@@ -5716,6 +5716,8 @@ fields. Proved by `appGuide.test.js`, seen to fail first.*
 
 ## D-148 — Templates come with their natural bot from the library (2026-11-28)
 
+*Amended by D-297 (2026-12-12): a template may list several bots; the first answers in the app.*
+
 *Amends D-144: a library bot may be the bot of several templates.*
 
 *Changed by D-162's amendments (2026-11-30): Household bills merged into Subscriptions, now Bills and subscriptions,
@@ -11898,9 +11900,64 @@ Mercbot Online's own first-run screens (D-142, its `OnboardingPicker.vue`: "Adds
 - **Its name comes from the bots** (`mercbot.app-connected` `botName`, `BotsFeature.js`: the library bot's name by its
   slug), since apps can't import bots; `appsRuntime.templateSummaries` adds it as `botName` for the tab and anyone else
   reading the summaries.
-- **One bot a template, still.** D-148 kept a single bot per template; an app that would want two (a Publishing desk
-  with a writer and a poster) is a question for the owner, not taken here.
+- **One bot a template, then.** D-148 kept a single bot per template; D-297 lets a template list several, and the
+  card names them all.
 
 Proved by `tests/client/appsTemplatesWords.vitest.js` (a card says "Comes with Restock", none without; seen failing
 first), `tests/server/appsTemplates.test.js` (every template's bot is a named library bot; Publishing desk's is Chorus)
 and in Preview: 26 cards say their bot, Publishing desk "Comes with Chorus".
+
+## D-297 — A ready-made app may come with several bots; the first answers in the app (the owner, 2026-12-12)
+
+*Amends D-148.* The owner, asked whether an app can come with more than one bot ("The publishing deck would need the bot
+to add the post and the bot to post on social media"): templates list their bots, and the first one answers in the app.
+
+- A template names its bots as `"bots": ["a", "b"]`, or one as `"bot": "a"` (the same as `["a"]`), never both
+  (`templates.js` `botsOf`; `botsProblems` refuses a bad list at start and in the BotApps repository's apps, D-216).
+- Installing makes or reuses the home's bot on each, in order; the app's own bot (`apps.bot_id`, the one answering in
+  the app's chat, D-147) is the first.
+- A template's version hashes one bot as before, so no single-bot template changed version; several are hashed as
+  their list. An update gives an app without a bot the first, and asks for the others each time; the app's Activity
+  tells of each bot the home didn't have.
+- Summaries keep `bot` as the first (Mercbot Online's first-run picker reads it) and add `bots` and `botNames`; cards,
+  the install notice and the Builder's `template_list` name them all ("Comes with Chorus and Herald").
+
+Proved by `tests/server/appsTemplates.test.js`, `tests/server/templatesWords.test.js`,
+`tests/client/appsTemplatesWords.vitest.js` and `tests/server/appsTemplateBots.integration.test.js`.
+
+## D-298 — Herald posts approved posts to the home's social accounts, beside Chorus in the Publishing desk (the owner, 2026-12-12)
+
+The owner chose a new library bot for posting (D-297's first pair): Chorus writes and plans, Herald posts
+(`bot-templates/social-poster.json`, tag `posting`).
+
+- Herald posts only what a person approved in the Publishing desk, once its time has come and on a channel that isn't
+  paused, earliest first, as each channel's Who posts says: in its own browser signed in as the account, through a
+  connected app where one is connected, or listed for the person to post. It posts the approved words exactly (a
+  rewrite goes back to Chorus), checks the account first so nothing goes out twice, and records Posted with when and
+  the live link, Typed in, or Failed and why.
+- Approving in the desk decides what may go out; the final Post step still asks on Mercbot's card (D-81's approvals),
+  one post at a time, unless the person's own rule allows it. Its Posting round routine is offered after a first post
+  works, made only on a yes.
+- No social network can be connected yet, so it posts in its browser. Its badge says "Not tested yet" until its live
+  template check (D-79) runs.
+
+Proved by `tests/server/botTemplatesReads.test.js` (its search for due posts and their channels on the desk's tables) and
+the library's template tests.
+
+## D-299 — Every bot knows what each of the home's bots does (the owner, 2026-12-12)
+
+The owner, of a bot's answer "I know the names … not their job descriptions. None is named to me as a social-posting
+specialist": "What the bots do must be available to all bots … all bots in the library AND custom bots in the
+workspace."
+
+- Each turn's state note lists the home's other bots in use, each with one line of what it does (`botTurns.js`
+  `homeBotsLines`, `botTemplate.js` `jobOf`): a library bot's template description; a bot on a home template, that
+  template's description; a custom bot, or one on the general helper with additions, the first sentence of its
+  additions; else "An all-round helper with no particular job, for whatever you ask." Never its instructions.
+- Each line is at most 160 characters; archived bots and the bot itself aren't listed; past 40 bots the rest are named
+  only, since each note is kept and sent again with later turns.
+- It sits in the state note at the end of the request, so D-274's shared start is unchanged; two reads whatever the
+  number of bots (`records.directory.homeBotJobs`).
+
+Proved by `tests/server/homeBotsDirectory.test.js`, `tests/server/homeBotsDirectory.integration.test.js`,
+`tests/server/botTurnsStart.test.js` and `tests/server/botsQueryCounts.integration.test.js`.

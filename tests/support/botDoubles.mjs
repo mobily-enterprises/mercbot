@@ -159,7 +159,7 @@ const turnNeutral = {
     },
     chats: { readableFrom: async () => [], people: async () => [], bots: async () => [] },
     readers: { forBot: () => ({}), of: () => null },
-    directory: { findBot: async () => null, listHomeBots: async () => [], botNames: async () => new Map(), chatBotOf: async () => null }
+    directory: { findBot: async () => null, listHomeBots: async () => [], homeBotJobs: async () => [], botNames: async () => new Map(), chatBotOf: async () => null }
   }),
   profiles: () => ({ findById: async () => null }),
   // Every home Neutral (D-276).

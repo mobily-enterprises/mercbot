@@ -11,6 +11,7 @@ import { TEMPLATE_AUDIENCES, matchesTemplate } from "./templateFilter.js";
 import { useOpenApp } from "./useOpenApps.js";
 import { appsChanged } from "./usePinnedApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import { joinNames } from "../mercbot/chatView.js";
 
 // Ready-made apps (D-35, stage 3). Installing one adds its tables (reusing any this home already
 // has) and publishes the app at once, ready to use, offering to pin it (D-293); one whose draft
@@ -131,12 +132,13 @@ async function answerPin(pin) {
 async function install(template, sample, copy = {}) {
   installing.value = template.key;
   try {
-    const { app, errors, skipped, aiOn, bot, published, publishError } = await appsApi.installTemplate(template.key, sample, copy);
+    const { app, errors, skipped, aiOn, bots = [], published, publishError } = await appsApi.installTemplate(template.key, sample, copy);
     // The app opens once the pin is answered, the one way an app opens (D-202): live when published (D-293), else its
     // draft, and shows this note (left for its first load). What it needs is said, unless the install switched it on
-    // (its AI, D-136), and so is the bot it came with (D-148).
+    // (its AI, D-136), and so are the bots it came with (D-148, D-297).
     const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
-    const withBot = bot ? `, with its bot, ${bot.name}` : "";
+    const names = bots.map((bot) => bot.name);
+    const withBot = names.length ? `, with its bot${names.length > 1 ? "s" : ""}, ${joinNames(names)}` : "";
     const left = skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : "";
     const notice = errors.length
       ? { text: `${app.name} was added, but its draft needs the Builder: ${errors[0].message}`, color: "error" }
@@ -194,10 +196,10 @@ async function install(template, sample, copy = {}) {
           <v-chip v-if="template.public" size="x-small" variant="tonal">Public</v-chip>
         </div>
         <div class="mb-2">{{ template.description }}</div>
-        <!-- The library bot it comes with (D-296): installing adds it, or uses the one the home has. -->
-        <div v-if="template.botName" class="apps-templates__bot text-on-surface-variant mb-2">
+        <!-- The library bots it comes with (D-296, D-297): installing adds each, or uses the one the home has. -->
+        <div v-if="template.botNames?.length" class="apps-templates__bot text-on-surface-variant mb-2">
           <v-icon icon="$smartToy" size="18" aria-hidden="true" />
-          <span>Comes with {{ template.botName }}</span>
+          <span>Comes with {{ joinNames(template.botNames) }}</span>
         </div>
         <div v-if="template.abilities.length" class="d-flex flex-wrap ga-1 mb-2">
           <v-chip v-for="ability in template.abilities.slice(0, 3)" :key="ability" size="x-small" variant="tonal">{{ ABILITIES[ability] }}</v-chip>

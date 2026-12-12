@@ -4,7 +4,7 @@ import { appsHome, botsOf } from "../support/appsHome.mjs";
 import { NO_CONNECTED_APPS, membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
-import { __testables } from "../../packages/apps/src/server/templates.js";
+import { __testables, useTemplate } from "../../packages/apps/src/server/templates.js";
 
 // Templates come with their natural bot from the library (D-148), the apps' side, on the test database: installing a
 // template asks the bots for the home's bot on its library template and keeps the one it's given; an app that follows
@@ -35,7 +35,7 @@ async function setup(context) {
     const had = await knex("bots").where({ workspace_id: home.workspaceId, library_template: slug }).first("id", "name");
     if (had) return { id: String(had.id), name: had.name };
     const [made] = await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: NAMES[slug], color: "#0B7A5B", library_template: slug }).returning("id");
-    return { id: String(made.id), name: NAMES[slug] };
+    return { id: String(made.id), name: NAMES[slug], made: true };
   };
   const faces = async () => (await knex("bots").where({ workspace_id: home.workspaceId }).orderBy("id"))
     .map((row) => ({ id: String(row.id), name: row.name, color: row.color, shape: row.shape, main: row.name === "Otto", archived: false }));
@@ -92,6 +92,62 @@ test("an app updated to its template's new version takes the bot the template no
   await knex("apps").where({ id: app.id }).update({ template_version: "older" });
   await home.apps.takeTemplateUpdate(app.slug, actor, home.options);
   assert.deepEqual([asked, (await notes()).length], [["money-check-in"], 1]);
+});
+
+/**
+ * The template `key` coming with `bots` (D-297) for this test, in place of its own, which comes back when the test ends:
+ * the test's process reads the templates as the server does.
+ */
+function withBots(context, key, bots) {
+  const own = __testables.TEMPLATES.find((template) => template.key === key);
+  const { bot: _bot, bots: _bots, ...rest } = own;
+  useTemplate({ ...rest, bots });
+  context.after(() => useTemplate(own));
+}
+const botIdsOn = async (knex, home, slug) => (await knex("bots").where({ workspace_id: home.workspaceId, library_template: slug }).pluck("id")).map(String);
+
+// A ready-made app may come with several bots (D-297): installing it asks for each, in order, the home's one on each
+// library template, and its own bot, the one answering in it, is the first.
+test("a two-bot template installs both bots, its app's own bot the first, and later installs reuse the home's ones", async (context) => {
+  const { knex, home, asked, actor } = await setup(context);
+  withBots(context, "recipes", ["weekly-meal-planner", "money-check-in"]);
+  const recipes = await home.apps.installTemplate(home.ctx(actor), "recipes", {});
+  assert.deepEqual(recipes.errors, []);
+  assert.deepEqual(asked, ["weekly-meal-planner", "money-check-in"]);
+  const [pantry] = await botIdsOn(knex, home, "weekly-meal-planner");
+  const [nestEgg] = await botIdsOn(knex, home, "money-check-in");
+  assert.equal(await botOfApp(knex, recipes.app.id), pantry, "its own bot is the first");
+  assert.deepEqual([recipes.bot, recipes.bots], [{ id: pantry, name: "Pantry" }, [{ id: pantry, name: "Pantry" }, { id: nestEgg, name: "Nest Egg" }]]);
+
+  const budget = await home.apps.installTemplate(home.ctx(actor), "budget", {});
+  const meals = await home.apps.installTemplate(home.ctx(actor), "meal_planner", {});
+  assert.deepEqual([await botIdsOn(knex, home, "weekly-meal-planner"), await botIdsOn(knex, home, "money-check-in")], [[pantry], [nestEgg]], "one of each in the home");
+  assert.deepEqual([await botOfApp(knex, budget.app.id), await botOfApp(knex, meals.app.id)], [nestEgg, pantry]);
+});
+
+// An app following its template takes a bot the template now lists after its own (D-297): the home's, made if it hasn't
+// one and then told once in its Activity; the app's own bot stays the one answering in it.
+test("an app updated to a template that lists a second bot brings it to the home, keeps its own bot, and says so once", async (context) => {
+  const { knex, home, asked, actor } = await setup(context);
+  const { apps } = home.apps;
+  const { app } = await home.apps.installTemplate(home.ctx(actor), "budget", {});
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, home.options);
+  const [nestEgg] = await botIdsOn(knex, home, "money-check-in");
+  withBots(context, "budget", ["money-check-in", "weekly-meal-planner"]);
+  asked.length = 0;
+
+  assert.deepEqual(await home.apps.takeTemplateUpdate(app.slug, actor, home.options), { updated: true, forked: false });
+  const pantry = await botIdsOn(knex, home, "weekly-meal-planner");
+  assert.equal(pantry.length, 1, "the home has Pantry");
+  assert.deepEqual([asked, await botOfApp(knex, app.id)], [["weekly-meal-planner"], nestEgg], "its own bot is still Nest Egg");
+  const notes = () => knex("audit_events").where({ workspace_id: home.workspaceId, action: "app" }).whereRaw("jsonb_exists(changes, 'appBot')").pluck("changes");
+  assert.deepEqual(await notes(), [{ appBot: { app: "Budget", bot: "Pantry", botId: pantry[0] } }]);
+
+  // A later version asks for it again and finds the home's: no second Pantry, no second note.
+  await knex("apps").where({ id: app.id }).update({ template_version: "older" });
+  await home.apps.takeTemplateUpdate(app.slug, actor, home.options);
+  assert.deepEqual([asked, await botIdsOn(knex, home, "weekly-meal-planner"), (await notes()).length], [["weekly-meal-planner", "weekly-meal-planner"], pantry, 1]);
 });
 
 test("an app's own bot introduces itself in a person's chat with it as it joins, and the home's main bot doesn't", async (context) => {

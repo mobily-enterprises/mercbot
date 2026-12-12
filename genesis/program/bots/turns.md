@@ -281,7 +281,10 @@ what it would send, unless its kind runs on the stand-in model. The chat's own f
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
 only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for
 any other bot, who leads and to @mention it, D-197), approvals and
-secure form, the other bots of the home, which bot is the home's Builder ("This home's Builder: <name>", "You are
+secure form, the other bots of the home in use, each with what it does (D-299, `homeBotsLines`: "  - <name>: <job>",
+`botTemplate.js jobOf`: its library template's description, its home template's, or for a bot of the general helper or
+none the first sentence of its additions, cut at 160 characters; the first 40 so, the rest by name; two reads whatever
+their number, `records.directory.homeBotJobs`), which bot is the home's Builder ("This home's Builder: <name>", "You are
 this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122), the home's connected accounts and who connected each, the asker's own
 skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
 leader runs routines there). Its tone (D-276) is one line there, "- Your tone: <the level's fixed text>"

@@ -69,7 +69,12 @@ function turnsOn(slow) {
     directory: {
       ...doubles.records.directory,
       leaderOf: slow({ chatBotId: "30", botId: "7", botName: "Juno" }),
-      listHomeBots: slow([{ id: "7", name: "Juno" }, { id: "8", name: "Max" }, { id: "9", name: "Kit" }])
+      // The home's bots in use and what says each one's job (D-299).
+      homeBotJobs: slow([
+        { id: "7", name: "Juno", libraryTemplate: "general", homeTemplate: null, additions: "" },
+        { id: "8", name: "Max", libraryTemplate: null, homeTemplate: { description: "Makes the home's apps." }, additions: "" },
+        { id: "9", name: "Kit", libraryTemplate: null, homeTemplate: null, additions: "You post our news to Instagram every Monday. Ask Ada first." }
+      ])
     },
     work: { ...doubles.records.work, routinesOf: slow([{ name: "Morning news", enabled: true, schedule: "Every day at 8", cron: "0 8 * * *", timezone: "UTC" }]) },
     chats: {
@@ -161,7 +166,9 @@ test("a turn's start reads its tools' settings and its current state together: 3
     "- Hand-over: none pending. The person can't reach your screen right now; if they want it, call ask_for_help, because saying it in words does nothing.",
     "- Waiting for their approval: nothing.",
     "- Secure form: none open.",
-    "- The other bots in this home (ask_bot, message_bot): Max, Kit.",
+    "- The other bots in this home (ask_bot, message_bot), each with what it does:",
+    "  - Max: Makes the home's apps.",
+    "  - Kit: You post our news to Instagram every Monday.",
     "- This home's Builder: Max.",
     "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (connected by Ben).",
     "- The person's own skills (use read_skill): Packing (What to pack).",

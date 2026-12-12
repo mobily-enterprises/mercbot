@@ -189,6 +189,13 @@ test("Chorus reads the posts planned from four weeks ago, not every post ever pl
   compiles("social-post-calendar", "publishing_posts", 'ideal_at >= "2026-11-02"', appTable("content_calendar", "publishing_posts"));
 });
 
+test("Herald reads the approved posts that are due in one read, and their channels in one more", () => {
+  const words = wordsOf("social-poster");
+  assert.ok(words.includes('one read (data_query on publishing_posts where (status == "Queued" || status == "Typed in") && (ideal_at == "" || ideal_at <= "<now>"), with data_export past a page), then the channels they\'re on in one more (data_query on publishing_channels where id in [their ids])'));
+  compiles("social-poster", "publishing_posts", '(status == "Queued" || status == "Typed in") && (ideal_at == "" || ideal_at <= "2026-12-12T09:00:00Z")', appTable("content_calendar", "publishing_posts"));
+  compiles("social-poster", "publishing_channels", 'id in ["12", "15"]', appTable("content_calendar", "publishing_channels"));
+});
+
 test("Streak's weekly review reads the last 12 weeks of checks for its streaks, not every check ever", () => {
   const words = wordsOf("habit-tracker");
   assert.equal(words.includes("the longest streak so far"), false);

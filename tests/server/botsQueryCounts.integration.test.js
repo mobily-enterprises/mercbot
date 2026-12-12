@@ -5,6 +5,8 @@ import { createBotSettings } from "../../packages/bots/src/server/botSettings.js
 import { createAppMessages } from "../../packages/bots/src/server/appMessages.js";
 import { DISCUSSION_LIMITS, discussionTokens } from "../../packages/bots/src/server/discussions.js";
 import { createOnboarding } from "../../packages/bots/src/server/onboarding.js";
+import { homeBotsLines } from "../../packages/bots/src/server/botTurns.js";
+import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
@@ -571,4 +573,38 @@ test("a welcome chat's step reads the same statements in a chat of 3 messages an
   const many = await advance();
   assert.equal((await knex("conversations").where({ id: chat.id }).first()).onboarding_step, "about", "a home of 31 bots isn't asked either");
   assert.equal(many, few, `a chat of 200 in a home of 40 takes the statements of 3 in a home of 2 (${few})`);
+});
+
+test("a turn's directory of the home's bots and their jobs reads 2 statements for 3 bots and for 33, home templates among them (D-299)", async (context) => {
+  const { kit, knex, homeId, pat, owner } = await kitchen(context);
+  /** The home's own templates of these tags, each looking after what its tag names. */
+  const templates = async (tags) => (await knex("home_templates").insert(tags.map((tag) => ({
+    workspace_id: homeId, tag, description: `Looks after the ${tag}.`, instructions: "Do it.", created_by: pat
+  }))).returning("id")).map((row) => String(row.id));
+  const bots = (rows) => knex("bots").insert(rows.map((row) => ({ workspace_id: homeId, made_by: pat, color: "#1E86FC", ...row })));
+  const [pantry] = await templates(["pantry"]);
+  await bots([
+    { name: "Chorus", library_template: "planner" },
+    { name: "Larder", home_template_id: pantry },
+    { name: "Kit", library_template: "general", additions: "You post our news to Instagram. Ask Pat first." },
+    { name: "Gone", library_template: "planner", archived_at: new Date(), archived_by: pat }
+  ]);
+  const read = () => queriesAndAnswer(knex, () => kit.records.directory.homeBotJobs(owner));
+
+  const few = await read();
+  assert.deepEqual(homeBotsLines(few.answer, { id: "0" }), [
+    "- The other bots in this home (ask_bot, message_bot), each with what it does:",
+    `  - Chorus: ${LIBRARY.get("planner").description}`,
+    "  - Larder: Looks after the pantry.",
+    "  - Kit: You post our news to Instagram."
+  ], "each bot in use with its job, the archived one left out");
+
+  const more = await templates(Array.from({ length: 15 }, (_, index) => `room${index}`));
+  await bots(Array.from({ length: 30 }, (_, index) => (index % 2
+    ? { name: `Bot ${index}`, home_template_id: more[index % more.length] }
+    : { name: `Bot ${index}`, library_template: "general", additions: `You do job ${index}. Then rest.` })));
+  const many = await read();
+  assert.equal(many.answer.length, 33);
+  assert.equal(homeBotsLines(many.answer, { id: "0" }).at(-1), `  - Bot 29: Looks after the room${29 % 15}.`);
+  assert.deepEqual([few.queries, many.queries], [2, 2], "the bots, then their home templates' descriptions: none per bot");
 });

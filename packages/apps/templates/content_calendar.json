@@ -9,7 +9,7 @@
     "business"
   ],
   "description": "Blog articles, newsletters and social posts for each of your brands, from draft to posted: a queue, a board, a calendar and each channel's week.",
-  "bot": "social-post-calendar",
+  "bots": ["social-post-calendar", "social-poster"],
   "uses": [
     "graphics"
   ],

@@ -336,8 +336,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
 
   /**
    * Notes the ready-made template an app was made or last updated from, and that template's version (D-130), and the
-   * bot it comes with; `cameWith` ({ actor, app, bot }), an app that takes its bot on an update, says so in the home's
-   * Activity (D-148). `upgrades`, the ids of its template's upgrades it has run (D-169), replaces those it had.
+   * bot it comes with; `cameWith` ({ actor, app, bots }), the bots an app takes on an update, says so in the home's
+   * Activity, a note for each (D-148, D-297). `upgrades`, the ids of its template's upgrades it has run (D-169), replaces those it had.
    */
   async function markTemplate(appId, { key, version, botId, copy, upgrades, cameWith = null }, options) {
     const extra = {
@@ -346,9 +346,10 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       ...(upgrades ? { templateUpgrades: upgrades } : {})
     };
     await appRows.patch(String(appId), { templateKey: key, templateVersion: version, ...extra }, { ...passedOn(options), returning: "none" });
-    if (!cameWith) return;
-    const appBot = { app: cameWith.app, bot: cameWith.bot.name, botId: String(cameWith.bot.id) };
-    await audit({ actor: cameWith.actor, via: { kind: "app", appId: String(appId) }, action: "app", changes: { appBot } }, passedOn(options));
+    for (const bot of cameWith?.bots || []) {
+      const appBot = { app: cameWith.app, bot: bot.name, botId: String(bot.id) };
+      await audit({ actor: cameWith.actor, via: { kind: "app", appId: String(appId) }, action: "app", changes: { appBot } }, passedOn(options));
+    }
   }
 
   /** The home's bots that a button can hand a task to, in id order. */

@@ -7,7 +7,7 @@ import { upgradesProblems } from "./dataUpgrades.js";
 import { sampleDayProblems } from "./sampleDays.js";
 import { createScriptChecks } from "./scriptChecks.js";
 import { createScriptPool } from "./scriptPool.js";
-import { templateVersionNow, templateVersionOf, useTemplate } from "./templates.js";
+import { botsProblems, templateVersionNow, templateVersionOf, useTemplate } from "./templates.js";
 
 // BotApps from their own repository (D-216, D-221): updating a ready-made app doesn't mean a redeploy. Each app is read
 // from the repository a copy's configuration names when it's opened, checked as the bundled apps are, and taken in only
@@ -82,7 +82,7 @@ export async function catalogueProblems(templates, { checkScript, runTests }) {
     }
     if (keys.has(template.key)) problems.push(`${template.key}: two apps have this key`);
     keys.add(template.key);
-    problems.push(...upgradesProblems(template).map((problem) => `${template.key}: ${problem}`));
+    problems.push(...[...upgradesProblems(template), ...botsProblems(template)].map((problem) => `${template.key}: ${problem}`));
     const tables = templateTables(template);
     // A sample with dates names the day it was written for, which installing moves them on from.
     problems.push(...sampleDayProblems(template, tables));

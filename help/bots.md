@@ -129,6 +129,8 @@ Give a bot the reference material it should know for everyone it talks with, suc
 - **Add file** uploads documents from your computer: Word documents, PDFs, spreadsheets, presentations and text files. Each one goes in a **Knowledge** folder in the bot's files for everyone using it, and Mercbot reads its text in the background. The list says **Reading the file…** meanwhile.
 - **Select a piece** to read all of it. Change pasted text there and select **Save**; to change a file's text, add the changed file. The bin beside a piece removes it, after asking. A removed file stays in the bot's files.
 
+Every bot also knows your home's other bots and what each one does, so it can tell you which bot posts to social media or hand a job to the right one. A bot from the library is known by its template's description, one on your home's own template by that template's description, and any other bot by the first sentence of its additions. Archived bots aren't listed.
+
 A bot uses what it knows in every chat it's in. Only the person who made the bot and the home's owners and admins can add, change or remove its knowledge; everyone else in the home can read it.
 
 ### Always in mind or searched first

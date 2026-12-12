@@ -123,7 +123,7 @@ Everyone else in the home can ask the Builder instead: "Install the Leave reques
 
 ### The bot it comes with
 
-Many templates come with the bot from Mercbot's bot library that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot. Each template's card in **Get BotApps** says which bot it comes with ("Comes with Chorus"), so you know before you install it.
+Many templates come with the bot from Mercbot's bot library that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot. Each template's card in **Get BotApps** says which bot it comes with ("Comes with Chorus"), so you know before you install it. A template can come with more than one bot ("Comes with Chorus and Herald"): installing it adds each of them, and the first is the one you talk to inside the app.
 
 | Templates | Their bot |
 |---|---|
@@ -145,7 +145,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Stock | Restock |
 | Appointments | Slotwise |
 | Contact form | Porchlight |
-| Publishing desk | Chorus |
+| Publishing desk | Chorus, which writes and plans, and Herald, which posts what you approved |
 | Hiring pipeline | Shortlist |
 | Leave requests | Leeway |
 | New starter onboarding | Doorstep |
@@ -153,7 +153,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 
 A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, Nest Egg puts each transaction from your statements in the Budget app, against each category's monthly limit, and Shortlist's job openings are the Hiring pipeline's **Roles**. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Nest Egg's savings goals, and Docket's bills and receipts (Quotes and invoices keeps the invoices you send).
 
-The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and the app's **Activity** says so ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
+The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and any further bot its template now comes with, and the app's **Activity** says so for each bot your home didn't have ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
 
 ## Shopping: your list, your shops and the way round them
 

@@ -7,7 +7,7 @@ import { PICTURE_LIMIT, instructionsFor, knowSharedStarts, pictureType, toolPrin
 import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { accountTitle, turnPerson } from "./connectedApps.js";
 import { blankPasswords } from "./replyChecks.js";
-import { templateOf } from "./botTemplate.js";
+import { jobOf, templateOf } from "./botTemplate.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
 import { leaderIn } from "./records/leader.js";
@@ -21,6 +21,28 @@ import { toneLine, turnTone } from "@local/homes/tones";
  */
 function builderLine(builder, seat) {
   return String(builder.id) === String(seat.id) ? "- You are this home's Builder." : `- This home's Builder: ${builder.name}.`;
+}
+
+/** The most of the home's other bots the state note says the job of (D-299); past them, their names alone. */
+export const BOTS_DESCRIBED = 40;
+
+/**
+ * The state note's directory of the home's other bots (D-299): each one's name and what it does (jobOf: its template's
+ * description, or its additions' first sentence), so the bot knows whom to ask (ask_bot, message_bot). `homeBots` are
+ * the home's bots in use (records.directory.homeBotJobs); the turn's own bot isn't among those listed.
+ * @param {Array<{ id: string, name: string, libraryTemplate?: string | null, homeTemplate?: { description: string } | null, additions?: string }>} homeBots
+ * @param {{ id: string }} seat
+ */
+export function homeBotsLines(homeBots, seat) {
+  const others = homeBots.filter((bot) => String(bot.id) !== String(seat.id));
+  if (!others.length) return ["- The other bots in this home (ask_bot, message_bot): none."];
+  const described = others.slice(0, BOTS_DESCRIBED);
+  const named = others.slice(BOTS_DESCRIBED);
+  return [
+    "- The other bots in this home (ask_bot, message_bot), each with what it does:",
+    ...described.map((bot) => `  - ${bot.name}: ${jobOf(bot) || "no job described"}`),
+    ...(named.length ? [`  - Also: ${named.map((bot) => bot.name).join(", ")}.`] : [])
+  ];
 }
 
 /**
@@ -333,7 +355,8 @@ export function createBotTurns({
       integrations.skillNames(call, { limit: SKILLS_SHOWN }),
       // An app's chat with the Builder (owner, 2026-10-30).
       seat.chat.app_id ? apps.apps.findApp(String(seat.chat.app_id), call) : null,
-      records.directory.listHomeBots(call),
+      // The home's bots in use and what each does (D-299): two reads whatever their number.
+      records.directory.homeBotJobs(call),
       // Which bot makes the home's apps (D-35, D-122): named here, never in the instructions, which stay the same in every chat.
       builder === undefined ? apps.apps.builder(call) : builder,
       chatLines(seat, present, call),
@@ -353,8 +376,6 @@ export function createBotTurns({
       // How the bot sounds in its chat replies (D-276): its own tone, else its home's.
       tones.homeTone(call)
     ]);
-    // An archived bot (D-108) isn't offered: it takes no requests.
-    const otherBots = homeBots.filter((bot) => String(bot.id) !== String(seat.id) && !bot.archived);
     const approvals = history
       .filter(
         (message) => message.kind === "choice" && message.body.purpose === "approval" && !message.body.chosen && !message.body.inactive &&
@@ -381,7 +402,8 @@ export function createBotTurns({
           ? "waiting for the person to fill it in"
           : "none open"
       }.`,
-      `- The other bots in this home (ask_bot, message_bot): ${otherBots.map((bot) => bot.name).join(", ") || "none"}.`,
+      // An archived bot (D-108) isn't among them: it takes no requests.
+      ...homeBotsLines(homeBots, seat),
       ...(homeBuilder ? [builderLine(homeBuilder, seat)] : []),
       `- The home's connected accounts, which you use for the person you're working for: ${accounts}`,
       ...(layered ? [`- ${layered}`] : []),

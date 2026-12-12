@@ -28,7 +28,9 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
   appsApi: {
     templates: async () => ({
-      templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"], bot: "inventory", botName: "Restock" })],
+      templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"], bot: "inventory", bots: ["inventory"], botNames: ["Restock"] }),
+        template("desk", "Desk", { bot: "posts", bots: ["posts", "herald"], botNames: ["Chorus", "Herald"] }),
+        template("trio", "Trio", { bot: "a", bots: ["a", "b", "c"], botNames: ["Ada", "Bea", "Cy"] })],
       sharedTables: [{ key: "contacts", label: "Contacts", description: "People.", inHome: true, linksTo: [] }],
       canManage: listed.canManage
     }),
@@ -66,9 +68,9 @@ describe("Get BotApps' words", () => {
 // A card names its tables as the home will see them, never their keys; and someone who can't install is given a way to
 // ask the Builder, rather than only told to (UX pass).
 describe("Get BotApps' cards", () => {
-  it("say the bot a template comes with, by name, and nothing for one without (D-296)", async () => {
+  it("say the bots a template comes with, by name, joined, and nothing for one without (D-296, D-297)", async () => {
     const text = await render();
-    expect(text.match(/Comes with \S+/gu)).toEqual(["Comes with Restock"]);
+    expect(text.match(/Comes with .+? (?=\d screens)/gu)).toEqual(["Comes with Restock ", "Comes with Chorus and Herald ", "Comes with Ada, Bea and Cy "]);
   });
 
   it("name a template's tables as the home sees them", async () => {
@@ -95,7 +97,7 @@ describe("Get BotApps' cards", () => {
 });
 
 const installed = (extra = {}) => ({
-  app: { id: "40", slug: "stock", name: "Stock" }, errors: [], skipped: 0, aiOn: false, bot: { id: "8", name: "Restock" }, published: true, ...extra
+  app: { id: "40", slug: "stock", name: "Stock" }, errors: [], skipped: 0, aiOn: false, bot: { id: "8", name: "Restock" }, bots: [{ id: "8", name: "Restock" }], published: true, ...extra
 });
 beforeEach(() => {
   installs.answer = installed();
@@ -121,6 +123,12 @@ describe("installing a template with its bot", () => {
     await installStock(false);
     expect(notices).toEqual([["stock", { text: "Stock is installed and ready, with its bot, Restock." }]]);
     expect(opened).toEqual([["stock", "/apps/stock"]]);
+  });
+
+  it("names every bot an app came with, as its bots, when it came with several (D-297)", async () => {
+    installs.answer = installed({ bots: [{ id: "8", name: "Chorus" }, { id: "9", name: "Herald" }], bot: { id: "8", name: "Chorus" } });
+    await installStock(false);
+    expect(notices).toEqual([["stock", { text: "Stock is installed and ready, with its bots, Chorus and Herald." }]]);
   });
 
   it("says an app whose publishing was refused is a draft, with the refusal, and opens its draft", async () => {

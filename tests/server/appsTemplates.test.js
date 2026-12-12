@@ -4,7 +4,7 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { scriptWrites } from "../../packages/apps/src/shared/listParts.js";
 import { evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
-import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
+import { __testables, botsOf, botsProblems, templateSummaries, useTemplate } from "../../packages/apps/src/server/templates.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
@@ -73,12 +73,14 @@ test("each template is a valid app on its own tables", () => {
     }
     // The bot it comes with (D-144, D-148) is one of the bot library's templates, whose own app (the one adding the bot
     // offers) is one of the apps that come with it, so either side offers the other.
-    if (template.bot) {
-      const bot = JSON.parse(readFileSync(new URL(`../../bot-templates/${template.bot}.json`, import.meta.url), "utf8"));
-      const comingWith = TEMPLATES.filter((other) => other.bot === template.bot).map((other) => other.key);
-      assert.ok(comingWith.includes(bot.appTemplate), `${template.key}: its bot ${template.bot} names ${bot.appTemplate}, not one of ${comingWith.join(", ")}`);
+    // Each of its bots, when it has several (D-297), and they're named soundly.
+    assert.deepEqual(botsProblems(template), [], `${template.key}: its bots`);
+    for (const slug of botsOf(template)) {
+      const bot = JSON.parse(readFileSync(new URL(`../../bot-templates/${slug}.json`, import.meta.url), "utf8"));
+      const comingWith = TEMPLATES.filter((other) => botsOf(other).includes(slug)).map((other) => other.key);
+      assert.ok(comingWith.includes(bot.appTemplate), `${template.key}: its bot ${slug} names ${bot.appTemplate}, not one of ${comingWith.join(", ")}`);
       // Never one another took over (D-212), which makes no new bots: the one that took it over comes instead.
-      assert.equal(bot.replacedBy, undefined, `${template.key}: its bot ${template.bot} was taken over by ${bot.replacedBy}`);
+      assert.equal(bot.replacedBy, undefined, `${template.key}: its bot ${slug} was taken over by ${bot.replacedBy}`);
     }
     assert.ok(template.name && template.description && template.icon && /^#[0-9A-F]{6}$/iu.test(template.color), `${template.key}: name, description, icon and colour`);
   }
@@ -87,14 +89,15 @@ test("each template is a valid app on its own tables", () => {
 // Templates come with their natural bot from the library (D-148, the owner, 28 Nov): each one whose work a library bot
 // does, and only those; several may share one bot, which a home then has once.
 test("each template that has a natural bot in the library comes with it", () => {
-  const paired = Object.fromEntries(TEMPLATES.filter((template) => template.bot).map((template) => [template.key, template.bot]));
+  // A template with several bots (D-297) lists them in order, "first, second".
+  const paired = Object.fromEntries(TEMPLATES.filter((template) => botsOf(template).length).map((template) => [template.key, botsOf(template).join(", ")]));
   assert.deepEqual(paired, {
     appointments: "appointment-bookings",
     budget: "money-check-in",
     chores: "family-chores-rota",
     contact_form: "website-enquiries",
     calendar: "planner",
-    content_calendar: "social-post-calendar",
+    content_calendar: "social-post-calendar, social-poster",
     contracts: "supplier-contract-tracker",
     crm: "customer-follow-up",
     family_calendar: "planner",
@@ -133,6 +136,51 @@ test("a template's version changes when it comes with a bot, and stays the same 
 // The Templates tab, and a copy's first-run screens, learn the bot each template comes with (D-148).
 test("each template's summary names the bot it comes with, or none", () => {
   assert.deepEqual(["meal_planner", "recipes", "journal"].map((key) => summaryOf(key).bot), ["weekly-meal-planner", "weekly-meal-planner", null]);
+  assert.deepEqual(["meal_planner", "journal"].map((key) => summaryOf(key).bots), [["weekly-meal-planner"], []]);
+});
+
+// A ready-made app may come with several bots (D-297): a template's `bots`, in order, or its one `bot`, which means the
+// same as a list of one; none, an empty list.
+test("a template's bots are its bots list, or its one bot as a list of one, or none", () => {
+  assert.deepEqual(botsOf({ bots: ["social-post-calendar", "planner"] }), ["social-post-calendar", "planner"]);
+  assert.deepEqual(botsOf({ bot: "planner" }), ["planner"]);
+  assert.deepEqual(botsOf({}), []);
+});
+
+// A template names its bots one way (D-297): a slug as `bot`, or distinct slugs as `bots`; a bad one stops the server
+// at start, and a repository's app is refused (appCatalogue.js catalogueProblems).
+test("a template naming its bots twice, an empty or non-slug list, or one bot twice, is refused, naming why", () => {
+  assert.deepEqual(botsProblems({ bot: "planner", bots: ["planner"] }), ["it names its bots twice, as bot and bots: one of them"]);
+  assert.deepEqual(botsProblems({ bots: [] }), ["its bots are a list of library bots' slugs"]);
+  assert.deepEqual(botsProblems({ bots: ["planner", 3] }), ["its bots are a list of library bots' slugs"]);
+  assert.deepEqual(botsProblems({ bots: ["planner", "planner"] }), ["its bots name a bot twice"]);
+  assert.deepEqual(botsProblems({ bot: "" }), ["its bot is a library bot's slug"]);
+  assert.deepEqual([botsProblems({ bots: ["planner", "coach"] }), botsProblems({ bot: "planner" }), botsProblems({})], [[], [], []]);
+});
+
+// One bot written as a list keeps the version it had as `bot` (D-297), so no app following a single-bot template is
+// told of an update; a second bot, or the same two in another order, is a new version, which the apps take with it.
+test("a template's version stays the same with its one bot written as bots, and changes with a second bot or a new order", () => {
+  const { templateVersionOf } = __testables;
+  const { bot, ...budget } = templateNamed("budget");
+  assert.equal(templateVersionOf({ ...budget, bots: [bot] }), templateVersionOf(templateNamed("budget")));
+  const two = templateVersionOf({ ...budget, bots: [bot, "planner"] });
+  assert.notEqual(two, templateVersionOf(templateNamed("budget")));
+  assert.notEqual(templateVersionOf({ ...budget, bots: ["planner", bot] }), two);
+});
+
+// The Templates tab, the Builder and Mercbot Online's first-run picker read a template's bots from its summary (D-297):
+// `bot` stays the first, the app's own, so a reader that knows one bot still finds it; `bots` names them all, in order.
+test("a two-bot template's summary has its first bot as bot and both, in order, as bots", () => {
+  const calendar = templateNamed("content_calendar");
+  const { bot: _bot, ...rest } = calendar;
+  try {
+    useTemplate({ ...rest, bots: ["social-post-calendar", "planner"] });
+    const { bot, bots } = summaryOf("content_calendar");
+    assert.deepEqual({ bot, bots }, { bot: "social-post-calendar", bots: ["social-post-calendar", "planner"] });
+  } finally {
+    useTemplate(calendar);
+  }
 });
 
 // Get BotApps' cards name a template's tables as the home will see them, never their keys (UX pass).
@@ -946,7 +994,7 @@ test("Contact form's thanks says what happens next and offers another message", 
 // A tile says the bot a template comes with by its name (D-296): every template's bot is a library bot with a name, the
 // one the bots' `botName` gives the Templates tab, so no tile ever says "Comes with" a slug or nothing.
 test("every template's bot is a library bot with a name, as its tile says it", () => {
-  const unnamed = templateSummaries().filter((template) => template.bot && !LIBRARY.get(template.bot)?.name).map((template) => template.key);
+  const unnamed = templateSummaries().filter((template) => template.bots.some((slug) => !LIBRARY.get(slug)?.name)).map((template) => template.key);
   assert.deepEqual(unnamed, []);
   assert.equal(LIBRARY.get(templateSummaries().find((template) => template.key === "content_calendar").bot).name, "Chorus");
 });

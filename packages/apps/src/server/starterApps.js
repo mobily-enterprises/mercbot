@@ -7,7 +7,7 @@
 // to a new home with the others, and to a home that had them before Calendar was one, at its next open, once. A home
 // that has an app named Calendar or one from its template, or removed one (a removed app keeps its row, D-149), gets
 // none, and its own note means it never comes back once it's removed.
-import { BUNDLED_TEMPLATES } from "./templates.js";
+import { BUNDLED_TEMPLATES, botsOf } from "./templates.js";
 
 const STARTERS = ["contacts", "todos"];
 // The shared tables a home has from the start, empty, besides its starter apps' (D-141): List items, which every simple
@@ -23,8 +23,8 @@ const MERCBOT = Object.freeze({ type: "system", id: null, name: "Mercbot" });
  * the home is for (onboarding.js), and the main bot doesn't announce it as the app brings it (botTeams.js appBot).
  */
 export const STARTER_APP_BOTS = Object.freeze(BUNDLED_TEMPLATES
-  .filter((template) => [...STARTERS, "calendar"].includes(template.key) && template.bot)
-  .map((template) => template.bot));
+  .filter((template) => [...STARTERS, "calendar"].includes(template.key))
+  .flatMap(botsOf));
 // Each part a home gets once, by the settings field that says it has (claimed in one transaction, D-15), with what the
 // server's log says when adding it failed and when its next try couldn't be set.
 const PARTS = Object.freeze([

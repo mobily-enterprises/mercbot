@@ -17,8 +17,30 @@ const TEMPLATES = readdirSync(folder)
   .filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(new URL(name, folder), "utf8")))
   .sort((a, b) => a.name.localeCompare(b.name));
-// A template's upgrades (D-169) are checked as the server starts: a bad one stops it, naming the problem.
-const upgradeProblems = TEMPLATES.flatMap(upgradesProblems);
+/**
+ * The library bots a template comes with, by slug, in order (D-148, D-297): its `bots`, or its one `bot`, or none. The
+ * first is its app's own bot, the one answering in the app (D-147); the others join the home with it.
+ * @param {{ bot?: string, bots?: string[] }} template
+ * @returns {string[]}
+ */
+export const botsOf = (template) => (Array.isArray(template?.bots) ? template.bots : template?.bot ? [template.bot] : []);
+
+/** What's wrong with how a template names its bots (D-297): `bot`, a slug, or `bots`, distinct slugs; never both. */
+export function botsProblems(template) {
+  const slug = (value) => typeof value === "string" && value.trim() !== "";
+  if (template.bot !== undefined && template.bots !== undefined) return ["it names its bots twice, as bot and bots: one of them"];
+  if (template.bot !== undefined && !slug(template.bot)) return ["its bot is a library bot's slug"];
+  if (template.bots === undefined) return [];
+  const { bots } = template;
+  if (!Array.isArray(bots) || !bots.length || !bots.every(slug)) return ["its bots are a list of library bots' slugs"];
+  return new Set(bots).size === bots.length ? [] : ["its bots name a bot twice"];
+}
+
+// A template's upgrades (D-169) and its bots (D-297) are checked as the server starts: a bad one stops it, naming the problem.
+const upgradeProblems = TEMPLATES.flatMap((template) => [
+  ...upgradesProblems(template),
+  ...botsProblems(template).map((problem) => `${template.key}: ${problem}`)
+]);
 if (upgradeProblems.length) throw new Error(`The app templates' upgrades aren't sound: ${upgradeProblems.join(" ")}`);
 
 const templateNamed = (key) => TEMPLATES.find((template) => template.key === key) || null;
@@ -32,8 +54,8 @@ export const BUNDLED_TEMPLATES = Object.freeze([...TEMPLATES]);
  * @param {object} template
  */
 export function useTemplate(template) {
-  const problems = upgradesProblems(template);
-  if (problems.length) throw new Error(`The app ${template.key}'s upgrades aren't sound: ${problems.join(" ")}`);
+  const problems = [...upgradesProblems(template), ...botsProblems(template)];
+  if (problems.length) throw new Error(`The app ${template.key}'s upgrades or bots aren't sound: ${problems.join(" ")}`);
   const at = TEMPLATES.findIndex((entry) => entry.key === template.key);
   if (at >= 0) {
     TEMPLATES.splice(at, 1, template);
@@ -46,7 +68,9 @@ export function useTemplate(template) {
 /** A template's version: a short hash of what an app gets from it, its screens and the tables they need (D-130). */
 // Scripts join the hash only when a template has some, and the bot it comes with only when it has one (D-148), so a
 // template that gains a bot has a new version, which the apps following it take with the bot, and every template
-// without them keeps its version.
+// without them keeps its version. One bot is hashed as `bot` however it's written, so a single-bot template keeps its
+// version; several (D-297) as their list, so a template that gains a second bot has a new version.
+const botsPart = (bots) => (bots.length === 1 ? [{ bot: bots[0] }] : bots.length ? [{ bots }] : []);
 const hashOf = (template) =>
   createHash("sha256")
     .update(JSON.stringify([
@@ -54,7 +78,7 @@ const hashOf = (template) =>
       template.tables,
       template.uses || [],
       ...(template.scripts ? [template.scripts] : []),
-      ...(template.bot ? [{ bot: template.bot }] : []),
+      ...botsPart(botsOf(template)),
       // Its upgrades only when it has some (D-169), so every template without them keeps its version.
       ...(template.upgrades?.length ? [{ upgrades: upgradeIds(template) }] : [])
     ]))
@@ -66,7 +90,8 @@ const hashOf = (template) =>
 // hash reads are the same objects: a template's parts are data, replaced and never changed inside (another catalogue,
 // useTemplate, brings a new template; a template given a new definition, tables, scripts or upgrades is hashed again).
 const versions = new WeakMap();
-const partsOf = (template) => [template.definition, template.tables, template.uses, template.scripts, template.bot, template.upgrades];
+const partsOf = (template) =>
+  [template.definition, template.tables, template.uses, template.scripts, template.bot, template.bots, template.upgrades];
 export const templateVersionOf = (template) => {
   const parts = partsOf(template);
   const known = versions.get(template);
@@ -210,8 +235,11 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   const app = await apps.createApp(actor, { name, icon: template.glyph || template.icon, color: template.color }, options);
   // Its scripts first: the draft's save check needs the scripts it calls.
   const scriptErrors = await saveScripts(scripts, actor, app.slug, template, options);
-  // The bot it comes with (D-144): the home's bot on that library template, made now if the home hasn't one.
-  const bot = template.bot ? await connected().appBot(template.bot, options) : null;
+  // The bots it comes with (D-144, D-297): the home's bot on each library template, made now if the home hasn't one; the
+  // first is the app's own.
+  const bots = [];
+  for (const slug of botsOf(template)) bots.push(await connected().appBot(slug, options));
+  const bot = bots[0] || null;
   // It remembers its template, so the Builder can tell when the template changes (D-130), and its bot; first, so its
   // draft's app guide says what it's for (D-147).
   // Installed after its upgrades (D-169), it never needs them: its data starts as the version it gets.
@@ -248,8 +276,9 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
       }
     }
   }
-  // The bot it came with, by name, so the page says so rather than adding it without a word.
-  return { app, errors, skipped, aiOn, bot: bot ? { id: String(bot.id), name: bot.name } : null };
+  // The bots it came with, by name, so the page says so rather than adding them without a word: `bot`, the app's own.
+  const came = bots.filter(Boolean).map((each) => ({ id: String(each.id), name: each.name }));
+  return { app, errors, skipped, aiOn, bot: came[0] || null, bots: came };
 }
 
 /**
@@ -359,8 +388,15 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   }
   await prepareTables({ registry, catalog }, ctx, template);
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
-  // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148).
-  const bot = found.template.bot && !before.app.botId && connected ? await connected().appBot(found.template.bot, options) : null;
+  // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148). The template's
+  // other bots (D-297) are the home's too, each made if the home hasn't one, and told as it's made.
+  const [first, ...others] = connected ? botsOf(found.template) : [];
+  const bot = first && !before.app.botId ? await connected().appBot(first, options) : null;
+  const joined = [];
+  for (const slug of others) {
+    const other = await connected().appBot(slug, options);
+    if (other?.made) joined.push(other);
+  }
   const updated = await gate.withTransaction(ctx, async (txOptions) => {
     await apps.holdHome(txOptions);
     const inside = { ...ctx, options: txOptions, txOptions, via: { kind: "upgrade", app: before.app.slug, template: template.key } };
@@ -392,7 +428,8 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     if (strict && tests && !tests.passed) {
       throw new UpdateDoesntFit([{ message: `its tests don't pass in this home: ${appTests.failureOf(tests)}` }]);
     }
-    const cameWith = bot ? { actor, app: before.app.name, bot } : null;
+    const taken = [...(bot ? [bot] : []), ...joined];
+    const cameWith = taken.length ? { actor, app: before.app.name, bots: taken } : null;
     const done = [...new Set([...(before.app.templateUpgrades || []), ...pending.map((upgrade) => upgrade.id)])];
     const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith, upgrades: done };
     await apps.markTemplate(before.app.id, marked, txOptions);
@@ -636,8 +673,10 @@ export const templateSummaries = () => TEMPLATES.map((template) => ({
   abilities: abilitiesOf(template.definition, template.tables),
   needs: template.needs?.words || null,
   description: template.description,
-  // The library bot it comes with (D-148), by its slug, or null: a home gets it with the app, once.
-  bot: template.bot || null,
+  // The library bot it comes with (D-148), by its slug, or null: a home gets it with the app, once. With several (D-297),
+  // `bot` is the first, the app's own, and `bots` all of them in order.
+  bot: botsOf(template)[0] || null,
+  bots: botsOf(template),
   // Its own things in plain words, for asking whether a copy shares them: "courses", "invoice lines" (study_courses…).
   things: template.tables
     .filter((table) => !CATALOG.has(table.key))
