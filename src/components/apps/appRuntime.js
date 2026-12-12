@@ -272,6 +272,12 @@ export function windowedQueries(screen, today = homeDay(new Date().toISOString()
   return windows;
 }
 
+/** A value the screen was left with, when it is still of its declared type (D-292); else null, and it starts afresh. */
+function keptValue(def, value) {
+  const type = def.type === "double" ? "number" : def.type === "bool" ? "boolean" : "string";
+  return typeof value === type && (type !== "number" || Number.isFinite(value)) ? value : null;
+}
+
 /**
  * One app screen as it runs (D-35): its state, data, dialogs, formulas and buttons. `api` runs the
  * screen's queries and buttons: the signed-in routes, or a public app's, where formulas can also
@@ -286,14 +292,16 @@ export function windowedQueries(screen, today = homeDay(new Date().toISOString()
  * @param {{ id: string, name: string } | null} [options.me] The member using it, as formulas read `me`.
  * @param {Array<{ id: string, name: string }>} [options.people] The home's people, for person fields.
  * @param {boolean} [options.readOnly] A view's screen, which only shows: its cards don't move.
+ * @param {Record<string, any> | null} [options.values] The screen's own values as the person left it, when they return to
+ *   it (D-292): each one the screen still declares, of its type, starts there; the rest start as the screen says.
  */
 export function createScreenRuntime({
   slug, version, tables, screen, screens = null, screenKey, params, onEffects, onError, api = appsApi, visitor = null, functions = null, me = null, people = [],
-  readOnly = false
+  readOnly = false, values: leftWith = null
 }) {
   const state = reactive({});
   const startOf = (def) => def.default ?? (def.type === "double" ? 0 : def.type === "bool" ? false : "");
-  for (const [name, def] of Object.entries(screen.state || {})) state[name] = startOf(def);
+  for (const [name, def] of Object.entries(screen.state || {})) state[name] = keptValue(def, leftWith?.[name]) ?? startOf(def);
   const data = reactive({});
   const attention = reactive({});
   const loading = reactive(new Set(Object.keys(screen.data || {})));

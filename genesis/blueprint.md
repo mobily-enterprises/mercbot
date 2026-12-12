@@ -203,6 +203,7 @@ feed of every change: who made it, where, and what each value was before and aft
 ever deleted: records are marked obsolete and can come back. Renaming a field
 changes it everywhere; removing one shows first what it affects, keeps its data,
 and updates every app in one go. Earlier versions of an app can be restored.
+An app's screen the person goes Back or Up to comes back as they left it (what they picked, searched or chose), its records read again, so what changed meanwhile shows.
 Any bot can also make a view at once, with no publishing: live figures from the
 home's tables, such as a list, a total or a chart, that stay up to date while
 open. Every view is the whole home's from the moment it's saved, whichever chat

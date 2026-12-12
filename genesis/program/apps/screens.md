@@ -70,6 +70,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/appRecordParts.js`
 - `src/components/apps/appColours.js`
 - `src/components/apps/appScroll.js`
+- `src/components/apps/screenReturns.js`
 - `src/components/apps/useAppTrail.js`
 - `src/components/apps/useTopAppBar.js`
 - `src/components/apps/AppAskBot.vue`
@@ -200,6 +201,12 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   progress line shows once a move takes 300 ms. The page stays where it is meanwhile, then goes to the next screen's top,
   or, on the shell's Up, back to where the person was on it (the entry's `restoreScroll`, `appScroll.js`). A button whose `go` leaves the screen reads nothing again; any other
   reads its screen again quietly (`appRuntime.js` `run`), so no part flashes into a skeleton.
+- Returning to a screen (D-292): the frame keeps the values (`state`) of each screen it leaves, the list beside a detail
+  too, by screen and params (`screenReturns.js` `screenMemory`, `AppFrame.vue` `leaveShown`), and a move that returns
+  (Back or Forward through history, or the shell's Up, whose entry carries `restoreScroll`: `returns`) starts the screen
+  and its list pane with them (`returnedRuntime`, `createScreenRuntime`'s `values`, each of its declared type or else
+  its start, `keptValue`). Its data is read again with them, never kept, so what changed meanwhile shows as it is now. A
+  button's `go` and the navigation open a screen afresh; leaving the app or reloading forgets them.
 - Leaving (D-106, D-123, D-158, D-167): the app's navigation and live to draft replace the open history entry; a
   button's `go` pushes one, so the shell's Up and the browser's Back return along the app's screens. The shell's
   button first in the frame's bar (Mercbot's, outside the app's area) is, on the app's top level, the app's close (the
@@ -374,6 +381,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Proved by
 
+- `tests/client/screenReturns.vitest.js` (a screen returned to starts with its values and reads its data again with them; what no longer fits starts afresh; Back, Forward and Up return)
 - `tests/client/appTableSearchLeave.vitest.js` (a table search browses 300 ms after the last key, and nothing once its part has closed)
 - `tests/client/appEmbed.vitest.js`
 - `tests/client/practiceChanges.vitest.js`

@@ -11770,3 +11770,38 @@ seats the bot as the person, reading from its first hand-off's card; the card fo
 the last 30 messages; a person who may not add bots gets the card's refusal and nothing is seated; each refusal, with no
 card) and `tests/server/botRequestsBrief.integration.test.js` (still no chat history, summary or direct chat in a
 hand-off; no app's-bot note for a hand-off from an app's chat; a hand-off's second turn carries on in Mercbot's words).
+
+## D-292 — A screen returned to comes back as it was left, its data read again (the owner, 2026-12-12)
+
+*Amends D-161 and D-167: a move between an app's screens kept only the scroll on the shell's Up.*
+
+The owner, in the Shopping list's chat (12 Dec): on Shop run they picked Aldi and Farmer Jacks, walked Aldi, came back,
+and "both supermarkets are not selected". A screen's own values (`state`) started from their defaults each time the
+screen opened (`createScreenRuntime`), so Back and Up gave a fresh screen. The Builder worked round it by adding an "On
+this run" field to the Shops table, a visit's state stored as a fact about every shop, shared by the home and never
+reset; the owner: "platform should provide a way to go back more neatly", and of what the screen shows: "The person
+would have ticked item off -- so the contents of the page when going back would be *different*".
+
+- **Values, not contents.** The frame keeps the values of each screen it leaves, by screen and params
+  (`screenReturns.js` `screenMemory`), and gives them back when the person returns to it: a step through history (Back
+  or Forward) or the shell's Up, which carries JSKIT's `restoreScroll` (`returns`). The screen's data is read again
+  with them, never kept, so what changed meanwhile (a thing ticked off in the shop's walk, someone else's change) shows as
+  it is now.
+- **What no longer fits starts afresh.** A value the screen no longer declares, or not of its declared type, starts as
+  the screen says (`appRuntime.js` `keptValue`). A choice that now narrows a list to nothing is the empty filtered list
+  that offers to clear it (D-167, `clearFilters`).
+- **A screen opened afresh is fresh.** A button's `go` and the navigation (bar or rail) open a screen from its defaults,
+  as before; Material 3 restoring a destination on a navigation tap is not taken, so returning means Back or Up.
+- **Not across visits.** The values live in the open app's frame: leaving the app or reloading the page starts its
+  screens afresh. A value meant to outlast the visit (the shop the person is in today) is still a record.
+- The Builder's skill says so, and that a screen value is never kept in a table only to survive a move and back.
+
+- **The list beside a detail too.** On an expanded window a detail shows beside its list (D-170), the list's own
+  runtime: a move on from the detail (to its Edit) drops that list, so it is kept as it is left too, and a return to
+  the detail gives the list beside it its values back (`AppFrame.vue` `leaveShown`, `returnedRuntime`).
+
+Proved by `tests/client/screenReturns.vitest.js` (Shop run returned to with two shops picked asks its run again with
+them and shows the new answer, seen failing without the runtime's values; a value of another type or no longer declared
+starts afresh; the values by params, given back once; Back, Forward and Up return, a plain move doesn't). In Preview, Contacts with "Zed" in its search keeps it on Back and on Up from a contact, at 1280 (the
+list beside the contact, then on through Edit, Save and Up, the renamed contact listed) and at 390 (no list beside it),
+and opened afresh it is empty.

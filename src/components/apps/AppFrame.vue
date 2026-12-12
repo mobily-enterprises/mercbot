@@ -17,6 +17,7 @@ import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
+import { returns, screenMemory } from "@/components/apps/screenReturns.js";
 import { carriedEffects, createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
@@ -93,10 +94,14 @@ const CELEBRATION_MS = 2600;
 // bar says where it goes, so it never asks.
 const askingExit = ref(false);
 let popped = false;
+// A screen returned to (Back, Forward or the shell's Up) comes back with the values it was left with (D-292).
+const leftScreens = screenMemory();
+let returning = false;
 const stopListening = router.options.history.listen(() => {
   popped = true;
 });
 const stopForgetting = router.afterEach((to) => {
+  returning = returns({ popped, historyState: globalThis.window?.history?.state });
   popped = false;
   // An embedded app tells the page around it where it is, so it reopens there (D-185): its path inside the home.
   if (embed.mode === "panel") tellParent({ action: "at", slug: embed.slug, path: keptPath(to.path.replace(/^\/w\/[^/]+/u, ""), to.query) });
@@ -306,9 +311,22 @@ let opening = 0;
 // The screens still reading their first answers (openScreen), not yet on show.
 let stillOpening = [];
 /** A screen of the app as it runs, whose buttons' effects are its own. */
-function screenRuntime(key, params) {
-  const made = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: expandLines(definition.value.screens[key]), screens: definition.value.screens, screenKey: key, params, onEffects: (result) => carryOut(result, made), onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
+function screenRuntime(key, params, values = null) {
+  const made = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: expandLines(definition.value.screens[key]), screens: definition.value.screens, screenKey: key, params, onEffects: (result) => carryOut(result, made), onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [], values });
   return made;
+}
+/** A screen's runtime, with the values it was left with when this move returns to it (D-292). */
+const returnedRuntime = (key, params) => screenRuntime(key, params, returning ? leftScreens.returnTo(key, params) : null);
+/**
+ * The screen on show and the list beside it, but those `staying`, read nothing more, even what they were still waiting
+ * for, and are kept as they were left, so a return to them gives their values back (D-292).
+ */
+function leaveShown(staying = []) {
+  for (const [before, params] of [[runtime.value, shownParams.value], [paneRuntime.value, paneShownParams.value]]) {
+    if (!before || staying.includes(before)) continue;
+    leftScreens.leave(before.screenKey, params, before.state);
+    before.stop();
+  }
 }
 /**
  * Shows the screen the address names. `resized`: the window crossed the expanded width, and the screen on show stays the
@@ -320,7 +338,7 @@ async function openScreen({ resized = false } = {}) {
   stopFollowing?.();
   stopFollowing = null;
   if (!screen.value) {
-    runtime.value?.stop();
+    leaveShown();
     runtime.value = null;
     closePane();
     shownPage.value = screenKey.value;
@@ -333,8 +351,10 @@ async function openScreen({ resized = false } = {}) {
   // Up from a detail to the list beside it shows that list's own runtime, as it is: nothing reads again (D-161).
   const same = resized && runtime.value?.screenKey === key && JSON.stringify(shownParams.value || {}) === JSON.stringify(params || {}) ? runtime.value : null;
   const kept = same || paneShowing(key, params);
-  const next = kept || screenRuntime(key, params);
+  // Returned to, the screen and the list beside it start with the values they were left with (`returnedRuntime`).
+  const next = kept || returnedRuntime(key, params);
   const pane = paneFor(key, params);
+  returning = false;
   stillOpening = [kept ? null : next, pane?.fresh ? pane.made : null].filter(Boolean);
   switching.value = Boolean(runtime.value);
   await Promise.all([kept ? null : next.loadAll(), pane?.fresh ? pane.made.loadAll() : null]);
@@ -344,8 +364,9 @@ async function openScreen({ resized = false } = {}) {
     return;
   }
   stillOpening = [];
-  // The screens before these read nothing more, even what they were still waiting for.
-  for (const before of [runtime.value, paneRuntime.value]) if (before && before !== next && before !== pane?.made) before.stop();
+  // The screens before these read nothing more, even what they were still waiting for, and are kept as they were left,
+  // the list beside a detail too (D-292).
+  leaveShown([next, pane?.made]);
   if (paneRuntime.value === next) showPane(null);
   showPane(pane);
   runtime.value = next;
@@ -479,7 +500,7 @@ const {
   navKind,
   trail: trailKeys,
   scope: frameScope,
-  create: screenRuntime
+  create: returnedRuntime
 });
 useLiveData(computed(() => paneRuntime.value), shownNow);
 // Kept open, its app's new live version (D-202, amended 2026-12-07): it reloads in place at the same screen; while
