@@ -11,9 +11,9 @@
     "./preview-identity": "./src/server/previewIdentity.js"
   },
   "dependencies": {
-    "@jskit-ai/auth-provider-local-core": "0.2.80",
+    "@jskit-ai/auth-provider-local-core": "0.2.81",
     "@jskit-ai/kernel": "0.2.56",
-    "@jskit-ai/resource-runtime": "0.2.86",
+    "@jskit-ai/resource-runtime": "0.2.87",
     "@local/account": "0.1.0"
   },
   "jskit": {
