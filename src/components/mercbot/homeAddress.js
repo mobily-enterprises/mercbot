@@ -25,12 +25,12 @@ export function toHomeSlug(typed) {
  * @param {Array<{ slug: string }>} homes the person's homes
  */
 export function homeSlugProblem(slug, homes) {
-  if (!slug) return "A home needs an address: use letters or numbers.";
-  return homes.some((home) => home.slug === slug) ? "You already have a home at this address." : "";
+  if (!slug) return "A home needs a web address: use letters or numbers.";
+  return homes.some((home) => home.slug === slug) ? "You already have a home at this web address." : "";
 }
 
 /** Said in place when another home, anyone's, has the address asked for. */
-export const ADDRESS_TAKEN = "Another home has this address: choose another.";
+export const ADDRESS_TAKEN = "Another home has this web address: choose another.";
 
-/** The full address a home at `slug` opens at, on this copy. */
-export const homeAddressOf = (slug) => `${globalThis.location?.origin || ""}/w/${slug}`;
+/** Where every home's web address starts on this copy, as people read it: its host and /w/, without https://. */
+export const homeAddressStart = () => `${globalThis.location?.host || ""}/w/`;

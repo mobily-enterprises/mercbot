@@ -12452,6 +12452,8 @@ Proved by `tests/server/welcomeChat.integration.test.js`, `tests/server/everyone
 
 ## D-295 — A home's address is chosen when it's made and never changes; the first home is the person's to make (the owner, 2026-12-12)
 
+*Amended by D-303 (2026-12-14): the field reads **Web address**, and the address it makes shows on a line of its own.*
+
 *Amends D-36 (a first home made as Mercbot opens) and D-109 (New home asks only the name). D-103 is unchanged: the
 name stays renamable.*
 
@@ -12638,3 +12640,19 @@ refuses a plain v-menu of list rows and a menu row without a menu role; `tests/e
 menu by keyboard alone; each menu's client test checks its roles, name and keys. Reasons: one pattern a screen reader
 and a keyboard meet the same way everywhere; Vuetify reused rather than replaced; the guard keeps a new screen from
 adding a list again. See `docs/ui-style.md` section 10, "Menus".
+
+## D-303 — A new home's field is its web address, shown on a line of its own (the owner, 2026-12-14)
+
+*Amends D-295's field.*
+
+The owner, of the first-home screen: the line under the field "appears in two lines" ("Your home will be at https://…"),
+and "Not 'address', this sounds like a postal address".
+
+- **"Web address"** (`MercbotHomeAddress.vue`, `homeAddress.js`, the first-home screen and New home): the field's label,
+  the warning ("**This web address can't be changed later.**"), the lead and every refusal say web address.
+- **The address on a line of its own**, under the field once something is typed: this copy's host and `/w/`, without
+  `https://`, then the part typed in bold (`<host>/w/`**the-smiths**). It never wraps: on a long host the host gives
+  way to an ellipsis first, and the typed part only when the host has no room left (the field shows it whole). Before anything is typed the field's hint gives the rules.
+
+Proved by `tests/client/firstHome.vitest.js`, `tests/client/settingsStates.vitest.js` and `tests/e2e/new-home.spec.ts`
+(the line is one line high).

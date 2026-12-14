@@ -327,9 +327,10 @@ describe("New home", () => {
   // be for good, and is the one asked for; one of the person's homes has refused in place, and one JSKIT moved said.
   it("asks the home's address, saying in bold that it can't be changed", async () => {
     const { html, text } = await place(MercbotNewHomeDialog, { open: true }, (setup) => { setup.name = "The Smiths"; setup.address = "the-smiths"; });
-    expect(html).toMatch(/<label class="v-label v-field-label[^"]*"[^>]*for="mb-newhome-address">(?:<!--[^>]*-->)*Address(?:<!--[^>]*-->)*<\/label>/u);
-    expect(text).toContain("Your home will be at /w/the-smiths");
-    expect(html).toMatch(/<p class="mb-home-address__warning"><i [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This address can't be changed later\.<\/strong><\/p>/u);
+    expect(html).toMatch(/<label class="v-label v-field-label[^"]*"[^>]*for="mb-newhome-address">(?:<!--[^>]*-->)*Web address(?:<!--[^>]*-->)*<\/label>/u);
+    expect(html).toMatch(/<p class="mb-home-address__where"><span class="mb-home-address__start">\/w\/<\/span><strong>the-smiths<\/strong><\/p>/u);
+    expect(text).not.toContain("Your home will be at");
+    expect(html).toMatch(/<p class="mb-home-address__warning"><i [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This web address can't be changed later\.<\/strong><\/p>/u);
   });
 
   it("makes the address follow the name until the person types one of their own", async () => {
@@ -365,7 +366,7 @@ describe("New home", () => {
       state.address = "smiths";
       await state.createHome();
     });
-    expect([setup.addressProblem, setup.problem, text.includes("You already have a home at this address.")]).toEqual(["You already have a home at this address.", "", true]);
+    expect([setup.addressProblem, setup.problem, text.includes("You already have a home at this web address.")]).toEqual(["You already have a home at this web address.", "", true]);
   });
 
   it("refuses an address another home anywhere has, in place, making nothing", async () => {
@@ -377,7 +378,7 @@ describe("New home", () => {
       await state.createHome();
     });
     api.taken = [];
-    expect([setup.addressProblem, setup.problem]).toEqual(["Another home has this address: choose another.", ""]);
+    expect([setup.addressProblem, setup.problem]).toEqual(["Another home has this web address: choose another.", ""]);
   });
 
   it("says the address the home got when another home had the one asked for, with Go to home", async () => {
@@ -387,7 +388,7 @@ describe("New home", () => {
       setup.address = "smiths";
       await setup.createHome();
     });
-    expect(text).toContain("Another home has that address, so yours is at /w/smiths-2.");
+    expect(text).toContain("Another home has that web address, so yours is at /w/smiths-2.");
     expect([buttonNamed(html, "Go to home") !== null, buttonNamed(html, "Cancel")]).toEqual([true, null]);
   });
 

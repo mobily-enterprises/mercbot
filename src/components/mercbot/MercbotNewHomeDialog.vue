@@ -3,7 +3,7 @@ import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { saidByServer } from "./accountApi.js";
-import { ADDRESS_TAKEN, homeAddressOf, homeSlugProblem, toHomeSlug } from "./homeAddress.js";
+import { ADDRESS_TAKEN, homeAddressStart, homeSlugProblem, toHomeSlug } from "./homeAddress.js";
 import { HOME_NAME_MAX, useHomes } from "./homesApi.js";
 import MercbotHomeAddress from "./MercbotHomeAddress.vue";
 import MercbotPill from "./MercbotPill.vue";
@@ -126,7 +126,7 @@ async function createHome() {
           </div>
         </div>
         <p v-if="moved" class="mb-newhome__moved" role="status">
-          Another home has that address, so yours is at {{ homeAddressOf(moved.slug) }}.
+          Another home has that web address, so yours is at {{ homeAddressStart() }}{{ moved.slug }}.
         </p>
         <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
         <div class="mb-ctemp__foot">

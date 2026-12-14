@@ -63,9 +63,9 @@ test("New home asks only the name and the address, and the new home opens on the
   await expect(create).toBeEnabled();
   // The address follows the name, as JSKIT keeps it, said in bold to be for good (D-295).
   const wanted = homeName.toLowerCase().replace(" ", "-");
-  await expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue(wanted);
-  await expect(dialog.getByText(`Your home will be at ${new URL(page.url()).origin}/w/${wanted}`, { exact: true })).toBeVisible();
-  const forGood = dialog.getByText("This address can't be changed later.", { exact: true });
+  await expect(dialog.getByRole("textbox", { name: "Web address" })).toHaveValue(wanted);
+  await expect(dialog.locator(".mb-home-address__where")).toHaveText(`${new URL(page.url()).host}/w/${wanted}`);
+  const forGood = dialog.getByText("This web address can't be changed later.", { exact: true });
   await expect(forGood).toBeVisible();
   await expect(forGood).toHaveCSS("font-weight", "600");
   // At a phone's width the dialog fills the screen (harness.ts shots: its check runs there, pictures or not).
@@ -125,14 +125,17 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
     await knex.destroy();
   });
   const screen = await startWithNoHome();
-  const address = screen.getByRole("textbox", { name: "Address" });
+  const address = screen.getByRole("textbox", { name: "Web address" });
   await expect(address, "the address has the keyboard").toBeFocused();
-  const forGood = screen.getByText("This address can't be changed later.", { exact: true });
+  const forGood = screen.getByText("This web address can't be changed later.", { exact: true });
   await expect(forGood).toBeVisible();
   await expect(forGood).toHaveCSS("font-weight", "600");
   await address.fill(`First ${stamp}`);
-  const origin = new URL(page.url()).origin;
-  await expect(screen.getByText(`Your home will be at ${origin}/w/${wanted}`, { exact: true })).toBeVisible();
+  // The web address on a line of its own, without https://, the typed part in bold.
+  const where = screen.locator(".mb-home-address__where");
+  await expect(where).toHaveText(`${new URL(page.url()).host}/w/${wanted}`);
+  await expect(where.locator("strong")).toHaveText(wanted);
+  expect(await where.evaluate((line) => line.getBoundingClientRect().height <= Number.parseFloat(getComputedStyle(line).lineHeight) + 1), "one line").toBe(true);
   await screen.getByRole("textbox", { name: "Home name" }).fill(`First ${stamp}`);
   await shots(page, testInfo, "first-home", () => expect(screen.getByRole("button", { name: "Create home", exact: true })).toBeVisible());
   expect(await create(screen)).toBe(wanted);
@@ -142,12 +145,12 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
 
   // The same address again: the screen says it's taken, in place, and makes nothing.
   const again = await startWithNoHome();
-  await again.getByRole("textbox", { name: "Address" }).fill(wanted);
+  await again.getByRole("textbox", { name: "Web address" }).fill(wanted);
   await again.getByRole("textbox", { name: "Home name" }).fill(`Second ${stamp}`);
   const asked = answered(page, "GET", `/api/home-addresses/${wanted}`);
   await again.getByRole("button", { name: "Create home", exact: true }).click();
   expect(await (await asked).json()).toEqual({ slug: wanted, free: false });
-  await expect(again.getByText("Another home has this address: choose another.", { exact: true })).toBeVisible();
+  await expect(again.getByText("Another home has this web address: choose another.", { exact: true })).toBeVisible();
   await expect(page, "nothing is made").toHaveURL(`${origin}/`);
   expect(await knex("workspaces").where({ slug: `${wanted}-2` }).count({ n: "*" })).toEqual([{ n: "0" }]);
 });

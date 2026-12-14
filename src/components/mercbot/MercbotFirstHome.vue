@@ -1,7 +1,7 @@
 <script setup>
 import { ref, shallowRef, watch } from "vue";
 import { saidByServer } from "./accountApi.js";
-import { ADDRESS_TAKEN, homeAddressOf, homeSlugProblem, toHomeSlug } from "./homeAddress.js";
+import { ADDRESS_TAKEN, homeAddressStart, homeSlugProblem, toHomeSlug } from "./homeAddress.js";
 import { HOME_NAME_MAX, homeNameProblem, useHomes } from "./homesApi.js";
 import MercbotHomeAddress from "./MercbotHomeAddress.vue";
 import MercbotPill from "./MercbotPill.vue";
@@ -58,7 +58,7 @@ async function make() {
   <main class="mb-first-home">
     <form class="mb-first-home__stage" @submit.prevent="make">
       <h1 class="mb-first-home__title">Make your home</h1>
-      <p class="mb-first-home__lead">Your home is where you and your bots work. First, choose its address.</p>
+      <p class="mb-first-home__lead">Your home is where you and your bots work. First, choose its web address.</p>
       <MercbotHomeAddress id="mb-first-home-address" autofocus v-model="address" :problem="addressProblem" :readonly="Boolean(moved)" />
       <v-text-field
         id="mb-first-home-name"
@@ -75,7 +75,7 @@ async function make() {
         variant="outlined" density="comfortable"
       />
       <p v-if="moved" class="mb-first-home__moved" role="status">
-        Another home has that address, so yours is at {{ homeAddressOf(moved.slug) }}.
+        Another home has that web address, so yours is at {{ homeAddressStart() }}{{ moved.slug }}.
       </p>
       <p v-if="problem" class="mb-first-home__problem" role="alert">{{ problem }}</p>
       <MercbotPill type="submit" tone="dark" class="mb-first-home__button" :aria-disabled="busy ? 'true' : undefined">

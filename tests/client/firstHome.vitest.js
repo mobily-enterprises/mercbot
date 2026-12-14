@@ -37,16 +37,18 @@ describe("a person's first home", () => {
     const { html, text } = await screen();
     expect(textOf(html.match(/<h1[^>]*>[\s\S]*?<\/h1>/u)[0])).toBe("Make your home");
     const labels = [...html.matchAll(/<label class="v-label v-field-label[^"]*"[^>]*for="([^"]+)">(?:<!--[^>]*-->)*([^<]+)/gu)].map(([, id, words]) => [id, words]);
-    expect(labels).toEqual([["mb-first-home-address", "Address"], ["mb-first-home-name", "Home name"]]);
-    expect(html).toMatch(/<p class="mb-home-address__warning"><i class="[^"]*" [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This address can't be changed later\.<\/strong><\/p>/u);
+    expect(labels).toEqual([["mb-first-home-address", "Web address"], ["mb-first-home-name", "Home name"]]);
+    expect(html).toMatch(/<p class="mb-home-address__warning"><i class="[^"]*" [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This web address can't be changed later\.<\/strong><\/p>/u);
     expect(text).toContain("Use lowercase letters, numbers and hyphens.");
     expect(text).toContain("You can rename it any time in Settings.");
     expect(buttonNamed(html, "Create home")).toEqual({ type: "submit", class: "mb-set-pill mb-set-pill--dark mb-first-home__button" });
   });
 
-  it("shows the address it will be as JSKIT keeps it, while it's typed", async () => {
-    const { text } = await screen(typed("  The Smiths' HOME!! ", ""));
-    expect(text).toContain("Your home will be at /w/the-smiths-home");
+  it("shows the web address it will be as JSKIT keeps it, while it's typed, on a line of its own with the typed part in bold", async () => {
+    const { html, text } = await screen(typed("  The Smiths' HOME!! ", ""));
+    // Without https://: this copy's host (none in a test), /w/, then what was typed, in bold.
+    expect(html).toMatch(/<p class="mb-home-address__where"><span class="mb-home-address__start">\/w\/<\/span><strong>the-smiths-home<\/strong><\/p>/u);
+    expect(text).not.toContain("Use lowercase letters, numbers and hyphens.");
     expect(toHomeSlug(`${"a".repeat(47)} b`), "cut at 48, never ending in a hyphen").toBe("a".repeat(47));
     expect(toHomeSlug("--- !!! ---")).toBe("");
   });
@@ -64,7 +66,7 @@ describe("a person's first home", () => {
       typed(" !!! ", "Smith family")(setup);
       await setup.make();
     });
-    expect([text.includes("A home needs an address: use letters or numbers."), asked]).toEqual([true, []]);
+    expect([text.includes("A home needs a web address: use letters or numbers."), asked]).toEqual([true, []]);
   });
 
   it("refuses an address one of the person's homes has, in place, before making anything", async () => {
@@ -72,7 +74,7 @@ describe("a person's first home", () => {
       typed("Smiths", "Smith family")(state);
       await state.make();
     }, { homes: [{ slug: "smiths" }] });
-    expect([setup.addressProblem, asked]).toEqual(["You already have a home at this address.", []]);
+    expect([setup.addressProblem, asked]).toEqual(["You already have a home at this web address.", []]);
   });
 
   it("refuses an address another home anywhere has, in place, before making anything", async () => {
@@ -80,7 +82,7 @@ describe("a person's first home", () => {
       typed("Smiths", "Smith family")(state);
       await state.make();
     }, { taken: ["smiths"] });
-    expect([setup.addressProblem, asked, made]).toEqual(["Another home has this address: choose another.", [], []]);
+    expect([setup.addressProblem, asked, made]).toEqual(["Another home has this web address: choose another.", [], []]);
   });
 
   it("refuses an empty name in place, and makes nothing", async () => {
@@ -98,7 +100,7 @@ describe("a person's first home", () => {
       await setup.make();
     }, { answer });
     expect(made).toEqual([]);
-    expect(text).toContain("Another home has that address, so yours is at /w/smiths-2.");
+    expect(text).toContain("Another home has that web address, so yours is at /w/smiths-2.");
     expect(buttonNamed(html, "Go to home")).not.toBe(null);
 
     const went = await screen(async (setup) => {
