@@ -1,0 +1,141 @@
+import { defineComponent, h, reactive, shallowRef } from "vue";
+import { matchedRouteKey, routeLocationKey, routerKey } from "vue-router";
+import { describe, expect, it, vi } from "vitest";
+import { pressOf, renderedWithPresses } from "./ssrPresses.js";
+import { wordsIn } from "./ssrRendered.js";
+
+// Your account (/account and /account/<section>): Mercbot's own bar, titled Your account, over JSKIT's account settings,
+// whose sections are the `settings.sections` placements, so another part adds one by placing it; the list beside the open
+// section on a wide window, the list then a section on a phone. The way back to the homes is the bar's Up arrow, to
+// Mercbot's start (which opens the home the person used last, or their first), and beside the open section on a wide
+// window, where the list's pane already shows and Up has nothing to return to, the bar's Done, to the start as well.
+// Stand-ins: the router, the shell's navigation (which takes Up to its target and holds the page's title), the
+// placements and the settings' runtime (Mia Rossi's account, read already), each given where JSKIT finds it.
+vi.mock("../../node_modules/@jskit-ai/users-web/src/client/composables/useAccountSettingsRuntime.js", async () => {
+  const { computed, reactive: reactiveValue, ref } = await import("vue");
+  return {
+    useAccountSettingsRuntime: () => ({
+      backNavigationTarget: computed(() => ({ href: "/", sameOrigin: true })),
+      hasUnsavedEdits: ref(false),
+      discardEdits: () => {},
+      account: { saved: reactiveValue({ displayName: "Mia Rossi", email: "mia@example.com" }), initials: ref("MR") },
+      loadingSettings: ref(false),
+      refreshingSettings: ref(false),
+      settingsLoadError: ref(""),
+      refreshSettings: () => {},
+      profile: { avatar: reactiveValue({ effectiveUrl: "" }) }
+    })
+  };
+});
+
+const { default: MercbotAccountPage } = await import("../../src/components/account/MercbotAccountPage.vue");
+
+/** A section's form, drawn as its words. */
+const form = (words) => defineComponent({ name: "SectionForm", render: () => h("p", { class: "section-form" }, words) });
+// Mercbot's own sections (src/placement.js) and Security, which another part places.
+const PLACED = [
+  { id: "users.account.settings.profile", order: 100, component: form("Profile form"), props: { value: "profile", title: "Profile" } },
+  { id: "users.account.settings.preferences", order: 200, component: form("Preferences form"), props: { value: "preferences", title: "Preferences" } },
+  { id: "another.part.security", order: 300, component: form("Security form"), props: { value: "security", title: "Security" } }
+];
+// The two surfaces the page leads to, as config/public.js declares them: Mercbot's start at "/" and the account's.
+const CONTEXT = { surfaceConfig: { defaultSurfaceId: "start", surfacesById: { start: { id: "start", pagesRoot: "" }, account: { id: "account", pagesRoot: "account" } } } };
+const placements = {
+  getRevision: () => 0,
+  subscribe: () => () => {},
+  getContext: () => CONTEXT,
+  setContext: () => CONTEXT,
+  isContextPending: () => false,
+  getPlacements: ({ target }) => (target === "account-settings:sections" ? PLACED : [])
+};
+
+// The list's page declares Mercbot's start as its parent, and a section's page the list (src/pages/account).
+const LIST = [{ meta: { jskit: { title: "Your account", parent: { surface: "start", path: "/" } } } }];
+const SECTION = [{ meta: { jskit: { title: "Your account", parent: "/" } } }];
+
+/**
+ * The page at /account/`section` (the list's page with none), on a window `width` wide; `besideList` when the shell
+ * holds the list's pane in view beside the open section, as a wide window's does once the page shows. Its HTML, what it
+ * drew, where Up went and the title the page gave the shell.
+ */
+async function opened({ section = "", width, besideList = false }) {
+  const route = reactive({ path: section ? `/account/${section}` : "/account", params: section ? { section } : {}, query: {}, matched: section ? SECTION : LIST });
+  const went = [];
+  const title = shallowRef(null);
+  const navigation = {
+    trail: shallowRef([]),
+    pageTitleSource: title,
+    pageClose: shallowRef(null),
+    visibleParentPanes: shallowRef(besideList ? 1 : 0),
+    up: async (target) => { went.push(target); },
+    finish: async () => {},
+    pageUnavailable: () => false,
+    setPageTitle: (source) => { title.value = source; return () => {}; },
+    setPageClose: () => () => {},
+    showParentPane: () => () => {},
+    attachShell: () => () => {}
+  };
+  const page = await renderedWithPresses(MercbotAccountPage, {}, {
+    clientWidth: width,
+    provide: {
+      [routerKey]: { push: async () => {}, replace: async () => {} },
+      [routeLocationKey]: route,
+      [matchedRouteKey]: { value: { leaveGuards: new Set(), updateGuards: new Set() } },
+      "jskit.shell-web.runtime.web-placement.client": placements,
+      "jskit.shell-web.runtime.navigation.client": navigation
+    }
+  });
+  return { ...page, went, title: typeof title.value === "function" ? title.value() : "" };
+}
+
+const listed = (html) => wordsIn(html, /id="settings-section-[a-z-]+-title"/u);
+const forms = (html) => wordsIn(html, /class="section-form"/u);
+/** Whether the list's pane shows (a pane out of view is display: none). */
+const listShows = (html) => !/<section class="shell-list-detail__list" style="display:none;"/u.test(html);
+
+describe("Your account", () => {
+  it("is titled Your account in Mercbot's own bar", async () => {
+    const { html } = await opened({ width: 1280 });
+    expect(wordsIn(html, /<header class="mb-account-page__bar"/u)).toEqual(["Your account"]);
+  });
+
+  it("lists its sections as they are placed, one another part places among them", async () => {
+    const { html } = await opened({ width: 1280 });
+    expect(listed(html)).toEqual(["Profile", "Preferences", "Security"]);
+  });
+
+  it("shows the open section beside the list on a wide window", async () => {
+    const { html } = await opened({ section: "preferences", width: 1280, besideList: true });
+    expect([listShows(html), listed(html), forms(html)]).toEqual([true, ["Profile", "Preferences", "Security"], ["Preferences form"]]);
+  });
+
+  it("shows the list alone on a phone, with no section open", async () => {
+    const { html } = await opened({ width: 390 });
+    expect([listShows(html), listed(html), forms(html)]).toEqual([true, ["Profile", "Preferences", "Security"], []]);
+  });
+
+  it("shows a section alone on a phone, without the list, titled by the section", async () => {
+    const { html, title } = await opened({ section: "security", width: 390 });
+    expect([forms(html), listShows(html), title]).toEqual([["Security form"], false, "Security"]);
+  });
+});
+
+describe("the way back from Your account", () => {
+  it("is the bar's Up arrow on a phone, to Mercbot's start, which opens the person's home", async () => {
+    const { drawn, went } = await opened({ width: 390 });
+    await pressOf(drawn, "VBtn", "Back")();
+    expect(went).toEqual(["/"]);
+  });
+
+  it("is the bar's Up arrow from a section alone on a phone, to the list", async () => {
+    const { drawn, went } = await opened({ section: "security", width: 390 });
+    await pressOf(drawn, "VBtn", "Back")();
+    expect(went).toEqual(["/account"]);
+  });
+
+  it("is the bar's Done beside the open section on a wide window, to Mercbot's start, with no Up arrow", async () => {
+    const { drawn, html } = await opened({ section: "preferences", width: 1280, besideList: true });
+    const done = drawn.filter((each) => each.name === "ShellPageAction").map((each) => [each.props.label, each.props.to]);
+    expect([done, html.includes('data-testid="jskit-shell-back"')]).toEqual([[["Done", "/"]], false]);
+  });
+});

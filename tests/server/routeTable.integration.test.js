@@ -54,7 +54,11 @@ const PUBLIC = Object.freeze([
   "POST /api/password/reset",
   "POST /api/register",
   "POST /api/register/confirm",
+  // A sign-up's confirmation by its emailed code (JSKIT 0.2.204, auth-web, public): the waiting tab's own registration,
+  // told only to the browser that made it, and what a link's own code says about the registration it was sent for.
+  "POST /api/register/confirmation/inspect",
   "POST /api/register/confirmation/resend",
+  "POST /api/register/confirmation/status",
   "POST /api/session/app/native-nonce",
   "POST /api/session/app/native-sign-in",
   "POST /api/session/app/refresh",

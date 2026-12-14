@@ -377,7 +377,7 @@ Settings → Permissions holds the auto-review switch and the Always ask and All
 deletes it at once, said in the snackbar ("Deleted the rule “<rule>” from <list>.") with Undo, which adds it back; a rule the
 server refuses keeps its words in the field, to put right or try again, and rules that didn't load say so with Try
 again.
-Settings' on/off switches are `MercbotSwitch.vue`. One disabled, for good or while its change saves (Notifications on
+Settings' on/off switches are `MercbotSwitch.vue`. One disabled, for good or while its change saves (Your account's Notifications on
 this device, Auto-review), reads as disabled (`aria-disabled`), looks it and ignores
 clicks, Space and Enter, but keeps the keyboard's focus: the disabled attribute would drop it to the page at once, so
 Tab would start over from there (`tests/client/mercbotSwitch.vitest.js`, `installed-app.spec.ts` notifications).
@@ -412,7 +412,7 @@ About shows the version and build date from the build (a reproducible build's fr
 saying so, or in place when the browser won't copy.
 
 Settings is a 900×655 window over the app, with a section
-list on the left (General, Notifications, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
+list on the left, the home's sections only (General, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
 Mercbot account, About; `settingsSections.js`, with a copy's own sections in their place) and grouped
 cards on the right. Every control applies at once. Its dropdowns (`MercbotSettingsSelect.vue`) work by keyboard as a
 listbox: the arrows, Home and End move, Enter and Space choose, Escape closes without choosing, and focus goes back to
@@ -420,15 +420,17 @@ the button; a search in one that matches nothing says "Nothing matches “<typed
 the server's words, else the section's own sentence (`accountApi.js` `saidByServer`, D-220), and a button that starts
 work (a copy's General action, Home name's Save, a Permissions rule's Add or delete, Reset, a Vault save) is pending
 while it runs, keeping its focus, and sends once. Ctrl+, and the menu's Settings
-open General; the palette's section commands (found by their titles and by what's in them: notifications, passwords,
-budget…) and See spending open their section. A section a copy adds for some people (`settingsSections` with `visible`)
+open General; the palette's section commands (found by their titles and by what's in them: passwords, budget…) and
+See spending open their section. What is the person's own (their profile, their homes, their notifications) is on Your
+account (`genesis/program/accounts/settings.md`), which the menu's Your account, General's Your account and the
+palette's Your account (found by "notifications" too) open. A section a copy adds for some people (`settingsSections` with `visible`)
 opens by name, by `?settings=<value>` and from the palette (which asks the first time it opens) when its `visible()`
 answers yes, and All settings when it answers no or fails (`useShellDialogs.js`, D-226's 2026-12-07 amendment). Beside each section's title, Help opens its heading of the help's
 Settings and notifications page in a tab of its own (`settingsSections.js` `helpFor`). The palette also offers the
 Help centre and each of the person's homes ("Home: <name>", which opens it).
 ×, Escape or a click outside closes it. The sections:
-- **General:** the account (name, email with copy, Account details to the JSKIT
-  account page, and the actions a copy built on Mercbot adds, `extensions.js`
+- **General:** the account (name, email with copy, Your account to the person's own
+  page, and the actions a copy built on Mercbot adds, `extensions.js`
   `generalActions`, each `{ title, confirm, run }`, such as Sign out, calling `run` once the person confirms when it
   has a `confirm`);
   Theme (saved to the account); Accent,

@@ -120,11 +120,11 @@ const onePage = (name: string, address: string, shown: (page: Page) => Locator):
   }]
 });
 
-// Settings' sections in pairs, the last three short ones together, each opened at its first section by its link and the
+// Settings' sections in pairs (Permissions alone), the last three short ones together, each opened at its first section by its link and the
 // rest picked from the list.
 const SETTINGS_GROUPS = [
-  [["general", "General"], ["notifications", "Notifications"]],
-  [["computer", "Computer"], ["permissions", "Permissions"]],
+  [["general", "General"], ["computer", "Computer"]],
+  [["permissions", "Permissions"]],
   [["files", "Files"], ["templates", "Templates"]],
   [["main-bot", "Main bot and Builder"], ["common-knowledge", "Bots' common knowledge"]],
   [["recurring-tasks", "Recurring tasks"], ["vault", "Vault"]],
@@ -255,20 +255,20 @@ const GROUPS: Group[] = [
   // Settings, each section from its list, as a person opens them.
   ...SETTINGS_GROUPS.map((sections) => settingsGroup(`Settings from ${sections[0][1]} to ${sections.at(-1)![1]}`, sections)),
   {
-    // Account settings from Settings' General's Account details, as a person opens it, and each of its sections from the
+    // Your account from Settings' General's Your account, as a person opens it, and each of its sections from the
     // page's list.
-    name: "account settings",
+    name: "your account",
     screens: [
       {
-        name: "Account settings",
+        name: "Your account",
         open: async (page) => {
           await openSettings(page, "general");
-          await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Account details", exact: true }).click({ timeout: 10_000 });
+          await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Your account", exact: true }).click({ timeout: 10_000 });
           await expect(page).toHaveURL(/\/account(?:[?#].*)?$/u);
         }
       },
-      ...[["Profile", "profile"], ["Preferences", "preferences"]]
-        .map(([section, path]): Screen => ({ name: `Account settings: ${section}`, open: (page) => accountSection(page, section, path) }))
+      ...[["Profile", "profile"], ["Your homes", "homes"], ["Preferences", "preferences"], ["Notifications", "notifications"]]
+        .map(([section, path]): Screen => ({ name: `Your account: ${section}`, open: (page) => accountSection(page, section, path) }))
     ]
   },
   {

@@ -52,7 +52,7 @@ No. Logins saved in the vault, and anything you type into a secure sign-in form,
 
 ## How much does Mercbot cost?
 
-Mercbot has no plans or subscriptions. What your bots' work costs is what the AI providers bill for it: their AI calls and pictures. The time chats' computers are awake and bots' commands run is counted too, at no cost. **Settings** → **Spending** shows what it came to.
+What your bots' work costs is what the AI providers bill for it: their AI calls and pictures. The time chats' computers are awake and bots' commands run is counted too, at no cost. **Settings** → **Spending** shows what it came to.
 
 ## What does Spending show?
 
@@ -92,7 +92,7 @@ Yes. Press Ctrl+/ for the full list. Ctrl+K opens search, which finds chats, peo
 
 ## How do I change my name or picture?
 
-Open **Settings** → **General** and choose **Account details**. There you can change your display name and profile picture. Your email address can't be changed there.
+Open **Your account** from the account menu and choose **Profile**. There you can change your display name and profile picture. Your email address can't be changed there.
 
 ## Can a bot have its own email address, or work in Slack, WhatsApp or Telegram?
 

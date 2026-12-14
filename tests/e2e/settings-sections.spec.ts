@@ -40,7 +40,6 @@ test("a home's owner gets Mercbot's own Settings sections, and General has no Si
   // of their own after Templates (D-119), and so does every recurring task in the home (D-132).
   await expect(sections.getByRole("button")).toHaveText([
     "General",
-    "Notifications",
     "Computer",
     "Permissions",
     "Files",
@@ -54,9 +53,9 @@ test("a home's owner gets Mercbot's own Settings sections, and General has no Si
     "Mercbot account",
     "About"
   ]);
-  // Nobody signs in to or out of a person's own copy (D-81): General has no Sign out.
+  // Nobody signs in to or out of a person's own copy (D-81): General has no Sign out, and leads to Your account.
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("button", { name: "Account details" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Your account" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Sign out" })).toHaveCount(0);
 
   // Main bot and Builder: both rows, which the home's owner may change (no line saying only owners and admins can).

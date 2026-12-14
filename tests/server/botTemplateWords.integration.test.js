@@ -15,10 +15,10 @@ after(() => knex.destroy());
 
 // What Pantry's template says it does, after its greeting's "Hi {firstName}, I'm Pantry.".
 const PANTRY_DOES = "I plan the week's dinners and write the shopping list, grouped by aisle. Tell me what you need, for example \"plan dinners for this week\", \"what can I make with chicken and rice?\" or \"we're vegetarian on Mondays\".";
-// The coach template's newest change (bot-templates/coach.json).
+// The coach template's newest change (bot-templates/coach.json), after one of 2026-12-02.
 const COACH_CHANGE = Object.freeze({
-  date: "2026-12-02",
-  text: "Introduces itself and gets to work on what you ask: no setup questions first. It asks only what it must know, when it needs it."
+  date: "2026-12-14",
+  text: "Keeps what it learns in its own notes, shown on its card, instead of a notes file in the chat."
 });
 
 test("a person whose name is only their email's handle is greeted by no name", async (context) => {
@@ -46,14 +46,14 @@ test("a bot's Instructions show its library template's newest change made after 
 test("a bot's Instructions show its library template's change made the day it started on it", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { as, bot } = await seedHome(knex, context);
-  const coach = await bot("Coach", { library_template: "coach", template_since: "2026-12-02T18:00:00Z" });
+  const coach = await bot("Coach", { library_template: "coach", template_since: "2026-12-14T18:00:00Z" });
   assert.deepEqual((await kit.templates.instructionsOf(coach, as("anna"))).template.changed, COACH_CHANGE);
 });
 
 test("a bot's Instructions show no change of its library template made before it started on it", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { as, bot } = await seedHome(knex, context);
-  const coach = await bot("Coach", { library_template: "coach", template_since: "2026-12-03T09:00:00Z" });
+  const coach = await bot("Coach", { library_template: "coach", template_since: "2026-12-15T09:00:00Z" });
   assert.equal((await kit.templates.instructionsOf(coach, as("anna"))).template.changed, null);
 });
 

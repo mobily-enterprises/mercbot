@@ -10,7 +10,7 @@ import MercbotPill from "./MercbotPill.vue";
 import { useReturnFocus } from "./useReturnFocus.js";
 import { usePhone } from "./usePhone.js";
 
-// New home (D-36), from the home switcher: only the home's name (D-109) and its address (D-295), which follows the name
+// New home (D-36), from the home switcher and Your account → Your homes: only the home's name (D-109) and its address (D-295), which follows the name
 // as it's typed until the person types one of their own, and is said to be for good. An address one of their homes has
 // is refused in place; one another home has gets JSKIT's "-2", which the dialog says before going on. Create home makes
 // the home and goes there, where it starts with just Mercbot, whose welcome chat offers bots to start with, and Add bots adds more whenever the
@@ -59,10 +59,10 @@ function close() {
   if (!busy.value) open.value = false;
 }
 
-/** Goes to `home`'s page, closing the dialog. */
+/** Goes to `home`'s page, closing the dialog: from the home switcher, or from Your account, outside any home. */
 async function goTo(home) {
   open.value = false;
-  await router.push(paths.page("/", { params: { workspaceSlug: home.slug } }));
+  await router.push(paths.page("/", { surface: "home", params: { workspaceSlug: home.slug } }));
 }
 
 /** Makes the home at the address asked for, then goes there, or first says the address it got instead. */

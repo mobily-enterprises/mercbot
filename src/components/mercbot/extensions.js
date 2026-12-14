@@ -14,7 +14,7 @@
 // - accountMenu: items of the account menu, each { title, icon, place, run, visible }: `place` "menu" puts it in the
 //   menu, before Help and support; "support" in Help and support, after Mercbot's own items; "foot" at the menu's foot,
 //   after Settings. Choosing it closes the menu and calls `run()`. The menu asks `visible` once, the first time it opens.
-// - generalActions: buttons beside Account details in Settings → General, each { title, confirm, run }: pressing it
+// - generalActions: buttons beside Your account in Settings → General, each { title, confirm, run }: pressing it
 //   calls `run()`, once the person has confirmed when `confirm` ({ title, label }) says what to ask.
 // - shellParts: components the app's shell shows, each { component, place }. Without a `place`, beside its own dialogs:
 //   each gets the open `chat` (or null) and the shell's `notify` (a short confirmation) and `failure` (a message, then its

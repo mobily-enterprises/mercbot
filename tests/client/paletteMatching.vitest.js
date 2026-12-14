@@ -22,8 +22,12 @@ describe("the search palette's matching", () => {
   });
 
   it("ranks a command named by what was typed above one found by its keywords", () => {
-    expect(found("notif")).toEqual(["Settings: Notifications"]);
-    expect(found("account")).toEqual(["Settings: Mercbot account", "Settings: General"]);
+    expect(found("account")).toEqual(["Your account", "Settings: Mercbot account", "Settings: General"]);
+  });
+
+  // Notifications are the person's own, on Your account, which the palette finds by them.
+  it("finds Your account by notifications, which are on it", () => {
+    expect(found("notif")).toEqual(["Your account"]);
   });
 
   it("still finds a short run of letters close together, as a quick abbreviation", () => {

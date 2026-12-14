@@ -24,7 +24,7 @@ export async function renderedWithPresses(component, props = {}, { provide = {},
   const drawn = [];
   let setup = null;
   const app = createSSRApp({ render: () => (within ? h(within, () => h(component, props)) : h(component, props)) });
-  for (const [key, value] of Object.entries(provide)) app.provide(key, value);
+  for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key]);
   for (const [name, registered] of Object.entries(components)) app.component(name, registered);
   if (vuetify) app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: clientWidth === undefined ? true : { clientWidth } }));
   // A slot read for its words, outside the render, is read here on purpose: Vue's warning about it says nothing.

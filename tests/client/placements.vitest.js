@@ -9,21 +9,21 @@ describe("account app placement composition", () => {
     expect(ids).toContain("users.profile.menu.settings");
     expect(ids).toContain("users.account.settings.profile");
     expect(ids).toContain("users.account.settings.preferences");
-    expect(ids).not.toContain("users.account.settings.notifications");
   });
 
-  // Account details keeps what only it has (Profile, and the preferences Settings lacks): the bots' rules and Spending
-  // are Settings → Permissions' and Settings → Spending's, so they aren't here twice (UX pass, SR-Q1).
-  it("lists Profile and Preferences only, never Settings' Bots rules or Spending again", () => {
+  // Your account keeps what is the person's own (Profile, their homes, the preferences Settings lacks, their
+  // notifications): the bots' rules and Spending are Settings → Permissions' and Settings → Spending's, so they aren't
+  // here twice (UX pass, SR-Q1).
+  it("lists Profile, Your homes, Preferences and Notifications, never Settings' Bots rules or Spending again", () => {
     const sections = getPlacements().filter((placement) => placement.target === "settings.sections" && placement.owner === "account-settings");
-    expect(sections.map((placement) => placement.props.title)).toEqual(["Profile", "Preferences"]);
+    expect(sections.map((placement) => placement.props.title)).toEqual(["Profile", "Your homes", "Preferences", "Notifications"]);
   });
 
   // A person's own copy (D-81) is opened with its key: nobody signs in or out of it. A copy built on Mercbot adds its
   // own links (src/placementExtensions.js).
   it("offers no signing in or out", () => {
     const menu = getPlacements().filter((placement) => placement.target === "auth.profile-menu");
-    expect(menu.map((placement) => placement.props?.label)).toEqual(["Account settings"]);
+    expect(menu.map((placement) => placement.props?.label)).toEqual(["Your account"]);
   });
 });
 

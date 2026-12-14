@@ -16,7 +16,8 @@ import { pageMediaDevices, supportedTimeZones } from "@/browser.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import extensions from "./extensions.js";
 
-// Settings → General: the account, appearance, the microphone, notifications (D-133), the
+// Settings → General: the account, with Your account (the person's own page: their profile, their homes, their
+// notifications, D-133) one tap away, appearance, the microphone, the
 // bots' time zone with asking-first rules, and the home: its name, which its owners and admins change (D-103), and its
 // bots' tone, which its owners choose. Everything
 // applies as soon as it's changed; a name, when it's saved.
@@ -146,7 +147,7 @@ onMounted(async () => {
             </button>
           </span>
         </span>
-        <MercbotPill @click="router.push(paths.page('/', { surface: 'account' }))">Account details</MercbotPill>
+        <MercbotPill @click="router.push(paths.page('/', { surface: 'account' }))">Your account</MercbotPill>
         <MercbotPill
           v-for="action in extensions.generalActions"
           :key="action.title"

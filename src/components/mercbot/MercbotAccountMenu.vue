@@ -15,9 +15,11 @@ import { replayAppsTour } from "./tour/appsTourApi.js";
 // Settings → Spending: beside the row under the pointer on a computer, under it in the menu on a phone, which has no
 // pointer to hover with (the menu then as wide as the phone allows, its items 48px tall); Help and support's items,
 // beside it on a computer, open under their row on a phone, at a tap (MercbotInlineSubmenu.vue). Help opens a new tab;
-// the support submenu also opens the shortcuts sheet and the about dialog (the shell shows them). A copy built on Mercbot adds its own items (extensions.js), such as another
-// account and signing out: a person's own copy has neither (D-81). It is a menu (docs/ui-style.md, "Menus") named by the
-// account button, each row a menu item; on a phone Spending's row, which only says the month's figure, can't be chosen.
+// the support submenu also opens the shortcuts sheet and the about dialog (the shell shows them). Your account, above
+// Settings, asks the sidebar to open the person's own account page (/account), on the web and in the phone apps alike;
+// Settings is the home's. A copy built on Mercbot adds its own items (extensions.js), such as another account and
+// signing out: a person's own copy has neither (D-81). It is a menu (docs/ui-style.md, "Menus") named by the account
+// button, each row a menu item; on a phone Spending's row, which only says the month's figure, can't be chosen.
 const paths = usePaths();
 const props = defineProps({
   displayName: { type: String, required: true },
@@ -30,7 +32,7 @@ const props = defineProps({
   collapsed: { type: Boolean, default: false },
   rail: { type: Boolean, default: false }
 });
-const emit = defineEmits(["shortcuts", "about", "settings", "usage"]);
+const emit = defineEmits(["shortcuts", "about", "account", "settings", "usage"]);
 // The items a copy built on Mercbot adds, by where they go. One not for everyone is asked whether the person sees it
 // once, the first time the menu opens; one whose answer failed is asked again the next time.
 const shown = ref(new Set());
@@ -141,6 +143,12 @@ function seeSpending(item) {
 function takeAppsTour() {
   menuOpen.value = false;
   replayAppsTour();
+}
+
+// Your account: the person's own account page, the account surface's root, which the sidebar opens.
+function openAccount() {
+  menuOpen.value = false;
+  emit("account", paths.page("/", { surface: "account" }));
 }
 
 // Install app (D-133): the browser's own sheet where it has one, else the guide for this device; gone once installed.
@@ -256,6 +264,10 @@ function choose(item) {
         <v-list-item v-if="canInstall" :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @click="installApp">
           <template #prepend><v-icon icon="$mobile" size="14" /></template>
           <span class="mb-account-menu__text">Install app</span>
+        </v-list-item>
+        <v-list-item :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @click="openAccount">
+          <template #prepend><v-icon icon="$accountCircle" size="14" /></template>
+          <span class="mb-account-menu__text">Your account</span>
         </v-list-item>
         <v-list-item :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @click="support('settings')">
           <template #prepend><v-icon icon="$settings" size="14" /></template>

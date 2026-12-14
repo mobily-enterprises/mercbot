@@ -300,7 +300,7 @@ test("the search palette lists chats then commands, and runs what is chosen", as
   // Each command's title and second line.
   const settings = (section: string) => [`Settings: ${section}`, "Settings"];
   const commands = [
-    ["Add bots", ""], ["New room", ""], ["Help centre", "Help"], ["Keyboard shortcuts", "Help"], settings("General"), settings("Notifications"),
+    ["Add bots", ""], ["New room", ""], ["Help centre", "Help"], ["Keyboard shortcuts", "Help"], ["Your account", ""], settings("General"),
     settings("Computer"), settings("Permissions"), settings("Files"), settings("Website"), settings("Templates"),
     // The home's main bot and Builder and its common knowledge are Settings sections (D-119: dfc16f7, 4c94837), and so
     // are its recurring tasks (D-132).

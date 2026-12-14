@@ -3,10 +3,11 @@ import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 
 // Opening an app (GET /apps/:slug, the speed pass): besides the app itself, its theme, tables, functions, copies' updates,
-// the home's people and time zone, and its bot and chat are read together, as none needs another's answer: several of
-// their statements are on their way at once (one at a time before), and they are the same 7 statements.
+// the home's people and time zone, its bot and chat, and for an owner its latest proposal to BotApps (D-300) are read
+// together, as none needs another's answer: several of their statements are on their way at once (one at a time
+// before), and they are the same 8 statements.
 
-test("opening an app sends its reads together, the same 7 statements", async (context) => {
+test("opening an app sends its reads together, the same 8 statements", async (context) => {
   const home = await appsHome(context, { slug: "open-together" });
   await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
@@ -26,5 +27,5 @@ test("opening an app sends its reads together, the same 7 statements", async (co
   home.knex.on("query", sent).on("query-response", answered).on("query-error", answered);
   context.after(() => home.knex.removeListener("query", sent).removeListener("query-response", answered).removeListener("query-error", answered));
   for (let open = 0; open < 5; open += 1) assert.equal((await owner("GET", url)).status, 200);
-  assert.deepEqual([statements / 5, most > 1], [7, true], `statements an open, and the most on their way at once (${most})`);
+  assert.deepEqual([statements / 5, most > 1], [8, true], `statements an open, and the most on their way at once (${most})`);
 });

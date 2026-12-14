@@ -1,12 +1,12 @@
 import extensions from "./extensions.js";
 import WEBSITE_PARTS from "./websiteParts.js";
 
-// The Settings sections, in order.
+// The Settings sections, in order: the home's, never the person's own. What is the person's, the same in every home
+// (their profile, their homes, their notifications, D-133), is on Your account (src/placement.js, D-306), which General
+// leads to.
 // A section with its own `component` (Website, D-84) is shown by it, so leaving that part out leaves its section out.
 export const SETTINGS_SECTIONS = [
   { value: "general", title: "General", icon: "$settings" },
-  // This device's notifications (D-133), by their own name (UX pass): they were found only inside General.
-  { value: "notifications", title: "Notifications", icon: "$notifications" },
   { value: "computer", title: "Computer", icon: "$desktopWindows" },
   { value: "permissions", title: "Permissions", icon: "$verifiedUser" },
   { value: "files", title: "Files", icon: "$folder" },
@@ -29,7 +29,6 @@ export const SETTINGS_SECTIONS = [
 // questions are answered; a section a copy adds opens the page itself.
 const HELP_HEADINGS = Object.freeze({
   general: "general",
-  notifications: "notifications",
   computer: "computer",
   permissions: "permissions",
   files: "files",

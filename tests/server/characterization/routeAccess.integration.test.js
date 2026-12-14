@@ -159,7 +159,11 @@ test("the API routes that answer without a session are exactly those that prove 
     "POST /api/password/reset",
     "POST /api/register",
     "POST /api/register/confirm",
+    // A sign-up's confirmation by its emailed code (JSKIT 0.2.204, auth-web, public): the waiting tab's own registration,
+    // told only to the browser that made it, and what a link's own code says about the registration it was sent for.
+    "POST /api/register/confirmation/inspect",
     "POST /api/register/confirmation/resend",
+    "POST /api/register/confirmation/status",
     // The phone app's own sign-in and session (JSKIT auth-web, public and rate-limited): a sign-in proved by its
     // provider's token and nonce, and a session refreshed or revoked by its own token.
     "POST /api/session/app/native-nonce",

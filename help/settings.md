@@ -1,14 +1,14 @@
 # Settings and notifications
 
-Settings is where you choose how Mercbot looks and behaves for you, manage your home's files, reset your chats' computers, and keep the home's vault. This page goes through Settings section by section, then your account details and each bot's own options. It ends with how Mercbot shows that a bot needs you, its notifications, and how errors appear.
+Settings is where you choose how Mercbot looks and behaves for you, manage your home's files, reset your chats' computers, and keep the home's vault. What's yours rather than the home's (your profile, your homes, your notifications) is on **Your account**. This page goes through Settings section by section, then Your account and each bot's own options. It ends with how Mercbot shows that a bot needs you, its notifications, and how errors appear.
 
 ## Open and close Settings
 
 - Open the account menu and choose **Settings**, or press **Ctrl+,**. Settings opens on **All settings**, the list of its sections, for you to choose one.
-- In the search palette (**Ctrl+K**), type "Settings" to jump straight to a section, such as **Settings: Vault**, or what you're looking for, such as "notifications" or "passwords".
+- In the search palette (**Ctrl+K**), type "Settings" to jump straight to a section, such as **Settings: Vault**, or what you're looking for, such as "passwords". "Notifications" finds **Your account**, where they are.
 - **See spending** in the account menu opens **Spending**. Any other link to a section opens that section.
 
-Settings opens over the app. Its sections are **General**, **Notifications**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. On a computer they're listed on the left, beside the section you choose. On a phone, Settings fills the screen and shows the list or one section; **All settings** at the top of a section returns to the list. Close Settings with **×** (**Close settings**), on the list or in any section, with **Escape**, or with a click outside. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
+Settings opens over the app. Its sections are the home's: **General**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. On a computer they're listed on the left, beside the section you choose. On a phone, Settings fills the screen and shows the list or one section; **All settings** at the top of a section returns to the list. Close Settings with **×** (**Close settings**), on the list or in any section, with **Escape**, or with a click outside. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
 
 Most controls apply as soon as you change them. The exceptions say so: forms in **Files** and the **Vault** have their own **Save** button.
 
@@ -16,7 +16,7 @@ Most controls apply as soon as you change them. The exceptions say so: forms in 
 
 ### Account
 
-Your name and email address, with a button to copy the email. **Account details** opens your account page (see below). There's no **Sign out**: Mercbot opens with `mercbot open` (see [Running your own copy of Mercbot](/help/own-copy)).
+Your name and email address, with a button to copy the email. **Your account** opens your account page (see [Your account](#your-account)). There's no **Sign out**: Mercbot opens with `mercbot open` (see [Running your own copy of Mercbot](/help/own-copy)).
 
 ### Appearance
 
@@ -41,22 +41,6 @@ The home you're in:
 - **Time zone:** used for routines and the times your bots mention. The list can be searched and shows the time now in each zone.
 
 Language, accent, time zone, spell check and microphone are kept on the device you're using: set them on each computer or phone you use. The home's name and tone are kept for the whole home.
-
-## Notifications
-
-Notifications on this device when a bot has news, while Mercbot is closed (see [Install Mercbot as an app](/help/install)). Each change applies at once.
-
-- **Notifications on this device:** allows them here; the browser asks first. Each phone, tablet or browser is turned on separately. On an iPhone or iPad, notifications work once Mercbot is on your Home Screen, and **Show me how** shows the steps. If the browser blocks them, it says so, and **Show me how** gives the steps to allow them again in the browser's own settings, since a website can't ask again. Inside another page's frame, such as a preview, Mercbot doesn't remind you: browsers never allow notifications there.
-- **Do not remind me about notifications being off:** shown while this device's notifications are off. Mercbot then stops asking when it opens and stops showing the reminder bar at the top, on this device.
-- **Send a test notification:** shows one here now, once this device is on.
-- **Routine and watch results:** when a routine or a watch your bot runs for you has something.
-- **A bot is waiting for you:** a question, an approval, a draft to check or an account to connect.
-- **Messages and mentions:** messages in your chats with a bot and your direct chats with a person, and in rooms when someone mentions you.
-- **Show message text:** off, a notification says only who it's from and which chat, not what it says.
-- **Quiet hours:** no notifications between two times, in your bots' time zone. Nothing is lost: it's all in the chat.
-- **Your devices:** each device that gets them, with **Remove**.
-
-A notification waits about 15 seconds and goes only if you haven't read the chat in Mercbot by then. A chat's notifications show as one, and opening it goes straight to the chat. A muted chat never notifies. Your settings are the same on every device; which devices get them is up to each one.
 
 ## Permissions
 
@@ -176,18 +160,36 @@ If no hub is set up for a copy (`MERCBOT_HUB_URL`), the section says so. See [Ru
 
 The version, with a button to copy it. Mercbot on your own computer is updated with `mercbot upgrade` there; any other copy is updated by whoever runs it.
 
-## Account details
+## Your account
 
-**Settings** → **General** → **Account details** opens your account page. It has:
+**Your account** in the account menu (your picture or initials at the bottom of the sidebar), or **Settings** → **General** → **Your account**, opens your account page. It has what's yours rather than a home's:
 
 - **Profile:** your picture (upload or **Remove avatar**) and **Display name**. Your email is shown but can't be changed here. Your picture also shows on the account button at the bottom of the sidebar; without one, the button shows your initials.
+- **Your homes:** every home you're in, each with your role in it (**Owner**, **Admin** or **Member**; a home you own says **You own this home**) and **Open**, which goes to it. **Make a new home** makes another, as the home switcher's **Create a home** does. If you're in no home yet, it says so.
 - **Preferences:** your language, time zone, date and number formats, currency and avatar size, saved with **Save preferences**.
+- **Notifications:** this device's notifications and which news notifies you (see [Notifications](#notifications)).
 
 The theme and accent colour, your bots' rules and this month's spending are in **Settings** itself (**General**, **Permissions** and **Spending**), so they aren't repeated here.
 
-Mercbot doesn't send product, activity or security emails yet, so there are no notification switches.
+Mercbot doesn't send product, activity or security emails yet, so there are no email switches.
 
-The bar at the top says **Account settings**. Its back arrow returns to where you were, and **Done** closes the page.
+The bar at the top says **Your account**. Its back arrow returns to your home (on a wide window, where the list of sections shows beside the open one, **Done** does). On a phone the list comes first, and each section opens on its own page, with the back arrow returning to the list.
+
+## Notifications
+
+**Your account** → **Notifications**: notifications on this device when a bot has news, while Mercbot is closed (see [Install Mercbot as an app](/help/install)). They're yours, the same in every home you're in. Each change applies at once.
+
+- **Notifications on this device:** allows them here; the browser asks first. Each phone, tablet or browser is turned on separately. On an iPhone or iPad, notifications work once Mercbot is on your Home Screen, and **Show me how** shows the steps. If the browser blocks them, it says so, and **Show me how** gives the steps to allow them again in the browser's own settings, since a website can't ask again. Inside another page's frame, such as a preview, Mercbot doesn't remind you: browsers never allow notifications there.
+- **Do not remind me about notifications being off:** shown while this device's notifications are off. Mercbot then stops asking when it opens and stops showing the reminder bar at the top, on this device.
+- **Send a test notification:** shows one here now, once this device is on.
+- **Routine and watch results:** when a routine or a watch your bot runs for you has something.
+- **A bot is waiting for you:** a question, an approval, a draft to check or an account to connect.
+- **Messages and mentions:** messages in your chats with a bot and your direct chats with a person, and in rooms when someone mentions you.
+- **Show message text:** off, a notification says only who it's from and which chat, not what it says.
+- **Quiet hours:** no notifications between two times, in your bots' time zone. Nothing is lost: it's all in the chat.
+- **Your devices:** each device that gets them, with **Remove**.
+
+A notification waits about 15 seconds and goes only if you haven't read the chat in Mercbot by then. A chat's notifications show as one, and opening it goes straight to the chat. A muted chat never notifies. Your settings are the same on every device; which devices get them is up to each one.
 
 ## Each bot's own settings
 
@@ -227,7 +229,7 @@ Mercbot shows news inside the app:
 
 Right-click a chat and choose **Mark as unread** to keep it in view for later.
 
-Mercbot can also tell you on your phone or computer, with notifications you turn on in [Notifications](#notifications): a routine's or a watch's result, a bot waiting for you, and messages and mentions. It doesn't send emails when a bot replies or a routine runs. Everything waits in the chat, marked unread, whether or not a notification went.
+Mercbot can also tell you on your phone or computer, with notifications you turn on in **Your account** → [Notifications](#notifications): a routine's or a watch's result, a bot waiting for you, and messages and mentions. It doesn't send emails when a bot replies or a routine runs. Everything waits in the chat, marked unread, whether or not a notification went.
 
 ## How errors appear
 

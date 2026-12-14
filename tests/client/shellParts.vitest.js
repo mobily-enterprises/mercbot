@@ -172,7 +172,7 @@ describe("search palette rows", () => {
   it("lists unread, pinned with the everyone chat first, then recent chats, then the commands, before typing", () => {
     expect(rows("").map((row) => row.title)).toEqual([
       "News", "Rossi family", "Pinned", "Budget", "Kitchen", "Ada and Otto",
-      "Add bots", "New room", "Help centre", "Keyboard shortcuts", "Settings: General", "Connect apps", "Skills", "Theme: System", "Theme: Light", "Theme: Dark"
+      "Add bots", "New room", "Help centre", "Keyboard shortcuts", "Your account", "Settings: General", "Connect apps", "Skills", "Theme: System", "Theme: Light", "Theme: Dark"
     ]);
     expect(rows("")[0]).toMatchObject({ kind: "chat", key: "chat-4", unread: true });
     expect(commands.find((command) => command.id === "theme:dark").checked).toBe(true);

@@ -55,18 +55,18 @@ async function settingsAt(width, section, onClose = () => {}) {
 describe("Settings opened without a section", () => {
   it("shows All settings on a phone: the list of sections, none chosen, and no section", async () => {
     const shown = await settingsAt(PHONE, "");
-    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["All settings"], 14, []]);
+    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["All settings"], 13, []]);
   });
 
   it("shows All settings on a computer: the list with none chosen, beside a line saying to choose one", async () => {
     const shown = await settingsAt(COMPUTER, "");
-    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["All settings"], 14, []]);
+    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["All settings"], 13, []]);
     expect(shown.text).toContain("Choose a section to see and change its settings.");
   });
 
   it("shows All settings when nothing names a section at all", async () => {
     const shown = await settingsAt(PHONE, undefined);
-    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["All settings"], 14, []]);
+    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["All settings"], 13, []]);
   });
 });
 
@@ -78,7 +78,7 @@ describe("Settings opened at a section", () => {
 
   it("shows that section on a computer, chosen in the list beside it", async () => {
     const shown = await settingsAt(COMPUTER, "usage");
-    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["Spending"], 14, ["Spending"]]);
+    expect([shown.headings, shown.listed, shown.chosen]).toEqual([["Spending"], 13, ["Spending"]]);
   });
 });
 

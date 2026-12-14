@@ -164,7 +164,8 @@ render across compact, medium, and expanded layouts.
   rail, chat panel and the details panel (`MercbotDetailsPanel.vue`: Chat details for a room, or a member's card for a
   direct chat's bot or other person and for a member opened beside the chat), with per-device layout choices (compact,
   widths, dragged with the pointer or, the edge focused, moved 16 px by the left and right arrows, `pointerDrag.js`, details open, accent, each home's folded sections). Other surfaces keep the JSKIT shell.
-- The account menu offers Settings (the account page); a copy built on Mercbot adds its own entries, such as Sign
+- The account menu offers Your account (the person's own account page, `/account`, `accounts/settings.md`), on the web
+  and in the phone apps alike, then Settings (the home's); a copy built on Mercbot adds its own entries, such as Sign
   out (`extensions.js` `accountMenu`).
 - The sidebar footer shows the account's avatar (its name in its menu), a square Skills (a book) and a wide
   Connect apps pill with its name and app icons, always, so a touch screen sees the name too (UX pass); the name always shows whole, the icons leaving when the pill is too narrow for both (a container query, D-242). The rail has both above the account button. Skills, also
@@ -407,7 +408,7 @@ up to five skills (book icon, name, grey description; one- or two-letter queries
 longer ones the start of the name). Arrow keys, Enter or Tab choose; the chosen skill becomes a
 `/Name` token in the bot's colour that is deleted as one unit. The Settings dialog has a Files section (D-26).
 
-Settings' sections, in order (`settingsSections.js`): General, Notifications (this device's, its own section since the UX pass), Computer, Permissions, Files, Website (when a copy has
+Settings' sections, in order (`settingsSections.js`), are the home's, never the person's own: General, Computer, Permissions, Files, Website (when a copy has
 it), Templates, Main bot and Builder, Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account, About. The home's main
 bot and Builder and its common knowledge are the home's, not a bot's (D-119), so they live in Settings, and each bot's
 card links there: its Details shows a "Main bot" or "Builder" chip when it is one and, for the home's owners and

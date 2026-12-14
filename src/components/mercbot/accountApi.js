@@ -70,7 +70,7 @@ export function spentWords(nano, unknownCalls = 0) {
 /** A report's range as its query: its first and last day, "YYYY-MM-DD", UTC's (D-73). */
 const ranged = (path, range) => `${homePath(path)}?${new URLSearchParams({ from: range.from, to: range.to })}`;
 
-/** The kinds of news a notification is for, each one a switch in Settings → Notifications (config.push.kinds). */
+/** The kinds of news a notification is for, each one a switch in Your account → Notifications (config.push.kinds). */
 const PUSH_KINDS = Object.freeze(config.push.kinds.map(({ id }) => id));
 
 /** A person's notification settings as push-core keeps them (the kinds turned off), as Mercbot's screens read them. */

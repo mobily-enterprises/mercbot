@@ -22,9 +22,10 @@ describe("the start page for someone in no home", () => {
     // The homes route answers none: the page's own read of them decides.
     const { text } = await rendered(StartPage, {}, (setup) => setup.open());
     expect(text).toBe(
-      "Make your home Your home is where you and your bots work. First, choose its address. Address Address Use lowercase " +
-        "letters, numbers and hyphens. This address can't be changed later. Home name Home name You can rename it any time " +
-        "in Settings. Create home"
+      "Make your home Your home is where you and your bots work. First, choose its web address. Web address Web address " +
+        "Use lowercase letters, numbers and hyphens. This web address can't be changed later. Home name Home name You can " +
+        "rename it any time in Settings. Your name Your name What your bots call you. You can change it any time in Settings. " +
+        "Create home"
     );
   });
 

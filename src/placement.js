@@ -55,7 +55,7 @@ addPlacement({
   order: 500,
   when: (context) => context?.auth?.authenticated === true,
   props: {
-    label: "Account settings",
+    label: "Your account",
     to: "/account"
   }
 });
@@ -75,6 +75,24 @@ addPlacement({
   }
 });
 
+// Your homes, after Profile: every home the person is in, with their role, Open and Make a new home
+// (MercbotAccountHomes.vue).
+addPlacement({
+  id: "account.homes",
+  target: "settings.sections",
+  owner: "account-settings",
+  kind: "component",
+  surfaces: ["account"],
+  order: 150,
+  componentToken: "local.main.account-settings.section.homes",
+  props: {
+    value: "homes",
+    title: "Your homes",
+    icon: "$home",
+    summary: "Every home you're in"
+  }
+});
+
 addPlacement({
   id: "users.account.settings.preferences",
   target: "settings.sections",
@@ -90,9 +108,25 @@ addPlacement({
   }
 });
 
-// No Notifications section: Mercbot sends no product, activity or security emails yet, so its
-// switches would control nothing (they come back with the first such email). No Bots or Spending section either: the
-// bots' rules are Settings → Permissions' and the month's spending Settings → Spending's (UX pass, SR-Q1).
+// Notifications are the person's own, not the home's (D-133): this device, which news notifies them, quiet hours and
+// their devices, the same in every home (MercbotSettingsNotifications.vue), so they're here, not in the home's Settings.
+// Mercbot sends no product, activity or security emails yet, so there are no email switches. No Bots or Spending section
+// either: the bots' rules are Settings → Permissions' and the month's spending Settings → Spending's (UX pass, SR-Q1).
+addPlacement({
+  id: "account.notifications",
+  target: "settings.sections",
+  owner: "account-settings",
+  kind: "component",
+  surfaces: ["account"],
+  order: 250,
+  componentToken: "local.main.account-settings.section.notifications",
+  props: {
+    value: "notifications",
+    title: "Notifications",
+    icon: "$notifications",
+    summary: "On this device, and what notifies you"
+  }
+});
 
 // What a copy built on Mercbot adds (src/placementExtensions.js). A person's own copy (D-81) has no signing in or out.
 for (const placement of PLACEMENT_EXTENSIONS) addPlacement(placement);

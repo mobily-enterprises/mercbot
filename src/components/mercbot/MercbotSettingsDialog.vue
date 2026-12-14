@@ -18,7 +18,6 @@ const MercbotSettingsComputer = defineAsyncComponent(() => import("./MercbotSett
 const MercbotSettingsFiles = defineAsyncComponent(() => import("./MercbotSettingsFiles.vue"));
 const MercbotSettingsLink = defineAsyncComponent(() => import("./MercbotSettingsLink.vue"));
 const MercbotSettingsMainBot = defineAsyncComponent(() => import("./MercbotSettingsMainBot.vue"));
-const MercbotSettingsNotifications = defineAsyncComponent(() => import("./MercbotSettingsNotifications.vue"));
 const MercbotSettingsTemplates = defineAsyncComponent(() => import("./MercbotSettingsTemplates.vue"));
 const MercbotSettingsPermissions = defineAsyncComponent(() => import("./MercbotSettingsPermissions.vue"));
 const MercbotSettingsRecurringTasks = defineAsyncComponent(() => import("./MercbotSettingsRecurringTasks.vue"));
@@ -173,7 +172,6 @@ const helpLink = computed(() => {
             @failure="emit('failure', $event)"
             @notify="emit('notify', $event)"
           />
-          <MercbotSettingsNotifications v-else-if="section === 'notifications'" @notify="emit('notify', $event)" />
           <MercbotSettingsComputer v-else-if="section === 'computer'" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
           <MercbotSettingsPermissions v-else-if="section === 'permissions'" @failure="emit('failure', $event)" @notify="(message, action) => emit('notify', message, action)" />
           <MercbotSettingsFiles v-else-if="section === 'files'" @failure="emit('failure', $event)" @notify="emit('notify', $event)" @connect="emit('connect', $event)" />

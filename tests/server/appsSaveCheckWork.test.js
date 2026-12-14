@@ -28,7 +28,9 @@ test("an app's tests look at each screen's line items once, however many steps p
   const reported = [];
   checkAppTests(definition, { report: (path, message) => reported.push({ path, message }) });
   assert.deepEqual(reported, []);
-  const lookedAt = stringify.mock.calls.filter((call) => Object.values(definition.screens).includes(call.arguments[0])).length;
+  // A screen's line items are looked for in its content, written out once to find any (lines.js expandLines).
+  const contents = Object.values(definition.screens).map((screen) => screen.content);
+  const lookedAt = stringify.mock.calls.filter((call) => contents.includes(call.arguments[0])).length;
   assert.equal(lookedAt, 3, "each screen's line items looked for once");
 });
 

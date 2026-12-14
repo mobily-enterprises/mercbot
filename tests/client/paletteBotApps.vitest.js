@@ -61,19 +61,20 @@ describe("the search palette's BotApps", () => {
 });
 
 // The palette finds what people type for it (UX pass, the palette walk: "help", "home" and "notifications" found
-// nothing): the help centre, each of the person's homes, and Settings' sections by their words.
+// nothing): the help centre, each of the person's homes, Your account by its notifications, and Settings' sections by
+// their words.
 describe("the search palette's words", () => {
   const typed = (needle, extra = {}) => paletteEntries({
     needle, me: "1", chats: [], bots: [], people: [], apps: [], routines: [], files: [], messages: [],
-    commands: paletteCommands({ settingsSections: [{ value: "general", title: "General" }, { value: "notifications", title: "Notifications" }], theme: "system", homes: [{ slug: "rossi", name: "Rossi family" }, { slug: "shop", name: "The shop" }], ...extra })
+    commands: paletteCommands({ settingsSections: [{ value: "general", title: "General" }, { value: "vault", title: "Vault" }], theme: "system", homes: [{ slug: "rossi", name: "Rossi family" }, { slug: "shop", name: "The shop" }], ...extra })
   }).map((entry) => entry.title);
 
   it("finds the help centre by help", () => {
     expect(typed("help")).toContain("Help centre");
   });
 
-  it("finds Notifications by its name", () => {
-    expect(typed("notifications")[0]).toBe("Settings: Notifications");
+  it("finds Your account by notifications, which are on it", () => {
+    expect(typed("notifications")[0]).toBe("Your account");
   });
 
   it("finds each home by home and by its name", () => {

@@ -73,7 +73,7 @@ address>, p256dh, auth, label }`, a phone's APNs or FCM token), refusing a push 
 (400 `push.device.endpointRefused`) and a browser another person registered without its own keys (409
 `push.device.taken`); `POST /api/push/devices/forget` `{ kind, token }` forgets this device, as signing out does;
 `DELETE /api/push/devices/:id` removes one of the person's devices; `PUT /api/push/settings` saves them whole. The
-kinds are `results`, `waiting` and `messages` (`config.push.kinds`, each a switch in Settings → Notifications). The key a
+kinds are `results`, `waiting` and `messages` (`config.push.kinds`, each a switch in Your account → Notifications). The key a
 browser subscribes with is made from `MERCBOT_PUSH_SECRET` (`pushKeys.js` `withPushKeys`, push-core's
 `PUSH_VAPID_*` where a copy sets none), the same since D-133, so every subscription keeps working; without the secret,
 web push is off. Mercbot's screens read it through `accountApi.js`, in the shape they always had (`results`, `waiting`,
@@ -134,14 +134,14 @@ asks: "Turn on notifications", **Not now** or **Turn on**, whose click is the br
 at the top of the shell (first in its column, pushing the frame down) says they're off, with **Turn on**; put away (its
 close, or **Not now**), it comes back an hour later (localStorage). On an iPhone or iPad not on the Home Screen both say
 to add it there, with **Show me how**; with permission refused, there's no question (the browser won't ask) and the bar
-says to allow it in the site settings. **Do not remind me about notifications being off** (Settings →
-Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. Settings → Notifications
+says to allow it in the site settings. **Do not remind me about notifications being off** (Your account →
+Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. Your account → Notifications
 saves one change at a time, each save the whole settings as they are then: a change made while one is out goes once it
 answers, with every change so far, so two quick changes can't land out of order; a change that fails puts back what
 the server last kept and says what went wrong under the card until the next change is made
 (`MercbotSettingsNotifications.vue`);
 Send a test notification ("Sending…") and a device's Remove ("Removing…") are sent once, pending until the answer. Inside a phone app this device's permission is the phone's own (`useAppInstall().permission()`, push-web's; on the
-web the browser's), read as the question, the bar and Settings look; Settings has no Send a test notification row,
+web the browser's), read as the question, the bar and Your account → Notifications look; it has no Send a test notification row,
 which needs the web's service worker; and a phone that was told no reads "Notifications are blocked for Mercbot on
 this phone. Only the phone's Settings can allow them again." (the bar adds that the person won't know when someone
 messages them), whose **Show me how** gives the phone's steps (Android: Settings → Apps → Mercbot → Notifications;

@@ -13,8 +13,8 @@ Reload link and an explanation if application initialization fails.
 A copy has one person and no sign-in, registration or sign-out. It listens only
 on the computer's own loopback address and opens with its secret key
 (`mercbot open`), as Jupyter does; anything that comes without the key is
-refused. Settings cover profile, preferences (theme and accent), avatar
-and notification choices.
+refused. A person's own things (profile, preferences, avatar, their homes and
+notification choices) are on Your account; Settings holds the home's.
 
 ## First run
 
@@ -94,7 +94,7 @@ add it to the Home Screen. It can tell the person on each device they allow, whi
 Mercbot is closed, when a routine or watch has results, when a bot is waiting for
 them, and about their direct messages and mentions: only if they haven't read the
 chat a few seconds later, never about a muted chat, as kinds, quiet hours and
-showing a message's text are set in Settings. While notifications are off on a device,
+showing a message's text are set in Your account. While notifications are off on a device,
 Mercbot asks for that permission as soon as it opens (once a visit), then a bar reminds
 the person until they're on or the person says not to remind them on that device
 (D-133, amended 29 November). Installed on Android or a computer, other
@@ -163,8 +163,8 @@ However long a chat gets, a bot keeps its thread: in the background it keeps a
 summary of the older part (what was asked and decided, facts, what it did and
 promised, what's still open) and reads everything since word for word.
 A search palette (Ctrl+K) finds chats, bots, apps, settings, routines and
-messages. The account menu shows this month's spending and offers help and an
-About box.
+messages. The account menu shows this month's spending and offers Your account,
+Settings, help and an About box.
 People can dictate into the message box and hold voice conversations with a bot,
 which listens, replies aloud and leaves the conversation in the chat.
 Mercbot runs as a standard Node application on PostgreSQL and can run as several

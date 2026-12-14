@@ -49,7 +49,7 @@ const OTHER_ENTRIES = [
     name: "Notifications key",
     purpose: "Signs the notifications Mercbot sends to people's phones and browsers (D-133): any long random value.",
     settings: [{ name: "MERCBOT_PUSH_SECRET" }],
-    missing: "Nobody can turn notifications on: Settings says they aren't set up on this copy.",
+    missing: "Nobody can turn notifications on: Your account → Notifications says they aren't set up on this copy.",
     computers: null
   },
   {

@@ -5,7 +5,7 @@
       "policy": "authenticated"
     },
     "jskit": {
-      "title": "Account settings",
+      "title": "Your account",
       "parent": {
         "surface": "start",
         "path": "/"
@@ -16,18 +16,14 @@
 </route>
 
 <script setup>
-// The account settings page, the list of sections (each section is a page of its own, [section].vue), draws JSKIT's
-// top app bar, which carries its title, the Up arrow back the way the person came (or to Mercbot's start, which opens
-// their home) and the settings' Done action where Up can't go back. The settings pages are the account surface's
-// pages with a bar: the app sign-in and link hand-offs beside them stay full-screen pages of their own, so the bar is
-// in each settings page rather than in an account layout. The surface comes from the account pages root
-// (config/public.js).
-import ShellLayout from "@/components/ShellLayout.vue";
-import AccountSettingsClientElement from "@jskit-ai/users-web/client/components/AccountSettingsClientElement";
+// Your account, the list of its sections (each section is a page of its own, [section].vue), opened from the account
+// menu. Its parent is Mercbot's start, which opens the home the person used last, or their first, so Up leads back to
+// the homes. The page draws its own bar (MercbotAccountPage.vue): the app sign-in and link hand-offs beside it on the
+// account surface stay full-screen pages of their own, so the bar is in each page rather than in an account layout.
+// The surface comes from the account pages root (config/public.js).
+import MercbotAccountPage from "@/components/account/MercbotAccountPage.vue";
 </script>
 
 <template>
-  <ShellLayout title="" subtitle="">
-    <AccountSettingsClientElement />
-  </ShellLayout>
+  <MercbotAccountPage />
 </template>

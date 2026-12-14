@@ -9,8 +9,9 @@ import { rendered } from "./ssrRendered.js";
 
 // The account menu's items (D-16): the items a copy built on Mercbot adds (extensions.js accountMenu), each in its
 // place, the ones not for everyone asked once, the first time the menu opens, and asked again after an answer that
-// failed; choosing one closes the menu and runs it. Help centre opens the help in a new tab, Settings, Keyboard shortcuts
-// and About Mercbot ask the shell to open theirs, each closing the menu. The person's picture shows in place of their
+// failed; choosing one closes the menu and runs it. Help centre opens the help in a new tab, Your account asks the sidebar
+// to open the account page, and Settings, Keyboard shortcuts and About Mercbot ask the shell to open theirs, each closing
+// the menu. The person's picture shows in place of their
 // initials, which come back when it doesn't load, until the picture changes. The copy's items, the month's spending and
 // the app's addresses are stand-ins; the menus render their content in place, as they do once open.
 const copy = vi.hoisted(() => ({ accountMenu: [], creditSection: "spending" }));
@@ -63,18 +64,18 @@ const opened = (props = {}) => renderedWithPresses(MercbotAccountMenu, { ...PROP
 const rows = (html) => [...html.matchAll(/<span class="mb-account-menu__text">([^<]*)<\/span>|<hr class="v-divider[^"]*\bmy-1\b/gu)].map(([, words]) => words ?? "divider");
 
 describe("the items a copy adds to the account menu", () => {
-  it("puts each in its place: the menu before Help and support, Help and support after Mercbot's own, the foot after Settings below a divider", async () => {
+  it("puts each in its place: the menu before Help and support, Help and support after Mercbot's own, the foot after Your account and Settings below a divider", async () => {
     copy.accountMenu = [item("Sign out", "foot", { visible: async () => true }), item("Report abuse", "support"), item("Switch account", "menu")];
     const { html } = await opened();
     expect(rows(html)).toEqual([
       "Spending", "Switch account", "Help and support", "Help centre", "Take the apps tour", "Keyboard shortcuts", "About Mercbot", "Report abuse",
-      "Settings", "divider", "Sign out"
+      "Your account", "Settings", "divider", "Sign out"
     ]);
   });
 
   it("has no divider at the foot when the copy adds nothing there", async () => {
     const { html } = await opened();
-    expect(rows(html)).toEqual(["Spending", "Help and support", "Help centre", "Take the apps tour", "Keyboard shortcuts", "About Mercbot", "Settings"]);
+    expect(rows(html)).toEqual(["Spending", "Help and support", "Help centre", "Take the apps tour", "Keyboard shortcuts", "About Mercbot", "Your account", "Settings"]);
   });
 
   it("asks whether the person sees an item once, the first time the menu opens, and shows it when they do", async () => {
@@ -133,6 +134,14 @@ describe("Mercbot's own items of the account menu", () => {
     vi.stubGlobal("window", { open });
     pressOf(drawn, "VListItem", "Help centre")();
     expect([open.mock.calls, setup.menuOpen]).toEqual([[["/help/", "_blank", "noopener"]], false]);
+  });
+
+  // The stand-in's address of the account surface's root, /account, is "/account/".
+  it("Your account asks to open the account page, /account, and closes the menu", async () => {
+    const account = vi.fn();
+    const { drawn, setup } = await opened({ onAccount: account });
+    pressOf(drawn, "VListItem", "Your account")();
+    expect([account.mock.calls, setup.menuOpen]).toEqual([[["/account/"]], false]);
   });
 
   it("Settings asks the shell to open Settings and closes the menu", async () => {

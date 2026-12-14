@@ -644,6 +644,7 @@ const details = computed(() => {
   return person ? { member: { kind: "person", person }, chat } : { member: null, chat };
 });
 
+const paths = usePaths();
 const ACTIONS = {
   search: () => { paletteOpen.value = true; },
   newBot: openNewBot,
@@ -651,6 +652,8 @@ const ACTIONS = {
   connectApps: () => { appsOpen.value = true; },
   skills: openSkills,
   settings: () => openSettings(),
+  // Your account (the palette's): the person's own page, outside the home.
+  account: () => router.push(paths.page("/", { surface: "account" })),
   shortcuts: () => { shortcutsOpen.value = !shortcutsOpen.value; },
   toggleCompact,
   toggleDetails: () => (detailsShown.value ? closeDetails() : showDetails()),
@@ -665,7 +668,6 @@ const ACTIONS = {
 // One of the home's own apps found in the palette opens the one way an app opens (D-202); a home, as the home switcher
 // opens it; the help centre in a tab of its own, as the account menu's Help does.
 const openBotApp = useOpenApp();
-const paths = usePaths();
 const openHome = (slug) => {
   if (slug !== currentHome()) router.push(paths.page("/", { params: { workspaceSlug: slug } }));
 };

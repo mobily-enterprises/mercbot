@@ -2,7 +2,7 @@ import { addSignOutStep } from "@jskit-ai/auth-web/client/runtime/useSignOut";
 
 // The phone app's Live Activity for a long piece of a bot's work (iOS's Lock Screen and Dynamic Island): once a bot has
 // worked in a chat for a minute, the chat's name and the bot's step show there, follow each new step, and end with the
-// work. To a person who hides message text (Settings → Notifications, Show message text) the Lock Screen shows only the
+// work. To a person who hides message text (Your account → Notifications, Show message text) the Lock Screen shows only the
 // chat's name and that it's working, as their notifications show only who they're from. Signing out ends every one,
 // its last words naming no chat. JSKIT's mobile.liveActivities does it, configured by the main client provider; on the
 // web and on Android there is none and these do nothing.

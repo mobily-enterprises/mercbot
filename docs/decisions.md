@@ -5257,7 +5257,8 @@ Proved by `tests/server/recurringTasks.integration.test.js`, `tests/server/usage
 
 *Amended 2026-12-03 by D-237: the **New chat** quick action is named **New room**, and a quick action or a share made
 while Mercbot is already open goes where its address says, through `launchQueue`. By D-240: this device's
-notifications are Settings' own **Notifications** section, no longer inside General.*
+notifications are Settings' own **Notifications** section, no longer inside General. By D-306 (2026-12-14): **Notifications**
+is a section of Your account, no longer of Settings.*
 
 *Amended 2026-11-29 (the owner, after a message to a person was never notified because no device had ever turned
 notifications on: "This is the most important thing that happens on mercbot"): the offer once after a first routine
@@ -12723,3 +12724,25 @@ Proved by `tests/server/botNotesWall.integration.test.js`, `botNotes.integration
 `botNotesRoutes.integration.test.js`, `tests/client/botNotes.vitest.js`, `appsRules.test.js`,
 `templateDraftPrompts.test.js`, `botWords.test.js` (its old notes-document assertions turned around, as the behaviour
 did), `templateChecks.test.js`, `notesWordingMigration.integration.test.js` and `notesMove.integration.test.js`.
+
+## D-306 — Your account holds what is the person's own; Settings holds the home's (2026-12-14)
+
+*Amends D-133: notifications are no longer a section of Settings.*
+
+Settings mixed the home's sections with the person's own: Notifications (this device, which news notifies the person,
+quiet hours, their devices) is the same in every home they're in, yet it sat among a home's sections, and the person's
+homes were listed only in the home switcher.
+
+Decided:
+- **Your account** (`/account`, the account menu's Your account) holds what is the person's: Profile, **Your homes**,
+  Preferences and **Notifications**, in that order, each a `settings.sections` placement (`src/placement.js`), so a copy
+  built on Mercbot adds its own the same way (`src/placementExtensions.js` `accountSections` for a section drawn as
+  Settings' are).
+- **Your homes** (`MercbotAccountHomes.vue`): every home the person is in, from the home switcher's one read
+  (`homesApi.js`), with their role (Owner, Admin, Member; an owner's says "You own this home"), Open, and Make a new
+  home (New home); "You're not in any home yet" with Make a new home when there is none.
+- **Settings is the home's**: Notifications leaves it; General's button to the account page reads **Your account**
+  (it was Account details), and the search palette's Your account is found by "notifications" too. A section's say in
+  the snackbar (`notify`, `failure`) reaches it on Your account as in Settings (`MercbotAccountSection.vue`).
+
+Proved by `tests/client/accountHomes.vitest.js` and `tests/client/accountSections.vitest.js`.

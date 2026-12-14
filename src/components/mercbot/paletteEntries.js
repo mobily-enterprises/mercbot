@@ -8,7 +8,6 @@ const GENERAL_KEYWORDS = ["theme appearance accent language spell microphone tim
 // What a section is also found by, beside its title.
 const SECTION_KEYWORDS = Object.freeze({
   "recurring-tasks": "routines watches jobs schedules automations scheduled costs",
-  notifications: "alerts push quiet hours devices phone reminders",
   usage: "costs money spending budget usage limit",
   vault: "passwords logins cards addresses contact",
   permissions: "rules approvals ask allow auto-review",
@@ -16,7 +15,7 @@ const SECTION_KEYWORDS = Object.freeze({
 });
 
 /**
- * The search palette's commands: Add bots, New room, the help centre, shortcuts, each settings section, Connect apps,
+ * The search palette's commands: Add bots, New room, the help centre, shortcuts, Your account, each settings section, Connect apps,
  * Skills, each of the person's homes (one opens it) and the three themes, the current one checked.
  * @param {{
  *   settingsSections: Array<{ value: string, title: string }>,
@@ -31,6 +30,8 @@ export function paletteCommands({ settingsSections, theme: currentTheme, homes =
     { id: "newChat", title: "New room", icon: "$chat", keywords: "new chat start public private" },
     { id: "help", title: "Help centre", category: "Help", icon: "$help", keywords: "help support how to questions guide manual" },
     { id: "shortcuts", title: "Keyboard shortcuts", category: "Help", icon: "$keyboard" },
+    // Your account, the person's own page: found by what's on it, notifications above all, which were Settings'.
+    { id: "account", title: "Your account", icon: "$accountCircle", keywords: "profile name picture homes notifications alerts push quiet hours devices phone reminders" },
     ...settingsSections.map((section) => ({
       id: `settings:${section.value}`,
       title: `Settings: ${section.title}`,

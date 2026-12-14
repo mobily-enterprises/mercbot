@@ -64,7 +64,7 @@ Yes. The bot can use a login you've saved in your vault, ask you to fill in a se
 
 ### What does it cost?
 
-There are no plans. What your bots' work costs is what the AI providers bill for it; **Settings** → **Spending** shows what each bot cost this month. See [General questions and answers](/help/faq).
+What your bots' work costs is what the AI providers bill for it; **Settings** → **Spending** shows what each bot cost this month. See [General questions and answers](/help/faq).
 
 ## Related pages
 

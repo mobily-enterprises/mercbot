@@ -52,7 +52,7 @@ describe("the account menu on a computer", () => {
   it("is a menu named by the account button, open, each row a menu item, Spending and Help and support opening menus beside them", async () => {
     const { html } = await opened(1280);
     expect(own(menusIn(html))).toEqual([
-      { name: "Anna Rossi", opener: ["menu", "true"], items: [["menuitem", "Spending"], ["menuitem", "Help and support"], ["menuitem", "Settings"]] },
+      { name: "Anna Rossi", opener: ["menu", "true"], items: [["menuitem", "Spending"], ["menuitem", "Help and support"], ["menuitem", "Your account"], ["menuitem", "Settings"]] },
       { name: "Spending", opener: ["menu", "false"], items: [["menuitem", "See spending"]] },
       { name: "Help and support", opener: ["menu", "false"], items: HELP.map((words) => ["menuitem", words]) }
     ]);

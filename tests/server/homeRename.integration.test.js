@@ -165,14 +165,13 @@ test("signing up and in makes no home: a person's first home is the one they mak
   const first = await makeHome("Kim and family");
   assert.equal(first.status, 200, JSON.stringify(first.body));
   made.push(String(first.body.data.id));
-  // The address asked for again: JSKIT gives the next free one, which the answer says (the screens say so, D-295).
+  assert.equal(first.body.data.attributes.slug, address);
+  // The address asked for again is refused, never moved to another one (D-295: JSKIT refuses a taken requested address).
   const second = await makeHome("Kim's team");
-  assert.equal(second.status, 200, JSON.stringify(second.body));
-  made.push(String(second.body.data.id));
-  assert.deepEqual([first.body.data.attributes.slug, second.body.data.attributes.slug], [address, `${address}-2`]);
+  assert.deepEqual([second.status, second.body?.errors?.map((error) => error.code)], [409, ["workspaces.workspace.slugTaken"]]);
 
   assert.equal((await kim.request("POST", "/api/logout", { json: {} })).status, 200);
   const signedIn = await kim.request("POST", "/api/login", { json: { email: kim.email, password: PASSWORD } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
-  assert.deepEqual(Object.fromEntries(await namesSeenBy(kim)), { [address]: "Kim and family", [`${address}-2`]: "Kim's team" }, "signing in again makes none");
+  assert.deepEqual(Object.fromEntries(await namesSeenBy(kim)), { [address]: "Kim and family" }, "signing in again makes none");
 });

@@ -1,7 +1,7 @@
 import { HOME, cleanupAfterEach, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, optInNotifyNudge, shell, test, type Page } from "./harness";
 
 // Mercbot as an app people install from the website (D-133): the service worker (the manifest is
-// appManifest*.test.js's), the offline page, Install app and the iPhone guide, Settings → General → Notifications on a
+// appManifest*.test.js's), the offline page, Install app and the iPhone guide, Your account → Notifications on a
 // device whose push service is a stand-in, through push-core's routes (D-262), the question as Mercbot opens and the
 // bar while they're off, a pushed notification shown by JSKIT's worker and opening its chat, and sharing into a chat.
 // The invitation to install on a phone is install-section.spec.ts (D-157).
@@ -64,10 +64,10 @@ async function shellUnderWorker(page: Page) {
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 }
 
-/** Settings → Notifications, a section of its own (UX pass). */
+/** Your account → Notifications, the person's own section (it was Settings' until notifications moved there). */
 async function openNotifications(page: Page) {
-  await openShell(page, "?settings=notifications");
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  await page.goto("/account/notifications");
+  const settings = page.getByRole("main");
   await expect(settings.getByText("Notifications on this device")).toBeVisible();
   return settings;
 }
@@ -171,7 +171,7 @@ test.describe("on an iPhone", () => {
     await expect(guide).toBeHidden();
   });
 
-  test("Settings says notifications need Mercbot on the Home Screen, and shows how", async ({ page }) => {
+  test("Your account says notifications need Mercbot on the Home Screen, and shows how", async ({ page }) => {
     await page.addInitScript(() => {
       // Safari in a tab has no web push: only the installed app does.
       delete (window as unknown as { PushManager?: unknown }).PushManager;
@@ -186,7 +186,7 @@ test.describe("on an iPhone", () => {
 test.describe("notifications", () => {
   test.use({ apiGuard: true });
 
-  test("turned on in Settings: this device is kept, a test shows, each setting saves, and the device can be removed", async ({ page }) => {
+  test("turned on in Your account: this device is kept, a test shows, each setting saves, and the device can be removed", async ({ page }) => {
     await standInPush(page);
     const settings = await openNotifications(page);
     const api = await pushApi(page);
@@ -289,8 +289,13 @@ test.describe("notifications", () => {
     await expect(bar, "59 minutes after Remind me in an hour").toBeHidden();
     await page.clock.fastForward(2 * MINUTE);
     await expect(bar).toBeVisible();
+    // Said on Your account → Notifications, the bar stays away back in the home, and after a reload.
     const settings = await openNotifications(page);
-    await settings.getByRole("switch", { name: "Do not remind me about notifications being off" }).click();
+    const noReminders = settings.getByRole("switch", { name: "Do not remind me about notifications being off" });
+    await noReminders.click();
+    await expect(noReminders).toHaveAttribute("aria-checked", "true");
+    await openShell(page);
+    await expect(shell.sidebar(page)).toBeVisible();
     await expect(bar).toBeHidden();
     await page.reload();
     await expect(shell.sidebar(page)).toBeVisible();

@@ -155,6 +155,7 @@ const paths = usePaths();
         collapsed
         @shortcuts="emit('command', { name: 'openShortcuts' })"
         @about="emit('command', { name: 'openAbout' })"
+        @account="(path) => router.push(path)"
         @settings="(section) => emit('command', { name: 'openSettings', args: { section } })"
         @usage="emit('command', { name: 'openUsage' })"
       />
@@ -201,6 +202,7 @@ const paths = usePaths();
         rail
         @shortcuts="emit('command', { name: 'openShortcuts' })"
         @about="emit('command', { name: 'openAbout' })"
+        @account="(path) => router.push(path)"
         @settings="(section) => emit('command', { name: 'openSettings', args: { section } })"
         @usage="emit('command', { name: 'openUsage' })"
       />
