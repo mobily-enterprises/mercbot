@@ -1,0 +1,69 @@
+/* A bot's notes on its Details tab (MercbotNotesSection.vue, D-305), in the Knowledge section's label, box and rows
+   (MercbotKnowledgeSection.css): each note's words, which wrap however long, and where it was learned under them. */
+.mb-notes {
+  margin-bottom: 22px;
+}
+
+.mb-notes__label {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-notes__skeleton {
+  background: transparent;
+}
+
+.mb-notes__empty {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-notes__list {
+  margin: 0;
+  padding: 4px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface));
+  list-style: none;
+}
+
+.mb-notes__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 4px 8px 8px;
+}
+
+.mb-notes__note + .mb-notes__note {
+  border-top: 1px solid rgb(var(--v-theme-outline-variant));
+}
+
+.mb-notes__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mb-notes__words {
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.mb-notes__where {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-notes__menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

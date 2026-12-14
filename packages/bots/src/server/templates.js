@@ -94,6 +94,35 @@ export function spreadsheetProblems(template) {
     .map((sentence) => `keeps records in a spreadsheet ("${sentence.trim().slice(0, 80)}"): keep them in the home's tables`);
 }
 
+// A bot keeps what it learns in its notes, with remember (D-305), never in a file: a template may not tell it to keep
+// an "X notes" document, or keep notes, memories or facts in one of its folders (the Coach in a public room, 12 Dec: its
+// template's "Coding notes" in /files/chat posted the file into the room).
+const NOTES_DOCUMENT = /notes\\?"? document|notes document/iu;
+const IN_A_FOLDER = /\/files\/(?:chat|bot|shared)\b/iu;
+const KEPT = /\b(?:keeps?|saves?|writes?|stores?)\b[^.]*\b(?:facts?|memor(?:y|ies)|what (?:you|it) learns?)\b/iu;
+
+/**
+ * Each part of a template that tells its bot to keep notes in a file, as `{ field, text }`: a library file's
+ * (checkTemplate) and a home's, drafted, saved or edited (templateDrafts.js readDraft and checkedDraft).
+ */
+export function notesFileProblems(template) {
+  const parts = [
+    ["description", template.description],
+    ["greeting", template.greeting],
+    ["instructions", template.instructions],
+    ...(template.skills || []).flatMap((skill, at) => [[`skills.${at}.description`, skill?.description], [`skills.${at}.instructions`, skill?.instructions]]),
+    ...(template.routines || []).map((routine, at) => [`routines.${at}.what`, routine?.what])
+  ];
+  return parts.flatMap(([field, text]) => {
+    const sentence = String(text || "").split(/[.!?\n]/u)
+      .find((words) => NOTES_DOCUMENT.test(words) || (IN_A_FOLDER.test(words) && KEPT.test(words)));
+    return sentence === undefined ? [] : [{
+      field,
+      text: `tells the bot to keep notes in a file ("${sentence.trim().slice(0, 80)}"): bots keep what they learn in their notes, with remember`
+    }];
+  });
+}
+
 /**
  * A template file is checked when Mercbot starts, so a broken one never reaches the gallery; the static checks
  * (tests/server/templateChecks.test.js) run it on every file too.
@@ -126,6 +155,7 @@ export function checkTemplate(template, file = template.slug) {
   if (!Array.isArray(template.apps) || template.apps.some((app) => typeof app !== "string")) problems.push("apps: plugin ids");
   problems.push(...tablesProblems(template.tables));
   problems.push(...spreadsheetProblems(template));
+  problems.push(...notesFileProblems(template).map(({ field, text }) => `${field}: ${text}`));
   // What the team changed, newest first (D-98): each bot using it shows the newest change since it started to.
   if (
     "changes" in template &&

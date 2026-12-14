@@ -95,6 +95,18 @@
     {
       "file": "scripts/agentEvalDatabase.mjs",
       "rule": "no-direct-knex"
+    },
+    {
+      "file": "packages/bots/src/server/notesMove.js",
+      "rule": "no-direct-knex"
+    },
+    {
+      "file": "packages/bots/src/server/notesMove.js",
+      "rule": "sql-literal"
+    },
+    {
+      "file": "packages/files/src/server/standaloneFiles.js",
+      "rule": "no-direct-knex"
     }
   ],
   "systemScopes": [

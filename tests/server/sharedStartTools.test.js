@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toolSchema } from "@jskit-ai/agent/server";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
+import { botNotesToolsFor } from "../../packages/bots/src/server/botNotes.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { roomsMemoryToolsFor } from "../../packages/bots/src/server/roomsMemoryTools.js";
@@ -36,6 +37,7 @@ const sameFirst = (one, two) => {
  */
 function turnTools(turn = {}) {
   const { remembers = true, tells = true, toolbox = true, ...rest } = turn;
+  const notes = remembers || Boolean(rest.routineRun);
   return buildTools(turnDoubles({
     seat: SEAT,
     leadsChat: true,
@@ -44,6 +46,7 @@ function turnTools(turn = {}) {
     files: files(toolbox),
     roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers, tells, timeZone: "Europe/Rome" }, call: {} }),
     commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells, home: "Rossi family" }, withoutSecrets: async (text) => text }),
+    botNotesTools: botNotesToolsFor({ records: {}, seat: SEAT, turn: { notes, person: null }, call: {}, home: () => ({}), withoutSecrets: async (text) => text }),
     ...rest
   })).tools;
 }
@@ -75,9 +78,10 @@ test("a home with an action switched off offers the same tools as one without, a
 test("an app's task on the fast AI and a goal round on the slow AI start as their route's warm-up does, through the command line", () => {
   const [chat, background] = [shown(startOf("chat")), shown(startOf("background"))];
   // A routine's run's start is the tools every turn has, the leader's (routines, the computer) and the command line's,
-  // then its own nothing_new: everything but that, a person's own turn and an app's task have too.
-  const common = background.length - 1;
-  assert.ok(background.at(-1).startsWith("nothingNew\n"));
+  // then the bot's notes (D-305) and its own nothing_new: everything before those, a person's own turn and an app's task
+  // have too (theirs read the rooms memory before the notes).
+  const common = background.length - 3;
+  assert.deepEqual(background.slice(common).map((tool) => tool.split("\n")[0]), ["remember", "forget", "nothingNew"]);
   const appTask = shown(turnTools({ appsVia: { kind: "task" }, goalOperations: null, inbox: null, tells: false }));
   const goalRound = shown(turnTools());
   // Exactly: an app's task shares the fast AI's warm-up's tools through two past the common ones (of its 107); a goal

@@ -64,6 +64,10 @@ export const botsApi = {
   instructions: (botId) => request(`/bots/${botId}/instructions`),
   // What a bot knows (D-107): the list, each piece's text, and its changes, each of which answers the list.
   knowledge: (botId) => request(`/bots/${botId}/knowledge`),
+  // A bot's notes (D-305), those of the chats the person can open, newest first: { notes: [{ id, text, learnedIn: { id,
+  // name, kind }, createdAt }], canRemove }; removing one, its maker's or the home's owners' and admins', answers { removed }.
+  botNotes: (botId) => request(`/bots/${botId}/notes`),
+  removeBotNote: (botId, id) => remove(`/bots/${botId}/notes/${id}`),
   // A bot's rooms memory of the home's public chats (D-113), for everyone in the home:
   // { roomsMemory: { text, madeAt, tokens } | null }.
   roomsMemory: (botId) => request(`/bots/${botId}/rooms-memory`),

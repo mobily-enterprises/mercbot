@@ -73,6 +73,7 @@ export function replyModel(model) {
  *   stateLines, noticedLater and what its tools read
  * @param {import("./types.js").CommonKnowledge} dependencies.commonKnowledge the home's common knowledge
  *   (commonKnowledge.js, D-113): its state lines
+ * @param {import("./types.js").BotNotes} dependencies.botNotes each bot's notes (botNotes.js, D-305): its state lines
  * @param {{ get: (chatId: string, options: object) => Promise<{ chat: object }> }} dependencies.chats chatMembers: a chat
  *   as its page shows it, which the chat's answers carry
  * @param {{ add: (work: Promise<unknown>) => void, drain: (ms: number) => Promise<void> }} dependencies.background the
@@ -99,6 +100,7 @@ export function createChatTurns({
   knowledge,
   roomsMemory,
   commonKnowledge,
+  botNotes,
   chats,
   background,
   onboarding,
@@ -193,6 +195,8 @@ export function createChatTurns({
     knowledge,
     roomsMemory,
     commonKnowledge,
+    botNotes,
+    systemContext,
     profiles,
     account,
     env,

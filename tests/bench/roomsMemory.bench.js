@@ -70,6 +70,7 @@ export function stateNote(timeline, { common = [], memory = "", since = [] }) {
     knowledge: { forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) },
     roomsMemory: createRoomsMemory({ records, systemContext: () => ({}), workspaces: {}, model: null, meter: {}, background: { add() {} } }),
     commonKnowledge: createCommonKnowledge({ records }),
+    botNotes: { stateLines: async () => [] },
     requests: {},
     cards: {}
   });

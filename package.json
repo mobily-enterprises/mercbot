@@ -32,6 +32,7 @@
     "tools:install": "bash ./scripts/install-tools.sh",
     "tools:test-install": "bash ./scripts/install-tools.sh --test-tools",
     "files:import": "node ./scripts/files-import.mjs",
+    "notes:move": "node ./scripts/notes-move.mjs",
     "deploy:prepare": "npm ci --include=dev && MERCBOT_TOOLS_STORE=\"${MERCBOT_TOOLS_STORE:-$HOME/.cache/mercbot-tools}\" npm run tools:install",
     "db:migrate": "knex --knexfile ./knexfile.js migrate:latest",
     "db:migrate:rollback": "knex --knexfile ./knexfile.js migrate:rollback",

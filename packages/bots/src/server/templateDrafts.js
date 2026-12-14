@@ -5,7 +5,7 @@ import { BotsError, botNotFound } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { templateOf } from "./botTemplate.js";
 import { isId, signedInId } from "./records/recordRows.js";
-import { LIBRARY, LIBRARY_TAGS, TAG, oneLine, spreadsheetProblems } from "./templates.js";
+import { LIBRARY, LIBRARY_TAGS, TAG, notesFileProblems, oneLine, spreadsheetProblems } from "./templates.js";
 import { PLAN_LIMITS } from "./botPlans.js";
 import { templateBody, templateProblems } from "../shared/templateBody.js";
 
@@ -60,16 +60,15 @@ export function draftSystem() {
       "(at most 6,000)}. The first is named \"Getting started\": what the bot needs to know and when it asks, since it never " +
       "interviews a new person (which accounts to connect, their preferences, and which routines to offer).",
     "Write it as Mercbot's own templates are: one job; the bot starts with whatever the person asks, straight away, and " +
-      "learns as it goes; Getting started begins \"There is no interview.\" and lists what to know, each fact saved in a " +
-      "\"<job> notes\" document in /files/chat, named after the job, which the bot reads before every piece of work, routine " +
-      "runs included; a fact it must know before acting (an allergy, a spending limit) asked just before the task that needs " +
+      "learns as it goes; Getting started begins \"There is no interview.\" and lists what to know, each fact noted with remember as soon as it's learned (the " +
+      "bot's notes are read in every turn, routine runs included); a fact it must know before acting (an allergy, a spending limit) asked just before the task that needs " +
       "it, the rest a sensible default it says out loud; one question at a time, only when the task can't go on without it; " +
       "a connected account checked with a numbered line \"1. Check that <App> is connected.\" before the first task that " +
       "needs it; each routine offered once, after a first piece of work the person is happy with, and made only on their " +
       "yes; and instructions that say, in so many words, \"Ask before anything leaves this chat.\"",
     "The records the bot keeps (lists, briefs, trackers, people, dates, anything that should stay up to date) go in the " +
       "home's tables, never in a spreadsheet, a sheet or a document: the bot finds the table with data_tables and adds a " +
-      "shared one the home lacks with table_ensure. The notes document holds only what the bot learns about the person and their preferences. Name " +
+      "shared one the home lacks with table_ensure. The bot's notes hold only what it learns about the person, their preferences and the job's setup. Name " +
       "a spreadsheet only for when the person asks for one (an export).",
     "Keep it general enough for every bot that will use it: nothing about one person, place or account unless the " +
       "request asks for it. Write plainly, as Mercbot's own templates are written. Here is one of them:",
@@ -159,6 +158,8 @@ export function readDraft(text, taken, { tag = null, asksFirst = false } = {}) {
   const problems = templateProblems(draft, { taken });
   // Its records go in the home's tables (D-130), as a library template's must: a draft naming a spreadsheet is written again.
   for (const text of spreadsheetProblems(draft)) problems.push({ field: "instructions", text });
+  // What its bot learns goes in its notes (D-305), never a file: a draft that keeps notes in one is written again.
+  problems.push(...notesFileProblems(draft));
   if (asksFirst && !ASKS_FIRST.test(draft.instructions)) {
     problems.push({ field: "instructions", text: "Say, in so many words: \"Ask before anything leaves this chat.\"" });
   }
@@ -186,7 +187,8 @@ export async function takenTags(homeTemplates, options, except = null) {
  */
 export function checkedDraft(value, taken) {
   const draft = templateBody(value);
-  const problems = templateProblems(draft, { taken });
+  // A home's template, as a library one, never tells its bot to keep notes in a file (D-305).
+  const problems = [...templateProblems(draft, { taken }), ...notesFileProblems(draft)];
   if (problems.length) {
     throw new BotsError(422, `The template isn't ready to save: ${problems.map(({ field, text }) => `${field}: ${text}`).join(" ")}`, {
       code: "bots_template_draft_invalid",

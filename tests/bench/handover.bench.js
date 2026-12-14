@@ -46,6 +46,7 @@ export function stateNote(timeline, computer) {
     knowledge: { forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) },
     roomsMemory: { stateLines: async () => [] },
     commonKnowledge: { stateLines: async () => [] },
+    botNotes: { stateLines: async () => [] },
     requests: {},
     cards: {}
   });

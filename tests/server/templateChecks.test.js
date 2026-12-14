@@ -24,6 +24,7 @@ import {
 import {
   GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, checkTemplate, freeTag, setupNeeds, setupSkillOf, templateFiles
 } from "../../packages/bots/src/server/templates.js";
+import { checkedDraft, readDraft } from "../../packages/bots/src/server/templateDrafts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
@@ -87,6 +88,29 @@ test("a template never tells its bot to keep records in a spreadsheet, only to m
   assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nKeep a workbook of the jobs.` }, "bad.json"), /keeps records in a spreadsheet/u);
   assert.doesNotThrow(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nOnly when the person asks for a spreadsheet or an export, build it from the table.` }, "bad.json"));
   assert.doesNotThrow(() => checkTemplate({ ...FIRST, changes: [{ date: "2026-11-23", text: "Keeps its records in the home's shared tables instead of a spreadsheet." }] }, "bad.json"), "its changes aren't what it tells the bot");
+});
+
+test("a template never tells its bot to keep notes in a file, in the library or a home's own (D-305)", () => {
+  const setup = setupSkillOf(FIRST);
+  const withSkill = (instructions) => ({ ...FIRST, skills: FIRST.skills.map((skill) => (skill === setup ? { ...skill, instructions } : skill)) });
+  const kept = /tells the bot to keep notes in a file/u;
+  assert.throws(() => checkTemplate(withSkill(`${setup.instructions}\n7. Save each fact in the "Garden notes" document in /files/chat.`), "bad.json"),
+    /skills\.0\.instructions: tells the bot to keep notes in a file \("Save each fact in the "Garden notes" document in \/files\/chat"\)/u);
+  assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nRead the garden notes document first.` }, "bad.json"), kept);
+  assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nSave every fact you learn in a file in /files/bot.` }, "bad.json"), kept);
+  assert.throws(() => checkTemplate({ ...FIRST, routines: [{ name: "Tidy", when: "Daily", what: "Keeps its memories in /files/shared/memory.md" }] }, "bad.json"), kept);
+  // A real document the person keeps, a spreadsheet's notes column and the bot's own notes are fine.
+  assert.doesNotThrow(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nCheck your notes, and read the "Enquiry answers" document in /files/chat.` }, "bad.json"));
+  assert.doesNotThrow(() => checkTemplate({ ...FIRST, changes: [{ date: "2026-12-14", text: "Keeps what it learns in its own notes, instead of a notes file in the chat." }] }, "bad.json"),
+    "its changes aren't what it tells the bot");
+
+  // A home's template: a drafted one is written again, and one saved or edited in Settings is refused at its part.
+  const body = { tag: "garden", description: "Keeps the garden.", greeting: "Hi {firstName}.",
+    instructions: "You keep the garden. Keep these facts in the \"Garden notes\" document in /files/chat.",
+    skills: [{ name: "Getting started", description: "What to know.", instructions: "There is no interview." }] };
+  assert.deepEqual(readDraft(JSON.stringify(body), new Set()).problems.map(({ field }) => field), ["instructions"]);
+  assert.throws(() => checkedDraft(body, new Set()), (error) => error.status === 422 && error.params.problems.some(({ field, text }) => field === "instructions" && kept.test(text)));
+  assert.doesNotThrow(() => checkedDraft({ ...body, instructions: "You keep the garden. Remember every fact you learn." }, new Set()));
 });
 
 // Every template has a tag (D-98): the one word a bot made from it shows beside its name. Each is one of a kind, general's

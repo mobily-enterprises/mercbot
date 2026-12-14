@@ -2992,7 +2992,7 @@ review's 3.2.2).
 
 *Amended by D-112 (2026-11-22): what a bot learns that lasts is no longer a memory or a home notebook note, which are
 gone, but its skills, its chat's summary, the corrected-twice offer and, for a template, its "<job> notes" document in
-the chat's folder (/files/chat); a changed template's line and greeting go to the direct chat with the bot of the person who changed it.*
+the chat's folder (/files/chat; since D-305, the bot's own notes); a changed template's line and greeting go to the direct chat with the bot of the person who changed it.*
 
 *Amended 2026-12-07 (the owner): "a charge of twice that", in the cost of a template draft below, is out of date.
 Prices are a hand-set list a copy keeps, and Mercbot keeps none (D-272); the owner picks numbers about 20% over cost
@@ -3188,10 +3188,11 @@ their limits, the tags already taken, and Mercbot's blog-article-desk template a
 
 **Cost per call.** Mercbot's 48 library templates as JSON were 5,659 characters at the median (about 1,450 tokens at
 4 characters a token) and 7,243 at most (20 November). `tests/server/templateDraftPrompts.test.js` assembles the three
-prompts from fixtures and checks their exact sizes: the system prompt 10,619 characters (about 2,650 tokens; 7,371 on
+prompts from fixtures and checks their exact sizes: the system prompt 10,468 characters (about 2,620 tokens; 7,371 on
 20 November, its example template longer since D-203 spells out what its bot learns as it works), a new template's
-message 134, a bot's 9,417 with Pantry as its template and a 1,500-character summary, or 29,460 with 20,000 characters
-of additions folded in, and a change's 7,869 with Pantry as the draft (sizes of 2026-12-12, test pass). With an answer
+message 134, a bot's 9,239 with Pantry as its template and a 1,500-character summary, or 29,282 with 20,000 characters
+of additions folded in, and a change's 7,691 with Pantry as the draft (sizes of 2026-12-14, after D-305; the table's
+token counts, worked out from the sizes before it, are within 2% of these). With an answer
 of about 1,600 tokens (a whole template), at the Premium AI provider's list prices
 (`packages/account/src/server/providers`: $0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice
 that (*out of date: see the note at the top of D-98*):
@@ -3717,7 +3718,7 @@ steps, a plan card in chat and a `propose_bots` tool on every bot.
   is asked once more, then refused. Every draft's system prompt now carries how Mercbot's own templates are written: one
   job, numbered setup steps of one question each, a question card for a choice, answers saved as memories (*since
   D-112, in a "<job> notes" document in the chat's folder, /files/chat, which the bot reads before every piece of
-  work*), routines made paused and started on a yes, and that sentence.
+  work; since D-305, in the bot's own notes, with remember*), routines made paused and started on a yes, and that sentence.
 - **Suggested bots** (`MercbotPlanReview.vue`, `useBotPlan.js`) shows "For: …" and the summary, then **From Mercbot's
   library** (each with why, **View** for everything it's told, and its app for an owner or admin, ticked), **Your home's
   templates** and **New, written for this home** (each with its job, why, **Asks first**: its Setup interview's first
@@ -4299,6 +4300,10 @@ for chats on Together and digests on DeepInfra Flex (D-59). Cache lifetime at To
 The bench (`tests/bench/roomsMemory.bench.js`, named `memory.bench.js` until D-119, `npm run bench`, the real chat AI) checks how a model uses what it's handed:
 two public chats with conflicting dates kept apart and attributed, a question answerable only from another chat, one
 answerable only by recall, and a clever question that must not reveal a private chat. It has not been run.
+
+Amended by D-305: besides this memory, a bot keeps its own notes (remember and forget), a public room's known in all its
+chats and a private chat's only where its people are, read in every turn's Current state note after the common
+knowledge.
 
 Amended by D-119: the home's notes are now Bots' common knowledge, in Settings, and a bot's memory is its Rooms
 memory; their tables, code and routes are renamed so.
@@ -5031,7 +5036,8 @@ whose one-bot judge it removes.
 
 *Amended (2026-11-28, the person, after a bot made from a description kept an "Artwork briefs" sheet through its setup):
 a drafted template is checked as a library one is, and written again when it names a spreadsheet; the writer is told the
-bot's records go in the home's tables and its notes document holds only the setup answers; "sheet" and "workbook" count
+bot's records go in the home's tables and its notes document holds only the setup answers (*since D-305, its own notes,
+kept with remember*); "sheet" and "workbook" count
 as a spreadsheet (unless the person asks or wants one); every bot's rules say they hold even where its own template, a
 skill or its setup interview says otherwise; and a person's message naming files or a sheet in passing no longer counts
 as asking for a spreadsheet. Then, the person: a bot makes a file of any kind only when the person explicitly asks for
@@ -8636,7 +8642,7 @@ Amends D-43 (the setup interview), D-79 (what the end-to-end check plays and jud
 - **It starts with whatever the person asks, straight away.** Every library template's first skill is now **Getting
   started** (`templateBody.js` `setupSkillOf` finds it; a home's older template still names it a setup interview). It
   begins "There is no interview." and lists what the bot needs to know, each fact saved in the bot's notes document as
-  it's learned. A fact marked "Must know before acting" (Pantry's allergies, a repository, which inbox) is asked once,
+  it's learned (*since D-305, noted with remember in the bot's own notes*). A fact marked "Must know before acting" (Pantry's allergies, a repository, which inbox) is asked once,
   just before the first task that needs it. Everything else is noticed in what the person says, or is a sensible default
   the bot says out loud ("I've planned for two adults: tell me if there are more of you"). It asks one question at a
   time, and only when the task can't go on without the answer. A connected account it needs is still checked with a
@@ -12672,3 +12678,48 @@ welcome greets the person by that.
 - New home doesn't ask it: the person has named themselves by then.
 
 Proved by `tests/client/firstHome.vitest.js` and `tests/e2e/new-home.spec.ts`.
+
+## D-305 — Bots keep their notes, never in a chat's files (the owner, 2026-12-14)
+
+*Amends D-112, D-113, D-130 and D-203: what a bot learns that lasts is no longer kept in a "<job> notes" document in
+the chat's folder.*
+
+What happened: a bot made from a library template, added to a home's general public room, wrote a "Coding notes" file
+about the two people there and posted it into the room twice, as files a reply makes become cards. Since D-112 every
+library template (and every home template drafted like them) told its bot to keep the facts it learns in an
+"<job> notes" document in /files/chat: whatever chat it was in, related or not, got the file, and the bot couldn't use
+the notes in any other chat. The owner: a bot making notes on a file at all, and putting them in an unrelated room, is
+wrong; bots should be like people.
+
+Decided:
+- **A bot's notes** (`bot_notes`, `botNotes.js`, `records/notesRepository.js`): one fact a note (3 to 500 characters),
+  written with `remember` and dropped with `forget`, straight away, with a status line at most ("Noting something…"),
+  never a file or a card. At most 100 a bot, counted under the bot's row lock ("You've noted 100 things already: forget
+  one that no longer matters first."); a note holding one of the Vault's passwords is refused. Both tools are a
+  person's turn's and a routine's run's, never work another bot asked for.
+- **Where a note counts** (`rowPolicies.js` `ofReadableNote`): a note is the chat it was learned in's. A public room's
+  notes are known in every chat of the bot; a private chat's in that chat and in other private chats whose people (now)
+  were all in it, so the bot remembers what it was told as a person would, but never brings it up in front of anyone
+  who wasn't there, and never in a public room. Membership is read live: someone added to a chat stops it reading notes
+  from chats they weren't in. Deleting a chat forgets its notes.
+- **Read in every turn, never cached**: the notes are lines of the Current state note, after the home's common
+  knowledge, newest first, each with its number (for forget) and where it was learned. A note added or forgotten, or
+  someone joining a chat, changes only that last, uncached part (D-113's layout), never the cached instructions, tools
+  or chat; the read is one statement however many notes there are.
+- **On the bot's card**: "<Bot>'s notes", under its Knowledge, those of the chats the person can open, each with where
+  it was learned (`GET …/bots/:botId/notes`); its maker and the home's owners and admins remove one from its menu
+  (`DELETE …/notes/:noteId`, else 403 `bots_notes_remove_forbidden`; 404 `bots_note_not_found`).
+- **The rules and templates**: Mercbot's own rules say to remember what lasts for the job and never keep notes,
+  memories or facts in a file; the 52 library templates and the template writer say "Remember each fact as soon as you
+  learn it" and "Check your notes before every piece of work." `checkTemplate`, a drafted template's `readDraft` and a
+  saved or edited home template's `checkedDraft` refuse one that keeps notes in a file (`notesFileProblems`).
+- **What was there** (`migrations/20270131120000_notes_documents_to_notes.cjs`, `notesWording.js`): homes' own templates
+  and their bots' routines are reworded by one map, each changed template with a line in its changes. A one-off
+  command, `npm run notes:move` (`notesMove.js`; a dry run unless `-- --write`), moves each "<name> notes" file in a
+  chat's folder into the notes of the bot that kept it, in that chat, then deletes the file; a file it can't tell the
+  owner of, or can't read, is reported and left.
+
+Proved by `tests/server/botNotesWall.integration.test.js`, `botNotes.integration.test.js`,
+`botNotesRoutes.integration.test.js`, `tests/client/botNotes.vitest.js`, `appsRules.test.js`,
+`templateDraftPrompts.test.js`, `botWords.test.js` (its old notes-document assertions turned around, as the behaviour
+did), `templateChecks.test.js`, `notesWordingMigration.integration.test.js` and `notesMove.integration.test.js`.

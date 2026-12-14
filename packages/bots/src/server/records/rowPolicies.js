@@ -181,6 +181,35 @@ export function ofReadableChatBot(args) {
 }
 
 /**
+ * bot_notes (D-305): a bot's own notes. The model's reader for a bot in a chat reads that bot's notes learned in the
+ * chats `readable_from(chat)` reaches (the chat itself and the home's public chats), and in the private chats whose
+ * people include everyone in its chat, when its chat is private; never another bot's, and never a private chat's in a
+ * public one. A person reads the notes of the chats they can open; a bot's memory's reader, public chats' only.
+ */
+export function ofReadableNote(args) {
+  const { query, caller, options, ownTable, column } = args;
+  if (caller.kind === "anonymous") return false;
+  const reader = readerIn(caller, options?.context);
+  if (reader === false) return false;
+  if (!reader?.chatId || reader.publicOnly) return narrowToChats(args, column("conversationId"));
+  if (reader.botId) query.where(column("botId"), reader.botId);
+  const chat = reader.chatId;
+  query.where((reach) => reach
+    .whereIn(column("conversationId"), ownTable("conversations").select("conversations.id")
+      .whereRaw("conversations.id in (select readable_from(?))", [chat]))
+    .orWhereIn(column("conversationId"), ownTable("conversations").select("conversations.id")
+      .where("conversations.kind", "private")
+      // A private chat's notes are also read in the private chats whose people (now) were all in it: the reading chat is
+      // private, has someone in it, and no one in it is missing from the note's chat. Bots don't count, only people.
+      .whereExists(ownTable("conversations").select(1).where("conversations.id", chat).where("conversations.kind", "private"))
+      .whereExists(ownTable("chatPeople").select(1).where("chat_people.conversation_id", chat))
+      .whereNotExists(ownTable("chatPeople").select(1).where("chat_people.conversation_id", chat)
+        .whereNotIn("chat_people.user_id", ownTable("chatPeople").select("chat_people.user_id")
+          .whereColumn("chat_people.conversation_id", "conversations.id")))));
+  return true;
+}
+
+/**
  * The rules other features' row policies apply, over this feature's own tables in the caller's scope.
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources
  */

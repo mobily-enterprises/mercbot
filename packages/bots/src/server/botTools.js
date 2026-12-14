@@ -18,6 +18,7 @@ import { buildDraftTools } from "./draftTools.js";
 import { buildFileTools } from "./fileTools.js";
 import { buildRoomTools } from "./roomTools.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
+import { botNotesToolsFor } from "./botNotes.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { canMakePictures } from "./pictureMaker.js";
 import { buildSkillTools } from "./skillTools.js";
@@ -69,7 +70,7 @@ function refusingSwitchedOff(tool, removed) {
  * word, so its start is the person's own turn's (D-274), and refuses in words, doing nothing.
  */
 export const PERSONS_OWN_TOOLS = Object.freeze([
-  "read_further_back", "share_common_knowledge", "change_additions", "start_room", "invite_bot", "create_goal", "get_goal", "update_goal",
+  "read_further_back", "share_common_knowledge", "remember", "forget", "change_additions", "start_room", "invite_bot", "create_goal", "get_goal", "update_goal",
   "start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding", "save_skill", "delete_skill"
 ]);
 
@@ -176,6 +177,8 @@ const NOTHING_NEW_INPUT = z.object({});
  *   read_further_back (roomsMemoryTools.js, D-113), given this turn's attempt
  * @param {(attempt: Function) => Record<string, object>} options.commonKnowledgeTools share_common_knowledge
  *   (commonKnowledge.js, D-113), given this turn's attempt
+ * @param {Record<string, object>} [options.botNotesTools] remember and forget (botNotes.js, D-305), in a person's turn
+ *   and a routine's run
  * @param {{ kind: string } | null} options.appsVia where the bot is working when not in chat (a watch run, a button's task)
  * @param {string | null} options.workingRequestId
  * @param {boolean} [options.viaBot] work another bot asked for (D-46)
@@ -230,7 +233,8 @@ export function buildTools({
   withoutSecrets = async (text) => text,
   knowledgeTools = {},
   roomsMemoryTools,
-  commonKnowledgeTools
+  commonKnowledgeTools,
+  botNotesTools = {}
 }) {
   const homeId = String(seat.workspace_id);
   const userId = String(seat.user_id);
@@ -397,7 +401,6 @@ export function buildTools({
   const refusedPictures = [];
   const memos = [];
   const startedAt = Date.now();
-
   // Where this routine's run read each events feed up to (D-94): kept only once the run ends well (botReplies.js).
   const feedPositions = new Map();
   const routineFeed = routineRun && routine?.runId ? { routine, positions: feedPositions } : null;
@@ -422,8 +425,8 @@ export function buildTools({
   // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item, what
   // the bot writes on it blanked of the Vault's values.
   Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets }));
-  // Its rooms memory of its other chats, and telling every bot in the home, on a card (D-113): a turn that remembers.
-  const memoryTools = { ...roomsMemoryTools(attempt), ...commonKnowledgeTools(attempt) };
+  // Its rooms memory of its other chats, telling every bot in the home on a card (D-113), and its own notes (D-305).
+  const memoryTools = { ...roomsMemoryTools(attempt), ...commonKnowledgeTools(attempt), ...botNotesTools };
   // Notes for the job in hand and a to-do list the person sees as a card (D-48, @jskit-ai/agent-runtime
   // planning), both in front of the bot at every turn.
   const planning = !routineRun && seated ? planningTools({ planning: records.turns.planning(call), conversationId: seated, post }) : {};
@@ -737,7 +740,7 @@ export function buildTools({
   // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then this kind of
   // chat's own, in one fixed order, those most kinds have first: the leader's (routines, the computer) and the command
   // line (the same words in every kind of chat), which a person's turn, a routine's run, an app's task and a goal round all
-  // have; then a person's turn's (memory, planning, change_additions, start_room, goals, sign-ins and coding, which work
+  // have; then a person's turn's (memory and notes, planning, change_additions, start_room, goals, sign-ins and coding, which work
   // another bot asked for offers and refuses: PERSONS_OWN_TOOLS); then a request's own and a routine's own. A warm-up
   // sends all of a person's turn's, or a routine's run's (sharedStartTools): each turn shares it through the command
   // line. Then, from most shared to least (D-274): the bot's layer, the same for that bot in every home (the Builder's
@@ -844,7 +847,16 @@ export function sharedStartTools({ roomsMemory, ...collaborators }, work) {
     workingRequestId: null,
     // Its rooms memory, and telling every bot in the home, in a person's own turn alone (D-113).
     roomsMemoryTools: roomsMemoryToolsFor({ records: collaborators.records, roomsMemory, seat, turn: { remembers: theirOwn, tells: theirOwn, timeZone: "UTC" }, call: collaborators.call }),
-    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: theirOwn, home: "" }, withoutSecrets: async (text) => text })
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: theirOwn, home: "" }, withoutSecrets: async (text) => text }),
+    // Its own notes, in both (D-305).
+    botNotesTools: botNotesToolsFor({
+      records: collaborators.records,
+      seat,
+      turn: { notes: true, person: null },
+      call: collaborators.call,
+      home: null,
+      withoutSecrets: async (text) => text
+    })
   });
   return tools;
 }

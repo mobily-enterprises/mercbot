@@ -6,6 +6,7 @@ import { estimateAtProvider } from "../../packages/account/src/server/cost.js";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createBackgroundWork } from "../../packages/bots/src/server/backgroundWork.js";
+import { createBotNotes } from "../../packages/bots/src/server/botNotes.js";
 import { createCommonKnowledge } from "../../packages/bots/src/server/commonKnowledge.js";
 import { createRoomsMemory } from "../../packages/bots/src/server/roomsMemory.js";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
@@ -379,7 +380,8 @@ export async function startChatTurns(context, { shared = null, ...options } = {}
     forget: (botIds, callOptions) => roomsMemory.forget({ botIds }, callOptions)
   });
   const commonKnowledge = createCommonKnowledge({ records });
-  const turns = createChatTurns({ ...filled, roomsMemory, commonKnowledge, chats, background });
+  const botNotes = createBotNotes({ records });
+  const turns = createChatTurns({ ...filled, roomsMemory, commonKnowledge, botNotes, chats, background });
   return {
     knex,
     cleanup,

@@ -113,14 +113,18 @@
  * @typedef {ReturnType<typeof import("./commonKnowledge.js").createCommonKnowledge>} CommonKnowledge
  */
 /**
+ * Each bot's notes (botNotes.js, D-305): the lines its turns read, and its card's list and remove.
+ * @typedef {ReturnType<typeof import("./botNotes.js").createBotNotes>} BotNotes
+ */
+/**
  * The bots' tables (`mercbot.bots.records`, records/BotRecordsFeature.js), D-112's records contract: the directory
  * other features read; the home's bots; chats with their people, bots and each person's place, sections and the
  * home's joins and leaves (`chats.personJoined`, `chats.personLeft`); a chat's messages; bots archived (D-108); the
  * bots a person made and the chats they're in across homes; the bots' work (requests, routines, cards) and policies;
  * the connect follow-ups; what a turn reads beside its chat; a bot made from a template opening a chat; new bots made
  * together (D-105); the home's own templates (D-98); what each bot knows (D-107), its rooms memory and the home's common
- * knowledge (D-113); who blocked whom (D-227), the notifications waiting (D-133) and a bot's thoughts (D-178); the model's
- * reader; the chat rules
+ * knowledge (D-113); its notes (D-305); who blocked whom (D-227), the notifications waiting (D-133) and a bot's
+ * thoughts (D-178); the model's reader; the chat rules
  * other features' row policies apply; and agent-runtime's stores, keyed by the bot's seat in a chat (chat_bots.id)
  * for runs, goals and commands, and by the chat for summaries.
  * @typedef {{
@@ -141,6 +145,7 @@
  *   knowledge: ReturnType<typeof import("./records/knowledgeRepository.js").createKnowledgeRepository>,
  *   roomsMemory: ReturnType<typeof import("./records/roomsMemoryRepository.js").createRoomsMemoryRepository>,
  *   commonKnowledge: ReturnType<typeof import("./records/commonKnowledgeRepository.js").createCommonKnowledgeRepository>,
+ *   notes: ReturnType<typeof import("./records/notesRepository.js").createNotesRepository>,
  *   githubRepos: GithubRepoRepository,
  *   thoughts: ReturnType<typeof import("./records/thoughtRepository.js").createThoughtRepository>,
  *   readers: ModelReaders,

@@ -49,6 +49,7 @@ function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https
     knowledge: { forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) },
     roomsMemory: { limits: ROOMS_MEMORY_LIMITS, stateLines: async () => [], homeName: async () => "Rossi" },
     commonKnowledge: { stateLines: async () => [] },
+    botNotes: { stateLines: async () => [] },
     profiles: { findById: async () => ({ email: "ada@example.com" }) },
     account: doubles.account,
     env: doubles.env,

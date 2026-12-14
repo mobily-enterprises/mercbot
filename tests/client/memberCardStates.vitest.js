@@ -28,6 +28,7 @@ vi.mock("../../src/components/mercbot/MercbotContextMenu.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotFileViewer.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotGithubReposSection.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotKnowledgeSection.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotNotesSection.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotPageShare.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotRoomsMemorySection.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotTemplateTag.vue", () => none);

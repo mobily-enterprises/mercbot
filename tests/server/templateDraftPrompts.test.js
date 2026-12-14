@@ -37,15 +37,15 @@ test("the three drafting prompts, assembled from fixtures, and their sizes", (co
   assert.ok(prompts["from-bot"].includes(JSON.stringify(PANTRY.instructions)) && prompts["from-bot"].includes(SUMMARY));
   assert.ok(prompts.change.includes(JSON.stringify(PANTRY.greeting)));
   // The sizes the cost per call is worked from, each exact, as the fixtures and the code fix them: the system prompt about
-  // 2,650 tokens (its example template is longer since D-203 spells out what its bot learns as it works), a change to
-  // Pantry about 1,970. A prompt that changes changes its number here, and the cost note in docs/decisions.md with it.
+  // 2,620 tokens (its example template is longer since D-203 spells out what its bot learns as it works), a change to
+  // Pantry about 1,920. A prompt that changes changes its number here, and the cost note in docs/decisions.md with it.
   assert.deepEqual(sizes, {
-    system: 10619,
+    system: 10468,
     new: 134,
-    "new, with the tags taken": 592,
-    "from-bot": 9417,
-    "from-bot, 20,000 characters of additions folded in": 29460,
-    change: 7869
+    "new, with the tags taken": 601,
+    "from-bot": 9239,
+    "from-bot, 20,000 characters of additions folded in": 29282,
+    change: 7691
   });
 });
 
@@ -97,4 +97,14 @@ test("the drafting call is told to write a bot that introduces itself and gets t
     "each routine offered once, after a first piece of work the person is happy with, and made only on their yes"
   ]) assert.ok(system.includes(rule), rule);
   assert.doesNotMatch(system, /setup interview|Setup interview|created paused/u);
+});
+
+// A home's template notes what its bot learns with remember, as Mercbot's own do since D-305: the writer is told so, and
+// nothing it reads, its example template included, keeps notes in a document or in /files/chat.
+test("the drafting call is told a bot notes what it learns with remember, never in a notes document", () => {
+  const system = draftSystem();
+  assert.ok(system.includes("lists what to know, each fact noted with remember as soon as it's learned (the bot's notes are read in every turn, routine runs included)"));
+  assert.ok(system.includes("The bot's notes hold only what it learns about the person, their preferences and the job's setup."));
+  assert.doesNotMatch(system, /notes\\?" document/u);
+  assert.doesNotMatch(system, /notes[^.]*\/files\/chat/u);
 });

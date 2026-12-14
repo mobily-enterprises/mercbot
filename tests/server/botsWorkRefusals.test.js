@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PERSONS_OWN_TOOLS, buildTools, inBotsWork } from "../../packages/bots/src/server/botTools.js";
+import { botNotesToolsFor } from "../../packages/bots/src/server/botNotes.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { roomsMemoryToolsFor } from "../../packages/bots/src/server/roomsMemoryTools.js";
@@ -44,7 +45,10 @@ function turnOf(viaBot, work = {}) {
     integrations: skillStore(touched),
     goalOperations: viaBot ? null : { create: reached(touched).create, get: reached(touched).get, update: reached(touched).update },
     roomsMemoryTools: roomsMemoryToolsFor({ records: reached(touched), roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: true, tells: true, timeZone: "UTC" }, call: {} }),
-    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: true, home: "Inkwell" }, withoutSecrets: async (text) => text })
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: true, home: "Inkwell" }, withoutSecrets: async (text) => text }),
+    botNotesTools: botNotesToolsFor({
+      records: reached(touched), seat: SEAT, turn: { notes: true, person: SEAT.user_id }, call: {}, home: () => ({}), withoutSecrets: async (text) => text
+    })
   }));
   return { run, touched };
 }
@@ -53,6 +57,8 @@ function turnOf(viaBot, work = {}) {
 const INPUTS = Object.freeze({
   read_further_back: { messages: 10 },
   share_common_knowledge: { text: "The shop is closed on Mondays." },
+  remember: { text: "The shop is closed on Mondays." },
+  forget: { note: "3" },
   change_additions: { additions: "Sign off as Longhand." },
   start_room: { title: "Spring posts", bots: ["Planner"], brief: "Plan the spring posts." },
   create_goal: { goal: "Publish the spring post" },

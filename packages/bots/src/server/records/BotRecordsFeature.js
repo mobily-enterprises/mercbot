@@ -16,6 +16,7 @@ import { createHomeTemplateRepository } from "./homeTemplateRepository.js";
 import { KNOWLEDGE_PART_SEARCH, KNOWLEDGE_SEARCH, createKnowledgeRepository } from "./knowledgeRepository.js";
 import { createMakerRepository } from "./makerRepository.js";
 import { createMessageRepository } from "./messageRepository.js";
+import { NOTES_SEARCH, createNotesRepository } from "./notesRepository.js";
 import { createNewBotRepository } from "./newBotRepository.js";
 import { createPolicyRepository } from "./policyRepository.js";
 import { createBlockRepository } from "./blockRepository.js";
@@ -27,6 +28,7 @@ import {
   createChatRules,
   inReadableChat,
   ofReadableChatBot,
+  ofReadableNote,
   ofReadableRoutine,
   chatReaderFor,
   homeReaderFor,
@@ -45,6 +47,7 @@ import {
   chatBotResource,
   chatPersonResource,
   commonKnowledgeResource,
+  botNoteResource,
   connectFollowUpResource,
   conversationResource,
   messageResource,
@@ -72,7 +75,9 @@ const ROW_POLICIES = new Map([
   // A bot's rooms memory is made from public chats only, and the home's common knowledge is for everyone in the home
   // (D-113): the home's, as its bots are.
   [roomsMemoryResource, botVisibility],
-  [commonKnowledgeResource, botVisibility]
+  [commonKnowledgeResource, botVisibility],
+  // A bot's notes are the chat they were learned in's (D-305).
+  [botNoteResource, ofReadableNote]
 ]);
 // The filters the repositories read by beyond each table's search fields (searchSchemas.js), with the queued work's
 // (workRepository.js: what is due, by the database's clock), a turn's (turnRepository.js), the connect follow-ups'
@@ -94,6 +99,7 @@ const SEARCH = new Map([
   [roomsMemoryResource, ROOMS_MEMORY_SEARCH],
   [roomsMemoryQueueResource, ROOMS_MEMORY_QUEUE_SEARCH],
   [commonKnowledgeResource, COMMON_KNOWLEDGE_SEARCH],
+  [botNoteResource, NOTES_SEARCH],
   [botGithubRepoResource, GITHUB_REPO_SEARCH]
 ]);
 
@@ -201,6 +207,8 @@ const BotRecordsFeature = defineFeature({
       roomsMemory: createRoomsMemoryRepository(resources),
       // The home's common knowledge, which every bot reads, from the cards people said yes to (D-113).
       commonKnowledge: createCommonKnowledgeRepository(resources),
+      // Each bot's notes, what it learns while it works, the chat it learned each in's (D-305).
+      notes: createNotesRepository(resources),
       // The GitHub repositories each person let each bot use in its commands (D-128), the person's own.
       githubRepos: createGithubRepoRepository(resources),
       // What a bot thought at each step of a reply, kept outside production only (D-178).

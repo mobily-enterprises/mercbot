@@ -102,10 +102,13 @@ function familyWords(tool) {
     [/^script[A-Z]/u, "Working on a script…"],
     [/^template[A-Z]/u, "Working on an app template…"],
     [/Coding/u, "Working on the code…"],
-    // What it knows and remembers (D-107, D-113).
+    // What it knows and remembers (D-107, D-113, D-305).
     [/^shareCommonKnowledge$/u, "Telling every bot in the home…"],
     [/Knowledge$/u, "Looking in what it knows…"],
     [/^(?:recall|readChat|readFurtherBack)$/u, "Looking back through its chats…"],
+    // Its own notes (D-305).
+    [/^remember$/u, "Noting something…"],
+    [/^forget$/u, "Forgetting a note…"],
     [/^findContact$/u, "Looking up a contact…"],
     [/^suggestConnect$/u, "Suggesting an app to connect…"],
     [/^(?:useConnectedApp|connectedAppActions)$/u, "Working in a connected app…"],

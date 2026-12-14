@@ -53,20 +53,16 @@ test("no template, team or skill speaks of the chat model chats replaced", () =>
   }
 });
 
-// A template's lasting facts (what it learns about the person as it goes, D-203) go in a document in the chat's
-// folder named for its job, which the bot reads before every piece of work: it belongs to the chat (D-112), anyone who
-// can open the chat can read and correct it, and it survives the chat's summary.
-test("every template keeps what it learns in a notes document of its own in the chat's folder, and reads it first", () => {
-  const names = new Map();
+// A template's lasting facts (what it learns about the person as it goes, D-203) are the bot's own notes (D-305): it
+// remembers each with remember as soon as it learns it, every turn lists them (routine runs included), and the bot
+// checks them before every piece of work. No template keeps them in a notes document in the chat's folder any more.
+test("every template remembers what it learns in its own notes, and checks them before working", () => {
   for (const { file, template } of templates) {
-    const written = /\bin the "([^"]+ notes)" document in \/files\/chat\b/u.exec(setupSkillOf(template).instructions)?.[1];
-    assert.ok(written, `${file}: its Getting started skill keeps what it learns in its notes document in /files/chat`);
-    // Routine runs are named only where there are routines to run (templateChecks.test.js).
-    const before = template.routines.length ? /\bRead the notes before every piece of work, routine runs included\./u : /\bRead the notes before every piece of work\./u;
-    assert.match(template.instructions, before, `${file}: it reads them before working`);
-    assert.ok(template.instructions.includes(`"${written}" document`), `${file}: its job names the same document, "${written}"`);
-    assert.ok(!names.has(written), `${file}: "${written}" is ${names.get(written)}'s too, and two bots in one chat would share it`);
-    names.set(written, file);
+    assert.match(setupSkillOf(template).instructions, /\bRemember (?:each|every other) (?:fact|rule) as soon as you learn it \(remember\)/u, `${file}: its Getting started skill remembers each fact as it learns it`);
+    assert.match(template.instructions, /\bCheck your notes before every piece of work\./u, `${file}: it checks them before working`);
+    const words = wordsOf(template);
+    assert.doesNotMatch(words, /notes" document|\bnotes document\b/u, `${file}: names no notes document`);
+    assert.doesNotMatch(words, /\bin \/files\/chat as soon as you learn\b/u, `${file}: keeps no notes in /files/chat`);
   }
 });
 

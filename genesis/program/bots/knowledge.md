@@ -12,11 +12,24 @@ turn's chat (`readable_from`, D12), so a private chat never reaches a chat with 
 (a person's with a bot, or two people's) is reached from no chat but itself (D-117): what is said there is never in
 any bot's memory.
 
+What each bot notes for itself (D-305): one fact a note, written with remember and dropped with forget, never in a
+file. A note is the chat it was learned in's: a public room's are read in every chat of the bot, a private chat's in
+that chat and in other private chats whose people (now) were all in it (`ofReadableNote`), never in a public room.
+Every turn, routines' runs included, reads them in its Current state note after the common knowledge; the bot's card
+lists those the person can open, and its maker and the home's owners and admins remove one. Templates never tell a
+bot to keep notes in a file (`notesFileProblems`).
+
 ## Sources
 
 - Main: `packages/bots/src/server/botKnowledge.js`
 - `packages/bots/src/server/knowledgePrompt.js`
 - `packages/bots/src/server/records/knowledgeRepository.js`
+- `packages/bots/src/server/botNotes.js`
+- `packages/bots/src/server/records/notesRepository.js`
+- `packages/bots/src/server/notesWording.js`
+- `packages/bots/src/server/notesMove.js`
+- `src/components/mercbot/MercbotNotesSection.vue`
+- `src/components/mercbot/useBotNotes.js`
 - `packages/bots/src/server/records/tableResources.js`
 - `packages/bots/src/server/records/BotRecordsFeature.js`
 - `migrations/20261121140000_bot_knowledge.cjs`
@@ -124,6 +137,13 @@ any bot's memory.
   of its in-mind knowledge or the state's found parts naming the topic, and where it's from, or that its knowledge
   doesn't say.
 
+- **Bot notes routes** (D-305, signed in, in the bot's home): `GET /api/w/:workspaceSlug/bots/:botId/notes` answers
+  `{ notes: [{ id, text, learnedIn: { id, name, kind }, createdAt }], canRemove }`, newest first, the notes of the
+  chats the person can open; `DELETE …/notes/:noteId` answers `{ removed }` for the bot's maker and the home's owners
+  and admins, else 403 `bots_notes_remove_forbidden`; a note not there or not readable (or an id that isn't one) 404
+  `bots_note_not_found`. The tools `remember` (3 to 500 characters, at most 100 a bot, no Vault password) and `forget`
+  write straight away, with no card; `npm run notes:move` (a dry run unless `-- --write`) moves old "<name> notes"
+  files from chats' folders into the notes of the bot that kept them and deletes them.
 - **Rooms memory and common knowledge routes** (signed in, in the bot's home): `GET
   /api/w/:workspaceSlug/bots/:botId/rooms-memory` answers `{ roomsMemory: { text, madeAt, tokens } | null }` to anyone
   in the home (another home's bot is 404 `bots_bot_not_found`): a digest holds only public chats, which everyone in the

@@ -15,7 +15,8 @@
     "./server/pageHeaders": "./src/server/pageHeaders.js",
     "./server/storeToolbox": "./src/server/storeToolbox.js",
     "./server/filesImport": "./src/server/filesImport.js",
-    "./server/types": "./src/server/types.js"
+    "./server/types": "./src/server/types.js",
+    "./server/standaloneFiles": "./src/server/standaloneFiles.js"
   },
   "dependencies": {
     "@jskit-ai/database-runtime": "0.1.318",

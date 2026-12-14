@@ -17,10 +17,10 @@ const RULES = [
   "Never make a second table for what a shared table is for",
   // The person, 28 Nov: a bot made from a description kept an "Artwork briefs" sheet, as its own template said.
   "This holds even where your template or a skill says to keep a list in a sheet, a spreadsheet or a document",
-  "Your notes document holds only what you learn about the person and their preferences, never the records themselves",
-  // The person, 28 Nov: "files of any type only if EXPLICITLY REQUIRED", the notes documents kept as they are.
+  "Your notes (remember) hold only what you learn about the people you work for, their preferences and your job's setup, never the records themselves",
+  // The person, 28 Nov: "files of any type only if EXPLICITLY REQUIRED"; notes are kept with remember, never in a file (D-305).
   "Make a file of any kind (a spreadsheet, a document, a presentation, a PDF, any other file) only when the person explicitly asks for one, or a routine they said yes to does",
-  "Your notes document is the one exception",
+  "never keep notes, memories or facts in a file: remember them",
   "Only when they directly ask for a spreadsheet or a document",
   "offer to start a room with the person, you and the Builder with start_room",
   "data_query"
@@ -91,11 +91,13 @@ test("the apps rules never speak of a home without a Builder", () => {
 });
 
 // A general bot (the home's main bot among them) has no Getting started skill (D-203), so the notes rule every bot gets
-// points at its template, whatever that is, never at a skill it may not have.
-test("every bot keeps its notes document as its template says, and a bot with no Getting started skill is never told to follow one", () => {
+// names remember, whatever its template, never a notes document or a skill it may not have (D-305).
+test("every bot notes what lasts with remember, never in a notes document, and a bot with no Getting started skill is never told to follow one", () => {
   for (const template of [null, catsTemplate]) {
     const instructions = instructionsFor(bot({ template }));
-    assert.ok(instructions.includes("Your notes document is the one exception: keep what you learn about the person and their preferences there, as your template says."), template ? "cats" : "no template");
+    assert.ok(instructions.includes("When you learn something that lasts for your job (a preference, a setup answer, a correction), note it with remember straight away, in a status line at most, never a file or a card. " +
+      "The Current state note lists what you've noted: check it before each piece of work, and forget what's no longer true."), template ? "cats" : "no template");
+    assert.equal(/notes document|notes" document|Your notes document is the one exception/u.test(instructions), false, template ? "cats" : "no template");
     assert.equal(instructions.includes("Getting started"), false, template ? "cats" : "no template");
   }
 });

@@ -13,7 +13,9 @@
     "./server/templates": "./src/server/templates.js",
     "./shared/templateBody": "./src/shared/templateBody.js",
     "./shared/onScreen": "./src/shared/onScreen.js",
-    "./shared/awake": "./src/shared/awake.js"
+    "./shared/awake": "./src/shared/awake.js",
+    "./server/notesMove": "./src/server/notesMove.js",
+    "./server/notesWording": "./src/server/notesWording.js"
   },
   "dependencies": {
     "@jskit-ai/agent": "0.1.12",

@@ -67,6 +67,8 @@ test("Mercbot's own tools say what they do in the person's words, never the tool
   assert.deepEqual(["searchKnowledge", "readKnowledge"].map(doing), Array(2).fill("Looking in what it knows…"));
   assert.equal(doing("shareCommonKnowledge"), "Telling every bot in the home…");
   assert.deepEqual(["recall", "readChat", "readFurtherBack"].map(doing), Array(3).fill("Looking back through its chats…"));
+  assert.equal(doing("remember"), "Noting something…");
+  assert.equal(doing("forget"), "Forgetting a note…");
   assert.equal(doing("findContact"), "Looking up a contact…");
   assert.equal(doing("suggestConnect"), "Suggesting an app to connect…");
   assert.deepEqual(["useConnectedApp", "connectedAppActions"].map(doing), Array(2).fill("Working in a connected app…"));

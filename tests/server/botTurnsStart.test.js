@@ -110,6 +110,7 @@ function turnsOn(slow) {
     knowledge: { forTurn: slow(null), stateLines: slow([]), toolsFor: () => ({}) },
     roomsMemory: { limits: ROOMS_MEMORY_LIMITS, stateLines: slow(["- What you remember of the home's public rooms you're in: nothing yet."]), homeName: slow("Rossi") },
     commonKnowledge: { stateLines: slow(["- The home's common knowledge: none yet."]) },
+    botNotes: { stateLines: slow(["- What you've noted: nothing yet. Note what you learn that lasts with remember."]) },
     profiles: { findById: slow({ email: "ada@example.com" }) },
     account: doubles.account,
     env: doubles.env,
@@ -153,7 +154,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
   context.mock.timers.enable({ apis: ["Date"], now: NOW });
   const { slow, count } = roundTrips();
   const { rounds, reads, value } = await count(() => turnStart(turnsOn(slow)));
-  assert.equal(reads, 20, "every read the turn needs is still made");
+  assert.equal(reads, 21, "every read the turn needs is still made");
   assert.equal(rounds, 3);
   assert.equal(value.state, [
     "Current state, from the system. It is the truth; earlier messages may be out of date:",
@@ -178,6 +179,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
     "- Your routines in this chat: Morning news (Every day at 8; cron 0 8 * * * in UTC).",
     "Your notes for the job in hand (keep them up to date with keep_notes):\n- Booked the flight",
     "- The home's common knowledge: none yet.",
+    "- What you've noted: nothing yet. Note what you learn that lasts with remember.",
     "- What you remember of the home's public rooms you're in: nothing yet."
   ].join("\n"));
   assert.deepEqual([value.tools.isBuilder, value.tools.leader.botName, value.tools.builder.name], [false, "Juno", "Max"]);

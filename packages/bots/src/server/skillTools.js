@@ -27,7 +27,7 @@ const CHANGE_ADDITIONS_INPUT = z.object({
 
 /**
  * Skills (Mercbot's, the bot's template's and the asker's own in the home) and the bot's own additions (D-98). Nothing
- * else lasts beyond a chat in a tool: lasting facts for a job are the template's notes document in /files/chat (B1).
+ * else lasts beyond a chat in a tool: lasting facts for a job are the bot's notes, kept with remember (D-305).
  * @param {object} shared
  * @param {import("./types.js").BotRecords["bots"]} shared.bots records.bots, for the bot's additions
  * @param {import("@local/integrations/server/types").Integrations} shared.integrations

@@ -383,6 +383,24 @@ export const commonKnowledgeResource = defineTableResource({
   }
 });
 
+/** bot_notes
+ * what a bot learns while it works and keeps for itself (D-305): one fact a note, the chat it was learned in's (which
+ * decides where it's read, rowPolicies.js ofReadableNote), and whose turn it was (null for a routine's run)
+ */
+export const botNoteResource = defineTableResource({
+  name: "botNotes",
+  tableName: "bot_notes",
+  ownership: "workspace",
+  schema: {
+    botId: { type: "id", required: true, search: true },
+    conversationId: { type: "id", required: true, search: true },
+    createdAt: { type: "dateTime" },
+    createdBy: { type: "id", nullable: true },
+    text: { type: "string", maxLength: 500, noTrim: true, required: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** bot_github_repos
  * the GitHub repositories a person let a bot use in its commands (D-128), on the bot's card: always (no chatBotId), or
  * for one task, the bot's seat in the chat it was asked in until expiresAt; the person's own in the home
@@ -515,6 +533,7 @@ export const TABLE_RESOURCES = Object.freeze([
   homeTemplateResource,
   homeTemplateChangeResource,
   commonKnowledgeResource,
+  botNoteResource,
   botGithubRepoResource,
   roomsMemoryResource,
   roomsMemoryQueueResource,

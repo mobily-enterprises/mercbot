@@ -449,6 +449,13 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.knowledge.remove(request.params.botId, request.params.knowledgeId, options)));
   router.register("POST", `${knowledgeAt}/:knowledgeId/retry`, auth, handle(async (request, _user, options) =>
     bots.knowledge.retry(request.params.botId, request.params.knowledgeId, options)));
+  // A bot's notes (D-305), in its Details panel: those of the chats the person can open, newest first, each with the
+  // chat it was learned in; its maker and the home's owners and admins remove one. An id that is no note's is 404.
+  const notesAt = `${home}/bots/:botId/notes`;
+  router.register("GET", notesAt, auth, handle(async (request, _user, options) =>
+    bots.botNotes.list(request.params.botId, options)));
+  router.register("DELETE", `${notesAt}/:noteId`, auth, handle(async (request, _user, options) =>
+    bots.botNotes.remove(request.params.botId, request.params.noteId, options)));
 
   // A bot's rooms memory (D-113), on its card, for everyone in the home: its digest of the public rooms it's in. The
   // home's common knowledge, in Settings, a page at a time (?after= the page before's next), each entry removed by the

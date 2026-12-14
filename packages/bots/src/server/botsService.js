@@ -8,6 +8,7 @@ import { createChatTurns } from "./chatTurns.js";
 import { createChatRoutines } from "./chatRoutines.js";
 import { createRecurringTasks } from "./recurringTasks.js";
 import { createBotKnowledge } from "./botKnowledge.js";
+import { createBotNotes } from "./botNotes.js";
 import { createCommonKnowledge } from "./commonKnowledge.js";
 import { createRoomsMemory } from "./roomsMemory.js";
 import { createBotList } from "./botList.js";
@@ -110,6 +111,8 @@ export function createBotsService({
   });
   // The home's common knowledge (D-113): every bot reads it in every turn; Settings lists it.
   const commonKnowledge = createCommonKnowledge({ records });
+  // Each bot's notes (D-305): every turn of the bot reads those its chat may; its card lists them.
+  const botNotes = createBotNotes({ records });
   // The welcome chat's steps and a new bot's greeting (B): the turns tell it of messages and answers in such a chat.
   const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext, tones });
   // What each bot knows (D-107): its Details section, and what its turns keep in mind and search.
@@ -133,6 +136,7 @@ export function createBotsService({
     knowledge,
     roomsMemory,
     commonKnowledge,
+    botNotes,
     chats,
     background,
     onboarding,
@@ -247,6 +251,10 @@ export function createBotsService({
       start: roomsMemory.runner.start
     }),
     // The home's common knowledge, in Settings (D-113).
+    botNotes: Object.freeze({
+      list: botNotes.list,
+      remove: botNotes.remove
+    }),
     commonKnowledge: Object.freeze({
       list: commonKnowledge.list,
       count: commonKnowledge.count,

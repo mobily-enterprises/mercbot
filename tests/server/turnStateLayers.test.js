@@ -29,6 +29,7 @@ test("a bot's state note names the calendars and address books linked to the hom
     knowledge: { forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) },
     roomsMemory: { stateLines: async () => [] },
     commonKnowledge: { stateLines: async () => [] },
+    botNotes: { stateLines: async () => [] },
     apps: {
       ...doubles.apps,
       layers: {

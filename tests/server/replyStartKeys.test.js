@@ -6,6 +6,7 @@ import { createMeter, createMeteredFetch } from "../../packages/account/src/serv
 import { SHARED_STARTS, generateReply, toolPrints } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
 import { replyModel } from "../../packages/bots/src/server/chatTurns.js";
+import { botNotesToolsFor } from "../../packages/bots/src/server/botNotes.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { roomsMemoryToolsFor } from "../../packages/bots/src/server/roomsMemoryTools.js";
@@ -45,6 +46,7 @@ function turnTools(seat, options = {}) {
     files: SHELL,
     roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat, turn: { remembers: own, tells: own, timeZone: "Europe/Rome" }, call: {} }),
     commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: own, home: "Rossi family" }, withoutSecrets: async (text) => text }),
+    botNotesTools: botNotesToolsFor({ records: {}, seat, turn: { notes: own, person: null }, call: {}, home: () => ({}), withoutSecrets: async (text) => text }),
     ...options
   })).tools);
 }

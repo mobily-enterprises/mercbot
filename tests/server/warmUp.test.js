@@ -5,6 +5,7 @@ import { generateText } from "ai";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
 import { SHARED_STARTS, generateReply, instructionsFor, toolPrints } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
+import { botNotesToolsFor } from "../../packages/bots/src/server/botNotes.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { roomsMemoryToolsFor } from "../../packages/bots/src/server/roomsMemoryTools.js";
@@ -75,6 +76,9 @@ const answered = (content = "Done.") =>
 /** A model whose requests go to `send`, as a provider's would. */
 const modelSending = (send) => chatModel({ apiKey: "stand-in", model: "deepseek-ai/DeepSeek-V4.1-Flash", baseURL: "https://provider.invalid/v1", fetch: send });
 
+/** The bot's notes' tools (D-305), as a person's turn, a routine's run and an app's task have them. */
+const notesTools = () => botNotesToolsFor({ records: {}, seat: SEAT, turn: { notes: true, person: null }, call: {}, home: () => ({}), withoutSecrets: async (text) => text });
+
 /**
  * A bot's tools in its own chat, which it leads, with its rooms memory as a turn reads it (roomsMemoryToolsFor,
  * commonKnowledgeToolsFor): a person's own turn's, or a routine's run's when `routineRun`.
@@ -91,7 +95,8 @@ function botTools({ isBuilder = false, routineRun = false } = {}) {
     inbox: theirOwn ? async () => [] : null,
     files: SHELL,
     roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: theirOwn, tells: theirOwn, timeZone: "Europe/Rome" }, call: {} }),
-    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: theirOwn, home: "Rossi family" }, withoutSecrets: async (text) => text })
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: theirOwn, home: "Rossi family" }, withoutSecrets: async (text) => text }),
+    botNotesTools: notesTools()
   })).tools;
 }
 
@@ -196,7 +201,8 @@ test("a reply is recorded as sending the shared start only when it begins with i
   // send their route's warm-up's start; an app's task (fast AI) and a goal round (slow AI) share only its beginning.
   const appTask = () => withStarts(buildTools(turnDoubles({ seat: SEAT, leadsChat: true, appsVia: { kind: "task" }, files: SHELL,
     roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: true, tells: false, timeZone: "Europe/Rome" }, call: {} }),
-    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: false, home: "" }, withoutSecrets: async (text) => text }) })).tools);
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: false, home: "" }, withoutSecrets: async (text) => text }),
+    botNotesTools: notesTools() })).tools);
   const recorded = async (tools, route) => (await recordedCalls((model) => reply(model, { tools }), answered, route))[0].sharedStart;
   assert.deepEqual(
     [

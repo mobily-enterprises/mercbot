@@ -245,8 +245,9 @@ almost daily.
 
 ### 3.9 Memory
 - A bot knows its chat word for word, with the chat's summary (D-41), and its Knowledge (D-107). Since D-112 nothing
-  is kept per person: a template keeps its job's facts in a notes document in the chat's folder, and B2 (D-113)
-  adds the bots' memory of the home's Public chats.
+  is kept per person: a bot keeps what it learns for its job in its own notes, with remember (D-305; a public room's
+  known in all its chats, a private chat's only where its people are), and B2 (D-113) adds the bots' memory of the
+  home's Public chats.
 - **Export and import** of bots, skills, schedules and memory, so a person can move them to another copy.
 
 ---

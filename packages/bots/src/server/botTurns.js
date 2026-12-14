@@ -8,6 +8,7 @@ import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { accountTitle, turnPerson } from "./connectedApps.js";
 import { blankPasswords } from "./replyChecks.js";
 import { jobOf, templateOf } from "./botTemplate.js";
+import { botNotesToolsFor } from "./botNotes.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
 import { leaderIn } from "./records/leader.js";
@@ -133,6 +134,8 @@ function elsewhereLine(leader, seat) {
  * @param {ReturnType<typeof import("./botKnowledge.js").createBotKnowledge>} dependencies.knowledge what each bot knows (D-107)
  * @param {import("./types.js").RoomsMemory} dependencies.roomsMemory each bot's rooms memory (D-113)
  * @param {import("./types.js").CommonKnowledge} dependencies.commonKnowledge the home's common knowledge (D-113)
+ * @param {import("./types.js").BotNotes} dependencies.botNotes each bot's notes (D-305)
+ * @param {(reason: string) => object} dependencies.systemContext the bots' system context, which a note is counted through
  * @param {{ findById: (userId: string, options: object) => Promise<{ email?: string } | null> }} dependencies.profiles users.profiles
  * @param {import("@local/account/server/types").Account} dependencies.account the account capability (vault logins)
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
@@ -153,6 +156,8 @@ export function createBotTurns({
   knowledge,
   roomsMemory,
   commonKnowledge,
+  botNotes,
+  systemContext,
   profiles,
   account,
   env,
@@ -349,6 +354,7 @@ export function createBotTurns({
       planning,
       knownLines,
       commonLines,
+      noteLines,
       memoryLines,
       homeTone
     ] = await Promise.all([
@@ -373,6 +379,9 @@ export function createBotTurns({
       knowledge.stateLines(seat, known, latest, call),
       // Last: the home's common knowledge, and the bot's rooms memory of its other chats (D-113).
       commonKnowledge.stateLines(call),
+      // The bot's own notes (D-305), in every turn, routines' runs included: here, never in the instructions, so a note
+      // added or forgotten changes only this uncached part.
+      botNotes.stateLines(seat, call),
       roomsMemory.stateLines(seat, { timeZone, remembers }, call),
       // How the bot sounds in its chat replies (D-276): its own tone, else its home's.
       tones.homeTone(call)
@@ -438,6 +447,7 @@ export function createBotTurns({
       ...planning,
       ...knownLines,
       ...commonLines,
+      ...noteLines,
       ...memoryLines
     ].join("\n");
   }
@@ -486,6 +496,7 @@ export function createBotTurns({
    * A bot's tools for one turn in one chat, for the person it works for (R4): the home's accounts, vault and apps in
    * any chat, and the chat's computer when it leads the chat (`leader`, D-197, which it answers). A turn that `remembers` searches and
    * reads its other chats (recall, read_chat), and one that `tells` (the person's own) may ask to tell everyone (D-113).
+   * One that remembers, and a routine's run, notes and forgets what it learns (remember, forget: D-305).
    * One that doesn't `handsOver` has no ask_for_help (D-153). With the chat's bots as the turn read them (`present`), its
    * leader is found among them, by the chat the seat holds, with no read of its own.
    */
@@ -572,6 +583,14 @@ export function createBotTurns({
       commonKnowledgeTools: commonKnowledgeToolsFor({
         turn: { tells, home: homeName },
         // "" when the Vault's values can't be read: nothing is asked then (D-263).
+        withoutSecrets: (text) => secrets.text(text, "")
+      }),
+      botNotesTools: botNotesToolsFor({
+        records,
+        seat,
+        turn: { notes: remembers || routineRun, person: routineRun ? null : String(seat.user_id) },
+        call,
+        home: () => ({ context: systemContext("a bot's notes").forWorkspace(String(seat.workspace_id)) }),
         withoutSecrets: (text) => secrets.text(text, "")
       })
     });
