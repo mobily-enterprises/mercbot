@@ -4,7 +4,7 @@ Everything in Mercbot lives in a home: its people and bots, their chats, files a
 
 ## What a home holds
 
-The first time you open Mercbot you make your first home: you choose its web address, the name in every link to it, and its name, with you as its owner. **A home's web address can't be changed later**, so choose it with care; its name you can rename any time in Settings. You can create more homes the same way. Each home is separate: its people, bots, chats, files and data aren't visible from your other homes.
+The first time you open Mercbot you make your first home: you choose its web address, the name in every link to it, and its name, with you as its owner, and say your own name, which your bots call you by. **A home's web address can't be changed later**, so choose it with care; its name you can rename any time in Settings. You can create more homes the same way. Each home is separate: its people, bots, chats, files and data aren't visible from your other homes.
 
 | Belongs to the home | Stays yours alone |
 |---|---|

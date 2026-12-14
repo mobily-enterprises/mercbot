@@ -2,25 +2,41 @@ import { describe, expect, it, vi } from "vitest";
 import { buttonNamed, keepsFocus, rendered, textOf } from "./ssrRendered.js";
 
 // A person's first home, made by them as Mercbot first opens (D-295, MercbotFirstHome.vue): its address first, said in
-// bold to be for good and shown as JSKIT keeps it, then its name, which can be renamed; Create home makes it there.
-// The homes route is a stand-in that records what it was asked and answers the home JSKIT would make.
-const stand = vi.hoisted(() => ({ asked: [], answer: null, taken: [] }));
+// bold to be for good and shown as JSKIT keeps it, then its name, which can be renamed, then the person's own name, which
+// the welcome greets them by (D-304); Create home saves that name, then makes the home there. The homes and profile
+// routes are stand-ins that record what they were asked, the home answered as JSKIT would make it; the person is the
+// signed-in user the page's context holds.
+const stand = vi.hoisted(() => ({ asked: [], answer: null, taken: [], calls: [], merged: [], user: null }));
 vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   ...(await original()),
   useHomes: () => ({
     addressTaken: async (slug) => stand.taken.includes(slug),
     create: async (name, slug) => {
       stand.asked.push([name, slug]);
+      stand.calls.push("home");
       return stand.answer ? stand.answer(name, slug) : { id: "7", slug, name, role: "owner" };
     }
   })
 }));
+vi.mock("../../src/components/mercbot/accountApi.js", async (original) => {
+  const real = await original();
+  return { ...real, accountApi: { ...real.accountApi, saveName: async (displayName) => { stand.calls.push(`name:${displayName}`); } } };
+});
+vi.mock("@jskit-ai/shell-web/client/placement", async () => {
+  const { shallowRef } = await import("vue");
+  return {
+    useWebPlacementContext: () => {
+      const context = shallowRef({ user: stand.user });
+      return { context, mergeContext: (value) => { stand.merged.push(value); } };
+    }
+  };
+});
 const { default: MercbotFirstHome } = await import("../../src/components/mercbot/MercbotFirstHome.vue");
 const { toHomeSlug } = await import("../../src/components/mercbot/homeAddress.js");
 
 /** The screen for someone whose homes are `homes`, after `drive`: its words, HTML, and the homes it said `made`. */
-async function screen(drive = () => {}, { homes = [], answer = null, taken = [] } = {}) {
-  Object.assign(stand, { asked: [], answer, taken });
+async function screen(drive = () => {}, { homes = [], answer = null, taken = [], user = { displayName: "Sam Smith", email: "sam@example.test" } } = {}) {
+  Object.assign(stand, { asked: [], answer, taken, calls: [], merged: [], user });
   const made = [];
   const shown = await rendered(MercbotFirstHome, { homes, onMade: (home) => made.push(home) }, drive);
   return { ...shown, made, asked: stand.asked };
@@ -37,7 +53,7 @@ describe("a person's first home", () => {
     const { html, text } = await screen();
     expect(textOf(html.match(/<h1[^>]*>[\s\S]*?<\/h1>/u)[0])).toBe("Make your home");
     const labels = [...html.matchAll(/<label class="v-label v-field-label[^"]*"[^>]*for="([^"]+)">(?:<!--[^>]*-->)*([^<]+)/gu)].map(([, id, words]) => [id, words]);
-    expect(labels).toEqual([["mb-first-home-address", "Web address"], ["mb-first-home-name", "Home name"]]);
+    expect(labels).toEqual([["mb-first-home-address", "Web address"], ["mb-first-home-name", "Home name"], ["mb-first-home-person", "Your name"]]);
     expect(html).toMatch(/<p class="mb-home-address__warning"><i class="[^"]*" [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This web address can't be changed later\.<\/strong><\/p>/u);
     expect(text).toContain("Use lowercase letters, numbers and hyphens.");
     expect(text).toContain("You can rename it any time in Settings.");
@@ -126,5 +142,40 @@ describe("a person's first home", () => {
       await state.make();
     }, { answer });
     expect([setup.problem, setup.address, setup.name, made]).toEqual(["Your home couldn't be made. Try again.", "smiths", "Smith family", []]);
+  });
+
+  // D-304: the welcome greets the person by their name, so it's asked before the home is made.
+  it("asks the person's name, empty when it's only what JSKIT made from their email, else as it is", async () => {
+    const made = await screen(() => {}, { user: { displayName: "pat.lee+home", email: "pat.lee+home@example.test" } });
+    const given = await screen(() => {}, { user: { displayName: "Pat Lee", email: "pat@example.test" } });
+    expect([made.setup.person, given.setup.person]).toEqual(["", "Pat Lee"]);
+    expect(given.text).toContain("What your bots call you. You can change it any time in Settings.");
+  });
+
+  it("saves the person's name before making the home, and the page then shows it", async () => {
+    const { asked, made } = await screen(async (setup) => {
+      typed("smiths", "Smith family")(setup);
+      setup.person = "  Kim  ";
+      await setup.make();
+    }, { user: { displayName: "kim", email: "kim@example.test" } });
+    expect(stand.calls).toEqual(["name:Kim", "home"]);
+    expect(stand.merged).toEqual([{ user: { displayName: "Kim", email: "kim@example.test" } }]);
+    expect([asked.length, made.length]).toEqual([1, 1]);
+  });
+
+  it("keeps a name that didn't change, saving nothing", async () => {
+    await screen(async (setup) => {
+      typed("smiths", "Smith family")(setup);
+      await setup.make();
+    });
+    expect(stand.calls).toEqual(["home"]);
+  });
+
+  it("refuses no name, in place, before making anything", async () => {
+    const { setup, asked } = await screen(async (state) => {
+      typed("smiths", "Smith family")(state);
+      await state.make();
+    }, { user: { displayName: "kim", email: "kim@example.test" } });
+    expect([setup.personProblem, stand.calls, asked]).toEqual(["Say what your bots should call you.", [], []]);
   });
 });

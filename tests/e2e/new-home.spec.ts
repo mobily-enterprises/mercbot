@@ -137,6 +137,9 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
   await expect(where.locator("strong")).toHaveText(wanted);
   expect(await where.evaluate((line) => line.getBoundingClientRect().height <= Number.parseFloat(getComputedStyle(line).lineHeight) + 1), "one line").toBe(true);
   await screen.getByRole("textbox", { name: "Home name" }).fill(`First ${stamp}`);
+  // The person's own name, which their bots call them by (D-304), asked last; kept when it is already theirs.
+  const person = screen.getByRole("textbox", { name: "Your name" });
+  if (!(await person.inputValue())) await person.fill("Pat Lee");
   await shots(page, testInfo, "first-home", () => expect(screen.getByRole("button", { name: "Create home", exact: true })).toBeVisible());
   expect(await create(screen)).toBe(wanted);
   await expect(page).toHaveURL(new RegExp(`/w/${wanted}(?:[?#]|$)`, "u"));
@@ -147,6 +150,7 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
   const again = await startWithNoHome();
   await again.getByRole("textbox", { name: "Web address" }).fill(wanted);
   await again.getByRole("textbox", { name: "Home name" }).fill(`Second ${stamp}`);
+  if (!(await again.getByRole("textbox", { name: "Your name" }).inputValue())) await again.getByRole("textbox", { name: "Your name" }).fill("Pat Lee");
   const asked = answered(page, "GET", `/api/home-addresses/${wanted}`);
   await again.getByRole("button", { name: "Create home", exact: true }).click();
   expect(await (await asked).json()).toEqual({ slug: wanted, free: false });

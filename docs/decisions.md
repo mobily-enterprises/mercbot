@@ -12656,3 +12656,19 @@ and "Not 'address', this sounds like a postal address".
 
 Proved by `tests/client/firstHome.vitest.js`, `tests/client/settingsStates.vitest.js` and `tests/e2e/new-home.spec.ts`
 (the line is one line high).
+
+## D-304 — The first-home screen asks the person's own name (the owner, 2026-12-14)
+
+The owner, of a new account's welcome, which greeted it as "Nice to meet you properly, Pat.lee+home!": "UGLY.
+Onboarding MUST ask for name too". JSKIT names an account made with an email after the part before its @, and the
+welcome greets the person by that.
+
+- **Your name, asked last** (`MercbotFirstHome.vue`), after the web address (D-295, still the first thing asked) and
+  the home's name: "What your bots call you. You can change it any time in Settings." It starts with the name the
+  account has, or empty when that is only the part before its email's @; it can't be left empty (at most 120
+  characters, as JSKIT keeps it).
+- **Saved before the home is made** (`accountApi.saveName`, JSKIT's `PATCH /api/settings/profile`), so the home's
+  welcome greets the person by it; the page's account button shows it at once. A name that didn't change isn't saved.
+- New home doesn't ask it: the person has named themselves by then.
+
+Proved by `tests/client/firstHome.vitest.js` and `tests/e2e/new-home.spec.ts`.

@@ -177,6 +177,12 @@ export const accountApi = {
    */
   spendingExportUrl: (range) => serverAddress(ranged("/spending/export", range)),
   settings: () => client.request("/api/settings"),
+  // The person's own name (JSKIT's settings.profile.update), which their bots call them by: at most 120 characters.
+  saveName: (displayName) => client.request("/api/settings/profile", {
+    method: "PATCH",
+    headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
+    body: { data: { type: "user-profiles", attributes: { displayName } } }
+  }),
   // The home's vault (D-110): its routes are the home's.
   // A page of it (accountService.js vault): { kind, q, after } as the Vault's list asks (vaultList.js); { items, next, counts }.
   vault: (params = {}) => {
