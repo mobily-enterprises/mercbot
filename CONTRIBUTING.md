@@ -4,9 +4,13 @@ Thank you for helping. Open an issue to report a problem or discuss an idea, or 
 your change. `npm run verify` should pass before you ask for a review, and a change to what Mercbot does updates the
 explanation in `genesis/` and the help in `help/` with it.
 
+This repository is published automatically from Mobily Enterprises' development repository, so a pull request isn't
+merged here. Once your change is accepted, it is applied there and arrives here with the next publication, and the
+pull request is closed with a note saying so.
+
 ## Signing the Contributor License Agreement
 
-Before a pull request can be merged, everyone who wrote commits in it signs [CLA.md](CLA.md) with Gigsnet Pty Ltd,
+Before a pull request's change can be accepted, everyone who wrote commits in it signs [CLA.md](CLA.md) with Gigsnet Pty Ltd,
 once. When you open your first pull request, the CLA Assistant bot comments with a link to the agreement. Read it,
 then sign by adding this comment to the pull request, exactly:
 
