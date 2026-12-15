@@ -8,8 +8,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 // Mercbot's installer (install.sh; docs/standalone-plan.md, phase 2; D-289), run as a person would on a computer of
-// stand-ins: the system's tools (uname, sudo, apt-get, apt-cache, curl, npm, loginctl, systemctl) write down how they
-// were called, and the release is an archive made here. A real Ubuntu and WSL2 are still to prove it (docs/next.md).
+// stand-ins: the system's tools (uname, df, sudo, apt-get, apt-cache, curl, npm, loginctl, systemctl) write down how
+// they were called or answer as a roomy computer would, AppArmor's user namespace setting is a file of the computer's,
+// and the release is an archive made here. A real Ubuntu and WSL2 are still to prove it (docs/next.md).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const INSTALL = path.join(ROOT, "install.sh");
 const USER = os.userInfo().username;
@@ -17,6 +18,9 @@ const GVISOR_RELEASE = "release-20260101.0";
 
 const STAND_INS = {
   uname: '[ "$1" = -m ] && echo "${ARCH:-x86_64}" || /usr/bin/uname "$@"',
+  // 100 GB free wherever the installer asks.
+  df: `echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/sda1 209715200 104857600 \${FREE_KB:-104857600} 50% /"`,
   // sudo writes down the command; the trusted programs' AppArmor profile is kept to read.
   sudo: `echo "sudo $*" >>"$CALLS"
 [ "\${1:-}" = -u ] && cat >"$STATE/psql-input"
@@ -50,8 +54,12 @@ function releaseArchive(root, version, gvisorSha = "0".repeat(64)) {
   return archive;
 }
 
-/** A person's computer: its own HOME, Ubuntu 24.04 unless `system` says otherwise, the stand-ins first on its PATH. */
-function computer(context, { system = 'ID=ubuntu\nVERSION_ID="24.04"\n' } = {}) {
+/**
+ * A person's computer: its own HOME, Ubuntu 24.04 unless `system` says otherwise, AppArmor letting every program make
+ * user namespaces unless `restricted`, 16 GB of memory unless `memoryKb` says otherwise, the stand-ins first on its PATH
+ * (df answers 100 GB free, or FREE_KB).
+ */
+function computer(context, { system = 'ID=ubuntu\nVERSION_ID="24.04"\n', restricted = false, memoryKb = 16777216 } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), "mercbot-install-"));
   context.after(() => rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, "home");
@@ -60,6 +68,8 @@ function computer(context, { system = 'ID=ubuntu\nVERSION_ID="24.04"\n' } = {}) 
   for (const dir of [home, state, shims]) mkdirSync(dir, { recursive: true });
   for (const [name, body] of Object.entries(STAND_INS)) writeFileSync(path.join(shims, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   writeFileSync(path.join(root, "os-release"), system);
+  writeFileSync(path.join(root, "apparmor_restrict_unprivileged_userns"), restricted ? "1\n" : "0\n");
+  writeFileSync(path.join(root, "meminfo"), `MemTotal:       ${memoryKb} kB\n`);
   const mercbotHome = path.join(home, ".local", "share", "mercbot");
   const env = {
     PATH: `${shims}:/usr/bin:/bin`,
@@ -68,7 +78,9 @@ function computer(context, { system = 'ID=ubuntu\nVERSION_ID="24.04"\n' } = {}) 
     LANG: "C.UTF-8",
     CALLS: path.join(state, "calls"),
     STATE: state,
-    MERCBOT_OS_RELEASE: path.join(root, "os-release")
+    MERCBOT_OS_RELEASE: path.join(root, "os-release"),
+    MERCBOT_USERNS_RESTRICTION: path.join(root, "apparmor_restrict_unprivileged_userns"),
+    MERCBOT_MEMINFO: path.join(root, "meminfo")
   };
   const install = (args, more = {}) => spawnSync("bash", [INSTALL, ...args], { env: { ...env, ...more }, encoding: "utf8" });
   const calls = () => (existsSync(env.CALLS) ? readFileSync(env.CALLS, "utf8").trim().split("\n") : []);
@@ -84,31 +96,15 @@ function computer(context, { system = 'ID=ubuntu\nVERSION_ID="24.04"\n' } = {}) 
 const settingsOf = (file) => Object.fromEntries(readFileSync(file, "utf8").split("\n").filter((line) => /^[A-Z_]+=/u.test(line))
   .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
 
-const restricted = (() => {
-  try {
-    return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1";
-  } catch {
-    return false;
-  }
-})();
-
-test("a dry run says each step it would take, in order, and changes nothing on the computer", (context) => {
-  const { install, home, mercbotHome } = computer(context);
+/** The lines a dry run of 0.2.0 says, its work folder named <work>, with `trusted` after the root step's lingering. */
+function dryRun(context, options) {
+  const { install, home, mercbotHome } = computer(context, options);
   const run = install(["--dry-run", "--version", "0.2.0"]);
   assert.equal(run.status, 0, run.stderr);
-  const packages = "postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils";
-  // Where this machine's AppArmor restricts user namespaces, the root step also says how it would make the trusted
-  // programs (the next test runs them), in its work folder (a mktemp folder, named here as <work>).
-  const trusted = restricted ? [
-    "would download: https://github.com/google/gvisor/releases/download/(the release's pinned gVisor)/gvisor-x86_64.tar.bz2, checked against its digest",
-    "would run as root: install -d -o root -g root -m 755 /usr/local/lib/mercbot",
-    "would run as root: install -o root -g root -m 755 /usr/bin/unshare /usr/local/lib/mercbot/unshare",
-    "would run as root: install -o root -g root -m 755 <work>/runsc /usr/local/lib/mercbot/runsc",
-    "would run as root: install -o root -g root -m 644 <work>/apparmor-mercbot /etc/apparmor.d/mercbot",
-    "would run as root: apparmor_parser -r /etc/apparmor.d/mercbot"
-  ] : [];
+  assert.equal(existsSync(path.join(home, ".local")), false, "nothing was written");
   const lines = run.stdout.trim().split("\n").map((line) => line.replace(/\/tmp\/tmp\.\w+/gu, "<work>"));
-  assert.deepEqual(lines, [
+  const packages = "postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils";
+  const expected = (trusted) => [
     "A dry run: nothing on this computer changes.",
     "would download: https://github.com/mobily-enterprises/mercbot/archive/refs/tags/v0.2.0.tar.gz",
     `would write the settings to ${mercbotHome}/mercbot.env (only you can read it), with new secrets, answering at http://localhost:3001`,
@@ -124,8 +120,26 @@ test("a dry run says each step it would take, in order, and changes nothing on t
     `would run: mkdir -p ${home}/.local/bin`,
     `would run: ln -sfn ${mercbotHome}/current/scripts/mercbot ${home}/.local/bin/mercbot`,
     "would start Mercbot, which answers at http://localhost:3001; open it with: mercbot open"
-  ]);
-  assert.equal(existsSync(path.join(home, ".local")), false, "nothing was written");
+  ];
+  return { lines, expected };
+}
+
+test("a dry run says each step it would take, in order, and changes nothing on the computer", (context) => {
+  const { lines, expected } = dryRun(context);
+  assert.deepEqual(lines, expected([]));
+});
+
+test("a dry run where AppArmor restricts user namespaces also says how the root step would make the trusted programs", (context) => {
+  const { lines, expected } = dryRun(context, { restricted: true });
+  // In the root step's work folder (a mktemp folder, named here as <work>); the next test runs these steps.
+  assert.deepEqual(lines, expected([
+    "would download: https://github.com/google/gvisor/releases/download/(the release's pinned gVisor)/gvisor-x86_64.tar.bz2, checked against its digest",
+    "would run as root: install -d -o root -g root -m 755 /usr/local/lib/mercbot",
+    "would run as root: install -o root -g root -m 755 /usr/bin/unshare /usr/local/lib/mercbot/unshare",
+    "would run as root: install -o root -g root -m 755 <work>/runsc /usr/local/lib/mercbot/runsc",
+    "would run as root: install -o root -g root -m 644 <work>/apparmor-mercbot /etc/apparmor.d/mercbot",
+    "would run as root: apparmor_parser -r /etc/apparmor.d/mercbot"
+  ]));
 });
 
 test("on an Ubuntu that restricts user namespaces, the root step puts root's own unshare and the release's pinned runsc beside a profile for just those two", (context) => {
@@ -165,6 +179,17 @@ test("on an Ubuntu that restricts user namespaces, the root step puts root's own
   assert.equal(wrong.status, 1);
   assert.equal(wrong.stderr.trim().split("\n").at(-1), `gVisor ${GVISOR_RELEASE}'s download isn't the one Mercbot pins, so the installer stopped.`);
   assert.equal(calls().filter((call) => call.startsWith("sudo")).length, 0);
+});
+
+test("a computer short of memory and disk is told so, and the dry run goes on", (context) => {
+  const { install } = computer(context, { memoryKb: 4 * 1024 * 1024 });
+  const run = install(["--dry-run", "--version", "0.2.0"], { FREE_KB: String(5 * 1024 * 1024) });
+  assert.equal(run.status, 0, run.stderr);
+  // The installer says them first, before its steps.
+  assert.deepEqual(run.stderr.split("\n").slice(0, 2), [
+    "Note: this computer has about 4 GB of memory; Mercbot is comfortable with 8 GB or more.",
+    "Note: about 5 GB of disk is free where Mercbot goes; its tools take about 15 GB."
+  ]);
 });
 
 test("without --version the installer takes GitHub's newest release, and says so when there is none", (context) => {

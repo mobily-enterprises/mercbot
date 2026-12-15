@@ -14,7 +14,7 @@ vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { 
 vi.mock("../../src/components/apps/useOpenApps.js", () => ({ useOpenApp: () => () => {} }));
 vi.mock("../../src/components/apps/AppTile.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/AppTheme.vue", () => ({ default: { render: () => null } }));
-vi.mock("../../src/theme/palettes.js", () => ({ APP_SWATCHES: ["#1E5BD8"] }));
+vi.mock("../../src/theme/palettes.js", async (importOriginal) => ({ ...(await importOriginal()), APP_SWATCHES: ["#1E5BD8"] }));
 const failure = () => Promise.reject(Object.assign(new Error("Request failed with status 503."), { status: 503 }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (_error, fallback) => fallback,

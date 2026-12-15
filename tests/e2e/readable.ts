@@ -87,7 +87,8 @@ export const FINISH_ROUNDS = 20;
  * in the colours they keep, at once: read part way, a text fading in or a dialog still opening has colours it never
  * keeps. Nothing is waited out: after finishing, a round waits for the page's next frame, in which the browser sends the
  * finished animations' events (transitionend, a dialog's next step) before its frame callbacks, so what those start is
- * finished in turn by the next round. (A page whose clock a test holds, page.clock paused, would hold its frames too: no
+ * finished in turn by the next round; what finishing one starts at the next style update (a colour's transitions on its
+ * children, level by level) is finished in the same round. (A page whose clock a test holds, page.clock paused, would hold its frames too: no
  * caller of this reads one.) An infinite animation (the typing dots, a progress bar's slide) never ends and is left
  * running, as is a bot face's glance (its irises' transform: an animation the face starts, or a transition, one of an
  * idle face's glances that never end, D-44), which changes no colour. Answers nothing once none is left, else each still
@@ -101,26 +102,34 @@ export async function settledScreen(page: Page, near?: Locator): Promise<string[
       const rect = element.getBoundingClientRect();
       const drawn = new Set(whole ? [] : document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
       const related = (node: Element | null) => whole || (node !== null && (node.contains(element) || element.contains(node) || drawn.has(node)));
-      const found = document.getAnimations().flatMap((animation) => {
-      const effect = animation.effect as KeyframeEffect | null;
-      if (!effect || effect.getComputedTiming().endTime === Infinity) return [];
-      if (animation.playState !== "running" && !animation.pending) return [];
-      const node = effect.target;
-      if (!related(node)) return [];
-      if (node?.classList.contains("mb-face__pupil") && !(animation instanceof CSSAnimation) && (!(animation instanceof CSSTransition) || animation.transitionProperty === "transform")) return [];
-      const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "an animation";
-      // One that can't be finished (paused at a rate of 0) is left running, and is a finding once the rounds are up.
-      if (finishing) {
-        try {
-          animation.finish();
-        } catch {
-          // left running
+      const runningNow = () => document.getAnimations().flatMap((animation) => {
+        const effect = animation.effect as KeyframeEffect | null;
+        if (!effect || effect.getComputedTiming().endTime === Infinity) return [];
+        if (animation.playState !== "running" && !animation.pending) return [];
+        const node = effect.target;
+        if (!related(node)) return [];
+        if (node?.classList.contains("mb-face__pupil") && !(animation instanceof CSSAnimation) && (!(animation instanceof CSSTransition) || animation.transitionProperty === "transform")) return [];
+        const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "an animation";
+        return [{ animation, what: `${what} on ${node ? `${node.tagName.toLowerCase()}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}` : "nothing"}` }];
+      });
+      const found = runningNow();
+      if (!finishing || !found.length) return found.map(({ what }) => what);
+      // A finished transition of an inherited property (a colour) starts one on each child that transitions it, which
+      // the next style update starts: with reduced motion every element's transitions take 1 ms (JSKIT's material.css),
+      // so a scheme change goes down the page one level of elements a frame. Each level is finished here as it starts,
+      // reading the animations again (a style update), rather than one level a round. One that can't be finished
+      // (paused at a rate of 0) is left running, and is a finding once the rounds are up.
+      for (let pass = 0, now = found; now.length && pass < 200; pass += 1, now = runningNow()) {
+        for (const { animation } of now) {
+          try {
+            animation.finish();
+          } catch {
+            // left running
+          }
         }
       }
-      return [`${what} on ${node ? `${node.tagName.toLowerCase()}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}` : "nothing"}`];
-      });
-      if (finishing && found.length) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-      return found;
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      return found.map(({ what }) => what);
     }, { finishing: round < FINISH_ROUNDS, whole: !near });
     if (running.length === 0) return [];
     if (round >= FINISH_ROUNDS) return running.slice(0, 10);
@@ -232,11 +241,14 @@ export async function expectReadable(page: Page, where: string, scope?: Locator)
  * The pointer leaves the page first, and every tooltip is seen closed: the click that opened the screen leaves it
  * resting on a control, whose tooltip (MercbotTooltip, 330 ms after hovering) opened part way through a read when a
  * resize brought that control back under it, and a tooltip's overlay, as big as the window, hides every text from axe
- * (bgOverlap). A person reads a screen with the pointer at rest away from its controls.
+ * (bgOverlap). A person reads a screen with the pointer at rest away from its controls. So is the ripple of that click
+ * (Vuetify's, on its own timers, about 600 ms) seen gone: axe takes its circle at its whole size, not cut to its control,
+ * so a list item's covers the items above it, which it is drawn over (bgOverlap, Your account's sections on a fast machine).
  */
 export async function inEachSchemeAndWidth(page: Page, check: (where: string) => Promise<void>, widths: readonly number[] = WIDTHS) {
   await page.mouse.move(-1, -1);
   await expect(page.getByRole("tooltip"), "no tooltip is left open").toHaveCount(0);
+  await expect(page.locator(".v-ripple__animation"), "no click's ripple is left").toHaveCount(0);
   for (const colorScheme of SCHEMES) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator(".v-application").first(), `the app shows ${colorScheme}`).toHaveClass(new RegExp(`\\bv-theme--(?:[a-z]+-)*${colorScheme}\\b`, "u"));

@@ -13,7 +13,7 @@ const { default: MercbotSearchPalette } = await import("../../src/components/mer
 
 const chat = (id, title, day) => ({ id, title, place: "rooms", people: [], bots: [], lastActivityAt: `2026-12-${day}T10:00:00.000Z` });
 const CHATS = [chat("4", "Kitchen", "03"), chat("5", "Garden", "02"), chat("6", "Garage", "01")];
-const COMMANDS = ["newBot", "newChat", "help", "shortcuts", "connectApps", "skills", "theme:system", "theme:light", "theme:dark"];
+const COMMANDS = ["newBot", "newChat", "help", "shortcuts", "account", "connectApps", "skills", "theme:system", "theme:light", "theme:dark"];
 
 /** A key pressed in the field: what the palette did with the event (`kept`: its default, its way up). */
 function press(setup, key) {
@@ -45,7 +45,7 @@ describe("the search palette's keys", () => {
         actives.push(setup.active);
       }
     });
-    expect(actives).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 11, 10]);
+    expect(actives).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 11]);
   });
 
   it("keep an arrow from moving the field's cursor", async () => {

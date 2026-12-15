@@ -16,6 +16,8 @@
 
 INSTALL_REPOSITORY="${MERCBOT_REPOSITORY:-mobily-enterprises/mercbot}"
 INSTALL_OS_RELEASE="${MERCBOT_OS_RELEASE:-/etc/os-release}"
+INSTALL_USERNS_RESTRICTION="${MERCBOT_USERNS_RESTRICTION:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+INSTALL_MEMINFO="${MERCBOT_MEMINFO:-/proc/meminfo}"
 INSTALL_TRUSTED="/usr/local/lib/mercbot"
 INSTALL_PACKAGES=(postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils)
 
@@ -125,7 +127,7 @@ install_check_computer() {
   *) install_fail "Mercbot installs on Ubuntu 24.04 or later and Debian 12 or later (Windows: Ubuntu in WSL2); this computer runs ${id:-an unknown system}." ;;
   esac
   INSTALL_OS="$id"
-  memory="$(awk '/^MemTotal:/ { print int($2 / 1024 / 1024 + 0.5) }' /proc/meminfo 2>/dev/null || echo 0)"
+  memory="$(awk '/^MemTotal:/ { print int($2 / 1024 / 1024 + 0.5) }' "$INSTALL_MEMINFO" 2>/dev/null || echo 0)"
   [ "${memory:-0}" -ge 8 ] || install_say "Note: this computer has about ${memory:-0} GB of memory; Mercbot is comfortable with 8 GB or more."
   free="$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print int($4 / 1024 / 1024) }')"
   [ "${free:-0}" -ge 15 ] || install_say "Note: about ${free:-0} GB of disk is free where Mercbot goes; its tools take about 15 GB."
@@ -269,9 +271,10 @@ install_setting() { # name
   { sed -n "s/^$1=//p" "$INSTALL_HOME/mercbot.env" 2>/dev/null || true; } | tail -n 1
 }
 
-# Whether Ubuntu's AppArmor lets only programs it trusts make user namespaces.
+# Whether Ubuntu's AppArmor lets only programs it trusts make user namespaces: its setting in /proc, or the file
+# MERCBOT_USERNS_RESTRICTION names (as the tests' computers do).
 install_userns_restricted() {
-  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]
+  [ "$(cat "$INSTALL_USERNS_RESTRICTION" 2>/dev/null)" = 1 ]
 }
 
 # The one root step, run with sudo: the system's packages (PostgreSQL 16 or later from PostgreSQL's own archive where

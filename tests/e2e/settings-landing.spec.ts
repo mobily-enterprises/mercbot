@@ -49,7 +49,8 @@ for (const { at, phone, viewport } of WIDTHS) {
       await accountMenu(page, phone);
       await page.getByText("Settings", { exact: true }).click();
       await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
-      await expect(sections.getByRole("button")).toHaveCount(14);
+      // The home's 13 sections (settingsSections.js): Notifications, the person's own, is on Your account (D-306).
+      await expect(sections.getByRole("button")).toHaveCount(13);
       await expect(sections.locator("[aria-current]")).toHaveCount(0);
       await expect(settings.getByRole("heading", { name: "General", exact: true })).toHaveCount(0);
       expect(addressed(page)).toBe("");

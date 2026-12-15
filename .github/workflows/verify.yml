@@ -51,6 +51,9 @@ jobs:
           POSTGRES_DB: account_app
           POSTGRES_USER: account_app_test
           POSTGRES_PASSWORD: account_app_test_password
+          # Text sorted byte by byte (collation C), as a developer's and the test machines' databases sort it: the image's
+          # own en_US ignores punctuation and case, and the tests assert the order people see.
+          POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
         ports:
           - 5432:5432
         options: >-
@@ -77,6 +80,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # The sandbox-user tests (tests/server/setupSandboxUser.test.js) play root in a user namespace, which this runner's
+      # Ubuntu restricts with AppArmor, as a person's own Ubuntu 24.04 does until Mercbot's installer trusts its programs.
+      - name: User namespaces for the sandbox-user tests
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm ci
       - run: npm exec --no -- playwright install --with-deps chromium
       # No npm run db:prepare: nothing verify runs reads the development database. The migrations run three times: once

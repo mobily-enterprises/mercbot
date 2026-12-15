@@ -363,6 +363,30 @@ test("both checks name an unreadable text on a help page, and readable.ts a fiel
   expect((await axeContrastFindings(page)).join("\n"), "axe names it").toContain("An unreadable text");
 });
 
+// A colour changed with reduced motion, whose rule gives every element's transitions 1 ms (JSKIT's material.css), goes
+// down the page one level of elements a frame, each child's transition starting once its parent's ends: the read finishes
+// them all, however deep the page (a scheme changed over a sidebar's bot faces left 20 rounds part way on a slow machine).
+test("the read settles a colour going down 80 levels of elements with reduced motion", async ({ page }) => {
+  await page.goto("/help/own-copy");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Running your own copy of Mercbot");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const deepest = await page.locator("body").evaluate(async (body) => {
+    const top = document.createElement("div");
+    top.style.color = "rgb(0, 0, 0)";
+    body.append(top);
+    let deepest: HTMLElement = top;
+    for (let level = 0; level < 80; level += 1) deepest = deepest.appendChild(document.createElement("span"));
+    deepest.id = "deepest";
+    deepest.textContent = "Deep";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    top.style.color = "rgb(255, 255, 255)";
+    return getComputedStyle(deepest).transitionDuration;
+  });
+  expect(deepest, "reduced motion gives it a transition").toBe("0.001s");
+  expect(stillAnimatingFindings(await settledScreen(page))).toEqual([]);
+  await expect(page.locator("#deepest")).toHaveCSS("color", "rgb(255, 255, 255)");
+});
+
 // A screen that never settles is a finding, not read part way: an animation that starts again each time it's finished.
 test("the read names a screen whose animation starts again however often it's finished", async ({ page }) => {
   await page.goto("/help/own-copy");

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { SETTLE_MS } from "../../packages/files/src/server/fileMoves.js";
+import { hostingSkip } from "../support/hostingSkip.mjs";
 import { FILE_MOVES, passTestPreviewTimeout } from "../support/testPreviewClock.mjs";
 import type { Locator } from "@playwright/test";
 import { HOME, cleanupAfterEach, connectTestDb, expect, expectRefusal, openShell, settingsFromPalette, skipPause, test, type Page, keepShot } from "./harness";
@@ -12,9 +13,12 @@ import { HOME, cleanupAfterEach, connectTestDb, expect, expectRefusal, openShell
 // server and toolbox tests (driveStorage.integration.test.js, tests/server/toolbox/driveMount.toolbox.js).
 const ACCOUNT = "pat@example.com";
 // Every move runs rclone, which the Test Preview takes from the toolbox, else from PATH (remoteMounts.js): without it a
-// move stops at once ("couldn't read the files where they are now"), so the test fails at once, saying it's missing.
+// move stops at once ("couldn't read the files where they are now"). A machine with the bots' toolbox but no rclone fails
+// at once, saying it's missing; one with neither (GitHub's runner) skips, saying so.
 const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), ...String(process.env.PATH || "").split(path.delimiter)]
   .some((dir) => Boolean(dir) && existsSync(path.join(dir, "rclone")));
+const SKIP = hostingSkip(RCLONE ? [] : ["rclone"]);
+test.skip(Boolean(SKIP), String(SKIP));
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -53,7 +57,7 @@ async function signInAtStandIn(page: Page, click: () => Promise<void>) {
 }
 
 test("a home's files go to Google Drive, and a Drive that needs signing in again says so until it's signed in", async ({ page }, info) => {
-  // A hosting requirement: a machine without it fails here, naming what it lacks.
+  // A hosting requirement: a machine with the toolbox but without it fails here, naming what it lacks.
   expect(RCLONE, "rclone is installed: in the toolbox (npm run tools:install), or on PATH").toBe(true);
   const knex = connectTestDb();
   const { id: homeId, name: homeName } = await knex("workspaces").where({ slug: "you" }).first("id", "name");

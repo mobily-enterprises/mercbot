@@ -10,6 +10,7 @@ import { createComputerManager } from "../../packages/computer/src/server/comput
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
 import { program } from "../../packages/computer/src/server/desktop.js";
 import { freePort } from "../support/freePort.mjs";
+import { hostingSkip } from "../support/hostingSkip.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A paste typed on a chat's computer (D-282: the way a paste goes when another window is in front of the computer's
@@ -25,6 +26,11 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // Found as Mercbot finds them on a server (desktop.js program): in the tools' desktop, else on PATH.
 const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb") || "";
 const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc") || "";
+const MISSING = [["Xvfb", XVFB], ["x11vnc", X11VNC]].filter(([, found]) => !found).map(([name]) => name);
+// A machine without them and without the bots' toolbox (GitHub's runner) skips, saying what's missing; one with the
+// toolbox runs it, and fails in beforeAll naming what's missing.
+const SKIP = hostingSkip(MISSING);
+test.skip(Boolean(SKIP), String(SKIP));
 const COMPUTER = "32";
 const NOVNC = path.resolve("node_modules/@novnc/novnc");
 const PASTE_CODE = path.resolve("src/components/mercbot/computerPaste.js");
@@ -54,9 +60,8 @@ let site = "";
 const tickets = new Set<string>();
 
 test.beforeAll(async () => {
-  // A hosting requirement (README → Hosting requirements): a machine without it fails here, naming what it lacks.
-  const missing = [["Xvfb", XVFB], ["x11vnc", X11VNC]].filter(([, found]) => !found).map(([name]) => name);
-  if (missing.length) throw new Error(`${missing.join(" and ")} isn't installed (README → Hosting requirements): not in the tools' desktop nor on PATH, nor MERCBOT_XVFB or MERCBOT_X11VNC`);
+  // A hosting requirement (README → Hosting requirements): a machine with the toolbox but without it fails here, naming what it lacks.
+  if (MISSING.length) throw new Error(`${MISSING.join(" and ")} isn't installed (README → Hosting requirements): not in the tools' desktop nor on PATH, nor MERCBOT_XVFB or MERCBOT_X11VNC`);
   dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-computer-paste-"));
   const launcher = path.join(dir, "chrome.sh");
   await writeFile(launcher, `#!/bin/sh\nexec '${chromium.executablePath()}' --no-sandbox "$@"\n`);

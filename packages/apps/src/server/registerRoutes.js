@@ -247,6 +247,72 @@ function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, tak
 }
 
 /**
+ * Scripts (the Logic tab): an app's, with the connected apps they may use and what they may send, and the home's with the
+ * web addresses they may call.
+ */
+function registerScripts(router, { home, base, appRoute, body }, { apps, scripts, appsRuntime }) {
+  router.register(
+    "GET",
+    `${base}/:slug/scripts`,
+    home,
+    appRoute(async (request, ctx) => ({
+      ...(await scripts.list(request.params.slug, {}, ctx.options)),
+      connected: await appsRuntime.connectedAccess.forApp(request.params.slug, ctx.options),
+      canManage: ctx.canManage
+    }))
+  );
+  // A button's change in a connected app, confirmed by the person it waited for (D-136): theirs alone, once.
+  router.register("POST", `${base}/:slug/connected-confirm/:id`, home, handle(async (request, ctx) => {
+    const app = await apps.find(request.params.slug, ctx.options);
+    return scripts.confirmConnected(app.id, request.params.id, ctx.options);
+  }));
+  // The connected apps an app's scripts may use (D-136): owners and admins choose, checked before anything else.
+  router.register("PUT", `${base}/:slug/connected-access`, home, appRoute(async (request, ctx) => {
+    if (!ctx.canManage) {
+      throw forbidden("Only the home's owners and admins can choose which connected apps scripts may use.", "apps_connected_manage_forbidden");
+    }
+    return { allowed: await appsRuntime.connectedAccess.allowConnected(ctx.actor, request.params.slug, body(request).apps, ctx.options) };
+  }));
+  // What an app's jobs and public forms may send without a button press (D-137): owners and admins switch it on, choose
+  // the mailbox and the daily limit; the Logic tab reads it with the home's mailboxes and today's counts.
+  router.register("GET", `${base}/:slug/sending`, home, appRoute(async (request, ctx) => {
+    const app = await apps.find(request.params.slug, ctx.options);
+    return {
+      sending: sendingOf(app),
+      today: await scripts.sending.today(app, ctx.options),
+      mailboxes: ctx.canManage ? await appsRuntime.connectedMailboxes(ctx.options) : [],
+      canManage: ctx.canManage
+    };
+  }));
+  router.register("PUT", `${base}/:slug/sending`, home, appRoute(async (request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose what an app sends.", "apps_sending_manage_forbidden");
+    const app = await apps.find(request.params.slug, ctx.options);
+    apps.notAView(app, "send");
+    return { sending: await scripts.sending.choose(ctx.actor, app, body(request), ctx.options) };
+  }));
+  router.register("PUT", `${base}/:slug/scripts/:key/enabled`, home, appRoute((request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can switch scripts off or on.", "apps_script_switch_forbidden");
+    return scripts.setEnabled(ctx.actor, request.params.slug, request.params.key, body(request).enabled === true, ctx.options);
+  }));
+  router.register(
+    "GET",
+    "/api/w/:workspaceSlug/apps-scripts",
+    home,
+    handle(async (_request, ctx) => ({
+      scripts: await scripts.overview({}, ctx.options),
+      webAccess: await scripts.web.list(ctx.options),
+      canManage: ctx.canManage
+    }))
+  );
+  router.register("PUT", "/api/w/:workspaceSlug/apps-web-access", home, handle(async (request, ctx) => {
+    if (!ctx.canManage) {
+      throw forbidden("Only the home's owners and admins can choose which addresses scripts may call.", "apps_web_access_manage_forbidden");
+    }
+    return { webAccess: await scripts.web.set(ctx.actor, body(request).entries, ctx.options) };
+  }));
+}
+
+/**
  * The apps' routes (D-35, D-36). Every route is under the home's address; JSKIT checks membership,
  * and every app, table and record is looked up inside that home only.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
@@ -781,65 +847,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   }));
 
   // Scripts: an app's (the Logic tab) and the home's with the web addresses they may call.
-  router.register(
-    "GET",
-    `${base}/:slug/scripts`,
-    home,
-    appRoute(async (request, ctx) => ({
-      ...(await scripts.list(request.params.slug, {}, ctx.options)),
-      connected: await appsRuntime.connectedAccess.forApp(request.params.slug, ctx.options),
-      canManage: ctx.canManage
-    }))
-  );
-  // A button's change in a connected app, confirmed by the person it waited for (D-136): theirs alone, once.
-  router.register("POST", `${base}/:slug/connected-confirm/:id`, home, handle(async (request, ctx) => {
-    const app = await apps.find(request.params.slug, ctx.options);
-    return scripts.confirmConnected(app.id, request.params.id, ctx.options);
-  }));
-  // The connected apps an app's scripts may use (D-136): owners and admins choose, checked before anything else.
-  router.register("PUT", `${base}/:slug/connected-access`, home, appRoute(async (request, ctx) => {
-    if (!ctx.canManage) {
-      throw forbidden("Only the home's owners and admins can choose which connected apps scripts may use.", "apps_connected_manage_forbidden");
-    }
-    return { allowed: await appsRuntime.connectedAccess.allowConnected(ctx.actor, request.params.slug, body(request).apps, ctx.options) };
-  }));
-  // What an app's jobs and public forms may send without a button press (D-137): owners and admins switch it on, choose
-  // the mailbox and the daily limit; the Logic tab reads it with the home's mailboxes and today's counts.
-  router.register("GET", `${base}/:slug/sending`, home, appRoute(async (request, ctx) => {
-    const app = await apps.find(request.params.slug, ctx.options);
-    return {
-      sending: sendingOf(app),
-      today: await scripts.sending.today(app, ctx.options),
-      mailboxes: ctx.canManage ? await appsRuntime.connectedMailboxes(ctx.options) : [],
-      canManage: ctx.canManage
-    };
-  }));
-  router.register("PUT", `${base}/:slug/sending`, home, appRoute(async (request, ctx) => {
-    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose what an app sends.", "apps_sending_manage_forbidden");
-    const app = await apps.find(request.params.slug, ctx.options);
-    apps.notAView(app, "send");
-    return { sending: await scripts.sending.choose(ctx.actor, app, body(request), ctx.options) };
-  }));
-  router.register("PUT", `${base}/:slug/scripts/:key/enabled`, home, appRoute((request, ctx) => {
-    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can switch scripts off or on.", "apps_script_switch_forbidden");
-    return scripts.setEnabled(ctx.actor, request.params.slug, request.params.key, body(request).enabled === true, ctx.options);
-  }));
-  router.register(
-    "GET",
-    "/api/w/:workspaceSlug/apps-scripts",
-    home,
-    handle(async (_request, ctx) => ({
-      scripts: await scripts.overview({}, ctx.options),
-      webAccess: await scripts.web.list(ctx.options),
-      canManage: ctx.canManage
-    }))
-  );
-  router.register("PUT", "/api/w/:workspaceSlug/apps-web-access", home, handle(async (request, ctx) => {
-    if (!ctx.canManage) {
-      throw forbidden("Only the home's owners and admins can choose which addresses scripts may call.", "apps_web_access_manage_forbidden");
-    }
-    return { webAccess: await scripts.web.set(ctx.actor, body(request).entries, ctx.options) };
-  }));
+  registerScripts(router, { home, base, appRoute, body }, { apps, scripts, appsRuntime });
 
   // Watches of the home's bots, for their Details panel: pause, resume or remove.
   router.register(

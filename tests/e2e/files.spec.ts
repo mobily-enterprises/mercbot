@@ -1,11 +1,14 @@
-import { HOME, cleanupAfterEach, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, shell, test, type Page, keepShot } from "./harness";
+import { cleanupAfterEach, connectTestDb, expect, expectRefusal, homeApi, makeBot, newHome, openShell, removeHome, shell, test, type Page, keepShot } from "./harness";
 
 // The file browser (D-47, D-112 R6), on the Test Preview target: in the direct chat with a bot of the test's own, its
 // card's Files opens at the bot's own files, with the places as a picker (the card is narrow); a file uploaded into This
 // chat is moved to Home files with Move to…, seen on the home's Files page with the places column beside it, renamed,
-// copied to the bot's files with Copy to… (the original staying), dragged onto the bot (a move), and deleted. The bot
-// and its chat are deleted after the test, and whatever of the file is left in Home files, however the test ends. Run
-// with: vibe64-helper playwright --target test-app test tests/e2e/files.spec.ts
+// copied to the bot's files with Copy to… (the original staying), dragged onto the bot (a move), and deleted. In a home
+// of the test's own, so its places are this test's alone: in the fixtures' home, the bots other files leave there come
+// before the test's bot in the places, which then lie out of the place picker's view (Vuetify draws only the options in
+// view) and out of the window beside the files a file is dragged from. The home goes after the test, with whatever of
+// the file is left in its Home files, however the test ends. Run with:
+// vibe64-helper playwright --target test-app test tests/e2e/files.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
@@ -35,23 +38,30 @@ async function pick(page: Page, heading: string, placeLabel: string, action: str
 }
 
 test("a file moves from a chat's folder to Home files, is renamed, copied, dragged to a bot's files and deleted", async ({ page }, info) => {
-  const bot = await makeBot(page, `Filer ${Date.now().toString(36)}`);
-  const own = `${bot.name}'s files`;
+  const knex = connectTestDb();
+  const home = await newHome(page, `Files ${Date.now().toString(36)}`);
+  const homeId = String((await knex("workspaces").where({ slug: home.slug }).first("id")).id);
   const name = `notes-${Date.now()}.txt`;
   const renamed = `renamed-${name}`;
+  let botId = "";
   cleanup.after(async () => {
-    // Whatever of the file a failed test left in Home files goes (its other copies go with the bot); one that's gone
-    // already is refused, which is no matter here.
+    // Whatever of the file a failed test left in Home files goes, and the bot with its files and chats; one that's gone
+    // already is refused, which is no matter here. Then the home.
     if (!page.isClosed()) {
       if (page.url() !== "about:blank") await page.goto("about:blank");
-      const api = await homeApi(page);
+      const api = await homeApi(page, home.path);
       for (const left of [name, renamed]) await api.answer("DELETE", `/files?path=${encodeURIComponent(`/files/shared/${left}`)}`);
-      await deleteBot(page, bot.id);
+      if (botId) await api.answer("DELETE", `/bots/${botId}`);
     }
+    await removeHome(knex, homeId, { page });
+    await knex.destroy();
   });
+  const bot = await makeBot(page, `Filer ${Date.now().toString(36)}`, { home: home.path });
+  botId = bot.id;
+  const own = `${bot.name}'s files`;
   // In a direct chat Details is the bot's card: its Files opens at the bot's own files, the places a picker above them.
   // A page of the test's own has the details closed (the person's preference, until they open them): its chip opens them.
-  await openShell(page, `?chat=${bot.chatId}`);
+  await openShell(page, `?chat=${bot.chatId}`, home.path);
   await shell.chatChip(page, bot.name).click();
   const card = shell.botCard(page, bot.name);
   await expect(card).toBeVisible();
@@ -74,7 +84,7 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
 
   // Move it to Home files: the place picker, then Move here. Out of a private chat it asks first (D-120, 905ca08): the
   // server's 409 until Move, the question's yes, sends it again, confirmed.
-  expectRefusal(`409 POST /api${HOME}/files/transfer`);
+  expectRefusal(`409 POST /api${home.path}/files/transfer`);
   await chooseFromMenu(page, name, "Move to…");
   await pick(page, `Move ${name} to…`, "Home files", "Move here");
   const question = shell.question(page, "Let more people see it?");
@@ -86,7 +96,7 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   // The home's Files page, from the sidebar's Home files: the places column, at Home files, with the file there.
   await shell.sidebar(page).getByRole("button", { name: "Home files", exact: true }).click();
   // The place open is in its address, so a reload comes back to it.
-  await expect(page).toHaveURL(new RegExp(`${HOME}/files\\?place=home$`, "u"));
+  await expect(page).toHaveURL(new RegExp(`${home.path}/files\\?place=home$`, "u"));
   await expect(place(page, "Home files")).toHaveAttribute("aria-current", "true");
   await expect(place(page, bot.name)).toBeVisible();
   await expect(row(page, name)).toBeVisible();

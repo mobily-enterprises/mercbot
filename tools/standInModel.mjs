@@ -373,7 +373,8 @@ function templateDraft(first) {
   const setup = {
     name: "Getting started",
     description: "What the bot needs to know and when it asks.",
-    instructions: "There is no interview.\n\nWhat to know. Save each fact in the \"Job notes\" document in /files/chat as soon as you learn it:\n- What matters most to them in this job: notice it in what they say.\n- How often they want to hear from you: weekly, until told.\n\nHow to ask: one question at a time, and only when the task can't go on without the answer."
+    // What it learns goes in its notes, with remember (D-305): a draft keeping them in a file is refused (notesFileProblems).
+    instructions: "There is no interview.\n\nWhat to know. Remember each fact as soon as you learn it (remember):\n- What matters most to them in this job: notice it in what they say.\n- How often they want to hear from you: weekly, until told.\n\nHow to ask: one question at a time, and only when the task can't go on without the answer."
   };
   const change = /^Here is a template: /u.test(asked) ? jsonAfter("Here is a template: ") : null;
   if (change) {
