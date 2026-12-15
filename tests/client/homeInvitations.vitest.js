@@ -23,7 +23,7 @@ vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await 
       if (url === "/api/workspaces") {
         return { data: [
           { id: "1", attributes: { slug: "casa", name: "Sam's home", roleSid: "owner" } },
-          ...(world.joined ? [{ id: "4", attributes: { slug: "tony", name: "Tonymobily's home", roleSid: "admin" } }] : [])
+          ...(world.joined ? [{ id: "4", attributes: { slug: "tom", name: "Tom's home", roleSid: "admin" } }] : [])
         ] };
       }
       throw new Error(`No stand-in for ${url}`);
@@ -50,7 +50,7 @@ const invite = (id, slug, name, roleSid = "member") => ({
   id, workspaceId: `${id}0`, workspaceSlug: slug, workspaceName: name, workspaceAvatarUrl: "", roleSid,
   roleLabel: roleSid === "admin" ? "Admin" : "Member", status: "pending", expiresAt: "2026-12-13T09:00:00.000Z", token: `token-${id}`
 });
-const TONY = invite("2", "tony", "Tonymobily's home", "admin");
+const TOM = invite("2", "tom", "Tom's home", "admin");
 const SHOP = invite("3", "shop", "Corner shop");
 /**
  * A refusal as JSKIT's HTTP client throws it (http-runtime buildHttpError) from the JSON:API errors document Mercbot's
@@ -60,7 +60,7 @@ const refused = (status, code, title) => buildHttpError({ status }, { errors: [{
 const redeemCalls = () => world.calls.filter(([, url]) => url === "/api/workspace/invitations/redeem");
 
 beforeEach(async () => {
-  Object.assign(world, { calls: [], pending: [TONY, SHOP], pushed: [], focused: [], joined: false });
+  Object.assign(world, { calls: [], pending: [TOM, SHOP], pushed: [], focused: [], joined: false });
   world.redeem = async ({ decision }) => {
     world.joined = decision === "accept";
     world.pending = world.pending.slice(1);
@@ -94,12 +94,12 @@ const focusedOn = () => world.focused.map((id) => id.replace(/^.*?-(invitation-\
 
 describe("the home switcher's invitations", () => {
   it("reads the person's pending invitations from JSKIT's route, each with its home and role", async () => {
-    world.pending = [TONY, SHOP];
+    world.pending = [TOM, SHOP];
     const { invitations, loadInvitations } = useInvitations();
     await loadInvitations();
     expect(world.calls).toEqual([["GET", "/api/workspace/invitations/pending", null]]);
     expect(invitations.value).toEqual([
-      { id: "2", token: "token-2", slug: "tony", name: "Tonymobily's home", role: "admin" },
+      { id: "2", token: "token-2", slug: "tom", name: "Tom's home", role: "admin" },
       { id: "3", token: "token-3", slug: "shop", name: "Corner shop", role: "member" }
     ]);
   });
@@ -107,10 +107,10 @@ describe("the home switcher's invitations", () => {
   it("lists each pending invitation with Accept and Reject named for its home", async () => {
     const { invitations } = useInvitations();
     const { html, text } = await rendered(MercbotHomeInvitations, { invitations: invitations.value, answering: null, refusals: {}, idPrefix: "s" });
-    expect(text).toBe("T Tonymobily's home Invited you as Admin Reject Accept C Corner shop Invited you as Member Reject Accept");
+    expect(text).toBe("T Tom's home Invited you as Admin Reject Accept C Corner shop Invited you as Member Reject Accept");
     expect(elements(html, /<button/u).map((button) => [button["aria-label"], button.id])).toEqual([
-      ["Reject the invitation to Tonymobily's home", "s-invitation-2-reject"],
-      ["Accept the invitation to Tonymobily's home", "s-invitation-2-accept"],
+      ["Reject the invitation to Tom's home", "s-invitation-2-reject"],
+      ["Accept the invitation to Tom's home", "s-invitation-2-accept"],
       ["Reject the invitation to Corner shop", "s-invitation-3-reject"],
       ["Accept the invitation to Corner shop", "s-invitation-3-accept"]
     ]);
@@ -128,9 +128,9 @@ describe("the home switcher's invitations", () => {
       "POST", "/api/workspace/invitations/redeem",
       { data: { type: "workspace-invitation-decisions", attributes: { token: "token-2", decision: "accept" } } }
     ]]);
-    expect(world.pushed).toEqual(["/w/tony"]);
+    expect(world.pushed).toEqual(["/w/tom"]);
     expect(menu.setup.open).toBe(false);
-    expect(useHomes().homes.value.map((home) => [home.slug, home.role])).toEqual([["casa", "owner"], ["tony", "admin"]]);
+    expect(useHomes().homes.value.map((home) => [home.slug, home.role])).toEqual([["casa", "owner"], ["tom", "admin"]]);
     expect(useInvitations().invitations.value.map((entry) => entry.name)).toEqual(["Corner shop"]);
     menu.unmount();
   });
@@ -165,7 +165,7 @@ describe("the home switcher's invitations", () => {
       const { html, text } = await rendered(MercbotHomeInvitations, {
         invitations: useInvitations().invitations.value, answering: null, refusals: menu.setup.refusals, idPrefix: "s"
       });
-      expect(text).toBe(`T Tonymobily's home Invited you as Admin Reject Accept C Corner shop Invited you as Member ${title} Reject Accept`);
+      expect(text).toBe(`T Tom's home Invited you as Admin Reject Accept C Corner shop Invited you as Member ${title} Reject Accept`);
       expect(elements(html, /role="alert"/u).length).toBe(1);
       expect(keepsFocus(elements(html, /id="s-invitation-3-accept"/u)[0] || null)).toEqual(["enabled", undefined]);
       menu.unmount();
@@ -205,11 +205,11 @@ describe("telling the person they're invited", () => {
   }
 
   it("names the home that invited them on the switcher, with a dot, expanded and as a rail", async () => {
-    world.pending = [TONY];
+    world.pending = [TOM];
     await useInvitations().loadInvitations();
-    expect(useInvitations().line.value).toBe("Tonymobily's home invited you");
-    expect(await activator()).toEqual({ description: "Tonymobily's home invited you", dot: true, label: "Home: Sam's home. Switch home" });
-    expect(await activator({ rail: true })).toEqual({ description: "Tonymobily's home invited you", dot: true, label: "Home: Sam's home. Switch home" });
+    expect(useInvitations().line.value).toBe("Tom's home invited you");
+    expect(await activator()).toEqual({ description: "Tom's home invited you", dot: true, label: "Home: Sam's home. Switch home" });
+    expect(await activator({ rail: true })).toEqual({ description: "Tom's home invited you", dot: true, label: "Home: Sam's home. Switch home" });
   });
 
   it("counts the homes when two or more invited them", async () => {
@@ -228,7 +228,7 @@ describe("telling the person they're invited", () => {
     world.pending = [];
     await useInvitations().loadInvitations();
     config.workspaceInvitations.enabled = false;
-    world.pending = [TONY];
+    world.pending = [TOM];
     world.calls = [];
     const menu = await switcher();
     menu.setup.setOpen(true);
@@ -285,7 +285,7 @@ describe("telling the person they're invited", () => {
       loadOlder: async () => {}, findOlder: async () => ({}), loadThrough: async () => {}, ...extra
     })).html;
     const drawer = (html) => [/<button[^>]*aria-label="(Your chats[^"]*)"/u.exec(html)?.[1], html.includes("mb-chat__menu-dot")];
-    expect(drawer(await panel({ invited: "Tonymobily's home invited you" }))).toEqual(["Your chats, Tonymobily's home invited you", true]);
+    expect(drawer(await panel({ invited: "Tom's home invited you" }))).toEqual(["Your chats, Tom's home invited you", true]);
     expect(drawer(await panel({ invited: "2 homes invited you", otherNews: true }))).toEqual(["Your chats, new messages, 2 homes invited you", true]);
     expect(drawer(await panel({}))).toEqual(["Your chats", false]);
   });

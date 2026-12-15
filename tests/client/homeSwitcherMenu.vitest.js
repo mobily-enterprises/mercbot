@@ -14,7 +14,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async (original) => {
   const { computed, ref } = await import("vue");
   const homes = ref([
     { id: "1", slug: "casa", name: "Sam's home", role: "owner" },
-    { id: "4", slug: "tony", name: "Tonymobily's home", role: "owner" }
+    { id: "4", slug: "tom", name: "Tom's home", role: "owner" }
   ]);
   return {
     ...(await original()),
@@ -58,7 +58,7 @@ describe("the home switcher's menu", () => {
     expect(menusIn(html)).toEqual([{
       name: "Home: Sam's home. Switch home",
       opener: ["menu", "false"],
-      items: [["menuitemradio", "S Sam's home", "true"], ["menuitemradio", "T Tonymobily's home", "false"], ["menuitem", "Create a home"]]
+      items: [["menuitemradio", "S Sam's home", "true"], ["menuitemradio", "T Tom's home", "false"], ["menuitem", "Create a home"]]
     }]);
   });
 

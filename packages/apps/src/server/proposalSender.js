@@ -1,7 +1,7 @@
 import { logSideEffect } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 
-/** Where every copy sends its proposals unless its configuration says otherwise (D-300): Mercbot Online's. */
+/** Where every copy sends its proposals unless its configuration says otherwise (D-300): the BotApps proposals service at mercbot.ai. */
 export const PROPOSALS_ADDRESS = "https://mercbot.ai/api/app-proposals";
 
 /** How long the address has to take a proposal, the whole call. */
@@ -9,7 +9,7 @@ const TIMEOUT_MS = 20000;
 
 /**
  * Mercbot's own way of proposing an app to BotApps (D-300), every copy's out of the box, its command-line one included:
- * the proposal posted to one proposals address, Mercbot Online's by default, which files it with its own key. Only
+ * the proposal posted to one proposals address, mercbot.ai's by default, which files it with its own key. Only
  * production sends (APP_ENV, through JSKIT's appEnvironment, asked at each proposal): development, staging and test log
  * it and answer `{ url: null, number: null, logged: true }`. The proposer's email never leaves a copy this way.
  * A refusal throws an Error in words the person reads; appProposals.js answers it 502 `apps_propose_failed`.
@@ -54,9 +54,9 @@ export function createProposalSender({ address, env, fetch, log }) {
 }
 
 /**
- * The copy's way of proposing (D-300): its own `mercbot.app-proposals` when it provides one (Mercbot Online's, which
- * files with its own key), else Mercbot's sender to the configured address (`appProposals.address`, Mercbot Online's
- * when unset); an address of null turns proposing off.
+ * The copy's way of proposing (D-300): its own `mercbot.app-proposals` when it provides one (which files with its own
+ * key), else Mercbot's sender to the configured address (`appProposals.address`, the BotApps proposals service at
+ * mercbot.ai when unset); an address of null turns proposing off.
  * @param {object} options
  * @param {import("./types.js").AppProposals | null} options.provided the copy's own, or none
  * @param {Record<string, any>} options.config the app's configuration

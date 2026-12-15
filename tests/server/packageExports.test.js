@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-// Mercbot's packages (packages/*) are imported by their `exports` names, here and by mercbot-online, which imports some
+// Mercbot's packages (packages/*) are imported by their `exports` names, here and by copies built on Mercbot, which import some
 // that nothing in this repository does: a moved or renamed file would pass every other test and break only there. JSKIT
 // starts each runtime provider from its `entrypoint`, by its `export` name. Each is read from the files, not imported:
 // a client provider's module needs a browser.

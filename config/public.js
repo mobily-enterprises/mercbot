@@ -48,8 +48,9 @@ config.aiWarmUp = { enabled: false };
 // of it in config/extensions.js (`connectorAddresses: { vibe64: { fromName: "https://{name}.example.com/mcp", example } }`).
 config.connectorAddresses = {};
 // Where a home's owners and admins propose an app to BotApps (D-300): Mercbot posts it there, only in production, and
-// Mercbot Online files it. A copy sends them elsewhere in config/extensions.js (`appProposals: { address }`), or turns
-// proposing off with `address: null`; a copy that provides `mercbot.app-proposals` itself files them its own way.
+// the BotApps proposals service at mercbot.ai files it. A copy sends them elsewhere in config/extensions.js
+// (`appProposals: { address }`), or turns proposing off with `address: null`; a copy that provides
+// `mercbot.app-proposals` itself files them its own way.
 config.appProposals = { address: "https://mercbot.ai/api/app-proposals" };
 // The pages run only Mercbot's own scripts and frame only its own pages (config/server.js). A copy built on Mercbot that
 // shows another service on them, such as a human check, names that service's https origins in config/extensions.js

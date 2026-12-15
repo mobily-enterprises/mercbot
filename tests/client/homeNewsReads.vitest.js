@@ -29,7 +29,7 @@ const { homeChanges, useHomes, useInvitations } = await import("../../src/compon
 const { useChatEvents } = await import("../../src/components/mercbot/useChatEvents.js");
 
 const CASA_MEMBER = ["1", "casa", "member"];
-const TONY = { id: "2", workspaceId: "20", workspaceSlug: "tony", workspaceName: "Tonymobily's home", roleSid: "admin", status: "pending", token: "token-2" };
+const TOM = { id: "2", workspaceId: "20", workspaceSlug: "tom", workspaceName: "Tom's home", roleSid: "admin", status: "pending", token: "token-2" };
 
 beforeEach(async () => {
   setCurrentHome("casa");
@@ -82,13 +82,13 @@ describe("news that a home's people changed", () => {
 
   it("starts the page again when the person was taken out of the home open here", async () => {
     const news = await shellNews();
-    expect(await news.homeChanged([["4", "tony", "admin"]])).toEqual({ reloads: ["reload"], counted: 0, peopleRead: 0 });
+    expect(await news.homeChanged([["4", "tom", "admin"]])).toEqual({ reloads: ["reload"], counted: 0, peopleRead: 0 });
     news.unmount();
   });
 
   it("with the person's place here as it was, counts the news and reads the home's people again", async () => {
     const news = await shellNews();
-    expect(await news.homeChanged([CASA_MEMBER, ["4", "tony", "admin"]])).toEqual({ reloads: [], counted: 1, peopleRead: 1 });
+    expect(await news.homeChanged([CASA_MEMBER, ["4", "tom", "admin"]])).toEqual({ reloads: [], counted: 1, peopleRead: 1 });
     news.unmount();
   });
 });
@@ -101,7 +101,7 @@ describe("the person's invitations read again", () => {
     const newer = loadInvitations({ fresh: true });
     world.invitationReads[1]([]);
     await newer;
-    world.invitationReads[0]([TONY]);
+    world.invitationReads[0]([TOM]);
     await older;
     expect([world.invitationReads.length, invitations.value]).toEqual([2, []]);
   });
@@ -113,8 +113,8 @@ describe("the person's invitations read again", () => {
     const newer = loadInvitations({ fresh: true });
     world.invitationReads[0]([]);
     await older;
-    world.invitationReads[1]([TONY]);
+    world.invitationReads[1]([TOM]);
     await newer;
-    expect(invitations.value.map((invitation) => [invitation.name, invitation.role])).toEqual([["Tonymobily's home", "admin"]]);
+    expect(invitations.value.map((invitation) => [invitation.name, invitation.role])).toEqual([["Tom's home", "admin"]]);
   });
 });

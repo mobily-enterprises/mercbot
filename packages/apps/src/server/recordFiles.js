@@ -96,8 +96,8 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
    * A record's file or picture (`upload`: { source, name, type }, a file the caller may read), written to Database files
    * and set in one change; a change that fails leaves no file. A member's or a bot's, and only on real records: a
    * draft's practice data takes no files. A visitor's only with `made` (D-140): the caller vouches the record is the one
-   * their submission just made, and the field must be one their access lets them write when adding. Mercbot Online's
-   * public forms are that caller, and hold a submission to 3 files of 10 MB (its visitors package).
+   * their submission just made, and the field must be one their access lets them write when adding. A copy's public
+   * forms are that caller, and may hold a submission to a few files of a set size.
    */
   async function attach(ctx, tableIdOrKey, id, fieldName, upload, { made = false } = {}) {
     if (!made) refuse(ctx);

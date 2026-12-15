@@ -34,8 +34,8 @@ export {};
  */
 
 /**
- * Proposing an app to BotApps (D-300): `mercbot.app-proposals`, offered by a copy that files proposals (Mercbot Online,
- * with its own GitHub key; a copy never holds one), else Mercbot's own sender (proposalSender.js). `propose` files one
+ * Proposing an app to BotApps (D-300): `mercbot.app-proposals`, offered by a copy that files proposals itself (with
+ * its own GitHub key, which other copies never hold), else Mercbot's own sender (proposalSender.js). `propose` files one
  * proposal and answers where it can be followed, or `{ url: null, number: null, logged: true }` when it only logged it
  * (outside production), or throws with its words. A proposal is only the app's design, written as a ready-made
  * app's file (appAsTemplate.js): never a record, a home's people beyond the proposer, or any key.

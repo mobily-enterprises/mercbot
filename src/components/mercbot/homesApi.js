@@ -180,7 +180,7 @@ const toInvitation = (entry) => ({
 });
 
 /**
- * What the switcher says of the person's invitations: "Tonymobily's home invited you", "2 homes invited you", or ""
+ * What the switcher says of the person's invitations: "Tom's home invited you", "2 homes invited you", or ""
  * with none.
  * @param {{ name: string }[]} list
  */

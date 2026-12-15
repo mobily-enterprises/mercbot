@@ -169,7 +169,7 @@ test("a template's version stays the same with its one bot written as bots, and 
   assert.notEqual(templateVersionOf({ ...budget, bots: ["planner", bot] }), two);
 });
 
-// The Templates tab, the Builder and Mercbot Online's first-run picker read a template's bots from its summary (D-297):
+// The Templates tab, the Builder and a copy's first-run picker read a template's bots from its summary (D-297):
 // `bot` stays the first, the app's own, so a reader that knows one bot still finds it; `bots` names them all, in order.
 test("a two-bot template's summary has its first bot as bot and both, in order, as bots", () => {
   const calendar = templateNamed("content_calendar");

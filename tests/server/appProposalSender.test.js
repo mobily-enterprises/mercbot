@@ -86,7 +86,7 @@ test("development, staging and test log the proposal's key, kind, name and descr
   }
 });
 
-test("the sender posts to Mercbot Online's address when the configuration names none", async () => {
+test("the sender posts to mercbot.ai's proposals address when the configuration names none", async () => {
   const { calls, fetch } = standIn();
   const sender = proposalProvider({ provided: null, config: {}, env: { APP_ENV: "production" }, fetch, log: recordingLog() });
   await sender.propose(PROPOSAL, CONTEXT);

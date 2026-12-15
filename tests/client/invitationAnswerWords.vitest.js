@@ -9,7 +9,7 @@ vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await 
   createHttpClient: () => ({
     async request(url) {
       if (url === "/api/workspace/invitations/pending") {
-        return { data: { type: "workspace-pending-invitations", id: "7", attributes: { pendingInvites: [TONY] } } };
+        return { data: { type: "workspace-pending-invitations", id: "7", attributes: { pendingInvites: [TOM] } } };
       }
       if (url === "/api/workspace/invitations/redeem") throw world.failure;
       throw new Error(`No stand-in for ${url}`);
@@ -22,8 +22,8 @@ const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js
 const { useInvitations } = await import("../../src/components/mercbot/homesApi.js");
 
 /** An invitation as JSKIT's pending route lists it (workspacePendingInvitationsService mapPendingInvite). */
-const TONY = {
-  id: "2", workspaceId: "20", workspaceSlug: "tony", workspaceName: "Tonymobily's home", workspaceAvatarUrl: "", roleSid: "admin",
+const TOM = {
+  id: "2", workspaceId: "20", workspaceSlug: "tom", workspaceName: "Tom's home", workspaceAvatarUrl: "", roleSid: "admin",
   roleLabel: "Admin", status: "pending", expiresAt: "2026-12-13T09:00:00.000Z", token: "token-2"
 };
 // JSKIT's client (http-runtime): a dropped connection (buildNetworkError) and a 5xx whose body named nothing.

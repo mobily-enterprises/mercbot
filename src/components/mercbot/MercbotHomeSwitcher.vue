@@ -13,7 +13,7 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 // picked from its name, so the same home always looks the same.
 // In a copy with invitations on, the homes that invited the person head Your homes with Accept and Reject
 // (MercbotHomeInvitations.vue), and until each is answered the switcher says so: a dot on its tile, expanded and as a
-// rail, and a line naming the home ("Tonymobily's home invited you", "2 homes invited you") at the top of the menu and as
+// rail, and a line naming the home ("Tom's home invited you", "2 homes invited you") at the top of the menu and as
 // the switcher's description. Never a popup: it waits until the person opens the menu. The invitations are read as the
 // switcher starts, each time it opens and whenever the person's homes change.
 // It is a menu (docs/ui-style.md, "Menus"), named by the switcher: the homes a group named Your homes of choices, the one

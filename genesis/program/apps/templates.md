@@ -134,7 +134,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   bot in one batch (`ai.work`, 2026-12-12: Gmail's search it used before answered only the newest 10 a mailbox);
   `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
-  timeline, public, sends, from its definition: a part of that type or a records piece of that kind, 2026-12-11), `needs`, `bots` (the library bots it comes with, in order, D-297) and `bot` (the first, or null, D-148, which Mercbot Online's first-run picker reads), and the runtime's `templateSummaries` adds `botNames`, their names from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with Chorus", "Comes with Chorus and Herald" or "A, B and C"; the Templates tab filters by kind of use and searches
+  timeline, public, sends, from its definition: a part of that type or a records piece of that kind, 2026-12-11), `needs`, `bots` (the library bots it comes with, in order, D-297) and `bot` (the first, or null, D-148, which a copy's first-run picker reads), and the runtime's `templateSummaries` adds `botNames`, their names from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with Chorus", "Comes with Chorus and Herald" or "A, B and C"; the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address, and a list that couldn't load says so in the tab with Try again,
   never that no template matches; the Builder's `template_list` filters by `audience` and `search`
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bots' library names, joined the same way).
@@ -591,7 +591,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   payload carries `canPropose` and its latest `proposal` (index `ix_audit_events_proposed`). Routes in
   `proposalRoutes.js`: `POST …/apps/:slug/propose` and `GET …/apps/:slug/propose/preview`.
 - Every copy has a provider: a copy's own `mercbot.app-proposals` wins, else `proposalSender.js` posts to
-  `config.appProposals.address` (Mercbot Online's by default; `null` turns proposing off) in production only, and logs
+  `config.appProposals.address` (the BotApps proposals service at mercbot.ai by default; `null` turns proposing off) in production only, and logs
   elsewhere, answering `{ logged: true }` (no Activity entry).
 - `mercbot.apps` `checkTemplate(template)` checks any ready-made app's file as proposing does, each problem in words
   (`appProposals.js` `check`), for a copy's own proposals address taking one from another copy.

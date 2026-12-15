@@ -39,7 +39,7 @@ const AppsFeature = defineFeature({
     config: "runtime.config",
     // A copy's check of what a home publishes beyond itself (D-267): its apps' webhooks and its calendars' notices.
     publishCheck: "mercbot.publish-check",
-    // A copy's way of proposing an app to BotApps (D-300): Mercbot Online files it with its own GitHub key. Without one,
+    // A copy's way of proposing an app to BotApps (D-300): a copy that provides one files it with its own GitHub key. Without one,
     // Mercbot's own sender posts it to the configured proposals address (proposalSender.js).
     proposals: "mercbot.app-proposals"
   },

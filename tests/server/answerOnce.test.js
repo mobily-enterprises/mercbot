@@ -6,8 +6,8 @@ import { refuseWork, refusalOf } from "../../packages/account/src/server/meter.j
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { createBotChat } from "../../packages/bots/src/server/botChat.js";
 
-// One answer a bot writes in its own voice for a feature that shows it elsewhere (botChat.js answerOnce; Mercbot Online's
-// published templates ask a bot to describe itself through it): its words, trimmed; a refusal of the work is the
+// One answer a bot writes in its own voice for a feature that shows it elsewhere (botChat.js answerOnce; a copy's
+// published templates may ask a bot to describe itself through it): its words, trimmed; a refusal of the work is the
 // refusal (D-73); a model call that fails answers nothing and says so in one line of the log; any other failure answers
 // nothing. The bot is read from a stand-in for its records; the model is a scripted one.
 

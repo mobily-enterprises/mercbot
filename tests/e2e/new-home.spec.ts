@@ -155,6 +155,6 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
   await again.getByRole("button", { name: "Create home", exact: true }).click();
   expect(await (await asked).json()).toEqual({ slug: wanted, free: false });
   await expect(again.getByText("Another home has this web address: choose another.", { exact: true })).toBeVisible();
-  await expect(page, "nothing is made").toHaveURL(`${origin}/`);
+  await expect(page, "nothing is made").toHaveURL(new URL("/", page.url()).href);
   expect(await knex("workspaces").where({ slug: `${wanted}-2` }).count({ n: "*" })).toEqual([{ n: "0" }]);
 });

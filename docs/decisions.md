@@ -1057,7 +1057,7 @@ Options tests pass stand-ins through:
   a stand-in for one of its capabilities (`mediaCheckRoutes`' media check).
   `createServer`, which Mercbot starts with, passes none.
 
-Exports tests read directly, which stay while Mercbot Online may import from `packages/*/src`:
+Exports tests read directly, which stay while a copy built on Mercbot may import from `packages/*/src`:
 - **`fileTools.js` `__testables.closestFiles`**: `send_files`' closest matches, read directly by
   `tests/server/truthfulFiles.test.js`; the same matches are proved through `send_files` itself
   (`tests/server/sendFilesClosest.test.js`).
@@ -1527,7 +1527,7 @@ Every Vibe64 Publish builds in a fresh source folder, so Prepare installed every
 - **Only what's in use:** installing a version removes the store's other versions of that tool. A running release
   keeps its hard links, so its files stay until Vibe64 tidies the release; a restored release's Prepare links or
   reinstalls its own versions.
-- **Amended 2026-12-07 (Vibe64's setup cache):** Mercbot Online's Staging Prepare runs `npm run tools:install` without
+- **Amended 2026-12-07 (Vibe64's setup cache):** a copy's Staging Prepare runs `npm run tools:install` without
   `MERCBOT_TOOLS_STORE`, so its store was `.tools/store` in each release's fresh folder and every publish rebuilt the
   toolbox (11 min 57 s on 6 Dec). With `MERCBOT_TOOLS_STORE` unset, a Vibe64 Workspace setup step's
   `VIBE64_SETUP_CACHE_DIR` (sessions and Staging) now holds the store, in `tools/mercbot-tools`; `MERCBOT_TOOLS_STORE`
@@ -1751,7 +1751,7 @@ rooms memory, an app's AI batch) still names no turn. The calls on a reply's mod
 through `answer_request`, and the report after an approval) go under a fixed start of their own, `reply-aside`
 (`chatTurns.js replyModel`), so none goes out with no key. A computer's time is no AI call: its row has no start key
 and no turn (it spans turns), and its cost is 0, not unknown, as D-206 decided: Mercbot runs it on its own servers and
-no provider bills it (a copy's recorder may charge for it, as Mercbot Online does). Status-line rows are gone on
+no provider bills it (a copy's recorder may charge for it). Status-line rows are gone on
 purpose: D-155 (amended 2026-12-07) took the activity call out. Proved by `usageTurns.integration.test.js` (a request's
 calls and the asker hearing back in the asking turn, its steps claimed outside it; each routine run's own turn; a
 queued summary's and a summary-first reply's turn) and `replyStartKeys.test.js` (the closing account and the report
@@ -4900,7 +4900,7 @@ Decided:
 up to 5 min, never at once (`internetUsage.js`): it had retried at once without end, hammering the database. Proved by
 `internetLimits.test.js`, seen failing first (about 1,800 attempts in 10 minutes).*
 
-*Amended 2026-12-07 (Mercbot Online's Verification on a busy machine): a home's commands together use at most its day,
+*Amended 2026-12-07 (a copy's Verification on a busy machine): a home's commands together use at most its day,
 not a byte more. A gateway saw the others' use only from its own writes, so while a write was slow every gateway
 moving data let a whole command's worth through: two 2 MB downloads at once both finished against a 3 MB day. Now a
 gateway lets bytes through only from a share of the day it took first, 64 MB at a time, in one statement on the day's
@@ -10759,7 +10759,7 @@ its keys apart. So:
 - **Bots** never open a sealed value: the account opens the home's logins that mention the site's domain (`openLogins`) and the values to keep out of
   replies (`openSecrets`), and seals what the secure form saves.
 
-*Amended 2026-12-06 (data pass, from mercbot-online's findings): the upkeep is claimed once per hour across the web servers (`usage_jobs`, job `vault-keys`; claims are kept a day). A keeper may answer many keys in one call (`lockMany`, `unlockMany`, `relockMany`, each optional, answering in order with an Error in place of a key it couldn't do), and each batch of 100 keys is one write. A keeper marks its own failure `error.unreachable = true`, and a batch call that throws counts the same; either stops the upkeep at once with one log line, until the next hour. A key that won't open is still left as it is and logged.*
+*Amended 2026-12-06 (data pass, from a copy's findings): the upkeep is claimed once per hour across the web servers (`usage_jobs`, job `vault-keys`; claims are kept a day). A keeper may answer many keys in one call (`lockMany`, `unlockMany`, `relockMany`, each optional, answering in order with an Error in place of a key it couldn't do), and each batch of 100 keys is one write. A keeper marks its own failure `error.unreachable = true`, and a batch call that throws counts the same; either stops the upkeep at once with one log line, until the next hour. A key that won't open is still left as it is and logged.*
 
 *Amended 2026-12-11 (review, D-15): where each walk stopped at its 2,000 rows was kept in the memory of the server that ran it, so when the next hour's upkeep ran on another web server it started over, and more than 2,000 rows nothing can open would hide every row after them for good. It is now kept with the hour's claim (`usage_jobs.details.resumeAfter`), and each upkeep goes on from the last claim's, whichever server ran it.*
 
@@ -10901,10 +10901,10 @@ service let in (the owner, 6 Dec). It gets one seam for that.
 
 Proved by `tests/server/contentPolicy.test.js`, seen failing first.
 
-*Amended 2026-12-07 (Mercbot Online's card payments):* a copy may also name `contentPolicy.connectSources`, https origins its pages' scripts call (Stripe.js calls `https://api.stripe.com`), added to connect-src beside 'self'; the same checks refuse anything else, naming the setting. A copy that leaves either list out gets none (`withContentSources`).
+*Amended 2026-12-07 (a copy's card payments):* a copy may also name `contentPolicy.connectSources`, https origins its pages' scripts call (Stripe.js calls `https://api.stripe.com`), added to connect-src beside 'self'; the same checks refuse anything else, naming the setting. A copy that leaves either list out gets none (`withContentSources`).
 
 ## D-267 — A copy built on Mercbot may refuse what a home publishes beyond itself (2026-12-06)
-*Asked by Mercbot Online (Q-SX3, the owner's approval): a home its host took down still took app webhooks and published
+*Asked by a copy built on Mercbot (Q-SX3, the owner's approval): a home its host took down still took app webhooks and published
 pages to its website. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why. It
 amends D-84, D-213, D-246 and D-254, which say so.*
 
@@ -10935,7 +10935,7 @@ made or changed, the website's copy unchanged, the other home publishes, unpubli
 seen failing first.
 
 ## D-268 — A server can listen on a Unix socket, and then binds no TCP port (2026-12-06)
-*Asked by Mercbot Online, with the owner's yes (6 Dec 2026): some hosts let a service bind only its own port, and a
+*Asked by a copy built on Mercbot, with the owner's yes (6 Dec 2026): some hosts let a service bind only its own port, and a
 fixed 3001 also collides on shared machines. With such a host, whatever is in front keeps `PORT` and forwards to a
 socket. It amends D-65 and D-81, which say so.*
 
@@ -11081,7 +11081,7 @@ turns invitations on (`config/extensions.js`; Mercbot itself has them off, D-81)
   `workspaces.invite.emailMismatchUser`, 404 `workspaces.invite.invitationNotFoundOrHandled`, 409
   `workspaces.invite.expired`), and its words show under the invitation (`serverMessage()`).
 - **In the home switcher** (`MercbotHomeSwitcher.vue`, `MercbotHomeInvitations.vue`, `homesApi.js` `useInvitations`):
-  at the top of Your homes a line ("Tonymobily's home invited you", "2 homes invited you"), then each inviting home with
+  at the top of Your homes a line ("Tom's home invited you", "2 homes invited you"), then each inviting home with
   the role it offers, **Reject** and **Accept** (text buttons, Accept primary; named for the home). Accept joins with the
   invited role, reads the person's homes again and opens that home (JSKIT's answer names none, so the entry's
   `workspaceSlug`); Reject takes it off the list and leaves the menu open. A press can't be sent twice.
@@ -11880,7 +11880,7 @@ computer's state at all.
   stops the start under way at once (what it opened put away, its row ended retried, no error shown) and starts it again
   on a fresh entry. **A failed start** shows its own words with Retry and Report a problem, never endless progress.
 - **Report a problem** uses a copy's own report path when it has one (`extensions.reportProblem`, given the chat, the
-  step, the time since it began and the error; Mercbot Online's Send feedback fits); Mercbot's own, a person's own copy
+  step, the time since it began and the error; a copy's Send feedback fits); Mercbot's own, a person's own copy
   with no one else to report to, opens the help on a computer that won't start.
 - **One moving part:** Material 3's indeterminate linear indicator, its bar moved by `transform` alone, there only while
   the screen isn't showing, paused while the tab is hidden and still with reduced motion; nothing else moves, and the
@@ -11888,7 +11888,7 @@ computer's state at all.
 - **Slow to connect while Awake** (the owner, Production, 7 Dec: the viewer sat on "Starting the desktop…" with Take
   over unavailable while Chat details said Awake, then connected by itself). The live view knew the computer's state only
   from its stream, and threw away its wake's answer, which said "awake"; until the stream spoke it showed an unknown
-  state as "Starting the desktop…". Production's logs (Mercbot Online) show why the stream was silent: JSKIT's
+  state as "Starting the desktop…". Production's logs (a copy's) show why the stream was silent: JSKIT's
   connection tickets live in one process's memory, so a ticket given by one web server was refused by the other (401
   `auth.ticket.invalid`), and JSKIT's reconnect waits 1 s, then 2, 4, 8… up to 30 s, until both requests land on the
   same server. That fix is JSKIT's (reported; its release is taken, no local patch). Here: the view takes its wake's
@@ -11913,7 +11913,7 @@ computer's state at all.
 ## D-281 — Refused work may ask one person to do something: a card for them in the chat (the owner, 2026-12-07)
 
 Production, chat 17: every browser step of the bot Chorus was refused with "Agree to how Mercbot uses AI first." (a
-copy's refusal, Mercbot Online's consent). The step's tool told the bot only "That didn't work: Agree to how Mercbot uses
+copy's refusal, that copy's consent). The step's tool told the bot only "That didn't work: Agree to how Mercbot uses
 AI first.", the chat showed nothing else, and the person's page never heard of it (its `workRefusals` count only rises
 on a refused request of its own), so nobody saw where to agree and the bot guessed. The owner: "this is meant to be
 impossible to happen, but if it did, Mercbot should be able to make the dialog pop up."
@@ -12053,7 +12053,7 @@ guidance so that mercbot never makes such an horror."
   `tests/e2e/app-first-screen.spec.ts` (at 390 and 1280 px: the select one outlined line with its ▾, the question and
   its four answers in the first screen, ticking topics narrowing them, the paws measured in the browser within 1.15:1).
   No ready-made template breaks the rules (Shopping list's shop chips are 4 in its sample).
-- **Amended 2026-12-08 (the owner): publishing re-runs the save's checks.** chiaramobily's Vet Nursing Practice v3 was
+- **Amended 2026-12-08 (the owner): publishing re-runs the save's checks.** A home's Vet Nursing Practice v3 was
   saved before these rules and went live unchecked, since only a save was checked. Now a version is held to today's
   rules as it goes live: `apps.publish` (the app page's and the draft card's Publish, a template update's publish,
   the starter apps) and `apps.restore` run the one check a save runs (`apps.js` `findingsOf`: `checkAppWithIds` and
@@ -12490,7 +12490,7 @@ Proved by `tests/client/firstHome.vitest.js`, `tests/client/startPage.vitest.js`
 *Completes D-148's "each template's summary carries `bot` … for the Templates tab".*
 
 The owner: "Didn't we show the list of bots automatically coming with an app?!? I AM SURE we did." It was built, but in
-Mercbot Online's own first-run screens (D-142, its `OnboardingPicker.vue`: "Adds <bot>" under each app, "Comes with
+a copy's own first-run screens (D-142, its `OnboardingPicker.vue`: "Adds <bot>" under each app, "Comes with
 <app>" on a bot), never on Get BotApps' cards, which carried the bot's slug and showed nothing of it.
 
 - **Each card says it** (`AppsTemplates.vue`): under what the template does, the tiny cloud and "Comes with Chorus",
@@ -12517,7 +12517,7 @@ to add the post and the bot to post on social media"): templates list their bots
 - A template's version hashes one bot as before, so no single-bot template changed version; several are hashed as
   their list. An update gives an app without a bot the first, and asks for the others each time; the app's Activity
   tells of each bot the home didn't have.
-- Summaries keep `bot` as the first (Mercbot Online's first-run picker reads it) and add `bots` and `botNames`; cards,
+- Summaries keep `bot` as the first (a copy's first-run picker reads it) and add `bots` and `botNames`; cards,
   the install notice and the Builder's `template_list` name them all ("Comes with Chorus and Herald").
 
 Proved by `tests/server/appsTemplates.test.js`, `tests/server/templatesWords.test.js`,
@@ -12564,7 +12564,7 @@ Proved by `tests/server/homeBotsDirectory.test.js`, `tests/server/homeBotsDirect
 
 The owner: "I want users to be able to propose their improved apps. They could be brand new ones, or improvements to
 existing ones … The outcome can be Publish/replace or Archive … The user should provide a description", then "maybe
-the proposed apps could become github issues on the apps repository", choosing that Mercbot Online files them with its
+the proposed apps could become github issues on the apps repository", choosing that the BotApps proposals service at mercbot.ai files them with its
 own GitHub key (a copy never holds one) and that only the app's design goes, never anyone's data.
 
 - **Who and what:** a home's owners and admins propose a published app, never a view (409 `apps_view_refused`)
@@ -12575,7 +12575,7 @@ own GitHub key (a copy never holds one) and that only the app's design goes, nev
   `templateProblems`, D-216), its bots library bots; otherwise it is refused (422) with the problems in words, and the
   dialog offers to ask the Builder.
 - **Filed by the copy's provider:** an optional `mercbot.app-proposals` capability (`propose(proposal, context)` →
-  `{ url, number }`), as `mercbot.publish-check` is (D-267); a copy without one uses Mercbot's own sender (below). Mercbot Online's provider
+  `{ url, number }`), as `mercbot.publish-check` is (D-267); a copy without one uses Mercbot's own sender (below). The proposals service's provider
   opens a pull request on `mobily-enterprises/mercbot-botapps` adding or replacing `templates/<key>.json` with the
   description as its text: a pull request rather than an issue, since an issue holds at most 65,536 characters and a
   file up to 512 KB; merging it is Publish/replace, closing it Archive.
@@ -12584,18 +12584,18 @@ own GitHub key (a copy never holds one) and that only the app's design goes, nev
 - **Every copy sends** (the owner, 12 Dec: "mercbot command line should be able to send them too"; "if it's already
   logged in, then it should have fewer checks"): a copy with no provider of its own uses Mercbot's sender
   (`proposalSender.js`), which posts `{ proposal, context }`, without the proposer's email, to `config.appProposals.address`
-  (`https://mercbot.ai/api/app-proposals`, Mercbot Online's; a copy sets another or `null` to switch proposing off). A copy's
-  own provider wins: Mercbot Online's homes, signed in there, are filed directly with fewer checks, while its public address
+  (`https://mercbot.ai/api/app-proposals`, the BotApps proposals service's; a copy sets another or `null` to switch proposing off). A copy's
+  own provider wins: the proposals service's own homes, signed in there, are filed directly with fewer checks, while its public address
   checks anonymous copies harder. Only production sends (`appEnvironment`); development, staging and test log the
   proposal and answer `{ logged: true }`, which writes no Activity entry and which the dialog says as "Logged, not sent:
   this copy of Mercbot sends proposals only in production."
 - **The same check at a copy's own address:** `mercbot.apps` `checkTemplate(template)` answers what's wrong with any
   ready-made app's file, each problem in words, exactly as proposing checks a home's (its scripts' checks and tests on
-  the scripts' sandbox, its bots in the library), so Mercbot Online's public address checks a proposal from another
+  the scripts' sandbox, its bots in the library), so the proposals service's public address checks a proposal from another
   copy as its own homes' are checked.
 
 Proved by `tests/server/appAsTemplate.integration.test.js`, `tests/server/appProposalChecks.test.js`,
-`tests/server/appProposeRoute.test.js`, `tests/server/appProposalSender.test.js` and `tests/client/appPropose.vitest.js`. Mercbot Online's provider is built in its
+`tests/server/appProposeRoute.test.js`, `tests/server/appProposalSender.test.js` and `tests/client/appPropose.vitest.js`. The proposals service's provider is built in its
 own repository from this contract.
 
 ## D-301 — A rule can hold putting a record away; Expense claims' items of a decided claim are put away only by an approver (2026-12-12)

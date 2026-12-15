@@ -95,7 +95,7 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
   home; Reject declines it (the invitation reads `declined`, apart from one the home withdrew, `revoked`). Only an
   account that confirmed its address is listed its invitations or may answer them; another holding the address gets
   another account's refusal. One past its expiry is no longer listed. Until each is answered a dot sits on the switcher's tile (expanded and rail) and on a phone's
-  drawer button, and a line names the home ("Tonymobily's home invited you", "2 homes invited you") at the top of the
+  drawer button, and a line names the home ("Tom's home invited you", "2 homes invited you") at the top of the
   menu and in both buttons' accessible names or descriptions; never a popup. Accepting by the invitation's link comes to
   the same: the list is the server's. With invitations off nothing is read or shown.
 - **Configuration extension:** `config/extensions.js`, empty here, is merged last into `config/public.js`,

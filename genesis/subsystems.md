@@ -500,7 +500,7 @@ with (D-130), and the home's one ordered list of pinned apps, the same for every
 amended 2026-12-07; `app_pins`, each person's own pins before, is kept as it was and read by nothing). A home's owners
 and admins can propose one of its published apps to the BotApps repository: its design only, written as a ready-made
 app's file and checked as the repository checks it, filed by a copy's `mercbot.app-proposals` provider or else posted by
-Mercbot's own sender to Mercbot Online's address (only in production), with the link kept in the app's Activity (D-300).
+Mercbot's own sender to the BotApps proposals service at mercbot.ai (only in production), with the link kept in the app's Activity (D-300).
 Records are stored with json-rest-api's AnyAPI, one tenant per home; nothing is ever deleted. `app_catalogues` and
 `app_catalogue_claims` are retired (D-221): no code reads or writes them, and they stay until a later release's migration
 drops them. A record's files and pictures are set only through its data gate, which has the files
