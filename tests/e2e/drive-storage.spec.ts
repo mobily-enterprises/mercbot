@@ -14,7 +14,7 @@ import { HOME, cleanupAfterEach, connectTestDb, expect, expectRefusal, openShell
 const ACCOUNT = "pat@example.com";
 // Every move runs rclone, which the Test Preview takes from the toolbox, else from PATH (remoteMounts.js): without it a
 // move stops at once ("couldn't read the files where they are now"). A machine with the bots' toolbox but no rclone fails
-// at once, saying it's missing; one with neither (GitHub's runner) skips, saying so.
+// at once, saying it's missing; one with neither skips, saying so loudly (CI installs rclone, so runs it).
 const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), ...String(process.env.PATH || "").split(path.delimiter)]
   .some((dir) => Boolean(dir) && existsSync(path.join(dir, "rclone")));
 const SKIP = hostingSkip(RCLONE ? [] : ["rclone"]);

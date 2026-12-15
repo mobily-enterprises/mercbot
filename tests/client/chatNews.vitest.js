@@ -253,3 +253,57 @@ describe("news of one chat read twice, answered out of order", () => {
     expect(archived.changed).toHaveBeenCalledTimes(1);
   });
 });
+
+// A page's first connection, or one after a drop, catches up with the whole list (D-19), and with the real store: chat
+// 4, open here, archived meanwhile (2026-12-15).
+describe("the list a connection catches up with", () => {
+  const chatView = (archivedAt) => ({
+    id: "4", kind: "public", title: "Kitchen", everyone: false, lastActivityAt: "2026-11-01T10:00:00Z", people: [], bots: [], place: { pinPosition: null }, latest: null, archivedAt
+  });
+
+  /** The page's real store with chat 4 in use, listening, its list reads each answered by the test. */
+  async function caughtUp() {
+    const chats = ref([]);
+    const store = useChatMessages({ chats, currentChatId: () => "4" });
+    store.mergeChats([chatView(null)]);
+    const lists = [];
+    chatsApi.list.mockImplementation(() => {
+      const startedAt = performance.now();
+      return new Promise((resolve) => lists.push((answer) => resolve({ ...answer, startedAt })));
+    });
+    useChatEvents({
+      store,
+      work: { replyNews: vi.fn(), chatFromServer: vi.fn() },
+      team: { load: vi.fn(async () => {}) },
+      onDropped: () => {},
+      onComputer: () => {},
+      onRooms: () => {},
+      onRoom: () => {},
+      archived: { archivedCount: ref(0), changed: vi.fn(async () => {}), counted: vi.fn() }
+    });
+    await streamsOpened();
+    const events = FakeEvents.opened.at(-1);
+    events.send("open");
+    return { store, lists, events };
+  }
+
+  // The archive's news came before the stream opened, so only the list tells of it, by leaving the chat out.
+  it("reads a chat it no longer has as its missed news would have, so an archived one stays, archived", async () => {
+    chatsApi.get.mockResolvedValue({ chat: chatView("2026-12-15T10:00:00Z") });
+    const { store, lists } = await caughtUp();
+    lists[0]({ chats: [], archivedCount: 1 });
+    await nextTurn();
+    expect([chatsApi.get.mock.calls, store.chatOf("4")?.archivedAt]).toEqual([[["4"]], "2026-12-15T10:00:00Z"]);
+  });
+
+  // The list was sent before the archive and answered after the archive's news read the chat archived.
+  it("keeps a chat read since the list was sent as that newer read has it", async () => {
+    chatsApi.get.mockResolvedValue({ chat: chatView("2026-12-15T10:00:00Z") });
+    const { store, lists, events } = await caughtUp();
+    await events.send("chat", { chatId: "4", change: "archived" });
+    expect(store.chatOf("4").archivedAt, "the newer read").toBe("2026-12-15T10:00:00Z");
+    lists[0]({ chats: [chatView(null)], archivedCount: 0 });
+    await nextTurn();
+    expect(store.chatOf("4").archivedAt).toBe("2026-12-15T10:00:00Z");
+  });
+});

@@ -27,8 +27,8 @@ import { testServerEnv } from "../support/testEnv.mjs";
 const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb") || "";
 const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc") || "";
 const MISSING = [["Xvfb", XVFB], ["x11vnc", X11VNC]].filter(([, found]) => !found).map(([name]) => name);
-// A machine without them and without the bots' toolbox (GitHub's runner) skips, saying what's missing; one with the
-// toolbox runs it, and fails in beforeAll naming what's missing.
+// A machine without them and without the bots' toolbox skips, saying so loudly (CI installs them, so runs it); one
+// with the toolbox runs it, and fails in beforeAll naming what's missing.
 const SKIP = hostingSkip(MISSING);
 test.skip(Boolean(SKIP), String(SKIP));
 const COMPUTER = "32";

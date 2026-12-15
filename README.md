@@ -244,8 +244,13 @@ The node files named `*Chrome.test.js` drive a bot's real Chrome on a display of
 they need `Xvfb`, `x11vnc` and Playwright's Chromium, which a machine set up as above has. On a machine with the
 toolbox's gVisor, which is set up to run bots' computers, one of them missing fails each of those files, naming it.
 Elsewhere, each of their tests skips, its skip naming what is missing (`missing` there), so a run without them says so
-rather than passing them. Vibe64's test machines have them and run them; the daily CI run has no toolbox and neither
-`Xvfb` nor `x11vnc`, and they skip there.
+rather than passing them. Vibe64's test machines have them and run them, and so does the daily CI run, which installs
+them though it has no toolbox.
+
+The browser specs that need `Xvfb`, `x11vnc` or `rclone` (`computer-paste`, `live-screen`, `drive-storage`) follow the
+same rule (`tests/support/hostingSkip.mjs`): with the toolbox and one missing, they fail naming it; with neither, they
+skip, saying so loudly. The CI run installs `Xvfb`, `x11vnc`, `openbox` and `rclone` (at the version the tools pin), so
+they run there.
 
 ### Database integration check
 

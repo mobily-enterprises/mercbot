@@ -54,4 +54,22 @@ describe("a form's link field searched as the person types", () => {
     expect(field.links.loading.owner).toBe(false);
     form.unmount();
   });
+
+  // Vuetify puts the chosen record's title in the field's search whenever the field isn't focused (as a value is set, and
+  // on every blur): that is the field showing its value, not a search, and its answer would leave the picker offering
+  // only the records named like the chosen one.
+  it("doesn't search for the record already chosen, and does for anything typed", async () => {
+    vi.useFakeTimers();
+    calls.searches.length = 0;
+    const form = bareMount(Screen);
+    const field = calls.form.component.setupState;
+    field.links.now.owner = { value: "7", title: "Ann" };
+    field.draft.owner = "7";
+    field.findLinks("owner", "Ann");
+    await vi.advanceTimersByTimeAsync(300);
+    field.findLinks("owner", "An");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(calls.searches.map((each) => each.search)).toEqual(["An"]);
+    form.unmount();
+  });
 });

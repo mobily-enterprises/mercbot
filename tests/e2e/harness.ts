@@ -223,6 +223,10 @@ export const test = base.extend<Guard>({
   // question doesn't cover the page and the bar doesn't move the shell down.
   context: async ({ context }, use) => {
     await context.addInitScript(noNotifyReminders);
+    // Its CSRF secret, made before its page or the test asks for a token: two first reads of /api/session at once (the
+    // page's own as it opens, homeApi's) would each make one, and the later answer's cookie would leave the other's token
+    // refused (csrf-secret.spec.ts).
+    await context.request.get("/api/session");
     await use(context);
   },
   // A person's own copy takes a change only from its own page, by its Origin (D-81): the test's own requests

@@ -572,7 +572,10 @@ test("a sweep's statements and a sign-in's marking don't grow with the cards wai
   assert.equal(marking[10000], marking[10], "so does marking a sign-in's follow-ups");
   assert.equal(Number((await knex("connect_follow_ups").where({ chat_bot_id: elsewhereSeat, status: "waiting" }).count("* as n").first()).n), 10000);
 
-  // Each statement reads through its index, a handful of rows, not the 10,000 waiting.
+  // Each statement reads through its index, a handful of rows, not the 10,000 waiting, with the table's statistics as a
+  // server's would be once its autovacuum has seen them: taken by chance before the seed, among the earlier tests' due
+  // follow-ups, they had the planner walk the key for rows it took to be due, reading all 10,000 (15 Dec 2026).
+  await knex.raw("analyze connect_follow_ups");
   const statements = await statementsDuring(a.knex, async () => {
     await a.followUps.sweep();
     await mark();

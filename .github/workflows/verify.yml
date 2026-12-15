@@ -84,14 +84,30 @@ jobs:
       # Ubuntu restricts with AppArmor, as a person's own Ubuntu 24.04 does until Mercbot's installer trusts its programs.
       - name: User namespaces for the sandbox-user tests
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The browser specs that drive a computer's screen (computer-paste, live-screen) and a person's own storage
+      # (drive-storage) run here too, never skip: Ubuntu's own Xvfb, x11vnc and openbox (the archive's current versions:
+      # an exact pin breaks as Ubuntu replaces a package with a security update), and rclone at the version mercbot's tools pin
+      # (scripts/install-tools.sh), kept only when its SHA-256 is the pinned one.
+      - name: The computers' display and rclone, for the browser specs
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb x11vnc openbox
+          eval "$(grep -E '^RCLONE_(VERSION|SHA)=' scripts/install-tools.sh)"
+          deb="rclone-v$RCLONE_VERSION-linux-amd64.deb"
+          curl -fsSL -o "$RUNNER_TEMP/$deb" "https://github.com/rclone/rclone/releases/download/v$RCLONE_VERSION/$deb"
+          echo "$RCLONE_SHA  $RUNNER_TEMP/$deb" | sha256sum --check --strict
+          sudo dpkg -i "$RUNNER_TEMP/$deb"
+          rclone version
       - run: npm ci
       - run: npm exec --no -- playwright install --with-deps chromium
       # No npm run db:prepare: nothing verify runs reads the development database. The migrations run three times: once
       # for JSKIT's snapshot of the node tests' database (TEST_DB_NAME), once for the browser tests' (BROWSER_TEST_DB_NAME),
       # and once in the migration history check, from empty.
       - run: psql "postgresql://$DB_USER:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME" -c "CREATE DATABASE $TEST_DB_NAME"
-      # This runner has no bots' toolbox (npm run tools:install), Xvfb or x11vnc, so the toolbox tests and the node files
-      # driving a bot's real Chrome (*Chrome.test.js) skip here, each saying what is missing. A Vibe64 test machine, which
+      # This runner has no bots' toolbox (npm run tools:install), so the toolbox tests skip here, each saying what is
+      # missing; Xvfb, x11vnc and rclone it has (the step above), so the node files driving a bot's real Chrome
+      # (*Chrome.test.js) and the browser specs needing them run. A Vibe64 test machine, which
       # has them, runs them: `npm run verify` there (README, "Toolbox tests").
       - run: npm run verify
 

@@ -34,9 +34,11 @@ describe("a kept-open app hidden behind another", () => {
       removeEventListener() {}
       close() {}
     });
+    // Loaded with the page's own globals (what it imports reads the window as it loads: Vuetify, its navigator), the
+    // window and the page as the part listens to them, stood in after.
+    const { useLiveData } = await import("../../src/components/apps/useLiveData.js");
     vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} });
     vi.stubGlobal("document", { hidden: false, addEventListener() {}, removeEventListener() {} });
-    const { useLiveData } = await import("../../src/components/apps/useLiveData.js");
     const reads = [];
     const screen = { reloadChanged: (tables) => reads.push(tables), loadAll: () => reads.push("all") };
     const shown = ref(false);

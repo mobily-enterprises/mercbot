@@ -67,6 +67,9 @@ const searching = {};
 // Each field's searches in order: only the last one's answer shows, whichever answers last.
 const asked = {};
 async function findLinks(key, text = "") {
+  // The chosen record's own title, which the field shows whenever it isn't focused (Vuetify's search follows the
+  // selection then): no search, or its answer would leave the picker only the records named like it.
+  if (text && text === linkItems(key).find((item) => item.value === String(draft[key]))?.title) return;
   clearTimeout(searching[key]);
   searching[key] = setTimeout(async () => {
     const turn = (asked[key] = (asked[key] || 0) + 1);

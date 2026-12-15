@@ -271,7 +271,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 - **Link pickers (D-140):** `POST …/apps/:slug/link-choices` (`runtime.linkChoices`) answers a form's link field's
   records through the gate, the first 100 or those whose title has the search (404 `apps_link_field_not_found` for a
-  field the form doesn't show or isn't a link); a visitor's reach only what visitor access lists. A read of them that
+  field the form doesn't show or isn't a link); the field searches what is typed, never its chosen record's own title,
+  which it shows whenever it isn't focused (`AppForm.vue` `findLinks`); a visitor's reach only what visitor access lists. A read of them that
   fails says "The records to pick from couldn't load. Type to search again." under the field, and a required link is
   marked as other required fields are. A public create preset
   may be exactly one of the screen's own params (`pageParamOf`).

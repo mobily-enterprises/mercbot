@@ -110,6 +110,12 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       ...Object.keys(store.messagesByChat.value).map(store.catchUp),
       team.load()
     ]);
+    // A chat of the person's in use here that the list no longer has was archived, left or deleted while no stream was
+    // open: read as its news would have been, before the list goes in, so the open one never goes for a moment and an
+    // archived one stays, archived (2026-12-15).
+    const listed = new Set(chats.map((chat) => String(chat.id)));
+    const gone = store.chatsNow().filter((chat) => !chat.archivedAt && !chat.visiting && !listed.has(chat.id));
+    await Promise.all(gone.map((chat) => readChat(chat.id)));
     store.mergeChats(chats, startedAt);
     archived.counted(archivedCount);
     // The server's whole word on which bots work where, and on what step: a bot whose end this page didn't hear stops.

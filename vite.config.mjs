@@ -132,10 +132,21 @@ export default defineConfig({
     setupFiles: ["tests/client/viewerDefaults.js", "tests/client/networkGuard.js", "tests/client/streamTickets.js"],
     // As many test files at once as the machine's test budget allows.
     maxWorkers: testConcurrency(),
+    // Each test file still runs in a world of its own, a fresh VM context with its own globals and modules, but inside a
+    // worker process that stays for the next file, rather than a new process a file (`forks`): starting one, and loading
+    // what it shares with every file, was most of a file's time. Node's own modules (fs, net) are the process's, shared
+    // by every context, so an error they throw is not an `instanceof` the context's Error. A worker that grows past
+    // 2 GiB is replaced, as a VM context's modules stay in memory until then (every third file, 232, peaked at
+    // 860 MiB). Not `threads`: a thread can't change the time zone, which tests/client/fieldValues.vitest.js and
+    // templateBadge.vitest.js do.
+    pool: "vmForks",
+    vmMemoryLimit: "2GiB",
     // Coarse bounds, which only something clearly broken trips (README, "Check changes"): a test has Vitest's own 5 s, and
-    // the whole run 10 minutes, past which it stops naming the files still running; the last whole run measured took
-    // 80.6 s for its 463 files, and a later run of 519 of the 673 files there are now 101.8 s, its slowest test 1.1 s
-    // (test pass, 12 Dec 2026). The run ends with its ten slowest files and tests (tools/clientRunReport.mjs).
+    // the whole run 10 minutes, past which it stops naming the files still running. A file's own work is small; most of
+    // its time was loading what it tests. Every third file (232 of 694) at one worker on one CPU, as the final check
+    // runs them, took 338.7 s with a process a file and 134.8 s in VM contexts, with Vuetify pre-bundled (deps, below)
+    // and the setup files loading only what they use (15 Dec 2026). The run ends with its ten slowest files and tests
+    // (tools/clientRunReport.mjs).
     testTimeout: 5_000,
     // Every global a test stubs (vi.stubGlobal: a window, fetch, localStorage) is restored before the next test starts,
     // so no test sees another's; a global a whole file stands in is stubbed again before each (tests/client/fileGlobals.js).
@@ -147,7 +158,21 @@ export default defineConfig({
     // Vuetify's components import their CSS, and JSKIT shell-web's UI kit (`@jskit-ai/shell-web/client/ui`) its own
     // components, so a test that renders one or provides the kit takes them through Vite; and JSKIT http-web's client
     // (`serverUrl()` and the network helpers), whose index brings its own components.
-    server: { deps: { inline: ["vuetify", "@jskit-ai/shell-web", "@jskit-ai/http-web"] } }
+    server: { deps: { inline: ["vuetify", "@jskit-ai/shell-web", "@jskit-ai/http-web"] } },
+    // Vuetify is some 630 modules, which Vite's module runner evaluated one by one in every test file's worker: about a
+    // second a file, most of a run. Vitest's dependency optimizer bundles them once a run, and a file loads the bundle
+    // in a few hundred milliseconds. The bundle leaves out the components' CSS (empty), as the tests draw no styles
+    // (tests/client/componentStyles.js reads them from the source); a vi.mock of a Vuetify entry still replaces it.
+    deps: {
+      optimizer: {
+        ssr: {
+          enabled: true,
+          include: ["vuetify", "vuetify/components", "vuetify/components/**", "vuetify/directives", "vuetify/directives/**"],
+          extensions: [".css"],
+          rolldownOptions: { moduleTypes: { ".css": "empty" } }
+        }
+      }
+    }
   },
   // Pre-bundled at startup, including what screens load lazily (charts, spreadsheets, the formula
   // functions' sandbox), so a first visit never stops to bundle a dependency and reload the page.

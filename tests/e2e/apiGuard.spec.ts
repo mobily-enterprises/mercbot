@@ -1,6 +1,6 @@
 import { apiGuardProblems, expect, test, type Page } from "./harness";
 
-// The API guard itself (harness.ts), on a made-up site the test answers for (no Test Preview needed): it
+// The API guard itself (harness.ts), on a made-up site the test answers for: it
 // reports a call refused, one whose answer comes after the test, one that fails and one that never gets
 // an answer, in the test's own contexts too, and leaves alone a call the page gives up itself, or leaves
 // behind with the document that made it.

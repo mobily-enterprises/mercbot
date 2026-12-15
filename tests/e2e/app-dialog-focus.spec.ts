@@ -13,6 +13,9 @@ test("a calendar's Add a plan opens its form from the keyboard, and closing it g
   cleanup.after(() => knex.destroy());
   const additions = await homeAdditions(knex);
   cleanup.after(async () => {
+    // Off the app first, so its open page isn't left reading an app that's gone (an add form's link field searches 300 ms
+    // after it's filled; To-dos brings no bot, whose deleteBot would leave the page).
+    if (page.url() !== "about:blank") await page.goto("about:blank");
     for (const id of (await additions.made(knex)).bots) await deleteBot(page, id);
     await additions.remove(knex);
   });
@@ -38,6 +41,9 @@ test("an open add form keeps what was typed as the window crosses a phone's widt
   cleanup.after(() => knex.destroy());
   const additions = await homeAdditions(knex);
   cleanup.after(async () => {
+    // Off the app first, so its open page isn't left reading an app that's gone (an add form's link field searches 300 ms
+    // after it's filled; To-dos brings no bot, whose deleteBot would leave the page).
+    if (page.url() !== "about:blank") await page.goto("about:blank");
     for (const id of (await additions.made(knex)).bots) await deleteBot(page, id);
     await additions.remove(knex);
   });
