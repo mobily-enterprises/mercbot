@@ -4,8 +4,8 @@
     "accessibility-checker": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "dd981efe7420583e",
+      "behaviour": "5d861c358579ff20",
+      "template": "cbe097983d0aa14f",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -22,8 +22,8 @@
     "appointment-bookings": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "ac72b15fb2352d9f",
+      "behaviour": "5d861c358579ff20",
+      "template": "9c20e0596e8a86cf",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -40,8 +40,8 @@
     "blog-article-desk": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "58101818b787e120",
+      "behaviour": "5d861c358579ff20",
+      "template": "4e7c84815cb98a1b",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -58,8 +58,8 @@
     "brand-mention-digest": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "acb9665072474825",
+      "behaviour": "5d861c358579ff20",
+      "template": "d4da783b06389ea7",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -76,8 +76,8 @@
     "brand-voice-editor": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "c78df536ba2cad95",
+      "behaviour": "5d861c358579ff20",
+      "template": "f529a848960dcf33",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -94,8 +94,8 @@
     "competitor-watch": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "73f163b6766c20ec",
+      "behaviour": "5d861c358579ff20",
+      "template": "d054c825517315a0",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -112,8 +112,8 @@
     "customer-follow-up": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "673bb923a420c8dc",
+      "behaviour": "5d861c358579ff20",
+      "template": "cca2118eb55535ee",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -130,8 +130,8 @@
     "deal-follow-ups": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "1ba3424dcb74a187",
+      "behaviour": "5d861c358579ff20",
+      "template": "df2fe32d51c0d4f1",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -150,8 +150,8 @@
     "design-critique": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "12a6a02c2b9c0a85",
+      "behaviour": "5d861c358579ff20",
+      "template": "78cd83c6c6ba40f1",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -168,8 +168,8 @@
     "expense-receipt-tidy": {
       "date": "2026-11-23",
       "commit": "b32efd4",
-      "behaviour": "a460b2132ba7c277",
-      "template": "4885e49a16ce2a52",
+      "behaviour": "5d861c358579ff20",
+      "template": "546664b303f42f94",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -186,8 +186,8 @@
     "family-chores-rota": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "fcd5086a79ff1ffe",
+      "behaviour": "5d861c358579ff20",
+      "template": "fd984dd78d92a92c",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -204,8 +204,8 @@
     "habit-tracker": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "9ce34efea020428f",
+      "behaviour": "5d861c358579ff20",
+      "template": "2f01b9952c2b255a",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -222,8 +222,8 @@
     "home-maintenance-log": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "14bf4d41981ead17",
+      "behaviour": "5d861c358579ff20",
+      "template": "3e0da2179e0aebfe",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -240,8 +240,8 @@
     "household-bills-tracker": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "20af840172c2bbf6",
+      "behaviour": "5d861c358579ff20",
+      "template": "a3c16be562e29a2f",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -258,8 +258,8 @@
     "job-description-writer": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "33291f6f6d4e3296",
+      "behaviour": "5d861c358579ff20",
+      "template": "711fbd98f4154c19",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -276,8 +276,8 @@
     "job-search-helper": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "c3068a05c121ed1e",
+      "behaviour": "5d861c358579ff20",
+      "template": "171e9ca5e46df3f6",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -296,8 +296,8 @@
     "kids-activities-planner": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "f1e0b0dfa7f5eb7e",
+      "behaviour": "5d861c358579ff20",
+      "template": "12f31c56781e919e",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -314,8 +314,8 @@
     "language-practice-partner": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "43dcbfaaf4bdaa9e",
+      "behaviour": "5d861c358579ff20",
+      "template": "7ddd7ffaf20f466a",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -334,8 +334,8 @@
     "meeting-recap-writer": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "1d9ccb42419cce3e",
+      "behaviour": "5d861c358579ff20",
+      "template": "52443941dad15178",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -352,8 +352,8 @@
     "money-check-in": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "cd01b65eb27dadb0",
+      "behaviour": "5d861c358579ff20",
+      "template": "114ffee2c5568739",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -370,8 +370,8 @@
     "new-starter-onboarding": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "62440ebbeddd4a66",
+      "behaviour": "5d861c358579ff20",
+      "template": "0f98a18206d86cc4",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -388,8 +388,8 @@
     "newsletter-writer": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "45aaa5376b305292",
+      "behaviour": "5d861c358579ff20",
+      "template": "8897a6606043ba41",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -406,8 +406,8 @@
     "on-call-handover": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "a670ce55f8ed1756",
+      "behaviour": "5d861c358579ff20",
+      "template": "66dba8ff613dcae5",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -424,8 +424,8 @@
     "plant-care": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "fe3ab45f78c3c609",
+      "behaviour": "5d861c358579ff20",
+      "template": "c762de2f94469a58",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -442,8 +442,8 @@
     "presentation-polisher": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "5ae9e850430fb941",
+      "behaviour": "5d861c358579ff20",
+      "template": "d1b7ca562a87adc2",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -460,8 +460,8 @@
     "proposal-writer": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "1a98ef9d0b70a6e7",
+      "behaviour": "5d861c358579ff20",
+      "template": "9303ebb9b35d5f42",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -478,8 +478,8 @@
     "prospect-research": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "c04f16e3df4cf8d7",
+      "behaviour": "5d861c358579ff20",
+      "template": "e07e793d1f45ced9",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -496,8 +496,8 @@
     "quote-writer": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "cb82c9812a35f5e1",
+      "behaviour": "5d861c358579ff20",
+      "template": "e24ea11f432edf3b",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -514,8 +514,8 @@
     "receipts-and-invoices": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "055282a455877d76",
+      "behaviour": "5d861c358579ff20",
+      "template": "c6204b94d4b2808c",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -532,8 +532,8 @@
     "recruiting-coordinator": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "5730b29fde09ca2d",
+      "behaviour": "5d861c358579ff20",
+      "template": "3a99c163f6669a77",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -552,8 +552,8 @@
     "renewal-watch": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "e7daf68ed2e5a2c3",
+      "behaviour": "5d861c358579ff20",
+      "template": "c318e86e562b5e95",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -570,8 +570,8 @@
     "review-replies": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "b39edfb742406c0b",
+      "behaviour": "5d861c358579ff20",
+      "template": "ca9c7a4c8e07e351",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -590,8 +590,8 @@
     "sales-call-prep": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "73d235ea870e05a0",
+      "behaviour": "5d861c358579ff20",
+      "template": "21aac035a70032ba",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -608,8 +608,8 @@
     "school-admin-helper": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "a8f58dc50e0da755",
+      "behaviour": "5d861c358579ff20",
+      "template": "76d784773ae9264e",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -626,8 +626,8 @@
     "shop-stock-keeper": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "52742b682788f509",
+      "behaviour": "5d861c358579ff20",
+      "template": "ccf9806309569d1a",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -644,8 +644,8 @@
     "social-post-calendar": {
       "date": "2026-12-02",
       "commit": "20803966",
-      "behaviour": "1a344dfc3ac20aa9",
-      "template": "313776716ede9b4c",
+      "behaviour": "5d861c358579ff20",
+      "template": "4c7b659333b2cb31",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -662,8 +662,8 @@
     "stock-reorder-planner": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "06d776821178e6b7",
+      "behaviour": "5d861c358579ff20",
+      "template": "06474a9309f46413",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -680,8 +680,8 @@
     "supplier-contract-tracker": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "df6d95322f49a509",
+      "behaviour": "5d861c358579ff20",
+      "template": "fa5375e1ff5176bf",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -700,8 +700,8 @@
     "team-check-in": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "b88599bfe2ddcb9c",
+      "behaviour": "5d861c358579ff20",
+      "template": "0c62dedb14df7afe",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -718,8 +718,8 @@
     "time-off-tracker": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "491dc26350249748",
+      "behaviour": "5d861c358579ff20",
+      "template": "2bbc2ea9030cd7b0",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -736,8 +736,8 @@
     "ux-copy-writer": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "0f087ecf2486fc0c",
+      "behaviour": "5d861c358579ff20",
+      "template": "b5b4f95e668ee8de",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -756,8 +756,8 @@
     "website-enquiries": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "9020c8db4b58e299",
+      "behaviour": "5d861c358579ff20",
+      "template": "962543659372bcd2",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -777,8 +777,8 @@
     "weekly-kpi-report": {
       "date": "2026-11-23",
       "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "39613aa8982e13ef",
+      "behaviour": "5d861c358579ff20",
+      "template": "793c4063e188d6cf",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -797,8 +797,8 @@
     "weekly-meal-planner": {
       "date": "2026-12-02",
       "commit": "9819f0a6",
-      "behaviour": "288fd6f5044c18b7",
-      "template": "f6b743645a0110de",
+      "behaviour": "5d861c358579ff20",
+      "template": "3e5e09bcc9bdfcf0",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
