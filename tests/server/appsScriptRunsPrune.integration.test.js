@@ -4,7 +4,7 @@ import { appsHome } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
 // The hourly prune keeps each script's newest 200 runs (scripts.js RUNS_KEPT) and deletes the older ones, in the same
-// statements however many scripts have runs past their newest 200.
+// statements however many scripts have runs past their newest 200, reading at most 1000 of them a statement.
 
 test("the hourly prune of scripts' old runs", async (context) => {
   const h = await appsHome(context, { slug: "apps-runs-prune" });
@@ -49,5 +49,22 @@ test("the hourly prune of scripts' old runs", async (context) => {
     const sweptMany = await queriesDuring(h.knex, () => h.apps.scripts.prune());
     assert.equal(sweptMany, sweptFew, `pruning 50 old runs of 10 scripts took ${sweptMany} statements, 1 run of 1 script took ${sweptFew}`);
     assert.deepEqual(await Promise.all([...many, quiet].map(kept)), [...Array(10).fill([200, 6, 205]), [3, 1, 3]]);
+  });
+
+  await context.test("the prune reads at most 1000 old runs a statement, and still deletes every one past the newest 200", async () => {
+    const busy = await script(2700);
+    // The rows each read of the runs past their newest answers (the read numbers each script's runs, newest first).
+    const read = [];
+    const answered = (response, query) => {
+      if (/row_number\(\) over/u.test(String(query?.sql)) && /app_script_runs/u.test(String(query?.sql))) read.push(response.length);
+    };
+    h.knex.on("query-response", answered);
+    try {
+      await h.apps.scripts.prune();
+    } finally {
+      h.knex.removeListener("query-response", answered);
+    }
+    assert.deepEqual(read, [1000, 1000, 500], "2,500 old runs read 1000 at a time");
+    assert.deepEqual(await kept(busy), [200, 2501, 2700]);
   });
 });

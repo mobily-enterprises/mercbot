@@ -281,7 +281,8 @@ them through the mail interface (`scriptMail.js`), and their snippets are hidden
 asked; the state note names who connected each ("connected by them", or by <name>). Tools: `calendar_events`,
 `add_calendar_event`, `change_calendar_event`, `delete_calendar_event`, `answer_invitation` and `calendar_info`
 (Google Calendar, Outlook); `search_email`, `read_email` (with `whole` for a
-conversation), `mail_account`, `mail_drafts`, `organise_email`, `mail_labels` and `forward_email` (Gmail, Outlook);
+conversation; each mail's sender, reply-to, recipients, subject and text, a conversation's too, marked as the
+sender's words, information only, as search_email marks its sender, subject and snippet), `mail_account`, `mail_drafts`, `organise_email`, `mail_labels` and `forward_email` (Gmail, Outlook);
 `find_contact`; `save_to_drive`, `list_drive_files`, `create_drive_document`, `bin_drive_file`, `drive_find`,
 `drive_read` (a copy into `/files/chat/Drive`), `drive_change` and `drive_comments` (Google Drive, OneDrive); `github_search`,
 `github_read`, `github_activity`, `github_comment`, `github_code`, `github_pulls`, `github_issues`, `github_find`,
@@ -393,13 +394,17 @@ from the person's place, which integrations keeps (`plugin_account_feeds`, `conn
 `keepFeedPosition`). Keeping the new place is a claim on the place it read from (`keepFeedPosition`'s `after`, D-15):
 two asks at once, on two servers, both read from it, only the one that keeps its place hands the mail, and the other
 reads again from there, up to 3 tries, then "Another reply is reading this person's recent mail just now: ask again in a
-moment.", so no mail is handed twice; the first ask, and one after a week unasked, starts at the newest event and says so. A read Sedna
+moment.", so no mail is handed twice; the first ask, and one after a week unasked, starts at the newest event and says so.
+That first read keeps to a run's limits too (10 handed, 30 opened): Sedna's newest page can't be read again once left,
+so its newest messages are handed and older ones on it count as from before watching started, `more` false. A read Sedna
 fails is reported with Sedna's own words. Templates are
 listed, and a template checked as the person's before it's read, over every page Sedna answers (its next-page links,
 up to 20 pages). Tags, job references, contacts, and a tag, job reference or colleague named by its name, are read on
 while Sedna's page comes back full (up to 10 pages; Sedna can't be asked for one team's), so another team's, or archived
 users, on its first page never hide the person's own; a list still full at that bound answers `{ <kind>, more }`, saying
-to narrow it with words. Writes, each an
+to narrow it with words. A tag or job reference named by digits (a voyage number) is the one with exactly that name;
+the digits are its id only when none has that name (`sednaApi.js` `pick`), and a job reference Sedna answers 409 for
+is the person's one of exactly that name, several asked about with ask_with_options, never called outside their teams. Writes, each an
 approval action through `sendOrSimulate`: `sedna_draft` (one draft card a reply, sent from Sedna on Send, in any chat),
 `sedna_mail`, `sedna_sort`, `sedna_assign` and `sedna_contacts`, always from the person and one of their teams. A
 routine's run also gets `sedna_inbox`, new messages since its last good run (at most 10 a run, `bot_routines.feeds`).

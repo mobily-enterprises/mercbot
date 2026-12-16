@@ -143,7 +143,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
   rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it (Customer orders'
   `order_lines_amount` also fills a line's empty price from its product's, one read of the product, and refuses a line
-  with no price on either, "Sample has no price: type this line's price, or give the product one."; its Unit price is
+  with no price on either, "Sample has no price: type this line's price, or give the product one."; a line changed to
+  another product at the price it had takes the new product's, when that has one, as an edit's record holds its earlier
+  values and its price is never empty, so a price typed in equal to the earlier one is taken for it; its Unit price is
   optional, in apps installed before through the upgrade `unit-price-optional`, D-234's and D-169's amendments); an accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
   lines (D-162's amendment), links the quote to it (`invoice`, a one-to-one link) and says what it made ("Made INV-1042
@@ -155,7 +157,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   issue date: one numbered higher but issued earlier may hold it already, and then nothing is made and the script says so
   ("INV-2100 is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no
   invoice has."). Expenses, trips, car log, pet care and habits bring roll-ups over stored fields. A roll-up adding up
-  another roll-up is added after it (D-143).
+  another roll-up is added after it (D-143). A totals query's `where` sees only its own table's fields, so a line never
+  sees its order's status nor an expense item its claim's: Customer orders' Summary charts "Units ordered by product"
+  (every order's lines, cancelled ones too, where Orders each month leaves cancelled orders out), and Expense claims'
+  Spending says "every claim" on its charts and totals, adding up drafts' and rejected claims' items too, what was spent
+  (`appsTemplates.test.js`).
 - **What other templates keep to (reviewed 2 Dec):**
   - A tick that changes a date keeps the dates it replaced, so its Undo (unticking) puts them back: Pet care's
     reminder tick clears its next due date and keeps it in `due_before`; Bills and subscriptions' tick, on the list or
@@ -177,7 +183,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     part with no quantity as one; Stock's Running low lists what's run out (0 or no quantity) whatever its reorder
     level; Training records' `expiry_from_course` fills an empty expiry from the course's Valid for (the month's last
     day where it's shorter), and the watching job `mark_renewed` marks a person's earlier records of a course Renewed
-    (`renewed`) when a later one is added, which leaves them off Expiring or expired. Records made before keep what
+    (`renewed`) when a later one is added, which leaves them off Expiring or expired; it takes each changed record's
+    person and course as its watch passed them, so a later record changed and put away before it runs gives the course
+    back to the earlier one. A watch passes no earlier values and isn't set off by a put-away alone, so a later record
+    only put away, or moved to another person or course, leaves the earlier one Renewed until one of that person's
+    records of the course is next saved. Records made before keep what
     they had: an old cash-up or part, or a certificate renewed before, changes when it's next saved.
   - A rule keeps what there's one of, in one read a save, however the record is written: Habit tracker's
     `one_tick_a_day` refuses a second tick of a habit on a day it's ticked ("This habit is already ticked for
@@ -205,7 +215,16 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     language (`llm_learners.slot`, `llm_work.slot`, unique per person, 2026-12-12); a second tap at the same moment
     finds the record the first made rather than failing with the key's refusal (`open`, `carry_on`, `answer`,
     `llm_start`, `llm_open`, as Study's `answer` and `finish`); `build_course` makes at most the 10 lessons Coach is asked for; and `put_away_progress` puts away
-    everyone's progress in the lessons a new plan put away, as Study's `put_away_lessons` does, within its 200 calls.
+    everyone's progress in the lessons a new plan put away, as Study's `put_away_lessons` does, within its 200 calls,
+    saying how many it left. Courses' lessons done (`my_courses`) counts the person's done progress only in lessons the
+    course still has (the person's lessons done by lesson, a call for each 100, then which of those aren't put away, a
+    read for each 100), so progress a run had no room to put away never shows "12 of 10".
+    As Study's do, `plan_course` plans at most 30 courses a run (a run's changes are at most 100, and each course planned
+    takes 3 record calls, 4 when Coach can't take the work) and `build_course` reads the batch's courses, units and
+    lessons once each, a hundred a read, counts each course's writes before making them and builds the courses that fit
+    its 200 record calls; a course past either is put to Problem saying to press Plan again ("I planned the other courses
+    asked for with it first: …", "I built the other courses planned with it first: …"), so a batch past a run's room
+    never fails whole and leaves every course Planning (`appsLearnToProgramData.test.js`).
   - The Publishing desk's posts copy their channel's brand, kind, family and limit as they're saved, and an approved
     post (Queued, Typed in, Failed or Posted) whose words, picture, link or channel a bot changes goes back to Draft for a
     person to approve again (its time or notes, or a person's change, leave its status; D-66 amended 2026-12-12,
@@ -234,7 +253,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     once each, a hundred a read. A lesson with no room keeps its text in `material`, its earlier quiz and everyone's
     progress, still Writing (not offered by `next`, `up_next` or `carry_on`, its course Writing), and the run's note says
     so; the job `make_quiz_rest` (every 15 minutes, make_quiz's own code on a timetable, a deliberate copy) takes the
-    lessons still Writing whose text is in, so rewriting lessons in a course many people took never fails whole.
+    lessons still Writing whose text is in, those waiting longest first (by id), so rewriting lessons in a course many
+    people took never fails whole. A run that writes none puts away as much of the first such lesson's progress as its
+    room allows (it starts fresh anyway), saying how much in its note, so a lesson whose writes never fit one run, as
+    one about 180 people took, is written within a few runs rather than staying Writing.
   - Hiring pipeline keeps its roles in `job_openings` (Shortlist's table, under Roles: each role's page lists who
     applied for it) and links each candidate to theirs (`opening`, Role), with `applied` and `next_step` dates for
     Shortlist's weekly status; its upgrade `roles-as-openings` linked the text roles of apps made before to the opening
@@ -352,10 +374,13 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   last. A unit's page reads the person's progress in its own course (its `course` param). A person has one progress in a
   lesson and one answer to a question (`study_progress.lesson` and `study_answers.question` unique, per person, D-218,
   for apps installed from 11 Dec, as an update adds no check to a field it has), so two taps at once never count an
-  answer twice, the second finding the first's record rather than failing (2026-12-12); `answer` on a question whose
-  lesson was put away, and `finish` on a lesson being put away, say "That lesson is no longer there.".
+  answer twice, the second finding the first's record rather than failing (2026-12-12); `answer` reads its question and
+  lesson live, so a question of an earlier quiz, put away as its lesson was written again, says "That question is no
+  longer there." and takes no answer, and `answer` on a question whose lesson was put away (its record or its status),
+  and `finish` on a lesson being put away, say "That lesson is no longer there.".
   Learn (its home) opens with Carry on, naming the lesson `up_next` finds (the first not done in the course the person
-  last finished a lesson in, else in the newest) and opening it (`carry_on`), shown only when there is one; then
+  last finished a lesson in, else in the newest; a course put away or archived passed over, each read live) and opening
+  it (`carry_on`), shown only when there is one; then
   Courses, cards from `my_courses` (the home's courses not archived, newest first, with the person's lessons done and
   stars won, D-159 amended 2026-12-12; every course a page at a time, the lessons done and stars counted for each page's
   courses, every group (`all: true`), as a where's list of ids holds at most 100 (D-166), 2026-12-12,
@@ -407,7 +432,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   amended), open things first, then the fewest days left (no time last), then the most used, then the longest there,
   then by name; it reads at most the 100 longest in the kitchen
   and, past them, the 100 opened and the 100 bought most lately too (so what goes off soonest is never missed), and says
-  when there are more, under the list and in Use first; Pantry's answer is the 100 that go off soonest of them. The
+  when there are more, under the list and in Use first; Pantry's answer is the 100 that go off soonest of them. An
+  item's page reads its own things the same way (its 100 longest there and, past them, its 100 opened and bought most
+  lately), so what it bought today shows there however much older stock of it is in the kitchen, with no line saying
+  there's more (a person rarely keeps over 300 of one thing). The
   Kitchen screen (a main one) groups them Open then Unopened, each with its life ring
   (screens.md), Opened (`opened`, on unopened things) and Used up (`used_up`, a swipe or its button), each with Undo
   (`not_opened`, `put_in_kitchen`), and a Use first pane (the three with 3 days left or fewer, the soonest first); Pantry reads the

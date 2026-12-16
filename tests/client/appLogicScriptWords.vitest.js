@@ -42,6 +42,10 @@ describe("when an app's script runs, in words", () => {
     expect(await lines([script({ kind: "rule", key: "check", settings: { table: "tasks", tableLabel: "Tasks", on: ["create"] } })])).toEqual(["Rule on saving · check · Before Tasks records are added · version 1"]);
   });
 
+  it("a rule that may hold a record being put away says so (D-301)", async () => {
+    expect(await lines([script({ kind: "rule", key: "lock", settings: { table: "items", tableLabel: "Items", on: ["create", "update", "markObsolete"] } })])).toEqual(["Rule on saving · lock · Before Items records are added or changed or put away · version 1"]);
+  });
+
   it("a formula function runs in formulas, with its parameters", async () => {
     expect(await lines([script({ kind: "function", key: "score", settings: { params: ["a", "b"] }, version: 3 })])).toEqual(["Formula function · score · In formulas: score(a, b) · version 3"]);
   });

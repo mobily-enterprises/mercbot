@@ -193,7 +193,9 @@ export function createRoomsMemoryRepository(resources) {
         { ...txOptions, fields: ["botId", "asks", "attempts", "rebuild", "workspaceId"] }
       );
       if (!due) return null;
-      const lease = { claimedBy: runId, claimedUntil: queue.raw("now() + make_interval(secs => ?)", [Number(leaseSeconds)]) };
+      // The run takes the rebuild with it (run.rebuild): one asked while it runs sets it again, and a run that fails
+      // or is refused gives it back (failed, again), so a rebuild is made once, never again for every later refresh.
+      const lease = { claimedBy: runId, claimedUntil: queue.raw("now() + make_interval(secs => ?)", [Number(leaseSeconds)]), rebuild: false };
       await queue.patchWhere({ botId: String(due.botId) }, lease, { ...txOptions, returning: "none" });
       return {
         botId: String(due.botId),
@@ -226,7 +228,9 @@ export function createRoomsMemoryRepository(resources) {
 
   /** A run whose digest was refused (another was written first): its refresh is due again now, from the newer one. */
   async function again(run, options) {
-    await queue.patchWhere(ofRun(run), { claimedBy: null, claimedUntil: null, dueAt: queue.raw("now()") }, { ...passedOn(options), returning: "none" });
+    await queue.patchWhere(ofRun(run), {
+      claimedBy: null, claimedUntil: null, dueAt: queue.raw("now()"), ...(run.rebuild ? { rebuild: true } : {})
+    }, { ...passedOn(options), returning: "none" });
   }
 
   /** A run that failed: tried again in 1, 2, 4… up to 60 minutes, with what went wrong. */
@@ -237,7 +241,8 @@ export function createRoomsMemoryRepository(resources) {
       claimedUntil: null,
       attempts: run.attempts + 1,
       lastError: String(error?.message || error).slice(0, 500),
-      dueAt: minutesFromNow(queue, wait)
+      dueAt: minutesFromNow(queue, wait),
+      ...(run.rebuild ? { rebuild: true } : {})
     }, { ...passedOn(options), returning: "none" });
   }
 

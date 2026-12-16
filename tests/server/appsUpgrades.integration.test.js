@@ -555,6 +555,29 @@ test("an own step gives each record to the person who made it, one no person is 
   assert.deepEqual(trail.map((entry) => entry.changes.madePersonal.table), ["Lab things"], "in the home's Activity, once");
 });
 
+// A personal table's Whose field is in every read's filter, so it takes one of the shared table's indexed slots, which has
+// its own database index (anyapi.js fieldStorage): the one an update adds, as the one an install makes. AnyAPI picks a
+// field's slot once, when the field is added, before the own step makes it the owner.
+test("the Whose field an update adds takes an indexed slot with its own index, as an install's does", async (context) => {
+  const lab = await personalLab(context, "upg-own-index");
+  lab.release();
+  await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  const slotOf = async (tableKey) => {
+    const table = (await lab.capability.registry.loadTables(lab.options)).find((entry) => !entry.obsolete && entry.key === tableKey);
+    const whose = table.fields.find((field) => field.key === "whose");
+    return (await lab.knex("any_field_configs as f")
+      .join("any_resource_configs as r", "r.id", "f.resource_config_id")
+      .where({ "r.tenant_id": `ws:${lab.workspaceId}`, "r.resource": table.id, "f.field_name": whose.id })
+      .first("f.slot_column")).slot_column;
+  };
+  const indexes = (await lab.knex.raw("select indexdef from pg_indexes where tablename = 'any_records'")).rows.map((row) => row.indexdef);
+  const updated = await slotOf("lab_things");
+  assert.match(updated, /^indexed_string_\d+$/u, "the update's Whose field");
+  assert.ok(indexes.some((index) => index.includes(`(tenant_id, resource, ${updated})`)), "its slot has its own index");
+  await lab.capability.registry.createTable(lab.ctx.actor, { key: "lab_notes", personal: true, fields: [{ key: "text", type: "text" }] }, lab.options);
+  assert.match(await slotOf("lab_notes"), /^indexed_string_\d+$/u, "an install's personal table's Whose field");
+});
+
 test("an own step gives a record a bot wrote for a person to that person, not to the person updating", async (context) => {
   const lab = await personalLab(context, "upg-own-bot");
   // Kim's bot, in Kim's chat, works with Kim's call: the record is hers, whoever runs the upgrade.

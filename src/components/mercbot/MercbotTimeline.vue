@@ -259,6 +259,11 @@ onBeforeUnmount(() => clearTimeout(tipTimer));
 
 // Picking the reaction already chosen takes it off.
 const toggledReaction = (message, emoji) => (myReaction(message, props.me) === emoji ? null : emoji);
+// A reaction picked in the React popup, its row or More reactions.
+function reactWith(emoji) {
+  const { message } = actionMenu.value;
+  emit("react", { message, emoji: toggledReaction(message, emoji) });
+}
 function reactFromMenu(emoji) {
   const { message } = contextMenu.value;
   emit("react", { message, emoji: toggledReaction(message, emoji) });
@@ -956,7 +961,7 @@ const fileDate = (iso) => {
           class="mb-react__emoji"
           :class="{ 'mb-react__emoji--chosen': myReaction(actionMenu.message, me) === emoji }"
           :aria-label="`React with ${emoji}`"
-          @click="emit('react', { message: actionMenu.message, emoji: toggledReaction(actionMenu.message, emoji) })"
+          @click="reactWith(emoji)"
         >
           {{ emoji }}
         </button>
@@ -972,8 +977,9 @@ const fileDate = (iso) => {
               :key="emoji"
               type="button"
               class="mb-react__emoji"
+              :class="{ 'mb-react__emoji--chosen': myReaction(actionMenu.message, me) === emoji }"
               :aria-label="`React with ${emoji}`"
-              @click="emit('react', { message: actionMenu.message, emoji })"
+              @click="reactWith(emoji)"
             >
               <MercbotTinyCloud v-if="emoji === SEEN" :size="20" />
               <template v-else>{{ emoji }}</template>

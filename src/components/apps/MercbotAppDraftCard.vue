@@ -24,7 +24,7 @@ async function publish() {
     state.value = "published";
   } catch (error) {
     // No draft to publish (409 apps_draft_missing): someone published or replaced it meanwhile.
-    if (error?.data?.code === "apps_draft_missing") state.value = "gone";
+    if (error?.code === "apps_draft_missing") state.value = "gone";
     else {
       problem.value = errorText(error, "Publishing didn't work.");
       state.value = "draft";

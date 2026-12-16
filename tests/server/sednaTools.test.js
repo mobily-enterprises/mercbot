@@ -401,7 +401,11 @@ test("by_tag and by_job answer the newest with it, newest first, as many as aske
     const ordered = newest ? [...tagged].reverse() : tagged;
     return [200, { nextPageCursor: null, response: { data: ordered.slice(0, Number(url.searchParams.get("page[limit]")) || ordered.length) } }];
   };
-  fakeSedna(context, { "GET /category-tag/301/messageV2": answered, "GET /job-reference/401/messageV2": answered });
+  // Digits are looked up as a name first; none is called 301 or 401, so they're the ids.
+  fakeSedna(context, {
+    "GET /category-tag": named([]), "GET /job-reference": named([]),
+    "GET /category-tag/301/messageV2": answered, "GET /job-reference/401/messageV2": answered
+  });
   const { sednaMessages } = tools();
   const ids = async (input) => (await sednaMessages.execute(input)).result.messages.map((entry) => entry.id);
   assert.deepEqual(await ids({ action: "by_tag", tag: "301" }), ["5029", "5028", "5027", "5026", "5025", "5024", "5023", "5022", "5021", "5020"]);

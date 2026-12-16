@@ -174,7 +174,8 @@ test("an event's start or end that isn't a local time is refused in words before
   const words = "a local time, e.g. 2026-10-28T09:00";
   assert.deepEqual(said(tools.addCalendarEvent, { title: "Lunch", start: "next Tuesday 1pm", timezone: "Australia/Perth" }), [`start: ${words}`]);
   assert.deepEqual(said(tools.addCalendarEvent, { title: "Lunch", start: "2026-11-04T13:00", end: "2026-11-04 2pm local", timezone: "Australia/Perth" }), [`end: ${words}`]);
-  assert.deepEqual(said(tools.changeCalendarEvent, { eventId: "a", start: "2026-11-04T13:00+08:00", timezone: "Australia/Perth" }), [`start: ${words}`]);
+  // A moment with its offset, or in UTC, is a time itself, as the calendar layer gives its events' (D-253).
+  assert.equal(said(tools.changeCalendarEvent, { eventId: "a", start: "2026-11-04T13:00+08:00", timezone: "Australia/Perth" }), undefined);
   assert.equal(said(tools.addCalendarEvent, { title: "Lunch", start: "2026-11-04T13:00", end: "2026-11-04T14:00:00", timezone: "Australia/Perth" }), undefined);
 });
 

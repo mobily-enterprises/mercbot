@@ -193,7 +193,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(stand.calls, [{
       app: "google-calendar",
       action: "change_calendar_event",
-      input: { eventId: externalId, calendarId: "family@group", title: "Dentist at 4", start: "2030-03-04T16:00:00Z", end: "2030-03-04T16:30:00Z", description: "Bring the forms" },
+      input: { eventId: externalId, calendarId: "family@group", timezone: "UTC", title: "Dentist at 4", start: "2030-03-04T16:00:00Z", end: "2030-03-04T16:30:00Z", description: "Bring the forms" },
       account: "pat@example.com",
       mode: "button"
     }]);
@@ -208,7 +208,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(stand.calls, [{
       app: "outlook",
       action: "change_calendar_event",
-      input: { eventId: externalId, calendarId: "cal-1", title: "Dentist at 4", start: "2030-03-04T16:00:00Z", end: "2030-03-04T16:30:00Z", description: "Bring the forms" },
+      input: { eventId: externalId, calendarId: "cal-1", timezone: "UTC", title: "Dentist at 4", start: "2030-03-04T16:00:00Z", end: "2030-03-04T16:30:00Z", description: "Bring the forms" },
       account: "pat@work.example",
       mode: "button"
     }]);
@@ -252,7 +252,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(stand.calls, [{
       app: "google-calendar",
       action: "delete_calendar_event",
-      input: { eventId: externalId, calendarId: "family@group" },
+      input: { eventId: externalId, calendarId: "family@group", timezone: "UTC" },
       account: "pat@example.com",
       mode: "button"
     }]);
@@ -459,7 +459,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     await assert.rejects(gate.update(bot, "events", event.id, { title: "Dentist (moved)" }), {
       statusCode: 409, code: "apps_layer_waiting", message: "Google Calendar is waiting for your yes, so nothing has changed here yet: it shows here once it has it."
     });
-    assert.equal(stand.calls[0].input.personAsked, undefined, "a bot's change is not the person's own");
+    assert.equal(stand.calls[0].input.personAsked, false, "a bot's change is not the person's own");
     assert.deepEqual(await eventNow(event.id), DENTIST);
   });
 

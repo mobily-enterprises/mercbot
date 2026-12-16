@@ -316,7 +316,11 @@ export const ACTIONS = {
       const next = { ...routine, ...update };
       const enabled = update.enabled ?? routine.enabled;
       update.nextRunAt = enabled && next.cron ? nextRunAt(next.cron, next.timezone) : null;
-      await work.changeRoutine(routine.id, update, call);
+      // A new name another of the bot's routines here has, in any case, is refused, as one set up with it is.
+      if ((await work.changeRoutineOf(chatBotId, routine.id, update, call)) === false) {
+        const text = `There's already a routine called "${args.name}" here, so "${routine.name}" keeps its name.`;
+        return { kind: "event", role: "system", body: { text, detail: `${text} Nothing was changed.` } };
+      }
       // Switched back on: "Started" for one set up paused that never ran, "Resumed" for one that ran before its pause.
       const said = update.enabled === true
         ? (routine.lastRunAt ? "Resumed routine" : "Started routine")

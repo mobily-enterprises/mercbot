@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { openFolderIn } from "./fileStore.js";
 
 // A folder on this server kept as a working copy of remote storage (D-91): the files bucket, or a home's own WebDAV or
 // Google Drive storage through rclone. Everything that works on files (the routes, the bots' sandboxes, the office
@@ -102,6 +103,27 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     return true;
   }
 
+  let realRoot = null;
+  /**
+   * `work` given the tree's folder `dir` opened (made when missing, with `make`) and checked to be that very folder of the
+   * tree, through no link (openFolderIn): a bot's command can swap a folder for a link after linkFree looked. Nothing is
+   * done, and null answered, when it isn't.
+   */
+  async function inFolder(dir, work, { make = false } = {}) {
+    realRoot ??= await fs.realpath(root).catch(() => root);
+    const own = (at, asked) => at === path.join(realRoot, path.relative(root, asked));
+    const folder = await openFolderIn(dir, own, { make }).catch((error) => {
+      if (error?.code === "files_path_outside") return null;
+      throw error;
+    });
+    if (!folder) return null;
+    try {
+      return await work(folder);
+    } finally {
+      await folder.close();
+    }
+  }
+
   async function fetchInto(entry, file) {
     await fs.mkdir(temporary, { recursive: true });
     const temp = path.join(temporary, randomBytes(8).toString("hex"));
@@ -109,9 +131,10 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
       const version = await remote.download(entry.path, temp);
       if (version === null) return null;
       if (entry.modified) await fs.utimes(temp, new Date(entry.modified), new Date(entry.modified));
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.rename(temp, file);
-      return version || entry.version;
+      // Moved into its folder as opened and checked (inFolder), never through a link swapped in since it was looked at.
+      const into = (folder) => fs.rename(temp, folder.entry(path.basename(file))).then(() => true);
+      const moved = await inFolder(path.dirname(file), into, { make: true });
+      return moved ? version || entry.version : null;
     } finally {
       await fs.rm(temp, { force: true });
     }
@@ -124,8 +147,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     const entries = listed.filter((entry) => plainPath(entry.path) && inside(entry.path, prefix) && level(entry.path));
     const seen = new Set(entries.map((entry) => entry.path));
     for (const entry of entries.filter((each) => each.dir)) {
-      if (!(await linkFree(entry.path))) continue;
-      await fs.mkdir(local(entry.path), { recursive: true });
+      if (!(await linkFree(entry.path)) || !(await inFolder(local(entry.path), () => true, { make: true }))) continue;
       if (!known.has(entry.path)) known.set(entry.path, { dir: true });
     }
     await eachAtMost(entries.filter((each) => !each.dir), TRANSFERS, async (entry) => {
@@ -149,8 +171,11 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
       known.delete(rel);
       const stat = await fs.lstat(local(rel)).catch(() => null);
       if (!stat || !(await linkFree(rel))) continue;
-      if (entry.dir) await fs.rmdir(local(rel)).catch(() => {});
-      else if (stat.isFile() && !changedHere(entry, stat)) await fs.rm(local(rel), { force: true });
+      // Through its folder as opened and checked (inFolder), never through a link swapped in since it was looked at.
+      const name = path.basename(local(rel));
+      const removed = (work) => inFolder(path.dirname(local(rel)), (folder) => work(folder.entry(name)));
+      if (entry.dir) await removed((at) => fs.rmdir(at)).catch(() => {});
+      else if (stat.isFile() && !changedHere(entry, stat)) await removed((at) => fs.rm(at, { force: true }));
     }
   }
 

@@ -51,7 +51,10 @@ left paused has none: "none: it's paused"). Runs are at most
 every 10 minutes ("Routines can run at most every 10 minutes."). A routine's name is the bot's own in the chat, in any
 case: `create_routine` refuses a taken one before its card, and its run checks again with the bot's seat locked
 (`workRepository.js` `createRoutine`), so two yeses at once make one and the other says "There's already a routine
-called "<name>" here, so this one wasn't set up." (no unique index: copies may already hold two of one name). The
+called "<name>" here, so this one wasn't set up." (no unique index: copies may already hold two of one name).
+`update_routine` renaming one to another's name, in any case, is refused the same way under the same lock
+(`changeRoutineOf`): "There's already a routine called "<name>" here, so "<old name>" keeps its name."; its own name
+in another case is a rename. The
 state note lists the bot's routines in this chat.
 
 **Running** (`routineRunner.js`, `backgroundRuns.js`): every server, once listening, claims due routines every 30

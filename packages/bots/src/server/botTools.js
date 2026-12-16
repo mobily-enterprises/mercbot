@@ -1,6 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
 import { fenced } from "@local/account/fenced";
-import { dirname } from "node:path";
 import { createTool, hearWhileWorking, remindOnRepeat } from "@jskit-ai/agent/server";
 import { planningTools } from "@jskit-ai/agent-runtime/server";
 import { z } from "zod";
@@ -720,10 +718,8 @@ export function buildTools({
     fileAt: (wanted) => files.store.existingFile(place, wanted),
     // An export is kept among the bot's files as a download is (accountTools.js keep), and shows as a file card.
     writeFile: async (wanted, text) => {
-      const real = await files.store.resolve(place, wanted);
-      if (!real) throw new Error("Files are written in /files/chat, /files/bot or /files/shared.");
-      await mkdir(dirname(real), { recursive: true });
-      await writeFile(real, text);
+      // Through its folder opened and checked (store.write), never where a link swapped in leads.
+      if (!(await files.store.write(place, wanted, text))) throw new Error("Files are written in /files/chat, /files/bot or /files/shared.");
       saved.add(wanted);
     },
     privateChat: place?.chatId != null && place.chatKind !== "public",

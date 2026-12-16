@@ -22,6 +22,7 @@ import { GateError } from "./validate.js";
 import { createWebAccess } from "./webAccess.js";
 import { createAppWebhooks } from "./appWebhooks.js";
 import { LAYERS, createScriptLayers } from "./scriptLayers.js";
+import { inOneTransaction } from "./layerAccess.js";
 import { createLayerSchedule } from "./layerSchedule.js";
 
 /** The homes a runner made on its own (a test's) knows: none, so no owner; the server's (appsRuntime.js) is given JSKIT's. */
@@ -55,11 +56,20 @@ const SCRIPT_FIELDS = [
 const RUNS_PER_INSERT = 1000;
 // Old runs and rounds one delete takes, so a sweep after a long while holds no lock for long.
 const DELETE_BATCH = 1000;
-// A script's coding-loop rounds kept (its Logic tab shows the newest 5), and the batches one sweep deletes.
+// A script's coding-loop rounds kept (its Logic tab shows the newest 5), and the batches of runs or rounds one sweep deletes.
 const ROUNDS_KEPT = 50;
 const PRUNE_BATCHES = 50;
 // The kinds of script whose run changes records all or nothing, in one transaction (D-140): rules only read.
 const WHOLE_RUNS = new Set(["action", "job", "source"]);
+
+/** Each script's runs past its newest RUNS_KEPT, in every home, read and deleted DELETE_BATCH at a time. */
+async function pruneRuns(repository, appScriptRuns, options) {
+  for (let batch = 0; batch < PRUNE_BATCHES; batch += 1) {
+    const runs = await repository.runsPastNewest(RUNS_KEPT, DELETE_BATCH, options);
+    if (runs.length) await appScriptRuns.deleteWhere({ id: runs }, options);
+    if (runs.length < DELETE_BATCH) return;
+  }
+}
 
 /** Each script's coding-loop rounds past its newest ROUNDS_KEPT, in every home, deleted DELETE_BATCH at a time. */
 async function pruneRounds(repository, appScriptRounds, options) {
@@ -521,9 +531,12 @@ export function createScripts({
     const tableFor = async (key) => (await gate.tableFor(String(key), ctx.options)).table;
     const groupedQuery = groupedQueryFor(ctx, row, tableFor);
     const webhookCall = webhooks.forRun(ctx, row, tableFor);
-    // The home's layers (D-246, D-249): their record calls are the layer's (its locks let them through), apart.
-    const hostWith = (data) => realHost({ ...ctx, layer: true }, { ...limits, data }, row);
-    const layerCall = layers.forRun({ ctx, limits, row, hostWith, personOfRun });
+    // The home's layers (D-246, D-249): their record calls are the layer's (its locks let them through), apart, and a
+    // page a sync reads is written in one transaction (`together`): the run's when it has one, else its own.
+    const layerCtx = { ...ctx, layer: true };
+    const hostWith = (data) => realHost(layerCtx, { ...limits, data }, row);
+    const together = (work) => inOneTransaction(gate, layerCtx, work);
+    const layerCall = layers.forRun({ ctx, limits, row, hostWith, personOfRun, together });
     const call = async (group, name, args) => {
       const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
       if (refusal) throw new Error(refusal);
@@ -842,10 +855,7 @@ export function createScripts({
   async function prune() {
     const options = { context: systemContext("prune old script runs") };
     await Promise.all([connectedApps.prune(options), webhooks.prune(options), sending.prune(options)]);
-    const ids = await repository.runsPastNewest(RUNS_KEPT, options);
-    for (let start = 0; start < ids.length; start += DELETE_BATCH) {
-      await appScriptRuns.deleteWhere({ id: ids.slice(start, start + DELETE_BATCH) }, options);
-    }
+    await pruneRuns(repository, appScriptRuns, options);
     await pruneRounds(repository, appScriptRounds, options);
   }
 

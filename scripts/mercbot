@@ -15,7 +15,14 @@
 # Mercbot runs as the person's systemd service mercbot.service, through scripts/serve.sh, so the host's checks come
 # first. Sourced (by phase 2's install.sh), this file only defines its functions.
 
-MERCBOT_HOME="${MERCBOT_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/mercbot}"
+# Installed (the installer's --home too), the command is <home>/releases/<version>/scripts/mercbot, reached through
+# <home>/current and ~/.local/bin: its home is where it is. Elsewhere (a checkout), the default.
+mercbot_installed_home() {
+  local self
+  self="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null)" || return 1
+  case "$self" in */releases/*/scripts/mercbot) printf '%s\n' "${self%/releases/*/scripts/mercbot}" ;; *) return 1 ;; esac
+}
+MERCBOT_HOME="${MERCBOT_HOME:-$(mercbot_installed_home || printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/mercbot")}"
 MERCBOT_SERVICE=mercbot.service
 MERCBOT_LOGS="See why with: journalctl --user -u $MERCBOT_SERVICE -n 50"
 [ ! -d "$MERCBOT_HOME/node/bin" ] || PATH="$MERCBOT_HOME/node/bin:$PATH"

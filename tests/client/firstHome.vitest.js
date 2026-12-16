@@ -149,7 +149,7 @@ describe("a person's first home", () => {
     const made = await screen(() => {}, { user: { displayName: "pat.lee+home", email: "pat.lee+home@example.test" } });
     const given = await screen(() => {}, { user: { displayName: "Pat Lee", email: "pat@example.test" } });
     expect([made.setup.person, given.setup.person]).toEqual(["", "Pat Lee"]);
-    expect(given.text).toContain("What your bots call you. You can change it any time in Settings.");
+    expect(given.text).toContain("What your bots call you. You can change it any time in Your account.");
   });
 
   it("saves the person's name before making the home, and the page then shows it", async () => {

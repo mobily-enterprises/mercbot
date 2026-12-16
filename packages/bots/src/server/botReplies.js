@@ -532,9 +532,10 @@ export function createBotReplies({
       ], txOptions);
     });
     await tellAsked(notices, seat.chat_id, after);
+    // The computer is the chat's (D-197), as its card's answer lets it sleep again (botCards.js).
     if (waitsOnPage(after) && seat.chat_bot_id) {
       computer
-        .hold(String(seat.chat_bot_id), true)
+        .hold(String(seat.chat_id), true)
         .catch((error) => console.warn("Holding the bot's computer awake for its card failed.", error));
     }
     chatHistory.compactLater(seat.chat_id);

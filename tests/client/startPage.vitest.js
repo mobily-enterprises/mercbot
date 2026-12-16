@@ -24,7 +24,7 @@ describe("the start page for someone in no home", () => {
     expect(text).toBe(
       "Make your home Your home is where you and your bots work. First, choose its web address. Web address Web address " +
         "Use lowercase letters, numbers and hyphens. This web address can't be changed later. Home name Home name You can " +
-        "rename it any time in Settings. Your name Your name What your bots call you. You can change it any time in Settings. " +
+        "rename it any time in Settings. Your name Your name What your bots call you. You can change it any time in Your account. " +
         "Create home"
     );
   });

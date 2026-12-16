@@ -13,6 +13,7 @@ import { routeFetch } from "../support/routeFetch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import email from "../../plugins/email/plugin.json" with { type: "json" };
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
+import googleCalendar from "../../plugins/google-calendar/plugin.json" with { type: "json" };
 import googleDrive from "../../plugins/google-drive/plugin.json" with { type: "json" };
 import onedrive from "../../plugins/onedrive/plugin.json" with { type: "json" };
 import outlook from "../../plugins/outlook/plugin.json" with { type: "json" };
@@ -597,4 +598,51 @@ test("a script's forward of an email with a sign-in code is refused, even from t
     message: "That email holds a sign-in code or link, and an app's script never forwards one, so it wasn't forwarded."
   });
   assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), [], "nothing was sent");
+});
+
+// The calendar layer (apps' calendarSync.js, D-253) keeps a linked calendar in step through these same actions, as the
+// person who linked it: its times are UTC instants, given as such, and no chat is behind them.
+test("a linked calendar's change from the calendar layer reaches Google: times given in UTC, no chat behind it", async (context) => {
+  const calendar = { id: "4", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected", userId: "7" };
+  const integrations = {
+    ...fakeIntegrations({ connected: ["google-calendar"] }),
+    app: (id) => (id === "google-calendar" ? googleCalendar : null),
+    appName: () => "Google Calendar",
+    reachableAccounts: async () => [calendar]
+  };
+  const calls = routeFetch(context, {
+    "/users/me/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Europe/Rome" }] }],
+    "/calendars/c1/events": [200, { id: "e1", summary: "Dentist", start: { dateTime: "2030-03-04T16:00:00+01:00" }, end: { dateTime: "2030-03-04T17:00:00+01:00" } }]
+  }, { record: ({ method, url }) => `${method} ${url}` });
+  const made = { made: [], waiting: [] };
+  const answer = await connectedApps(integrations).run(call, {
+    app: "google-calendar",
+    action: "add_calendar_event",
+    input: { calendarId: "c1", title: "Dentist", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", description: "", timezone: "UTC", personAsked: true },
+    account: ""
+  }, "button", made);
+  assert.equal(answer.status, "done", JSON.stringify(answer));
+  assert.deepEqual([calls.filter((line) => line.startsWith("POST")), made.made], [["POST https://www.googleapis.com/calendar/v3/calendars/c1/events?sendUpdates=none"], ["add_calendar_event"]]);
+});
+
+test("a calendar change a bot or a script made through the layer waits for the yes the person's rules ask for", async (context) => {
+  const calendar = { id: "4", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected", userId: "7" };
+  const integrations = {
+    ...fakeIntegrations({ connected: ["google-calendar"] }),
+    app: (id) => (id === "google-calendar" ? googleCalendar : null),
+    appName: () => "Google Calendar",
+    reachableAccounts: async () => [calendar]
+  };
+  routeFetch(context, {
+    "/users/me/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Europe/Rome" }] }],
+    "/events/e1": [200, { id: "e1", summary: "Dentist", attendees: [{ email: "ana@example.com" }], start: { dateTime: "2030-03-04T16:00:00+01:00" }, end: { dateTime: "2030-03-04T17:00:00+01:00" } }]
+  });
+  const decided = [];
+  await connectedApps(integrations, rules("ask", decided)).run(call, {
+    app: "google-calendar",
+    action: "delete_calendar_event",
+    input: { eventId: "e1", calendarId: "c1", timezone: "UTC", personAsked: false },
+    account: ""
+  }, "button", { made: [], waiting: [] });
+  assert.deepEqual(decided.map(({ how }) => how.reversible), [false], "a change that tells its guests is never taken back");
 });

@@ -32,7 +32,8 @@ To create a home:
 1. Click the home's name at the top of the sidebar.
 2. Choose **Create a home**.
 3. Under **Name your home**, type its name (for example, "The Smiths").
-4. Press **Create home**.
+4. Under **Web address**, check the address it suggests or type another: it can't be changed later.
+5. Press **Create home**.
 
 The new home opens with Mercbot's welcome chat, which helps you add the bots you need, or use **+** beside **Bots** in the sidebar (see [Start with a ready-made set](#start-with-a-ready-made-set)). Since you've met Mercbot already, it doesn't ask for a name again or explain how it works: it welcomes you to the new home by name and asks only what's this home's own. You can rename it on its card.
 
@@ -87,11 +88,11 @@ Everyone in the home sees the new name at once, at the top of the sidebar and in
 
 Every bot is a member of its home, listed under **Bots** in the sidebar, below the home's people, and anyone in the home can start a chat with it or invite it into a room. Anyone can add bots with **Add bots**. Archiving a bot takes it out of the home's bots for everyone, so agree on it first. See [Archive a bot](/help/bots#archive-a-bot).
 
-A bot in a chat uses only what everyone who can open that chat can also open: in any chat, every Public room of the home; from a Private chat, also the Private rooms that all of its members are in; and never a Private room from a Public one. Nothing reaches your private chats with a person or a bot from another chat. What it makes in a chat belongs to that chat. See [Rooms, people and bots](/help/chats).
+A bot in a chat uses only what everyone who can open that chat can also open: in any chat, every Public room of the home; from a Private chat, also the Private rooms that all of its members are in; and never a Private room from a Public one. Nothing of another chat is read in your private chats with a person or a bot, but a bot's notes from the private chats you were in. What it makes in a chat belongs to that chat. See [Rooms, people and bots](/help/chats).
 
 ### The chat for everyone
 
-Every home has a chat for everyone in it from the start, named after the home, with the main bot in it. Everyone who joins the home is in it, and it's always the first row under each person's **Rooms**. You leave it only by leaving the home, and nobody can take a person out of it; the person who started it and the home's owners and admins can take a bot out. See [The everyone chat](/help/chats#the-everyone-chat).
+Every home has a chat for everyone in it from the start, named after the home, with the main bot in it. Everyone who joins the home is in it, and it's always the first row under each person's **Rooms**. You leave it only by leaving the home, and nobody can take a person out of it; anyone in the home can invite a bot into it or take one out, as in any Public room. See [The everyone chat](/help/chats#the-everyone-chat).
 
 ## The home's connected accounts
 

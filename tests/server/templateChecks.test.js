@@ -99,6 +99,12 @@ test("a template never tells its bot to keep notes in a file, in the library or 
   assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nRead the garden notes document first.` }, "bad.json"), kept);
   assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nSave every fact you learn in a file in /files/bot.` }, "bad.json"), kept);
   assert.throws(() => checkTemplate({ ...FIRST, routines: [{ name: "Tidy", when: "Daily", what: "Keeps its memories in /files/shared/memory.md" }] }, "bad.json"), kept);
+  // The answers and rules it learns are what it learns too: kept in a file in a chat, they're a notes file by another name.
+  for (const words of [
+    "Remember every fact you learn, and keep the common answers in a document in /files/chat named \"Enquiry answers\".",
+    "Each time the person answers a new kind of question, offer to add it to the \"Enquiry answers\" document in /files/chat, and read it back.",
+    "Save it as a document in /files/chat named \"Brand voice guide\", and remember the key rules."
+  ]) assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\n${words}` }, "bad.json"), kept, words);
   // A real document the person keeps, a spreadsheet's notes column and the bot's own notes are fine.
   assert.doesNotThrow(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nCheck your notes, and read the "Enquiry answers" document in /files/chat.` }, "bad.json"));
   assert.doesNotThrow(() => checkTemplate({ ...FIRST, changes: [{ date: "2026-12-14", text: "Keeps what it learns in its own notes, instead of a notes file in the chat." }] }, "bad.json"),

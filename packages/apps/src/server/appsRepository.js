@@ -122,8 +122,9 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
       .orderBy([{ column: appScriptRounds.column("scriptKey", "o") }, { column: appScriptRounds.column("id", "o"), order: "desc" }]);
   }
 
-  // Knex: newest-per-group - the ids of each script's runs past its newest `kept`, which the prune deletes
-  async function runsPastNewest(kept, options) {
+  // Knex: newest-per-group - the ids of each script's runs past its newest `kept`, which the prune deletes, at most
+  // `limit` a sweep
+  async function runsPastNewest(kept, limit, options) {
     const { query: ranked } = await appScriptRuns.scopedQuery({ alias: "k" }, options);
     ranked
       .select({ id: appScriptRuns.column("id", "k") })
@@ -135,7 +136,8 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     const rows = await query
       .join(ranked.as("ranked"), "ranked.id", appScriptRuns.column("id", "r"))
       .where("ranked.n", ">", kept)
-      .select({ id: appScriptRuns.column("id", "r") });
+      .select({ id: appScriptRuns.column("id", "r") })
+      .limit(limit);
     return rows.map((row) => String(row.id));
   }
 

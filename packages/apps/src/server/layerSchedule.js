@@ -245,11 +245,12 @@ export function createLayerSchedule({
     if (link.kind === "calendars") {
       const notices = { address: (_provider, calendarId) => address(link.workspaceId, calendarId), token: (calendarId) => webhooks.seal(`calendar ${calendarId}`) };
       const zone = () => homeZone.zoneOf(options);
-      const answer = await createCalendarSync({ rec, ask, notices, schedule, budget: BUDGET, zone }).keepCurrent(link.recordId);
+      const layer = createCalendarSync({ rec, ask, notices, schedule, budget: BUDGET, zone, together: rec.together });
+      const answer = await layer.keepCurrent(link.recordId);
       if (answer.unlinked) await forget(link.workspaceId, link.kind, link.recordId);
       return;
     }
-    const answer = await createContactsSync({ rec, ask, schedule, budget: BUDGET }).sync(link.recordId);
+    const answer = await createContactsSync({ rec, ask, schedule, budget: BUDGET, together: rec.together }).sync(link.recordId);
     if (answer.unlinked) await forget(link.workspaceId, link.kind, link.recordId);
   }
 

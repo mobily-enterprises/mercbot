@@ -8,6 +8,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { testBot } from "../support/homes.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // What a bot may know in all (D-107: 10,000,000 characters, KNOWLEDGE_LIMITS.bot) holds for a file too. A file's text
 // is known only once the indexer has read it, so it's counted then, with what the bot already knows, and a file past it
@@ -27,10 +28,10 @@ test("Knowledge: a file whose text would take a bot past what it may know in all
   const files = {
     store: {
       botPlace: (place) => ({ ...place, kind: "bot" }),
-      existingFile: async (_place, virtualPath) => {
+      ...fileReads(async (_place, virtualPath) => {
         const real = path.join(dir, path.basename(virtualPath));
         return { real, stat: await stat(real) };
-      }
+      })
     },
     apps: { textOf: async () => null }
   };

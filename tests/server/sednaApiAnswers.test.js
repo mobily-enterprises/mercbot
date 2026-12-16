@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SednaUncertainError, downloadDocument, readMessage, recentMessages } from "../../packages/bots/src/server/sednaApi.js";
+import { SednaUncertainError, downloadDocument, feedSince, readMessage, recentMessages } from "../../packages/bots/src/server/sednaApi.js";
 import { createContact, createDraft, createJob, sendMessage, tagMessage } from "../../packages/bots/src/server/sednaChanges.js";
 
 // What Mercbot makes of Sedna's answers (sednaApi.js, sednaChanges.js, D-93, D-94, D-225): no answer at all, a refusal
@@ -148,6 +148,29 @@ test("recent mail asked since a moment leaves out what came before it", async ()
   assert.deepEqual(since.messages.map((entry) => [entry.id, entry.received]), [["1002", "2026-12-01T15:00:00Z"]]);
   const all = await recentMessages(sedna.access, PAT, null, {});
   assert.deepEqual(all.messages.map((entry) => entry.id), ["1002", "1001"], "without since, both, newest first");
+});
+
+// Sedna's newest page can't be read back once left, so the first read of the feed hands its newest messages within a
+// run's limits (10 handed, 30 opened), and the older ones on it are from before watching started, as older mail is.
+test("the first read of the feed opens and hands a run's worth of the newest page's mail, its newest, and goes on after the page", async () => {
+  const minute = (at) => new Date(Date.UTC(2026, 11, 1, 9, at)).toISOString();
+  const events = Array.from({ length: 30 }, (_, at) => ({
+    id: String(100 + at),
+    type: "event",
+    attributes: { eventType: "event.message.received", time: minute(at) },
+    relationships: { message: { data: { id: String(1000 + at), type: "message" } } }
+  }));
+  const sedna = sednaAt((method, path) => {
+    if (path === "/event/latest") return json({ data: events, links: { next: `${API}/event?page%5Bcursor%5D=after-129` } });
+    const id = /^\/message\/(\d+)$/u.exec(path)?.[1];
+    if (id) return json(message(id, { subject: `Mail ${id}`, receivedAt: minute(Number(id) - 1000) }));
+    throw new Error(`The stand-in Sedna doesn't answer ${method} ${path}.`);
+  });
+  const read = await feedSince(sedna.access, PAT, null);
+  const newest = Array.from({ length: 10 }, (_, at) => String(1020 + at));
+  assert.deepEqual(read.messages.map((entry) => entry.id), newest, "the newest 10, oldest first");
+  assert.deepEqual(sedna.requests, ["GET /event/latest", ...[...newest].reverse().map((id) => `GET /message/${id}`)], "only those opened");
+  assert.deepEqual([read.more, read.position], [false, { cursor: "after-129", seen: events.map((event) => event.id) }]);
 });
 
 test("a draft Sedna saved without saying its id gets no attachments, and is said to be in Drafts", async () => {

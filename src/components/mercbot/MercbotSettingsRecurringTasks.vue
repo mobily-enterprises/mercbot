@@ -71,7 +71,10 @@ const filters = computed(() => FILTERS.filter((entry) =>
   entry.value === "all" || entry.value === filter.value || (list.value?.tasks || []).some((task) => kept(task, entry.value))));
 
 const keyOf = (task) => `${task.kind}:${task.id}`;
-const switchable = (task) => (task.state === "paused" || task.state === "failing" ? task.can.resume : task.can.pause);
+// Whether a task is on: a routine or a watch that's failing was paused for it, but an app's job whose last run failed is
+// still on (recurringTasks.js), and only its pause stops it.
+const switchedOn = (task) => (task.kind === "job" ? task.state !== "paused" : task.state === "running");
+const switchable = (task) => (switchedOn(task) ? task.can.pause : task.can.resume);
 function switchNote(task) {
   if (switchable(task)) return "";
   if (task.kind === "job") return "Only the home's owners and admins can switch an app's jobs.";
@@ -109,7 +112,7 @@ async function act(task, work, done, undoOf = () => undefined) {
 }
 
 function toggle(task) {
-  const on = task.state !== "running";
+  const on = !switchedOn(task);
   const work = {
     routine: () => chatsApi.switchRoutine(task.id, on),
     watch: () => appsApi.setWatch(task.id, on),
@@ -242,9 +245,9 @@ function menuOf(task) {
                   <span v-bind="tipProps">
                     <MercbotSwitch
                       v-pending="busy.has(keyOf(task))"
-                      :model-value="task.state === 'running'"
+                      :model-value="switchedOn(task)"
                       :disabled="!switchable(task)"
-                      :label="task.state === 'running' ? `Pause ${task.name}` : `Resume ${task.name}`"
+                      :label="switchedOn(task) ? `Pause ${task.name}` : `Resume ${task.name}`"
                       @update:model-value="toggle(task)"
                     />
                   </span>

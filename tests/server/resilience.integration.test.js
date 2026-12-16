@@ -15,6 +15,7 @@ import { accessOf } from "../support/appKey.mjs";
 import { routeFetch } from "../support/routeFetch.mjs";
 import { setTestSettings, testFeatureEnv, testServerEnv } from "../support/testEnv.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // Disposable machines (D-19), against the disposable test database: a bot's browser state comes
 // back on another machine, and repeated sends and replies don't double up. Each test's bot is in its direct chat with
@@ -745,7 +746,7 @@ test("a picture attached to the latest message is shown to the model", async (co
   const picture = Buffer.from("not really a png");
   await writeFile(path.join(dir, "receipt.png"), picture);
   const files = {
-    store: { existingFile: async (_place, virtualPath) => { const real = path.join(dir, path.basename(virtualPath)); return { real, stat: await stat(real) }; }, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) },
+    store: { ...fileReads(async (_place, virtualPath) => { const real = path.join(dir, path.basename(virtualPath)); return { real, stat: await stat(real) }; }), list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) },
     apps: { session: () => ({ close() {} }) }
   };
   const seen = [];
@@ -981,7 +982,7 @@ test("a task for an unconnected app shows a connect card, and one Mercbot can't 
 const filesIn = (dir) => ({
   store: {
     resolve: async (_place, virtualPath) => path.join(dir, virtualPath),
-    existingFile: async (_place, virtualPath) => ({ real: path.join(dir, virtualPath), stat: await stat(path.join(dir, virtualPath)) }),
+    ...fileReads(async (_place, virtualPath) => ({ real: path.join(dir, virtualPath), stat: await stat(path.join(dir, virtualPath)) })),
     settle: async () => {},
     list: async () => ({ mine: [], shared: [] }),
     placeFor: () => ({})
@@ -1035,7 +1036,7 @@ async function pictureMaking(context) {
   const files = {
     store: {
       resolve: async (_place, virtualPath) => path.join(dir, virtualPath),
-      existingFile: async (_place, virtualPath) => { const real = path.join(dir, virtualPath); return { real, stat: await stat(real) }; },
+      ...fileReads(async (_place, virtualPath) => { const real = path.join(dir, virtualPath); return { real, stat: await stat(real) }; }),
       settle: async () => {},
       list: async () => ({ mine: [], shared: [] })
     },

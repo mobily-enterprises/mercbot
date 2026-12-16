@@ -97,6 +97,20 @@ test("a message is unread for the chat's other people, not for who wrote it, unt
   assert.equal((await records.chats.place(plans.id, asBen)).unread, false, "Ben reading clears it");
 });
 
+// A room made with a bot's opening brief writes the maker's start line and the brief together (chatMembers.js create).
+test("a person's line written with a bot's message is unread for the chat's other people, not for that person", async (context) => {
+  const { records, ben, chef, asAnna, asBen } = await recordsHome(context);
+  const plans = await records.chats.create({ kind: "private", title: "Plans", people: [ben], bots: [chef] }, asAnna);
+  await records.chats.markRead(plans.id, null, asAnna);
+  await records.chats.markRead(plans.id, null, asBen);
+  await records.messages.append(plans.id, [
+    { role: "user", kind: "event", body: { event: "room_started", text: "Anna started this room." } },
+    { role: "bot", kind: "text", authorBotId: chef, body: { text: "Here's the brief." } }
+  ], asAnna);
+  assert.equal((await records.chats.place(plans.id, asAnna)).unread, false);
+  assert.equal((await records.chats.place(plans.id, asBen)).unread, true);
+});
+
 test("a card's body takes a patch (a request's state, a to-do list), keeping the rest of it", async (context) => {
   const { records, homeId, chef, asAnna } = await recordsHome(context);
   const plans = await records.chats.create({ kind: "private", title: "Plans", bots: [chef] }, asAnna);

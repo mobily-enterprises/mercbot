@@ -113,7 +113,7 @@ describe("a library bot's whole template that couldn't be read", () => {
 // the app up would be, with Try again, which reads them again; never the offer silently missing.
 describe("a library bot's app when the home's apps couldn't be read", () => {
   const PLANNER = { ...CHEF, appTemplate: "meals" };
-  const OFFER = "Also set up its Meals app, as a draft for you to review";
+  const OFFER = "Also set up its Meals app, ready to use";
   const DOWN = Object.assign(new Error("Mercbot couldn't reach BotApps just now."), { status: 503, code: "apps.unreachable" });
 
   it("says why where the offer would be, with Try again", async () => {

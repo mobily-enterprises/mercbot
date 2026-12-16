@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { registerRoutes } from "../../packages/files/src/server/registerRoutes.js";
 import { registeredRoutes } from "../support/routeStandIn.mjs";
+import { swapAfter } from "../support/swappedFolder.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // How the home's files routes serve, preview, take in and remove a file (D-20, D-47, D-74), as a person's request reaches
@@ -189,4 +190,68 @@ test("ticking a checklist in a file that isn't a page is refused, and the file s
   const refused = await call("POST", "/check", { body: { path: "/files/shared/plan.txt", line: 0, checked: true } });
   assert.deepEqual([refused.status, refused.body], [400, { error: "Only pages have checklists.", code: "files_checklist_not_page", params: {} }]);
   assert.equal(await fs.readFile(path.join(shared, "plan.txt"), "utf8"), "- [ ] Rome in May");
+});
+
+/** The home's folder `d` swapped for a link to `outside` once the server has looked up the real path of one ending in `checked`. */
+const swapAfterCheck = (context, { shared, outside, checked }) => swapAfter(context, "realpath", checked, { folder: path.join(shared, "d"), outside });
+
+/** The home's folder with d/notes.txt in it, and a folder outside it holding notes.txt of its own. */
+async function withOutside(context, how) {
+  const home = await homeFolder(context, how);
+  const outside = await tempFolder(context, "mercbot-files-outside-");
+  await fs.writeFile(path.join(outside, "notes.txt"), "the server's secrets");
+  await fs.mkdir(path.join(home.shared, "d"));
+  await fs.writeFile(path.join(home.shared, "d", "notes.txt"), "the home's notes");
+  return { ...home, outside };
+}
+
+const outsideRefused = (answer) => [answer.status, answer.body?.code];
+
+test("a folder swapped for a link after the file in it was checked never leads a read elsewhere: what's opened is what's checked", async (context) => {
+  const { shared, outside, call } = await withOutside(context);
+  swapAfterCheck(context, { shared, outside, checked: path.join("d", "notes.txt") });
+  const shown = await call("GET", "/preview", { query: { path: "/files/shared/d/notes.txt" } });
+  assert.deepEqual(outsideRefused(shown), [400, "files_path_outside"], JSON.stringify(shown.body));
+});
+
+test("a folder swapped for a link after the file in it was checked never leads a removal elsewhere", async (context) => {
+  const { shared, outside, call } = await withOutside(context);
+  swapAfterCheck(context, { shared, outside, checked: path.join("d", "notes.txt") });
+  const removed = await call("DELETE", "", { query: { path: "/files/shared/d/notes.txt" } });
+  assert.deepEqual(outsideRefused(removed), [400, "files_path_outside"], JSON.stringify(removed.body));
+  assert.equal(await fs.readFile(path.join(outside, "notes.txt"), "utf8"), "the server's secrets");
+});
+
+test("a folder swapped for a link after the file in it was checked never leads a move out of it elsewhere", async (context) => {
+  const { shared, outside, call } = await withOutside(context);
+  swapAfterCheck(context, { shared, outside, checked: path.join("d", "notes.txt") });
+  const moved = await call("POST", "/move", { body: { from: "/files/shared/d/notes.txt", to: "/files/shared/kept.txt" } });
+  assert.deepEqual(outsideRefused(moved), [400, "files_path_outside"], JSON.stringify(moved.body));
+  assert.deepEqual([await fs.readdir(outside), await fs.readdir(shared)], [["notes.txt"], ["d", "d-was"]]);
+});
+
+test("a folder swapped for a link after a move's destination was checked never takes the file elsewhere", async (context) => {
+  const { shared, outside, call } = await withOutside(context);
+  await fs.writeFile(path.join(shared, "plan.txt"), "the home's plan");
+  swapAfterCheck(context, { shared, outside, checked: path.join("shared", "d") });
+  const moved = await call("POST", "/move", { body: { from: "/files/shared/plan.txt", to: "/files/shared/d/plan.txt" } });
+  assert.deepEqual(outsideRefused(moved), [400, "files_path_outside"], JSON.stringify(moved.body));
+  assert.deepEqual(await fs.readdir(outside), ["notes.txt"]);
+  assert.equal(await fs.readFile(path.join(shared, "plan.txt"), "utf8"), "the home's plan");
+});
+
+test("a folder swapped for a link after an upload's folder was checked never takes the upload elsewhere", async (context) => {
+  const { shared, outside, call } = await withOutside(context, { uploads: uploading("minutes.txt") });
+  swapAfterCheck(context, { shared, outside, checked: path.join("shared", "d") });
+  const uploaded = await call("POST", "/upload", { query: { folder: "/files/shared/d" } });
+  assert.deepEqual(outsideRefused(uploaded), [400, "files_path_outside"], JSON.stringify(uploaded.body));
+  assert.deepEqual(await fs.readdir(outside), ["notes.txt"]);
+});
+
+test("a folder swapped for a link after a new folder's place was checked never makes the folder elsewhere", async (context) => {
+  const { shared, outside, call } = await withOutside(context);
+  swapAfterCheck(context, { shared, outside, checked: path.join("shared", "d") });
+  const made = await call("POST", "/folder", { body: { path: "/files/shared/d/Trips" } });
+  assert.deepEqual(outsideRefused(made), [400, "files_path_outside"], JSON.stringify(made.body));
+  assert.deepEqual(await fs.readdir(outside), ["notes.txt"]);
 });

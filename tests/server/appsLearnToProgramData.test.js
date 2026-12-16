@@ -154,3 +154,33 @@ test("put_away_progress puts away the lessons' progress its run's 200 record cal
   assert.equal(result.passed, true, JSON.stringify(result));
   assert.equal(records.length, 194);
 });
+
+// A batch past a run's room: the courses that fit are planned or built, and the rest go to Problem saying to press Plan
+// again, so none stays planning (a run past its 200 record calls would fail whole, every course left Planning).
+const JOB_CALLS = 200;
+const planning = (count, plan = "") => Array.from({ length: count }, (_, index) => ({ goal: `Course ${index + 1}`, language: "Python", status: "Planning", ...(plan ? { plan } : {}) }));
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
+
+test("plan_course plans the first 30 courses of a batch of 100 and puts the others to Problem to plan again, within its 200 record calls", async (context) => {
+  const pool = poolFor(context);
+  const { result, records } = await run(pool, "plan_course", { input: changesOf(100), records: { prog_courses: planning(100) }, ai: { work: {} }, expect: { planning: range(1, 30) } });
+  assert.equal(result.passed, true, JSON.stringify(result));
+  const problems = records.filter(([, name, [, , values]]) => name === "update" && values.status === "Problem");
+  assert.deepEqual(problems.map(([, , [, id]]) => id), range(31, 100));
+  assert.deepEqual(problems[0][2][2], { status: "Problem", note: "I planned the other courses asked for with it first: press Plan again to plan this one." });
+  assert.ok(records.length <= JOB_CALLS, `${records.length} record calls`);
+});
+
+test("build_course builds the courses of a batch its 200 record calls fit, and puts the next to Problem to plan again", async (context) => {
+  const pool = poolFor(context);
+  // Fifteen new courses of 4 units and 10 lessons: each costs 14 writes and its status, so 13 fit beside the 3 reads.
+  const plan = ["COURSE: 🎮 Games", ...[[1, 3], [2, 3], [3, 2], [4, 2]].flatMap(([unit, lessons]) => [`UNIT: Unit ${unit} | About ${unit}`, ...Array.from({ length: lessons }, (_, lesson) => `LESSON: Lesson ${unit}.${lesson + 1} | write f()`)])].join("\n");
+  const { result, records } = await run(pool, "build_course", { input: changesOf(15), records: { prog_courses: planning(15, plan) } });
+  const { built } = result.got;
+  assert.deepEqual(built.map((entry) => entry.later ? [entry.course, "later"] : [entry.course, entry.writing, entry.status]), [
+    ...range(1, 13).map((id) => [id, 10, "Writing"]), ["14", "later"], ["15", "later"]
+  ]);
+  const problems = records.filter(([, name, [, , values]]) => name === "update" && values.status === "Problem");
+  assert.deepEqual(problems.map(([, , [, id, values]]) => [id, values]), ["14", "15"].map((id) => [id, { status: "Problem", note: "I built the other courses planned with it first: press Plan again to build this one." }]));
+  assert.equal(records.length, JOB_CALLS);
+});

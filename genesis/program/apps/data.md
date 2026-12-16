@@ -343,7 +343,8 @@ home, with every change audited and nothing ever deleted (D-35).
   their own person types (`fieldChecks.js` `usePatternEngine`).
 - **Each person's own (D-145, `tableGuard.js` `mineWhere`, `reaches`, `ownerOfNew`; `shared/tableAccess.js`
   `ownerFieldOf`, `isPersonal`):** a table made with `personal: true` has a `whose` field (a person, `options.owner`,
-  indexed) the gate alone sets: a new record is the acting person's whatever was sent, and it never changes. Every read
+  indexed; the plain `whose` person field a template's update adds before its own step makes it the owner takes an
+  indexed slot too, `fieldStorage`, as AnyAPI keeps a field's slot from when it's added) the gate alone sets: a new record is the acting person's whatever was sent, and it never changes. Every read
   (lists, search, one record, totals, counts, link pickers and labels, link checks, imports, history) is ANDed with
   `whose == <the acting person>`; a change or put-away of another's answers 404. A job's run (`everyone`) reaches all and
   names `whose` on what it adds, else 400. Visitors, a bot's watch, a roll-up onto a shared table and removing `whose` are

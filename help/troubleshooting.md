@@ -44,7 +44,7 @@ Choose your language and time zone in **Settings** → **General**. These are ke
 
 ### A bot has forgotten something
 
-Bots keep the thread of a long chat, but a new chat starts fresh. Bots made from a template keep what they learn about your job in a notes document in the chat's folder: open **Chat details** → **Files** to check it, and tell the bot what's missing or wrong. For something a bot should do in every chat, ask it to add it to its additions.
+Bots keep the thread of a long chat, but a new chat starts fresh. Each bot notes what it learns about your job: open its card's **Details** tab to check **<Bot>'s notes**, and tell the bot what's missing or wrong. For something a bot should do in every chat, ask it to add it to its additions.
 
 ## The chat's computer
 

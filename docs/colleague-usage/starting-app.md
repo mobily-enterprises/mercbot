@@ -6,8 +6,9 @@ Preview, what it needs first, opening it, publishing to staging, and what to do 
 
 ## What runs
 
-- **Workspace setup** runs `npm ci`, then `npm run db:prepare`, which migrates the session's
-  development database. Vibe64 supplies the database's `DB_*` settings.
+- **Workspace setup** runs `npm ci`, then `npm run tools:install` (the bots' computer tools, step 2
+  below), `npm run tools:test-install` (the programs the tests use, OpenBao) and `npm run db:prepare`,
+  which migrates the session's development database. Vibe64 supplies the database's `DB_*` settings.
 - **Preview** runs the default output, **Run app** (`npm run develop`, preferred port 3001): Mercbot's API and
   its pages, inside Mercbot's own user and mount namespace (`scripts/namespace.sh`). It's ready when
   `GET /api/health` answers 200.
@@ -24,15 +25,18 @@ Preview, what it needs first, opening it, publishing to staging, and what to do 
    project's **Env** view under **Development**, the keys marked **Secret**. Never ask for or paste
    key values in the chat.
 2. **Bots' tools.** Bots' computers, their command line, and the office apps behind their documents
-   need `npm run tools:install`: gVisor, the toolbox (Ubuntu with Chrome and the command-line tools),
-   the office apps, rclone and Piper, all pinned, into `.tools/`. The first install takes
+   need `npm run tools:install`, which workspace setup runs: gVisor, the toolbox (Ubuntu with Chrome
+   and the command-line tools), the office apps, rclone and Piper, all pinned, into `.tools/`. The first install takes
    15 to 25 minutes; later ones reinstall only a tool whose version changed. Without them bots still
    chat, but have no computer, command line or office apps.
 3. **Optional settings** in Env: `AI_IMAGES_PROVIDER=gemini` with `AI_IMAGES_API_KEY` (pictures;
    without them bots say pictures aren't set up), and the Google, Microsoft and GitHub app keys
    (Connect apps) or `MERCBOT_HUB_URL`, and a GitHub App's (`GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
-   `GITHUB_APP_PRIVATE_KEY`) so bots' commands can push (D-128). A Preview empties every one of these keys, so it
-   reaches none of those services. docs/deployment.md lists every setting.
+   `GITHUB_APP_PRIVATE_KEY`) so bots' commands can push (D-128). A Preview keeps its AI keys, pictures' included
+   (D-118, `tools/previewAi.mjs` `aiKeysOf`), and settings that are no credential, such as `MERCBOT_HUB_URL`,
+   `GITHUB_APP_ID` and `GITHUB_APP_SLUG`; it empties every other key (the apps' client IDs and secrets,
+   `GITHUB_APP_PRIVATE_KEY`, the files bucket's keys), so it reaches none of those services. docs/deployment.md lists
+   every setting.
 
 ## Opening Mercbot
 

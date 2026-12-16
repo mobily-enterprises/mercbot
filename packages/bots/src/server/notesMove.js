@@ -310,7 +310,7 @@ export async function moveNotes({ knex, notes, systemContext, store, apps, write
     }
     let text = null;
     try {
-      text = await fileText({ apps }, file.place, file.path, await store.existingFile(file.place, file.path));
+      text = await fileText({ apps, store }, file.place, file.path);
     } catch (error) {
       text = null;
       file.readError = error?.message ?? String(error);

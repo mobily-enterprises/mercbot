@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { ConnectedAppError, connectedKey, sendOrSimulate } from "./connectedApps.js";
 import { listInWords } from "@local/account/list-in-words";
 import { eventMessage } from "./eventMessage.js";
@@ -66,14 +65,15 @@ async function botFiles(context, paths = []) {
   if (paths.length > ATTACHMENTS_MAX) throw new ConnectedAppError(`Attach ${ATTACHMENTS_MAX} files at most to one Sedna message.`);
   if (!context.files || !context.place) throw new ConnectedAppError("The bot's files can't be reached from here. Nothing was sent.");
   return Promise.all(paths.map(async (path) => {
-    const file = await context.files.store.existingFile(context.place, path).catch(() => null);
+    // Its size as it is now, before any of it is read, and never more than the most read (store.readBytes): a file
+    // that grew since its card was made, or grows while it's read, never fills memory.
+    const file = await context.files.store.readBytes(context.place, path, { most: UPLOAD_MAX_BYTES }).catch(() => null);
     if (!file) throw new ConnectedAppError(`There's no file ${path} among the bot's files. Nothing was sent.`);
     const name = String(path).split("/").pop();
-    // Its size as it is now, before any of it is read: a file that grew since its card was made never fills memory.
-    if (file.stat.size > UPLOAD_MAX_BYTES) {
-      throw new ConnectedAppError(`${name} is ${Math.ceil(file.stat.size / 1048576)} MB; attachments added from here are 10 MB at most. Nothing was changed.`);
+    if (!file.bytes) {
+      throw new ConnectedAppError(`${name} is ${Math.ceil(file.size / 1048576)} MB; attachments added from here are 10 MB at most. Nothing was changed.`);
     }
-    return { name, bytes: await readFile(file.real) };
+    return { name, bytes: file.bytes };
   }));
 }
 

@@ -8,6 +8,7 @@ import { routeFetch } from "../support/routeFetch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import googleDrive from "../../plugins/google-drive/plugin.json" with { type: "json" };
 import onedrive from "../../plugins/onedrive/plugin.json" with { type: "json" };
+import { fileReads } from "../support/fileReads.mjs";
 
 // The person's own drive for a bot (D-31, D-42), against stand-ins for Drive's and Graph's APIs: a new private document
 // (a Google Doc from the text's headings, bullets and paragraphs, or a Word file the bot's office makes for OneDrive), a
@@ -94,7 +95,7 @@ test("create_drive_document for OneDrive makes a Word file with the bot's office
       return {};
     }
   };
-  const files = { store: { existingFile: async (_place, wanted) => ({ real: path.join(folder, path.basename(wanted)) }) } };
+  const files = { store: fileReads(async (_place, wanted) => ({ real: path.join(folder, path.basename(wanted)) })) };
   const calls = standIn(context, {
     "POST /drive/root:/": { uploadUrl: "https://upload.example/session-1" },
     "PUT https://upload.example/session-1": { id: "O1", name: "Plan.docx", webUrl: "https://onedrive.example/O1", lastModifiedDateTime: "2026-11-20T10:00:00Z" }

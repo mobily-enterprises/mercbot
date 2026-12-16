@@ -9,6 +9,7 @@ import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { accessOf } from "../support/appKey.mjs";
 import { routeFetch } from "../support/routeFetch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // Mercbot's own sends follow APP_ENV (D-69, D-87): the live copy (`production`) sends them; any other copy, a
 // test copy, logs each one and answers as if it went out. Reads, and changes that reach nobody, run in both.
@@ -351,7 +352,7 @@ test("every Sedna change is made only from the live copy; a test copy checks it,
     reach: { userId: 7, personal: true },
     call: {},
     env,
-    files: { store: { existingFile: async (_place, virtual) => ({ real: path.join(folder, path.basename(virtual)), stat: await stat(path.join(folder, path.basename(virtual))) }) } },
+    files: { store: fileReads(async (_place, virtual) => ({ real: path.join(folder, path.basename(virtual)), stat: await stat(path.join(folder, path.basename(virtual))) })) },
     place: { homeId: "1", botId: "3", userId: "7" }
   });
   // Each action, with what it was asked to do.

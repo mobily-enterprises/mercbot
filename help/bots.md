@@ -39,7 +39,7 @@ Anyone in a home can add bots. A new bot is a member of the home for everyone: i
 1. In **Add bots**, write a sentence or two under **Describe what you need**, for example "I run a dog-grooming salon with two staff". In a home that already has bots, the box asks what's missing, for example "help with payroll".
 2. Select **Suggest bots**, or press **Enter**. If what you wrote is too short to go on, Mercbot asks a question above the box instead: add to what you wrote and suggest again.
 3. **Suggested bots** shows what Mercbot would add, all ticked:
-   - **From Mercbot's library**: each with why it's suggested. **Read it all** shows everything it's told. If it works with an app in **BotApp Center** and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
+   - **From Mercbot's library**: each with why it's suggested. **Read it all** shows everything it's told. If it works with an app in **BotApp Center** and you're an owner or admin of the home, a box under it also sets up that app, installed and ready to use; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
    - **Your home's templates**, when one of yours does the job.
    - **New, written for this home**: a bot for a job nothing else does, with what it does, why, and the first questions it will ask you. Its template is written while you look (**Writing its template…**). **Read it all** shows the whole template, and **Edit** opens it on the draft screen, where you change any part or **Ask for changes**, then select **Use this**. If one couldn't be written, select **Try again**, or **Remove** to leave it out.
    - A bot your home already has shows **Already in this home**, unticked (**Archived in this home** when it was archived: resume it instead), and **Already doing it in this home** lists your bots that already do a job you asked for.
@@ -76,7 +76,7 @@ Pick what you need help with, and Mercbot adds a few bots that work well togethe
 1. In **Add bots**, select **A ready-made set**. The sets are listed under **For home and life** and **For work**. For one made to fit, select **Want one made to fit? Describe what you need** instead.
 2. Choose a set. Each one shows its bots' faces and how many there are.
 3. The set's bots are listed with their name, look, tag and what they do, all ticked. Untick any you don't want. A bot whose template the home already has says **Already in this home** and isn't added again.
-4. If a bot works with an app in Apps and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
+4. If a bot works with an app in Apps and you're an owner or admin of the home, a box under it also sets up that app, installed and ready to use; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
 5. Select **Add N bots**. **Back** or the close button leaves without adding anything.
 
 The bots are added together, all or none, and appear under **Bots**, and Mercbot's chat with you introduces them, each with **Message**. Each greets you with what it does when you start a chat with it; until you write to it, none of them does any AI work.
@@ -132,6 +132,8 @@ Give a bot the reference material it should know for everyone it talks with, suc
 Every bot also knows your home's other bots and what each one does, so it can tell you which bot posts to social media or hand a job to the right one. A bot from the library is known by its template's description, one on your home's own template by that template's description, and any other bot by the first sentence of its additions. Archived bots aren't listed.
 
 A bot uses what it knows in every chat it's in. Only the person who made the bot and the home's owners and admins can add, change or remove its knowledge; everyone else in the home can read it.
+
+A bot also notes what it learns about your job as it works, such as your opening hours or how you like things done. Its notes are listed as **<Bot>'s notes** under **Knowledge**, each with the chat it learned it in, the ones from chats you can open. What it noted in a Private chat it knows only in private chats whose people were all in it. The person who made the bot and the home's owners and admins can remove a note; anyone can tell the bot what's wrong.
 
 ### Always in mind or searched first
 
@@ -296,7 +298,7 @@ Yes. Add it under **Knowledge** as a file, or paste its text, up to about 1,000 
 
 ### Do my bots read other chats?
 
-A bot in a chat uses only what everyone who can open that chat can also open. So in any chat it can use the home's Public rooms. It uses a Private room only from a Private chat whose members are all in that one too, and never from a Public room. Your private chats with a person or a bot are never reached from another chat. See [Rooms, people and bots](/help/chats).
+A bot in a chat uses only what everyone who can open that chat can also open. So in any chat it can use the home's Public rooms. It uses a Private room only from a Private chat whose members are all in that one too, and never from a Public room. Your private chats with a person or a bot are never read from another chat. A bot's notes (on its card) follow the same rule: what it noted in a private chat it knows only in private chats whose people were all in it, never in a Public room. See [Rooms, people and bots](/help/chats).
 
 ## Related pages
 

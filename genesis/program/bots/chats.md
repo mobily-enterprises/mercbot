@@ -236,8 +236,9 @@ without a reload):
   `useBlocks.js`); Block and Unblock are on the person's card (`MercbotMemberCard.vue`), and Settings → General lists
   them (`MercbotBlockedPeople.vue`), only in a home with someone else in it or someone blocked. Nobody is told.
 - A message by someone marks the chat unread for its other people and counts as its activity
-  (`records/messageRepository.js` `append`); Mercbot's own lines count as its activity too (`appendLines`) but mark
-  nothing unread.
+  (`records/messageRepository.js` `append`); a bot's message written with one person's (a room's opening brief, with
+  its maker's start line) isn't news to that person either. Mercbot's own lines count as its activity too
+  (`appendLines`) but mark nothing unread.
 - **The messages around one message (D-286).** `records.messages.messagesAround(chatId, messageId, { before, after },
   options)` answers up to `before` messages just before it and `after` just after it, each oldest first, with the
   message (null when it isn't in that chat); each side 0 to 100, else a RangeError; three reads of at most a page

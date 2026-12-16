@@ -987,3 +987,19 @@ test("every template's bot is a library bot with a name, as its tile says it", (
   assert.deepEqual(unnamed, []);
   assert.equal(LIBRARY.get(templateSummaries().find((template) => template.key === "content_calendar").bot).name, "Chorus");
 });
+
+// A totals query's where sees only its own table's fields (shared/where.js), so a line never sees its order's status, nor
+// an expense item its claim's: a chart over lines counts every order's, and its words say what it counts.
+test("Customer orders' units chart counts every order's lines, cancelled ones too, and says units ordered, never sold", () => {
+  const { summary } = templateNamed("orders").definition.screens;
+  assert.equal(summary.data.byProduct.where, undefined, "every line");
+  const chart = objectsIn(summary.content).find((part) => part.rows === "=data.byProduct");
+  assert.equal(chart.label, "Units ordered by product");
+});
+
+test("Expense claims' Spending adds up every claim's items, drafts and rejected ones too, and its charts and totals say every claim", () => {
+  const { spending } = templateNamed("expenses").definition.screens;
+  assert.deepEqual([spending.data.byMonth.where, spending.data.byCategory.where], [undefined, undefined], "every item");
+  const labels = objectsIn(spending.content).filter((part) => ["chart", "totals"].includes(part.type)).map((part) => [part.type, part.label]);
+  assert.deepEqual(labels, [["chart", "Spending by month, every claim"], ["chart", "By category, every claim"], ["totals", "By category, every claim"]]);
+});

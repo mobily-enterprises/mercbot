@@ -36,8 +36,9 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
    * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.host the run's host as the layer
    *   (scriptLayers.js), its record calls the layer's own allowance (BOOK_RECORDS)
    * @param {(ctx: object, row: object) => Promise<{ id: string } | null>} run.personOfRun the run's person (scriptPeople.js)
+   * @param {(work: () => Promise<any>) => Promise<any>} run.together writes a sync's page in one transaction (scripts.js)
    */
-  function forRun({ ctx, limits, row, host, personOfRun }) {
+  function forRun({ ctx, limits, row, host, personOfRun, together }) {
     const rec = (operation, ...args) => host("records", operation, args);
     const connectedCall = connectedApps.forRun(ctx, { ...limits, connected: BOOK_CALLS }, row);
     // A provider's refusal is the address book's problem, said in words, never a failed run.
@@ -48,7 +49,7 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
         return { error: String(error?.message || error), code: String(error?.code || "") };
       }
     };
-    const layer = createContactsSync({ rec, ask, schedule: schedule.forHome(homeIdOf(ctx.options), "address_books"), budget: BUDGET[row.kind] || BUDGET.action });
+    const layer = createContactsSync({ rec, ask, schedule: schedule.forHome(homeIdOf(ctx.options), "address_books"), budget: BUDGET[row.kind] || BUDGET.action, together });
 
     return async (name, args) => {
       const [first] = args;

@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { AnyapiRegistry, JsonRestApi, RestApiAnyapiKnexPlugin, RestApiPlugin, RowPolicyPlugin } from "@jskit-ai/resource-runtime/server/anyapi";
 import { PAGE_MAX, isCalculated } from "../shared/index.js";
+import { OWNER_KEY } from "../shared/tableAccess.js";
 import { EVERY_AMOUNT_MAX, EVERY_DAYS_MAX } from "../shared/rhythm.js";
 import { applyPlan, exprSql } from "./sqlPlan.js";
 
@@ -60,8 +61,9 @@ const shapeOf = (tables) => tables.map((table) => `${table.id}:${table.fields.ma
 export const fieldStorage = (field) => ({
   type: STORAGE_TYPES[field.type],
   nullable: true,
-  // A personal table's owner (D-145) is in every read's filter.
-  ...(field.type === "link" || field.options?.owner === true ? { indexed: true } : {})
+  // A personal table's owner (D-145) is in every read's filter: the one a table is made with, and a person field keyed
+  // as one, which a template's update adds before its own step makes it the owner (templates.js, registry.js makeOwner).
+  ...(field.type === "link" || field.options?.owner === true || (field.type === "person" && field.key === OWNER_KEY) ? { indexed: true } : {})
 });
 
 /**

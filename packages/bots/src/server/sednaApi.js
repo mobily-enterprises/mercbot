@@ -269,20 +269,37 @@ const listAnswer = (plural, list, { found, more }) => (more
   ? { [plural]: list, more: `Sedna has more ${plural} than the ${found.length.toLocaleString("en")} read here: give words from the name to narrow them.` }
   : list);
 
-/** A tag or job reference the person named, by its id or its name, among those they may see; or a ConnectedAppError. */
-export async function pick(access, person, kind, wanted) {
-  const text = String(wanted ?? "").trim();
-  if (!text) throw new ConnectedAppError(`Give the ${kind.word}'s name or id.`);
-  if (/^\d{1,20}$/u.test(text)) return { id: text, name: text };
+/**
+ * The tags or job references the person may see called `text`: those with exactly that name, in any case, or else
+ * those whose name holds it (`exact` says which).
+ */
+export async function namedAs(access, person, kind, text) {
   const found = (await pagesOf(access, kind.path, { "filter[name]": text, "filter[archived]": "false" }, { limit: 50 })).found
     .filter((entry) => visible(entry, person));
   const exact = found.filter((entry) => named(entry).toLowerCase() === text.toLowerCase());
-  const chosen = exact.length ? exact : found;
+  return { chosen: exact.length ? exact : found, exact: exact.length > 0 };
+}
+
+/** The one tag or job reference of those chosen for `text`, or a ConnectedAppError saying there's none or several. */
+export function onlyOne(kind, text, chosen) {
   if (chosen.length === 1) return { id: String(chosen[0].id), name: named(chosen[0]) };
   if (!chosen.length) throw new ConnectedAppError(`No Sedna ${kind.word} called ${text} in the person's teams. List them with sedna_lists to find its name.`);
   throw new ConnectedAppError(
     `Several Sedna ${kind.plural} match ${text}: ${chosen.slice(0, 10).map((entry) => `${named(entry)} (${entry.id})`).join("; ")}. Ask which with ask_with_options.`
   );
+}
+
+/**
+ * A tag or job reference the person named, by its name or its id, among those they may see; or a ConnectedAppError.
+ * Digits are a name first (a voyage number is a job reference's name): they're an id, `byId(text)`, only when no tag or
+ * job reference the person may see has exactly that name. Unchecked, an id is the one they gave, read within their teams.
+ */
+export async function pick(access, person, kind, wanted, { byId = (id) => ({ id, name: id }) } = {}) {
+  const text = String(wanted ?? "").trim();
+  if (!text) throw new ConnectedAppError(`Give the ${kind.word}'s name or id.`);
+  const { chosen, exact } = await namedAs(access, person, kind, text);
+  if (!exact && /^\d{1,20}$/u.test(text)) return byId(text);
+  return onlyOne(kind, text, chosen);
 }
 
 export const TAG = { word: "tag", plural: "tags", path: "/category-tag" };
@@ -501,7 +518,9 @@ const cursorOf = (link, access) => (link ? new URL(link, access.api).searchParam
  * oldest first, and where it read up to. `position` is `{ cursor, seen }`: the page it stopped on and the events of that
  * page already handled. With none (its first run), the feed is read from its newest event, and events from before
  * `startedAt` (when the routine was made) are skipped. A run reads FEED_PAGES pages, opens FEED_OPENED messages and hands
- * FEED_MESSAGES at most; what's left waits for the next run (`more`), never dropped. A refused key or a busy Sedna stops
+ * FEED_MESSAGES at most; what's left waits for the next run (`more`), never dropped. The first run's page, the newest,
+ * can't be read again once left (D-225): of it, the newest within those limits are handed, and older ones on it are
+ * from before watching started, as older mail is, so `more` stays false. A refused key or a busy Sedna stops
  * the run with nothing kept, so its next run reads the same events again: no mail is skipped (D-96).
  * @param {{ api: string, key: import("./connectedApps.js").AppKey }} access
  * @param {{ teams: Array<{ id: string, name: string }> }} person
@@ -524,13 +543,17 @@ export async function feedSince(access, person, position, { startedAt = "" } = {
     const events = latest.data || [];
     cursor = cursorOf(latest.links?.next, access) || String(events.at(-1)?.id || "");
     seen = new Set(events.map((event) => String(event.id)));
-    for (const event of events) {
+    // Its page can't be read again once left, so its newest messages are handed, within a run's limits, oldest first;
+    // older ones on it are from before watching started, as all older mail is.
+    const newestFirst = [...events].sort((a, b) => (Date.parse(b.attributes?.time || "") || 0) - (Date.parse(a.attributes?.time || "") || 0));
+    for (const event of newestFirst) {
+      if (messages.length >= FEED_MESSAGES || opened >= FEED_OPENED) break;
       const id = String(event.relationships?.message?.data?.id || "");
       const time = Date.parse(event.attributes?.time || "");
       if (!id || event.attributes?.eventType !== "event.message.received" || (Number.isFinite(from) && !(time >= from))) continue;
       const message = await listedMessage(access, person, id);
       opened += 1;
-      if (message) messages.push(summary(message, person));
+      if (message && !messages.some((entry) => entry.id === String(message.id))) messages.unshift(summary(message, person));
     }
     return { messages, position: { cursor, seen: [...seen] }, more: false, pagesRead: pages };
   }

@@ -139,7 +139,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       return null;
     });
     if (!file) throw gone();
-    const text = await fs.readFile(file.real, "utf8");
+    const text = (await store.readFound(place, file)).bytes.toString("utf8");
     return { file, text, document: readPage(text) };
   }
 
@@ -157,11 +157,10 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     }
   }
 
+  /** Writes a page through its folder opened and checked (store.write), never a path a link swapped in leads elsewhere. */
   async function writeFile(place, pagePath, html) {
-    const real = await store.resolve(place, pagePath);
-    if (!real) throw new FilesError(400, "Pages live in /files/bot or /files/shared.", { code: "files_page_path_invalid" });
-    await fs.mkdir(path.dirname(real), { recursive: true });
-    await fs.writeFile(real, html);
+    const written = await store.write(place, pagePath, html);
+    if (!written) throw new FilesError(400, "Pages live in /files/bot or /files/shared.", { code: "files_page_path_invalid" });
     await store.settle(place.homeId);
   }
 
@@ -249,7 +248,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     if (part.file) {
       const file = await store.existingFile(place, part.file).catch(() => null);
       if (!file) throw gone();
-      return { type: PAGE_FILE_TYPES[part.ext][0], body: await fs.readFile(file.real), headers };
+      return { type: PAGE_FILE_TYPES[part.ext][0], body: (await store.readFound(place, file)).bytes, headers };
     }
     withoutForbidden(document);
     if (!scripts) withoutScripts(document);
@@ -312,7 +311,10 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       const { file, text, document } = await readDocument(place, pagePath, { writing: true });
       const changed = setTicks(document, items);
       if (!changed) return { changed };
-      if (await rewriteIfUnchanged(file.real, text, writePage(document))) {
+      // Rewritten in the file opened and checked (store.openFound), never through a link swapped in since it was read.
+      const opened = await store.openFound(place, file, { writing: true });
+      const written = await rewriteIfUnchanged(opened.real, text, writePage(document)).finally(() => opened.handle.close());
+      if (written) {
         await store.settle(place.homeId);
         return { changed };
       }
@@ -432,11 +434,18 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     let wrote = false;
     for (const { path: at, file } of await store.existingFiles(place, pagePaths)) {
       if (!file || (file.folder !== "bot" && file.folder !== "shared")) continue;
-      const document = readPage(await fs.readFile(file.real, "utf8"));
-      if (!pageKeyOf(document)) continue;
-      prepareForSave(document, { title: titleOf(document, at), key: newPageKey() });
-      await fs.writeFile(file.real, writePage(document));
-      wrote = true;
+      // Read and written through the file opened, never through a link swapped in after it was found (store.openFound).
+      const { handle } = await store.openFound(place, file, { writing: true });
+      try {
+        const document = readPage(await handle.readFile("utf8"));
+        if (!pageKeyOf(document)) continue;
+        prepareForSave(document, { title: titleOf(document, at), key: newPageKey() });
+        await handle.truncate(0);
+        await handle.write(writePage(document), 0);
+        wrote = true;
+      } finally {
+        await handle.close();
+      }
     }
     if (wrote) await store.settle(place.homeId);
   }
@@ -503,7 +512,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       count += 1;
       total += file.stat.size;
       if (count > PAGE_LIMITS.files || total > PAGE_LIMITS.totalBytes) throw tooBig();
-      return fs.readFile(file.real);
+      return (await store.readFound(place, file)).bytes;
     }
 
     /** One address the copy loads: an SVG's data, or undefined to leave it (its file carried, or none of the folder's). */

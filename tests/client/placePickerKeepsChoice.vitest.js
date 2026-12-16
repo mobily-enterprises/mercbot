@@ -38,3 +38,30 @@ it("keeps the place chosen when the places are read again while it's open", asyn
   expect(picker.component.setupState.placeKey).toBe(chosen);
   mounted.unmount();
 });
+
+// A search for an older room or chat answers with places that may leave out the chat chosen before it: the picker still
+// offers it, and choosing says it, so a copy or move never goes to no place ("That couldn't be moved.").
+it("still offers and chooses the chat chosen when a search's places leave it out", async () => {
+  const places = shallowRef(listed());
+  const chose = [];
+  let picker = null;
+  const start = places.value[0].key;
+  const mounted = bareMount(defineComponent({
+    setup: () => () => {
+      picker = h(MercbotPlacePicker, {
+        modelValue: true, mode: "copy", path: "/files/shared/a.txt", start, from: start, places: places.value, more: true,
+        onChoose: (choice) => chose.push(choice)
+      });
+      return picker;
+    }
+  }));
+  picker.component.setupState.choosePlace("chat:20");
+  await vi.waitFor(() => expect(picker.component.setupState.current).toBeTruthy());
+  places.value = listed().filter((item) => item.key !== "chat:20");
+  await nextTick();
+  const state = picker.component.setupState;
+  expect([state.offered.map((item) => item.key), state.ready]).toEqual([["home", "db", "bot:3", "chat:20"], true]);
+  state.choose();
+  expect(chose.map(({ to, folder }) => [to?.key, folder])).toEqual([["chat:20", "/files/chat"]]);
+  mounted.unmount();
+});

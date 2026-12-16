@@ -43,8 +43,8 @@ person's message
        ├─ history: summary + messages since (summarise first if past 100k)   §5
        ├─ state note: time, accounts, routines, open to-do list, job notes   §6
        ├─ tools for this turn (+ repeat reminder, + mid-reply messages)      §7
-       ├─ runLoop()  (botAgent.js)
-       │    ├─ every step reasons (adaptive)                                 §3
+       ├─ generateReply() (botAgent.js) → runLoop() (JSKIT's)
+       │    ├─ every step reasons (REASONING.on)                             §3
        │    ├─ old tool results give way past 700k inside the turn           §5
        │    ├─ each finished step is saved (agent_runs.steps)                §8
        │    └─ out of steps or time → account of where it got to             §8
@@ -58,12 +58,15 @@ person's message
 
 | What | File |
 |---|---|
-| The loop, instructions, reasoning switch, in-turn trimming, cleaning, claims checker | `packages/bots/src/server/botAgent.js` |
+| A reply's run of the loop: instructions, the step limit (`maxSteps`), the history's last-resort cut (`HISTORY_CUT_TOKENS`), reasoning on (`REASONING.on`), cleaning | `packages/bots/src/server/botAgent.js` (`generateReply`) |
+| The claims checker's call, metered | `packages/bots/src/server/chatTurns.js` (`claimsCheckWith`, calling JSKIT's `unsupportedClaims`) |
+| The history's sizes between turns (D-275) | `packages/bots/src/server/botHistory.js` (`HISTORY_LIMITS`) |
 | A reply end to end: history, tools, checks, saved steps, resumer, mid-reply messages | `packages/bots/src/server/botReplies.js`, `botHistory.js`, `botTurns.js`, `replyChecks.js` |
-| Goals and goal rounds, the cost limit; saved steps and the resumer; summaries between turns (sizes for 1M); to-do list and job notes; mid-reply messages and the repeat reminder | `@jskit-ai/agent-runtime/server` (`goals.js`, `runs.js`, `summaryStore.js`, `planning.js`), `@jskit-ai/agent/server` (`summaries.js`, `turn.js`) |
+| Goals and goal rounds, the cost limit; saved steps and the resumer; summaries between turns (JSKIT's own sizes are for 1M); to-do list and job notes; mid-reply messages and the repeat reminder | `@jskit-ai/agent-runtime/server` (`goals.js`, `runs.js`, `summaryStore.js`, `planning.js`), `@jskit-ai/agent/server` (`summaries.js`, `turn.js`) |
+| The loop itself and its in-turn trimming; the reasoning switch; the claims checker | `@jskit-ai/agent/server` (`loop.js` `runLoop`; `context.js` `trimOldResults`, `TURN_LIMITS`; `model.js` `REASONING`; `checks.js` `unsupportedClaims`) |
 | Mercbot's tools: `send_files`, `read_file` in parts, `read_command_output` | `packages/bots/src/server/fileTools.js`, `commandTools.js` |
 | The Builder's screen check after saving a draft | `packages/bots/src/server/builderTools.js` |
-| The chat model and reasoning settings | `packages/bots/src/server/model.js` |
+| The chat model for the kind of work in progress (`createChatModel`) | `packages/bots/src/server/model.js` |
 | Providers, usage metering and what each call cost as its provider reported it | `packages/account/src/server/providers/`, `meter.js`, `usage.js`, `cost.js` |
 | The bots' command line, whole outputs as files | `packages/files/src/server/shell.js`, `fileStore.js` |
 | Evaluation runners and cases | `scripts/agent-evals-ours.mjs`, `scripts/agent-evals-dsh.mjs`, `tests/agent-evals/` |
@@ -81,10 +84,11 @@ person's message
   was called in the **Anthropic format** (`@ai-sdk/anthropic`), exactly as Claude Code calls it:
   signed reasoning sent back on every step, adaptive thinking at high effort, a 32,000-token output
   cap.
-- **Reasoning:** on for **every step of every loop**, adaptive, so the model spends a lot on a hard
-  bug and almost nothing on "hi" (`THINKING_ON`). One-shot side calls (rule matching, summaries,
-  activity lines, the claims checker) don't reason (`THINKING_OFF`); the script writer does, because
-  it builds.
+- **Reasoning:** on for **every step of every loop** (JSKIT's `REASONING.on`, `generateReply`'s
+  default): `reasoning_effort: "high"` in the OpenAI style both providers take (adaptive thinking at
+  high effort in the Anthropic format). One-shot side calls through JSKIT's `generateOnce`, the
+  claims checker among them, don't reason (`REASONING.off`, its default), nor do a discussion's
+  turns (`discussions.js`); the script writer does (`scriptWriter.js`), because it builds.
 - **Retries:** the AI SDK retries a failed call 6 times, waiting 2, 4, 8… seconds (about two
   minutes in all), longer than DeepSeek Harness's five quick tries.
 - **Output cap:** 32,000 tokens for loop steps (Anthropic needs one; its default is 4,096).
@@ -132,7 +136,9 @@ and 8th identical tool call** in a row gets a reminder in its result.
 - **Steps saved as they happen:** each finished step is written to `agent_runs.steps`. If the
   server stops, a page retry or the **resumer** on any server carries the reply on from its last
   step (as Claude Code resumes from its transcript), unless the person has written since.
-- **Never "ask me to carry on":** a reply that runs out of steps (40–60) or time (15 minutes) says
+- **Never "ask me to carry on":** a reply that runs out of steps (60 with the web page tool, 40 with
+  apps or the command line, 8 otherwise; `maxSteps` in `botAgent.js`) or time (15 minutes in a chat,
+  30 for the Builder's and background work) says
   where it got to and opens a goal for the request; the rounds carry it on in the background.
 - **Limits, said plainly in the chat:** 24 rounds, and a **cost limit per job**,
   `AGENT_JOB_COST_USD` (default 5 dollars, 0 for none).
@@ -167,9 +173,9 @@ are saved only when their tests pass.
 | 3 | Claude Code's own loop is the bar | "NOTHING short of Claude's own" | decided, 2026-10-31 |
 | 4 | Drop narration instructions | measured cause of "announce and stop" (60/60 without, 53/60 with) | 2026-10-30 |
 | 5 | Reasoning on every step, adaptive | reasoning on; adaptive keeps chat at 0–1 s | decided, 2026-10-31 |
-| 6 | DeepSeek's own API in Claude Code's format, as an option | 70/70 and cached; Together stays the default | 2026-10-31 |
-| 7 | Together stays the provider | the end goal; with the loop changes it scores 70/70 there too | decided, 2026-10-31 |
-| 8 | Size everything for 1M | "keep in mind that we have ONE MILLION context" | decided, 2026-10-30 |
+| 6 | DeepSeek's own API in Claude Code's format, as an option | 70/70 and cached; Together stays the default | 2026-10-31; no longer one of Mercbot's providers since D-72 |
+| 7 | Together stays the provider | the end goal; with the loop changes it scores 70/70 there too | decided, 2026-10-31; since D-59 and D-72 Together is the premium AI, for chats, and DeepInfra the slower, cheaper AI, for the Builder's own chat and background work (`AI_KINDS`, `WORK` in `packages/account/src/server/providers/index.js`) |
+| 8 | Size everything for 1M | "keep in mind that we have ONE MILLION context" | decided, 2026-10-30; the history between turns is sized by the owner since D-275 (§5), the in-turn trimming still for 1M |
 | 9 | Never forget unseen | summarise first; say so if anything is cut | 2026-10-31 |
 | 10 | Trim old tool results inside a turn rather than summarise mid-turn | same "leave out, re-read when needed" idea as Claude Code; the gist stays in the bot's words, notes and to-do list. A mid-turn summary waits for a real need | recommendation, 2026-10-31 |
 | 11 | Whole command outputs as files (`/runs/<run>.log`) | as Claude Code keeps large outputs: the bot can grep and tail them; on the shared volume for every server | decided, 2026-10-31 |

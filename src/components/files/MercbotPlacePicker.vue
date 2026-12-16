@@ -38,7 +38,13 @@ const placeKey = ref("");
 const chosen = ref([]);
 
 const adding = computed(() => props.mode === "add");
-const offered = computed(() => (props.places || []).filter((item) => item.key !== props.exclude));
+// The place open stays offered when the places read again leave it out (a search for an older room or chat), so it stays
+// chosen and choosing it still says where.
+const offered = computed(() => {
+  const listed = (props.places || []).filter((item) => item.key !== props.exclude);
+  const kept = at.value?.item;
+  return kept && kept.key === placeKey.value && !listed.some((item) => item.key === kept.key) ? [...listed, kept] : listed;
+});
 const place = computed(() => offered.value.find((item) => item.key === placeKey.value) || null);
 const heading = computed(() => {
   if (adding.value) return "Add from files";
@@ -91,7 +97,7 @@ const refusal = computed(() => (adding.value || !place.value || !at.value
   ? ""
   : pickerRefusal({ mode: props.mode, item: place.value, folder: at.value.folder, from: props.from, path: props.path })));
 const actionLabel = computed(() => pickerAction(props.mode, chosen.value.length));
-const ready = computed(() => (adding.value ? chosen.value.length > 0 : Boolean(current.value) && !refusal.value));
+const ready = computed(() => (adding.value ? chosen.value.length > 0 : Boolean(place.value && current.value) && !refusal.value));
 
 function choosePlace(key) {
   placeKey.value = key;

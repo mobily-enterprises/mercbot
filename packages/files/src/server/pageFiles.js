@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
@@ -189,13 +188,17 @@ export function createPageFiles({ store, insecure = false }) {
     const inOwnFolder = (address) => address.startsWith(`${folder}/`) || address.startsWith(`./${folder}/`);
     const ownFile = (address) => path.posix.join(pageDir, pathOf(address));
 
+    // The page's folder, made and opened once the first copy is kept, and checked (store.openFolder): copies are written
+    // in it as opened, never where a link swapped in after the check leads.
+    let opening = null;
+
     /** Keeps a copy in the page's folder; answers its name there. */
     async function keep(data, from, ext) {
       total += data.length;
       if (total > LIMITS.totalBytes) throw new PageFileError(`the page's files would pass ${LIMITS.totalBytes / 1048576} MB`);
       const name = copyName(data, from, ext);
-      await fs.mkdir(realFolder, { recursive: true });
-      await fs.writeFile(path.join(realFolder, name), data);
+      opening ??= store.openFolder(place, folderPath);
+      await (await opening).write(name, data);
       return name;
     }
 
@@ -210,8 +213,9 @@ export function createPageFiles({ store, insecure = false }) {
       if (!file) throw new PageFileError("that file isn't there");
       const ext = extensionIn(virtualPath);
       if (!ext) throw new PageFileError("a page can't hold that kind of file");
-      if (file.stat.size > LIMITS.fileBytes) throw new PageFileError(`it's larger than ${LIMITS.fileBytes / 1048576} MB`);
-      return { data: await fs.readFile(file.real), ext };
+      const { bytes } = await store.readFound(place, file, { most: LIMITS.fileBytes });
+      if (!bytes) throw new PageFileError(`it's larger than ${LIMITS.fileBytes / 1048576} MB`);
+      return { data: bytes, ext };
     }
 
     /** A style sheet's own addresses, copied beside it (an @import inside one goes). */
@@ -269,15 +273,19 @@ export function createPageFiles({ store, insecure = false }) {
     if (named.size) {
       for (const { path: virtualPath, file } of await store.existingFiles(place, [...named])) known.set(virtualPath, file ?? null);
     }
-    for (let start = 0; start < entries.length; start += AT_ONCE) {
-      await Promise.all(entries.slice(start, start + AT_ONCE).map(async ([url, kind]) => {
-        try {
-          copies.set(url, await settle(url, kind));
-        } catch (error) {
-          copies.set(url, null);
-          removed.push({ address: url.slice(0, 300), why: error instanceof PageFileError ? error.message : "it couldn't be read" });
-        }
-      }));
+    try {
+      for (let start = 0; start < entries.length; start += AT_ONCE) {
+        await Promise.all(entries.slice(start, start + AT_ONCE).map(async ([url, kind]) => {
+          try {
+            copies.set(url, await settle(url, kind));
+          } catch (error) {
+            copies.set(url, null);
+            removed.push({ address: url.slice(0, 300), why: error instanceof PageFileError ? error.message : "it couldn't be read" });
+          }
+        }));
+      }
+    } finally {
+      await opening?.then((folder) => folder.close(), () => {});
     }
     visitLoads(document, (url) => copies.get(url));
     return { copied: [...copies.values()].filter((value) => typeof value === "string").length, removed };
@@ -310,7 +318,7 @@ export function createPageFiles({ store, insecure = false }) {
     const lookUp = () => (known.has(virtualPath) ? known.get(virtualPath) : store.existingFile(place, virtualPath).catch(() => null));
     const file = ext ? await lookUp() : null;
     if (!file) return null;
-    let data = await fs.readFile(file.real);
+    let data = (await store.readFound(place, file)).bytes;
     if (ext === "css") {
       const inner = new Map();
       for (const { url } of cssAddresses(data.toString("utf8"))) {

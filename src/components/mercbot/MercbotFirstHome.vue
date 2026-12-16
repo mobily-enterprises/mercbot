@@ -110,7 +110,7 @@ async function make() {
         :maxlength="PERSON_NAME_MAX"
         :readonly="Boolean(moved)"
         :error-messages="personProblem"
-        hint="What your bots call you. You can change it any time in Settings."
+        hint="What your bots call you. You can change it any time in Your account."
         persistent-hint
         autocomplete="name"
         variant="outlined" density="comfortable"

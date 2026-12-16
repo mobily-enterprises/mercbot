@@ -7,6 +7,7 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { sendSednaMessage } from "../../packages/bots/src/server/sednaActions.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // What a Sedna message's Send refuses when it runs, after the card (sednaActions.js, sednaChanges.js, D-94): the team it
 // comes from when the person is in several and none was named, or in none; no recipients; and the bot's files when they
@@ -45,7 +46,7 @@ async function sednaFor(context, person) {
   const files = {
     store: {
       placeFor: () => ({ homeId: "1", botId: "3", userId: "7" }),
-      existingFile: async (_place, virtual) => ({ real: real(virtual), stat: await stat(real(virtual)) })
+      ...fileReads(async (_place, virtual) => ({ real: real(virtual), stat: await stat(real(virtual)) }))
     }
   };
   /** A Send's context, as a card's gives it; `reached: false` without the bot's files. */

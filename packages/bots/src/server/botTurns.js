@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { buildTools, sharedStartTools } from "./botTools.js";
 import { vaultPasswords } from "./vaultLogins.js";
@@ -464,9 +463,8 @@ export function createBotTurns({
       const mediaType = pictureType(file.path);
       if (!mediaType) return file;
       try {
-        const { real } = await files.store.existingFile(filePlace(seat), file.path);
-        const data = await fs.promises.readFile(real);
-        return data.length > PICTURE_LIMIT ? file : { ...file, picture: { data, mediaType } };
+        const { bytes: data } = await files.store.readBytes(filePlace(seat), file.path, { most: PICTURE_LIMIT });
+        return data ? { ...file, picture: { data, mediaType } } : file;
       } catch {
         return file;
       }

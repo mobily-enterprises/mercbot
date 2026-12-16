@@ -1,6 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fenced } from "@local/account/fenced";
-import { dirname } from "node:path";
 import { createTool } from "@jskit-ai/agent/server";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { z } from "zod";
@@ -301,6 +299,9 @@ export function buildAccountTools({
       execute: (input, options) => searchEmail(input, options)
     })
   );
+  /** An email's words as the bot reads them: who it's from, its reply-to, recipients and subject are the sender's, as its text is. */
+  const markedMail = (email) => Object.fromEntries(Object.entries(email).map(([field, value]) =>
+    [field, ["from", "replyTo", "to", "cc", "subject", "text"].includes(field) && typeof value === "string" ? untrustedMail(value) : value]));
   async function readEmail({ id, whole, account: wanted }) {
     try {
       const entry = await connectedKey(appFor("read_email"), Object.keys(MAIL), "email", wanted);
@@ -316,13 +317,13 @@ export function buildAccountTools({
         const hidden = messages.some((message) => message.signInHidden);
         return {
           ...thread,
-          subject: hide({ subject: thread.subject }).subject,
-          messages: messages.map(({ signInHidden: _note, ...message }) => ({ ...message, text: untrustedMail(message.text) })),
+          subject: untrustedMail(hide({ subject: thread.subject }).subject),
+          messages: messages.map(({ signInHidden: _note, ...message }) => markedMail(message)),
           ...(hidden ? { signInHidden: SECRETS_HIDDEN } : {})
         };
       }
       const email = hide(await inTime(MAIL[entry.pluginId].readEmail(entry.key, id), "Reading the email"));
-      return { ...email, text: untrustedMail(email.text) };
+      return markedMail(email);
     } catch (error) {
       return failed(error);
     }
@@ -463,7 +464,7 @@ export function buildAccountTools({
         await office.call("word", "new_document", {});
         await office.call("word", "type_text", { text: content });
         await office.call("word", "save_document", { path: draft });
-        const data = await readFile((await files.store.existingFile(place, draft)).real);
+        const { bytes: data } = await files.store.readBytes(place, draft);
         made = {
           ...(await inTime(microsoft.saveFile(entry.key, { name: `${title.trim()}.docx`, data, folder: "" }), "Saving to OneDrive")),
           kind: "a Word document",
@@ -515,10 +516,9 @@ export function buildAccountTools({
     attempted.push("save_to_drive");
     try {
       const entry = await connectedKey(appFor("save_to_drive"), Object.keys(DRIVES), "Google Drive or OneDrive", drive);
-      const file = await files.store.existingFile(place, wanted);
       // Decided by its size before any of it is read: a big file is never held in memory to be refused.
-      if (file.stat.size > 25 * 1024 * 1024) return { error: "That file is over 25 MB, too big to copy." };
-      const data = await readFile(file.real);
+      const { bytes: data } = await files.store.readBytes(place, wanted, { most: 25 * 1024 * 1024 });
+      if (!data) return { error: "That file is over 25 MB, too big to copy." };
       const name = wanted.split("/").pop();
       const copy = await inTime(
         DRIVES[entry.pluginId].saveFile(entry.key, { name, type: "application/octet-stream", data }),
@@ -558,9 +558,7 @@ export function buildAccountTools({
    * among the reply's saved files so it shows as a file card.
    */
   async function keep(path, data) {
-    const real = await files.store.resolve(place, path);
-    await mkdir(dirname(real), { recursive: true });
-    await writeFile(real, data);
+    await files.store.write(place, path, data);
     saved.add(path);
     return path;
   }

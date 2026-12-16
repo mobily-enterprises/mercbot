@@ -38,8 +38,9 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZ
    * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.host the run's host as the layer
    *   (scriptLayers.js: its writes pass the layers' locks, D-252), its record calls as many as the run's
    * @param {(ctx: object, row: object) => Promise<{ id: string } | null>} run.personOfRun the run's person (scriptPeople.js)
+   * @param {(work: () => Promise<any>) => Promise<any>} run.together writes a sync's page in one transaction (scripts.js)
    */
-  function forRun({ ctx, limits, row, host, personOfRun }) {
+  function forRun({ ctx, limits, row, host, personOfRun, together }) {
     const homeId = homeIdOf(ctx.options);
     const records = (operation, ...args) => host("records", operation, args);
     const connectedCall = connectedApps.forRun(ctx, { ...limits, connected: CALENDAR_CALLS }, row);
@@ -64,7 +65,8 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZ
       notices,
       schedule: schedule.forHome(homeId, "calendars"),
       budget: BUDGET[row.kind] || BUDGET.action,
-      zone: () => homeZone.zoneOf(ctx.options)
+      zone: () => homeZone.zoneOf(ctx.options),
+      together
     });
 
     return async (name, args) => {

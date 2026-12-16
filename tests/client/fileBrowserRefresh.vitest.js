@@ -45,4 +45,28 @@ describe("a new refresh key", () => {
     expect(api.lists).toEqual([["4", "/files/bot/Recipes"]]);
     browser.unmount();
   });
+
+  it("keeps the letters typed in Find, as the folder open is still the one they narrow", async () => {
+    const props = reactive({ botId: "4", refreshKey: "2026-12-01T10:00:00Z" });
+    const browser = bareMountChild(FileBrowser, () => ({ ...props }));
+    await vi.waitFor(() => expect(browser.state().current).toBeTruthy());
+    browser.state().filter = "Reci";
+    props.refreshKey = "2026-12-01T10:05:00Z";
+    await promiseSteps();
+    expect([browser.state().filter, browser.state().current?.path]).toEqual(["Reci", "/files/bot"]);
+    browser.unmount();
+  });
+});
+
+describe("another folder opened", () => {
+  it("starts Find again unfiltered", async () => {
+    const props = reactive({ botId: "4", refreshKey: "2026-12-01T10:00:00Z" });
+    const browser = bareMountChild(FileBrowser, () => ({ ...props }));
+    await vi.waitFor(() => expect(browser.state().current).toBeTruthy());
+    browser.state().filter = "Reci";
+    browser.state().go(browser.state().place, "/files/bot/Recipes");
+    await promiseSteps();
+    expect(browser.state().filter).toBe("");
+    browser.unmount();
+  });
 });

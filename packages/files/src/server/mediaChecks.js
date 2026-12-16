@@ -59,6 +59,23 @@ async function headOf(file) {
   }
 }
 
+/** What bytesUpTo answers for a file that grew past the most it reads. */
+const GREW = Symbol("grew");
+
+/**
+ * A file's bytes, from it opened, or GREW when it's over `most` bytes: never more than one byte past it is read, so a
+ * file a bot's command keeps growing after its size was told is never read whole into memory.
+ */
+async function bytesUpTo(file, most) {
+  const handle = await fs.open(file, "r");
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(most + 1), 0, most + 1, 0);
+    return bytesRead > most ? GREW : buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 const missing = (error) => error?.code === "ENOENT" || GONE.has(error?.code);
 
 /** What `work` answers, or null when its file isn't there. */
@@ -179,9 +196,10 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
     });
     if (!found) return null;
     // Removing writes, so it waits while the home's files are being moved (D-80); a blocked file goes from a private
-    // chat's wider folders too, which its bot only reads (widened, D13).
+    // chat's wider folders too, which its bot only reads (widened, D13). Through its folder opened and checked
+    // (store.remove), never a path a link swapped in since leads elsewhere.
     async function remove() {
-      await fs.rm((await store.existingFile(store.widened(row.place), row.path, { writing: true })).real, { force: true });
+      await store.remove(store.widened(row.place), row.path, { folder: false });
       await store.settle(row.workspaceId);
     }
     return { real: found.real, remove };
@@ -251,7 +269,9 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
       }
       return true;
     }
-    const bytes = await unlessGone(fs.readFile(file.real));
+    const bytes = await unlessGone(bytesUpTo(file.real, Math.min(size, CHECK_LIMIT)));
+    // Grown past its size since it was told: it waits, and is looked at afresh on the next sweep.
+    if (bytes === GREW) return false;
     if (!bytes || !sniffMedia(bytes)) return true;
     const answer = await guard.check({
       bytes,
@@ -314,12 +334,12 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
     if (!place || typeof place !== "object" || !place.homeId || otherHome) {
       throw new FilesError(400, "That file's place isn't one of its home's.", { code: "media_place_invalid" });
     }
-    const found = await store.existingFile(store.widened(place), String(virtualPath ?? ""), { writing: true }).catch((error) => {
-      if (error?.code === "ENOENT" || error?.code === "files_file_gone") return null;
+    // Through its folder opened and checked (store.remove), never a path a link swapped in since leads elsewhere.
+    const removed = await store.remove(store.widened(place), String(virtualPath ?? ""), { folder: false }).then(() => true, (error) => {
+      if (error?.code === "ENOENT" || error?.code === "files_file_gone") return false;
       throw error;
     });
-    if (!found) return "gone";
-    await fs.rm(found.real, { force: true });
+    if (!removed) return "gone";
     await store.settle(place.homeId);
     return "removed";
   }

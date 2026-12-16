@@ -221,6 +221,43 @@ test("Study's make_quiz_rest makes the quiz of the lessons make_quiz left, putti
   });
 });
 
+test("Study's make_quiz_rest puts away the progress of a lesson 300 people took across runs, then makes its quiz", async () => {
+  // Its writes (4 old questions, 4 new, 300 people's progress, itself) never fit one run's 200 calls: the first run puts
+  // away the progress its room allows (200 less its 7 reads and the course's 3), the next makes the quiz and the course
+  // ready.
+  const records = rewrittenLessons(1, 300);
+  const input = { at: "2026-11-29T09:15:00.000Z", every: "15min", timeZone: "UTC" };
+  const first = await run("study", "make_quiz_rest", { input, records });
+  assert.deepEqual(first.value, {
+    written: 0,
+    ready: [],
+    left: 1,
+    note: "1 lesson written keeps its earlier quiz and everyone's progress for now: make_quiz_rest makes the new quiz and puts the progress away within 15 minutes. 190 people's progress in it is put away already, to make room."
+  });
+  assert.deepEqual(writesOf(first), { "markObsoleteMany study_progress": 190 });
+  assert.equal(first.cost, 7 + 190);
+
+  const gone = new Set(first.writes.flatMap((call) => call.args[1]));
+  records.study_progress = records.study_progress.map((row, index) => (gone.has(String(index + 1)) ? { ...row, obsolete: true } : row));
+  const second = await run("study", "make_quiz_rest", { input, records });
+  assert.deepEqual(second.value, { written: 1, ready: ["1"] });
+  assert.deepEqual(writesOf(second), {
+    "markObsoleteMany study_questions": 4,
+    "createMany study_questions": 4,
+    "markObsoleteMany study_progress": 110,
+    "update study_lessons": 1,
+    "update study_courses": 1
+  });
+});
+
+test("Study's make_quiz_rest takes the lessons waiting longest first, by when they were made", async () => {
+  // 9 lessons waiting, the newest (9) first in the store: a run takes 8, lessons 1 to 8.
+  const records = rewrittenLessons(9, 1);
+  records.study_lessons = [{ id: "9", ...records.study_lessons[8] }, ...records.study_lessons.slice(0, 8).map((lesson, index) => ({ id: String(index + 1), ...lesson }))];
+  const result = await run("study", "make_quiz_rest", { input: { at: "2026-11-29T09:15:00.000Z", every: "15min", timeZone: "UTC" }, records });
+  assert.deepEqual(result.writes.filter((call) => call.operation === "update").map((call) => call.args[1]), ["1", "2", "3", "4", "5", "6", "7", "8"]);
+});
+
 // ---- Study: a lesson's pictures ----
 
 test("Study's draw_picture reads the same for a lesson with no pictures as for one with 5, among a home's 300", async () => {

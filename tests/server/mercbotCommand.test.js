@@ -140,6 +140,22 @@ test("start installs the service on this release and waits for Mercbot; status a
   assert.equal(died.stderr, "Mercbot stopped while starting. See why with: journalctl --user -u mercbot.service -n 50\n");
 });
 
+test("the mercbot command installed in another folder (the installer's --home) finds its home by where it is, with no MERCBOT_HOME", async (context) => {
+  const { root, home, state } = await computer(context);
+  // As the installer leaves it: the command in the release, linked from ~/.local/bin through current.
+  mkdirSync(path.join(home, "releases", "0.1.0", "scripts"), { recursive: true });
+  writeFileSync(path.join(home, "releases", "0.1.0", "scripts", "mercbot"), readFileSync(MERCBOT), { mode: 0o755 });
+  mkdirSync(path.join(root, ".local", "bin"), { recursive: true });
+  symlinkSync(path.join(home, "current", "scripts", "mercbot"), path.join(root, ".local", "bin", "mercbot"));
+  writeFileSync(path.join(state, "calls"), "");
+  const run = spawnSync("bash", [path.join(root, ".local", "bin", "mercbot"), "stop"], {
+    cwd: root, encoding: "utf8",
+    env: { PATH: `${path.join(root, "bin")}:${process.env.PATH}`, HOME: root, XDG_CONFIG_HOME: path.join(root, "config"), CALLS: path.join(state, "calls"), STATE: state }
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.doesNotMatch(run.stderr, /isn't installed/u);
+});
+
 test("the service keeps JSKIT's storage in the copy's data folder, said to be one instance's, as production requires", async (context) => {
   const { root, home, mercbot } = await computer(context);
   assert.equal((await mercbot(["start"])).status, 0);

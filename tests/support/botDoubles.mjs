@@ -21,6 +21,7 @@ import { cleanupStack } from "./cleanupStack.mjs";
 import { FREE_RECORDER } from "./freeRecorder.mjs";
 import { connectTestDatabase } from "./testDatabase.mjs";
 import { testFeatureEnv, testServerEnv } from "./testEnv.mjs";
+import { fileReads } from "./fileReads.mjs";
 
 /**
  * The chat model as BotsFeature makes it, from a test server's environment (testServerEnv): no kind of AI is set up, so
@@ -48,7 +49,7 @@ const neutral = {
     taskCosts: async () => []
   }),
   notices: () => ({ publish: async () => {}, publishEach: async () => {}, publishMany: async () => {}, subscribe: () => () => {}, onMissed: () => () => {} }),
-  // The chats' computers, keyed by the bot's seat in a chat (chat_bots.id, D-112).
+  // The chats' computers, keyed by their chat's id (D-197).
   computer: () => ({
     hold: async () => {},
     // No computer is awake, so none is put to sleep, none is left behind by a deleted chat, and no sign-in is noted.
@@ -93,8 +94,9 @@ const neutral = {
       // A place no neutral member reads (there are no files here), not a copy of the store's own.
       placeFor: () => ({}),
       list: async () => ({}),
-      existingFile: missing("file"),
+      ...fileReads(missing("file")),
       resolve: missing("file store"),
+      write: missing("file store"),
       widened: missing("file store"),
       // Work another bot asked for (D-112 amended 2026-12-12): no files here to only read.
       asked: (place) => place,
@@ -154,6 +156,7 @@ const turnNeutral = {
       routineNamed: async () => null,
       createRoutine: missing("routine store"),
       changeRoutine: missing("routine store"),
+      changeRoutineOf: missing("routine store"),
       deleteRoutine: missing("routine store"),
       patchCards: missing("card store")
     },

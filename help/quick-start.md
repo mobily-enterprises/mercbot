@@ -17,7 +17,7 @@ On the computer that runs your copy, `mercbot open` opens Mercbot in your browse
 
 ## 2. Meet your first bot
 
-The first time you open Mercbot, three short slides introduce it. Then your first bot appears. It's called Mercbot and starts out black.
+The first time you open Mercbot, three short slides introduce it. Then you make your home: its web address (which can't be changed later), its name and your own name. Then your first bot appears. It's called Mercbot and starts out black.
 
 1. The bot greets you by your first name.
 2. It asks "First things first: pick a name for me. You're free to rename me any time." Choose one of its suggestions. The new name shows everywhere at once, and you can rename it later.
@@ -29,7 +29,7 @@ Your home also has its chat for everyone from the start: named after the home, w
 
 This first bot is your main bot, and a member of your home: you'll find it first under **Bots** in the sidebar. You can add more later with the **+** beside **Bots**: describe what you need, or choose a bot or a ready-made set yourself.
 
-Your chat with a bot is **private**: nobody else in the home can open it, and the bot never carries what's said there into other chats. To work with others, start a room with **+** beside **Rooms**. See [Rooms, people and bots](/help/chats).
+Your chat with a bot is **private**: nobody else in the home can open it, and the bot never brings what's said there into a chat with anyone else. To work with others, start a room with **+** beside **Rooms**. See [Rooms, people and bots](/help/chats).
 
 ## 3. Give it a first job
 

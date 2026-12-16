@@ -197,6 +197,17 @@ files are kept.
   `existingFile` also checks the link-free real path, and every write (`resolve` for writing) is refused unless its
   link-free path is in a folder the place may change, so a link a bot's command made (`/files/shared/x` → `../db`)
   never leads a change into Database files or a folder a private chat only reads.
+  A file's bytes are read from the file opened, and the file opened is checked, not its path (`openFound`, `openFile`,
+  `withFile`, `readFound`, `readBytes`: its `/proc/self/fd` link must be in the place's folders), because a bot's command
+  can swap a folder on the way for a link between a check and a read: downloads, previews, ticks, page files and copies,
+  attachments, the share card, Knowledge and `read_file` all read that way, never more than their limit however the
+  file grows. Changes are held to it too: a removal, a move, a write, a new folder, an upload, a page saved or ticked,
+  Copy to… and Move to…, a blocked file removed and a pull into a working copy (`syncedTree.js`) act through the folder
+  opened (`/proc/self/fd/<n>/<name>`) once that folder's own link is checked to be in the place's folders and one the
+  place may change (`openFolderIn`, behind the store's `write`, `openFolder`, `remove`, `move` and `transfer`); a file
+  written over is opened and checked before it's emptied, and a new one is made only where nothing is. A copy opens each
+  file and folder it copies without following a link at its name, leaving one out. A push from a working copy still
+  reads each file by its path (next.md).
 - Everything the office apps run is in the bots' gVisor sandbox (D-49), through
   `gvisorProcess` in `shell.js`: the toolbox, no network at all (unlike commands, which have a gateway, D-126), the
   place's folders (`noexec`) and the shell's limits. Without gVisor, the toolbox or the apps, `apps.available()` is false and nothing

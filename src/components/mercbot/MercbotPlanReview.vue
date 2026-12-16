@@ -162,7 +162,7 @@ function add() {
                 <TemplateContents v-else-if="viewing[bot.key]" :template="viewing[bot.key]" all />
                 <label v-if="appOf(apps, bot) && ticked(bot)" class="mb-plan__app">
                   <v-checkbox-btn :model-value="!withoutApp.has(bot.key)" :disabled="busy" color="secondary" density="compact" class="mb-pick__box" @update:model-value="tickApp(bot.key)" />
-                  <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
+                  <span>Also set up its {{ appOf(apps, bot).name }} app, ready to use</span>
                 </label>
                 <v-alert v-else-if="appsProblem && bot.appTemplate && ticked(bot)" type="error" variant="tonal" density="compact" class="mb-plan__apps-problem">
                   {{ appsProblem }}

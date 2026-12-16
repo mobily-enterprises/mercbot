@@ -41,9 +41,12 @@ const connectedRows = computed(() => [
   { id: "ai", label: "AI: bots and pictures", description: "Hand items to the home's bot and make pictures, from buttons and jobs." }
 ]);
 
+// What a rule's records go through, in words: a rule on markObsolete holds a record being put away (D-301).
+const RULE_ACTIONS = Object.freeze({ create: "added", update: "changed", markObsolete: "put away" });
+
 function when(script) {
   const settings = script.settings || {};
-  if (script.kind === "rule") return `Before ${settings.tableLabel || settings.table} records are ${(settings.on || ["create", "update"]).map((action) => (action === "create" ? "added" : "changed")).join(" or ")}`;
+  if (script.kind === "rule") return `Before ${settings.tableLabel || settings.table} records are ${(settings.on || ["create", "update"]).map((action) => RULE_ACTIONS[action] || "changed").join(" or ")}`;
   if (script.kind === "function") return `In formulas: ${script.key}(${(settings.params || []).join(", ")})`;
   if (script.kind === "job" && settings.watch) return `When ${settings.watch.tableLabel || settings.watch.table} records are ${{ create: "added", update: "changed", any: "added or changed" }[settings.watch.on] || "changed"}${settings.watch.condition ? `, if ${settings.watch.condition.slice(1)}` : ""}`;
   if (script.kind === "job") return jobSchedule(settings);

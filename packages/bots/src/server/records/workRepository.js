@@ -75,7 +75,8 @@ export const REQUEST_SEARCH = Object.freeze({
  * - stalled: a run is in progress and its server's lease has lapsed (it stopped beating);
  * - superseded: a stalled run its routine no longer wants: it was paused, or its next run has come
  *   (that run starts afresh, as runs missed while every server was down collapse into one);
- * - nameIs: the name, in any case (findRoutine).
+ * - nameIs: the name, in any case (findRoutine);
+ * - notId: every routine but that one (another of a bot's with a name, changeRoutineOf).
  */
 export const ROUTINE_SEARCH = Object.freeze({
   // The routines of the bots in chats given: a chat's, or a bot's in the chats someone may open.
@@ -142,6 +143,12 @@ export const ROUTINE_SEARCH = Object.freeze({
     type: "string",
     applyFilter(query, name, { column }) {
       query.whereRaw("lower(??) = lower(?)", [column("name"), String(name)]);
+    }
+  },
+  notId: {
+    type: "id",
+    applyFilter(query, id, { column }) {
+      query.whereNot(column("id"), String(id));
     }
   }
 });
@@ -509,6 +516,26 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
   }
 
   /**
+   * Changes a bot's routine in a chat as changeRoutine does, unless it's renamed to the name of another of the bot's
+   * routines there, in any case: answers the routine, null when it is gone, or false for a name taken. The seat is held
+   * as createRoutine holds it, so a rename and a routine set up meanwhile never leave two of one name (D-15).
+   * @param {string} chatBotId
+   * @param {string} routineId
+   * @param {object} changes
+   * @param {CallOptions} options
+   */
+  async function changeRoutineOf(chatBotId, routineId, changes, options) {
+    return botRoutines.withTransaction(options, async (txOptions) => {
+      await chatBots.lock(String(chatBotId), { ...passedOn(txOptions), lockMode: "noKeyUpdate", fields: ["id"] });
+      if (changes.name) {
+        const filters = { chatBotId: String(chatBotId), nameIs: String(changes.name), notId: String(routineId) };
+        if ((await botRoutines.query({ filters, sort: ["id"], page: { size: 1 } }, txOptions)).records.length) return false;
+      }
+      return changeRoutine(routineId, changes, txOptions);
+    });
+  }
+
+  /**
    * Pauses every running routine of the bots in chats given, as a person pausing each would, and answers them (an
    * archived bot or chat). One statement, however many.
    * @param {string[]} chatBotIds
@@ -645,6 +672,7 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
     routineNamed,
     createRoutine,
     changeRoutine,
+    changeRoutineOf,
     pauseRoutinesIn,
     moveRoutines,
     parkRoutines,

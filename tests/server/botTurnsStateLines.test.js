@@ -7,6 +7,7 @@ import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // The Current state note's lines that say how things are only when they are so (botTurns.js currentState, D-14): the
 // chat's computer not started or in a person's hands, a hand-over or secure form waiting, a chat with no leader, the
@@ -63,7 +64,7 @@ function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https
       reachableAccounts: async () => reachable,
       namesOf: async () => new Map([["11", "Ben"]])
     },
-    files: { ...doubles.files, store: { ...doubles.files.store, list, ...(existingFile ? { existingFile } : {}) } },
+    files: { ...doubles.files, store: { ...doubles.files.store, list, ...(existingFile ? fileReads(existingFile) : {}) } },
     apps: { ...doubles.apps, apps: { ...doubles.apps.apps, builder: async () => null, findApp: async () => app }, layers: { stateLine: async () => "" } },
     requests: { ask: async () => ({}) },
     cards: { settleDraft: async () => ({ messages: [] }) },

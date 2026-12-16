@@ -38,10 +38,17 @@ person types gets a real reply from the model (D-6), never a canned one.
 
 ## D-10 — Scripted onboarding (2026-10-24)
 
+*Amended by D-238 (2026-12-03): someone who has met Mercbot in another home gets a short welcome, and a person who
+writes first gets the greeting above their message. Amended by D-276 (2026-12-07): the welcome chat asks the owner the
+home's tone, straight after naming the main bot.*
+
 The first-run conversation uses fixed text we write, on fixed timings, so it's
 reliable and testable. The model answers only what the person types.
 
 ## D-11 — The bot's computer uses Vibe64's Chrome on our own Xvfb (2026-10-24)
+
+*Amended by D-12 (2026-10-24): Stagehand launches the Chrome itself on our own Xvfb, rather than attaching to one
+already started.*
 
 For now, use the Chrome that Vibe64 already has on the host; don't download a
 browser. `puppeteer-core` is the dependency (it never downloads one). Chrome is
@@ -64,6 +71,10 @@ own Xvfb, and a fixed debugging port that we attach to for the live stream and
 the person's input. Everything else in D-11 stands.
 
 ## D-13 — Each bot's computer is a small desktop shown over VNC (2026-10-24)
+
+*Amended by D-68 (2026-11-10): x11vnc and the browser's remote control listen on Unix sockets, the browser's bridged
+through Mercbot's own port, so a computer binds no TCP port. Amended by D-185 (2026-12-01): one computer's live view is
+open at a time, and can be minimised to a card at the chat's top right.*
 
 Builds on D-11 and D-12.
 
@@ -264,6 +275,9 @@ MCP server.
 *Amended by D-112 (2026-11-22): what a bot makes goes in its chat's folder, /files/chat; the bot's folder and the
 home's stay.*
 
+*Amended by D-120 (2026-11-22): files are copied and moved between any places, with Copy to… and Move to… in each file's
+menu.*
+
 A person's files can belong to one bot only, or be shared with all of that person's
 bots; there is a choice between the two.
 
@@ -321,6 +335,9 @@ browser shared the server's network, so it could reach services on the server's 
 *Since D-49 the browser runs in gVisor, and its only way out is Mercbot's gateway.*
 
 ## D-26 — File storage is pluggable; Google Drive uses one folder (2026-10-25)
+
+*Amended by D-91 (2026-11-18): nothing mounts: people's own storage is reached through rclone's remote control, with no
+FUSE.*
 
 Mercbot is free software and runs in different places, so where bots' files live is a choice:
 a local folder for someone running it on their own computer, the shared volume for servers,
@@ -404,6 +421,9 @@ company's, used under its brand rules.
 
 ## D-34 — How every app gets connected, Drive access, logos (2026-10-27)
 
+*Amended by D-288 (2026-12-07): an app on the general connector may sign in with a key instead of a sign-in page, and be
+each person's own.*
+
 Decided after researching how each app on the list connects:
 
 - **A general connector for most apps, hand-written work for a few.** Most makers host their own
@@ -461,6 +481,11 @@ its rows, lines, open, button and menu stay (their steps lose the field as befor
 ("a list's tick" where FieldRemoval says what changes, `appRemoval.js`). Proved by `appsRemoval.test.js` and
 `appRemoval.vitest.js`.
 
+*Amended by D-122 (2026-11-23): every bot knows about apps, and that only the home's Builder makes and changes them.
+Amended by D-183 (2026-12-01): bots export, import and change many records at once, in chat and from their commands.
+Amended by D-185 (2026-12-01): apps stay open with the chats, in a bar of open apps (since D-202, each on its own
+screen).*
+
 A feature designed here (D-18) on 2026-10-25 and 2026-10-27; the full design is in
 [`docs/apps-design.md`](apps-design.md). A home gets internal mini-apps, and apps with public
 screens, made entirely by bots, on one shared database (AnyAPI on PostgreSQL). One bot at a time
@@ -502,6 +527,10 @@ pre-bundling must never reload a page mid-session.
 *Superseded by D-112 (2026-11-22) for its three modes, the home notebook, each person's own conversation and what bots
 remember about a person: chats are Public or Private, and a home's bots are its members as its people are. Homes,
 their roles and their one person on a person's own copy stand.*
+
+*Amended by D-98 (2026-11-20): a template's tag replaces a bot's free label. Amended by D-100 (2026-11-20): a home had a
+default mode for new bots (gone since D-112). Amended by D-102 (2026-11-20): bots decided when to join in a Shared bot's
+shared tabs (gone since D-112 and D-115).*
 
 Mercbot is built on JSKIT's workspaces (`@jskit-ai/workspaces-core`, `@jskit-ai/workspaces-web`).
 A workspace is called a **home** in the product.
@@ -593,6 +622,9 @@ cut at 600,000. Amended by D-275 (2026-12-07): the owner's sizes, a summary past
 40,000 kept word for word, a reply summarising first past 100,000 and the cut at 120,000; and earlier results are no
 longer cut.*
 
+*Amended by D-99 (2026-11-20): a Shared Builder kept a conversation per app beside each person's own chat with it (gone
+since D-112).*
+
 Real compaction, done properly, in the background. A reply reads the conversation's latest summary
 and everything after it word for word, instead of only the last 60 model messages. When the part
 since the summary grows too long, one server summarises all but the latest turns in the
@@ -637,6 +669,10 @@ calendar connected first set everyone's times, and each read listed every accoun
 accounts are read, and asked for keys, however many are connected. Proof: `tests/server/calendarToolChecks.test.js`.*
 
 ## D-43 — Bot templates: a curated gallery, many templates of our own (2026-10-30)
+
+*Amended by D-98 (2026-11-20): a bot no longer copies its template: it points to one, with additions of its own. Amended
+by D-203 (2026-12-02): there is no setup interview: a bot's greeting asks nothing, and a fact it must know is asked just
+before the task that needs it.*
 
 - **The gallery is curated.** Only the Mercbot team adds entries, credited to the team or to
   creators the team invites. There's no "submit to the gallery" and no listing by users, because
@@ -754,6 +790,9 @@ any of the home's people and bots, the one reading rule replaces a group's own r
 brief alone and answers in the asking chat. Step 3 is closed by D-115: bots talk together on a Discuss card in a
 chat, with no bots-only threads and no company chart.*
 
+*Amended by D-124 (2026-11-23): a bot seated in the chat is mentioned, never asked privately, and bots answer each other
+in the chat, up to 5 replies in a row.*
+
 A feature designed here (D-18) on 2026-10-30. A bot can ask the home's Builder (Otto, say) for an
 app and use the result, and plan features in a group chat with the bot, the Builder and other
 people. Agreed order, one step at a time: **first "ask and wait"**, **then groups with several
@@ -784,6 +823,12 @@ we've seen how bots behave in the first two.
 the home's, and a bot has a computer of its own in each chat. "No internet and no installs" is superseded by D-126
 (2026-11-23): commands reach public internet addresses through Mercbot's gateway, and each still starts from the same
 clean toolbox.*
+
+*Amended by D-120 (2026-11-22): files are copied and moved between any places, with Copy to… and Move to… in each file's
+menu. Amended by D-121 (2026-11-22): one file browser serves the sidebar's Files, a room's details and a bot's card.
+Amended by D-183 (2026-12-01): a command run with `tables: true` exports, imports and changes many records
+(`mercbot-data`). Amended by D-184 (2026-12-01): each bot has a working folder, `/work`, in each chat, emptied when its
+job ends.*
 
 A feature designed here (D-18). Bots get a real command line, safely.
 
@@ -816,6 +861,9 @@ A feature designed here (D-18). Bots get a real command line, safely.
 
 *Amended by D-275 (2026-12-07): the history's sizes are the owner's, no longer the 1M window's: summarise past 80k
 tokens, keep at most 64 turns within 40k word for word, summarise first past 100k, cut at 120k.*
+
+*Amended by D-184 (2026-12-01): a reply whose turn left more than 3 files in the person's folders goes back once to tidy
+up.*
 
 The full account of the loop, every decision and the evaluations is in
 [docs/agent-loop.md](agent-loop.md); keep it current.
@@ -920,6 +968,9 @@ chosen; `computer-terminal`, where the desktop apps and Chrome stayed in bubblew
   - Chrome's site isolation stays on; turning it off for speed was rejected.
 
 ## D-50 — Bots' screenshots and saved browsers leave the database (2026-10-31)
+
+*Amended by D-91 (2026-11-18): bots' files, screenshots and saved browsers among them, are kept in an S3 bucket, with no
+JuiceFS volume.*
 
 Bots' screenshots must stop going into PostgreSQL, and it must be structurally impossible for them
 to end up anywhere but the shared files volume. Then browser profiles and cookies, the same way.
@@ -1145,6 +1196,9 @@ routine and what it has cost over time, with a screen as good as the rest of the
 
 ## D-57 — The state note goes last, and a routine reads only its own runs (2026-11-06)
 
+*Amended by D-113 (2026-11-22): the state note ends with the bot's memory: the home's notes, its digest of public chats
+and what's new since.*
+
 A simple routine cost far too much: patch it here and ticket JSKIT; and a routine shouldn't read
 the whole chat. A development bot's "HN top story headline" routine ran every 10 minutes and was
 $13.59 of the $16.87 recorded on development ($7.85 model, $5.74 Mercbot's own computer estimate).
@@ -1175,6 +1229,9 @@ stays the default. *Since D-72 DeepInfra is the economy kind of AI, with its own
   `tests/server/modelRouting.test.js` proves it.*
 
 ## D-59 — The model runs where each kind of work suits it (2026-11-06)
+
+*Amended by D-272 (2026-12-06): Mercbot keeps no list prices: a call costs what its provider reported, else its cost is
+unknown.*
 
 DeepInfra's slow mode suits batch work and DeepInfra or Together AI suit chats; app making can use
 DeepInfra too, since people expect to wait. Flex runs every routine.
@@ -1295,6 +1352,8 @@ above) still refuses, and links still never come from a Host header. Since 2026-
 and the vault stay the whole home's.*
 
 *Amended by D-138 (2026-11-27): owners and admins can make a table private.*
+
+*Amended by D-67 (2026-11-08): every app still on the earlier visitor rules moved to visitor access.*
 
 No private apps and no private data inside a home: everyone in it sees and changes everything. Public apps are the
 only security boundary, through a declared visitor allowlist that the server enforces and that defaults to nothing;
@@ -1549,6 +1608,8 @@ Every Vibe64 Publish builds in a fresh source folder, so Prepare installed every
 
 ## D-71 — A draft's preview works on practice data, and the Builder tries it (2026-11-11)
 
+*Amended by D-175 (2026-11-30): a tryout can be kept as a test of the app itself, replayed whenever the app changes.*
+
 Pressing Save in a fresh People app's preview saved nothing, which looked like a broken app: D-35's read-only draft
 previews looked like a bug. Decided 2026-11-11:
 - **Practice data:** a draft's preview reads and writes a practice copy of the records it uses, never the live ones.
@@ -1575,6 +1636,9 @@ previews looked like a bug. Decided 2026-11-11:
   what a button would do. There is no discard action for a draft today, so a copy left behind goes with the idle sweep.
 
 ## D-72 — Three kinds of AI, each from its own two settings (2026-11-11)
+
+*Amended by D-273 (2026-12-06): a picture is drawn at 1K, 2K or 4K and in the shape it's for, a poster 2:3, no longer
+always portrait 3:4.*
 
 Mercbot uses three kinds of AI, each with a type and an API key; the type selects the provider's layer, so a
 provider's own features can be added later; for now each kind supports only its one type. An unknown type stops
@@ -1612,6 +1676,9 @@ Standard is recorded once, as the call that answered (`aiFetch` records around D
 `createMeteredFetch`'s `send`). Proved by `tests/server/modelRouting.test.js`.*
 
 ## D-73 — What work uses is recorded with what it cost; no plans (2026-11-11, 2026-11-12, 2026-11-20)
+
+*Amended by D-269 (2026-12-06): a browser step's model call is recorded for the home, person and bot the step is for.
+Amended by D-272 (2026-12-06): a call's cost is what its provider reported, else unknown; Mercbot keeps no price list.*
 
 There are no plans. What work uses is recorded with what it cost at its providers: every AI call, a bot's computer for
 a day (since D-197 a chat's computer, counted for its leader) and the computation its commands use. D-56's design (docs/usage-tracking-design.md) is built, reworked on
@@ -2038,6 +2105,9 @@ field can't be filtered, sorted or grouped by. There is no other place a person 
 
 ## D-79 — Each bot template's check, and what its badge means (2026-11-12)
 
+*Amended by D-203 (2026-12-02): the end-to-end check plays first contact, and fails a bot whose greeting asks
+something.*
+
 How D-43's "tested once end to end, with an honest badge, re-tested when the app changes" is built:
 - **The check is one command:** `npm run check:templates [-- <slug> ...]`. For each template a new
   account adds the bot through Mercbot's routes, and an AI-played person (the economy kind) answers
@@ -2118,6 +2188,8 @@ as none, so every badge said "Not tested yet" and only the badge specs failed, f
 missing still reads as none.*
 
 ## D-80 — A home's files in Google Drive: one folder Mercbot makes, mounted like WebDAV (2026-11-12)
+
+*Amended by D-91 (2026-11-18): nothing mounts: a home's Drive is reached through rclone's remote control, with no FUSE.*
 
 Built on D-26 and D-42. Settings → Files offers a third place, **In Google Drive**, beside
 Mercbot's storage and the home's own WebDAV storage. As with those, the home's owners and admins choose (D-66).
@@ -2234,6 +2306,7 @@ many people; only the screens and routes for accounts, members, invitations and 
   out. Its first start makes the one person, `you@mercbot.localhost`, named after the computer's user, who runs the
   copy (`mercbot.copy-runners`, so they may choose a folder on its computer for a home's website, D-84). Their home is
   made the first time they open Mercbot, by JSKIT's own first visit as for anyone, not at the first start.
+  *Amended by D-295: the person makes their first home themselves, its web address first.*
 - **A key instead of a sign-in:** 32 random bytes as 64 hex characters in `<MERCBOT_DATA_DIR>/mercbot.key`, mode
   600, outside every release, made on the first start. A key file others may read, or one holding no key, stops the
   start, naming the fix. `mercbot open` writes a page only the person can read (`<MERCBOT_DATA_DIR>/open.html`) that
@@ -2287,6 +2360,10 @@ removal in account settings as soon as the person comes back, with no reload. A 
 initials. The Settings → General account row and group chats' cluster avatars still show initials (`docs/next.md`).
 
 ## D-83 — A test copy's AI is the stand-in model, never a real provider (2026-11-12)
+
+*Amended by D-118 (2026-11-22): a Preview's bots use the real AI of each kind whose key is set; a Test Preview, keeping
+no AI key, still runs on the stand-in. Amended by D-203 (2026-12-02): there are no setup interviews: the stand-in model
+plays a bot's first contact instead.*
 
 Decided: in a copy that isn't live, AI goes to Mercbot's stand-in model, never a real provider, and nothing in the
 product may silently depend on a real call failing. Until then the Test Preview gave each kind of AI its provider and a
@@ -2728,6 +2805,9 @@ first, and the toolbox and desktop programs are never made there"). *Added 2026-
 
 ## D-93 — Apps connected with a home's API credentials, and who each person is there: Sedna, reads only (2026-11-19)
 
+*Amended by D-112 (2026-11-22): Sedna's tools and actions run in any chat, as the asking person's own Sedna user, no
+longer only in their own chat.*
+
 Sedna (sedna.com), a shared email for shipping teams, has no sign-in for other apps and no connection point of its
 own: an admin of the Sedna organisation makes API credentials (a client ID and secret) on its API Credential Management
 page, and an app gets an hourly key for them by OAuth 2.0 client credentials at
@@ -2777,6 +2857,8 @@ it is the home's, not one person's, and what a bot reads depends on who asks.
   and the events feed's order and window aren't documented: the tools sort by time and read at most five pages.
 
 ## D-94 — Sedna's writes, as the person's own Sedna user, and routines on its events feed (2026-11-19)
+
+*Amended by D-112 (2026-11-22): Sedna's writes run in any chat, still as the asking person's own Sedna user.*
 
 D-93 connected Sedna for reading. Every write its public API (developers.sedna.com, 2019-01-01) offers now follows, each
 an ACTIONS entry (`packages/bots/src/server/sednaActions.js`) that goes through `approvals.decide` like every other
@@ -2862,6 +2944,10 @@ write, plus routines that work on the mail coming in. The owner asked for all of
   contact; templates' team relationships.
 
 ## D-95 — A bot's own instructions, in its Details panel and on a card the bot shows (2026-11-19)
+
+*Amended by D-98 (2026-11-20): a bot's own text is its additions, beside its template, and `change_instructions` became
+`change_additions`, with the same rules. Amended by D-112 (2026-11-22): `bots.instructions` is gone, and changing a
+bot's additions from a Private chat needs the card.*
 
 `bots.instructions` held a bot's always-on instructions only when it was added from a template (D-43), and nobody
 could change them: the help told people to say what they wanted in the chat instead. The owner asked on 19 November
@@ -3265,6 +3351,8 @@ instead of the conversation, so some leaked one way or the other.
 *Superseded by D-112 (2026-11-22): bots have no mode and a home no default for them; the welcome chat asks whether
 anyone else will use the home, and Me and other people makes the home's everyone chat.*
 
+*Amended by D-102 (2026-11-20): the home's Bots decide when to join in setting (gone since D-112 and D-115).*
+
 Amends D-36 (Mixed as every new bot's mode) and D-99 (its one-person rule). The owner's decision: a home used by a
 team should get Shared bots without setting each one, and a home used alone should not be asked about people it
 doesn't have.
@@ -3314,6 +3402,8 @@ doesn't have.
 
 *Superseded by D-112 (2026-11-22), which generalises it to a chat: a Public chat is archived for everyone by its maker
 or an owner or admin; a Private chat isn't archived, but hidden by each of its people for themselves.*
+
+*Amended by D-108 (2026-11-21): a whole bot can be archived, with a conversation's pause, line and rule for who may.*
 
 The owner's decision. A Shared bot gathers tabs that are done with, and a person's own You only can be in the way too,
 while deleting one would lose what was said there. So a conversation can be archived: hidden, with nothing running or
@@ -3426,6 +3516,8 @@ help only said how to name a new one. Its owners and admins can now change it.
 
 *Amended by D-112 (2026-11-22): the bots a team adds appear on the Team page and don't each open a chat; the welcome
 chat introduces them.*
+
+*Amended by D-117 (2026-11-22): "A ready-made team" is "A ready-made set".*
 
 The owner's decision: Mercbot pre-creates bots for a purpose. A team is a ready-made bundle of Mercbot's templates for
 one situation; since each home has its own database, Apps and files, a team mainly goes with a home of its own.
@@ -3548,6 +3640,9 @@ Mercbot then passes the opener's trail step to `leave()` in `useAppExit.js` inst
 `showLabel`, and the browser test adds that one Back after the close stays out of the app.
 
 ## D-107 — What a bot knows: Knowledge on its Details tab, short in mind, long searched first (2026-11-21)
+
+*Amended by D-272 (2026-12-06): what Knowledge adds to each message isn't known: Mercbot keeps no list prices to
+estimate it at.*
 
 The owner's decision: "an owner-editable 'What this bot knows' page on each bot … You could even paste large texts in
 it … This is to me the only real way to create 'experts'. I could dump a whole book to teach a specific robot something
@@ -3673,6 +3768,9 @@ the Builder are chosen in Settings.
 
 *Amended by D-112 (2026-11-22): Add bots lives on the Team page too; the bots it adds appear there and don't each open
 a chat, and New home no longer gives the home a default mode.*
+
+*Amended by D-117 (2026-11-22): "A ready-made team" is "A ready-made set". Amended by D-238 (2026-12-03): someone who
+has met Mercbot in another home gets a short welcome.*
 
 *The owner's decision of 21 November: yes to the design, all phases, with its recommendations. It amends D-98's New
 bot (Make a new template leaves it: a bot nothing fits is described, and its template written for it, while Change
@@ -3846,6 +3944,9 @@ should be "close", then a little "Back to Mercbot"". The owner said yes to this 
 
 ## D-111 — Every connected account is its home's (2026-11-21)
 
+*Amended by D-112 (2026-11-22): Sedna's tools run in any chat, as the asking person's own Sedna user. Amended by D-288
+(2026-12-07): an app on the general connector that signs in with a key may be each person's own.*
+
 The owner, reversing D-110's Just me / Everyone switch before release: "every connection is public by definition", and
 "there are NO private connectors anymore. Every connector is public." This supersedes D-37's split of connected
 accounts into a person's own and the home's, and D-110's switch.
@@ -3930,6 +4031,12 @@ accounts into a person's own and the home's, and D-110's switch.
 ## D-112 — Chats are the core: members, Public and Private chats (2026-11-22)
 
 *Amended by D-294 (2026-12-12): every home has its everyone chat from its first welcome; the welcome no longer asks whether anyone else will use the home.*
+
+*Amended by D-125 (2026-11-23): opening a faded public room joins it, and Leave room is in the header. Amended by D-135
+(2026-11-25): pinned chats are one line, and the everyone chat is Rooms' first row. Amended by D-155 (2026-11-29): the
+status line says the step the bot's run is on, to everyone in the chat. Amended by D-237 (2026-12-03): Invite opens
+after any new room, Public or Private. Amended by D-238 (2026-12-03): someone who has met Mercbot in another home gets a
+short welcome.*
 
 *Supersedes D-36's three modes, home notebook and per-person conversations, D-46's groups (it keeps "bots aren't
 permission" and the request limits), D-99, D-100, D-101 (generalised to archiving a chat) and D-102 (bots joining in
@@ -4112,6 +4219,7 @@ alone; New chat is New room. Rooms, an app's Builder chat and the everyone chat 
   document in the chat's folder named for its job ("Competitor watch notes"), read before every piece of work, routine
   runs included, in place of memories saved with `remember`: it belongs to the chat, anyone who can open the chat can
   read and correct it, and it survives the chat's summary. The group-chats skill is Chats with others.
+  *Amended by D-305 (2026-12-14): notes are the bot's own, kept with remember and forget, never a file.*
 
 ### Choices made for the owner, by the plan's recommendation
 
@@ -4189,6 +4297,10 @@ are never read on the way). Proof: `tests/server/typingClosesCard.integration.te
 first.*
 
 ## D-113 — Bots remember their public chats; private chats are one-way glass (2026-11-22)
+
+*Amended by D-122 (2026-11-23): every bot's instructions carry Mercbot's Apps rules, after its template and additions.
+Amended by D-274 (2026-12-06): what a bot is (its name, template, additions and knowledge) comes after the shared tools,
+so a template's bots share one cached start in every home.*
 
 *Phase B2 of the rebuild, on D-112. It records the owner's D9 and D10 and the prompt's layout, and completes D-112's
 replacement of D-36's notebook and memories: what a bot remembers is the home's public chats and the home's notes,
@@ -4381,6 +4493,9 @@ What people do in chats with other people, beside what the bots do there:
 
 ## D-115 — Bots join in and discuss (2026-11-22)
 
+*Amended by D-272 (2026-12-06): a discussion's cost isn't known before it runs, so it has no cost limit, only its
+rounds.*
+
 B4 of the chats rebuild (D-112): bots together in one chat. It supersedes what D-112 left of D-102 (its judging call
 moves to chats, off by default) and closes D-46 step 3: bots talk together in a chat its people can read, on a card a
 person runs, so there are no bots-only threads and no company chart. Bots still aren't permission: a discussion only
@@ -4481,6 +4596,8 @@ talks, and approvals stay with people.
 
 ## D-116 — A Preview keeps a payment provider's test-mode key (2026-11-22)
 
+*Amended by D-118 (2026-11-22): a Preview keeps its AI keys too, so its bots use the real AI.*
+
 Amends D-83. A Preview and a Test Preview empty every setting shaped like an outside service's credential
 (`withoutCredentials`, `tools/previewAi.mjs`), so a copy built on Mercbot that takes payments had none in its Preview:
 its payments were off there and couldn't be tried, even with only a test-mode key in the development settings. The
@@ -4501,6 +4618,10 @@ end to end.
   credential emptied as before).
 
 ## D-117 — Rooms, People and Bots (2026-11-22)
+
+*Amended by D-121 (2026-11-22): People and Bots show every entry up to 7, and each bot row its template's tag. Amended
+by D-125 (2026-11-23): opening a faded public room joins it, and Leave room is in the header. Amended by D-135
+(2026-11-25): pinned chats are one line, and the everyone chat is Rooms' first row.*
 
 *Amends D-112's "Public by default" (chats with a bot are Private) and its Team page, which goes; D-105 and D-109's
 "A ready-made team" is "A ready-made set".*
@@ -4596,6 +4717,8 @@ Decided:
 
 ## D-120 — Copy to… and Move to… between any places (2026-11-22)
 
+*Amended by D-121 (2026-11-22): one file browser, with one picker for Copy to… and Move to… in each file's menu.*
+
 Amends D13, D-21 and D-47. Files sat in three kinds of place (a chat's, a bot's, the home's), and moving was possible
 only between the folders the screen at hand showed; a bot in a private chat could only ask to share a file wider.
 
@@ -4677,6 +4800,11 @@ chooses Private (D-112's D15); a room a bot proposes with start_room is Private 
 says which ("Start the private room …"), so the person's yes is to that kind. The Blueprint says both.*
 
 ## D-123 — One close for the whole apps area (2026-11-23)
+
+*Amended by D-158 (2026-11-29): an app's X goes back one level, to App Center or the chat it was opened from. Amended by
+D-185 (2026-12-01): apps stay open with the chats, in a bar of open apps. Amended by D-202 (2026-12-02): an app opens on
+its own screen with its icon in a bar of open apps, and its close says "Back to chats", keeping it in the bar. Amended
+by D-207 (2026-12-02): App Center is BotApp Center.*
 
 Amends D-106. The owner, after opening the Cats app's draft preview from Apps and moving between its screens (Cats,
 then Next due): its X ("Back to Apps") went to Apps; Apps' arrow went back into the app at Next due; X again went to
@@ -4983,6 +5111,10 @@ Decided:
 
 ## D-129 — Every bot reads every message and replies when useful (2026-11-24)
 
+*Amended by D-174 (2026-12-01): in a chat whose bots don't join in, a bot that replied to a person in the last 30
+minutes decides on every message; the others sleep until called. Amended by D-193 (2026-12-01): a message that calls a
+bot is for that bot alone.*
+
 A bot ran a questionnaire in a room with several people; a person answered its question without naming it, and
 nothing replied until they named the bot. The owner: "I want the bots to read EVERY message, and only not-respond if
 they have nothing to say. If they have something useful to say, they can and should say something and see if it
@@ -5046,6 +5178,9 @@ one, or a routine they said yes to does; its notes document stays the one except
 *Amended by D-277 (2026-12-07, the owner): Calendar, with its bot Planner, is a starter app too, added the same way
 (`app_settings.sample_calendar_at`), and to a home that had its starter apps before, at its next open, unless it has or
 removed one.*
+
+*Amended by D-169 (2026-11-30): a template's update may fill and copy records in the home's tables through its
+`upgrades`.*
 
 Bots kept their records in spreadsheets and documents: 34 of the 48 bot templates told the bot to make one, so a home
 filled with files nobody could search, link or keep up to date. The owner: bots must not make spreadsheets of data but
@@ -5267,6 +5402,11 @@ at the top of the shell that comes back an hour after it's put away, until they'
 **Do not remind me about notifications being off** (per device, under this device's switch in Settings). An iPhone or
 iPad not on the Home Screen is told to add it; a browser that refused them is told how to allow them.*
 
+*Amended by D-160 (2026-11-29): the service worker keeps only the built files the server marks immutable. Amended by
+D-262 (2026-12-04): web push (`push.js`, its routes and its two tables) moved onto JSKIT's push-core and push-web.
+Amended by D-287 (2026-12-07): the install guide says Install app, never Create shortcut, and the splash shows from the
+first paint.*
+
 Mercbot is an installable web app on every phone, tablet and computer, from its own address: no app store, nothing
 separate to build or publish. Installed, it opens from its icon in its own window, shows notifications when a bot has
 news, and takes what other apps share into it.
@@ -5373,6 +5513,9 @@ another home's tasks queued once it has paused wait one runner turn at most. Als
 ## D-135 — Pinned chats are one line, and the everyone chat is Rooms' first row (2026-11-25)
 
 *Amended by D-294 (2026-12-12): the everyone chat is made with every home's first welcome, not by Me and other people.*
+
+*Amended by D-189 (2026-12-01): pinned chats are rows at the top of the list, not chips. Amended by D-207 (2026-12-02):
+a pinned room sits in Rooms, under the everyone chat, no longer among the pinned chats at the top.*
 
 *Amends D-112's pinned tiles and D-117's "under the pinned tiles"; O9's everyone chat stays pinned for everyone.*
 
@@ -5557,6 +5700,9 @@ queries and the rules on its saves reach it no further than the chat may; direct
 
 ## D-139 — Scripts belong to an app's draft (2026-11-27)
 
+*Amended by D-175 (2026-11-30): an app's tests are part of its definition, so Publish copies them, and Publish is
+refused while one fails.*
+
 Until now a saved script was live at once, so a change to one in use reached everyone before anyone tried it. Now a
 script goes through Draft → Publish like a screen.
 
@@ -5623,6 +5769,9 @@ and `tests/server/appsExpensesTemplate.integration.test.js`.*
 ## D-141 — A big template catalogue, pictures that fit, and one shared list table (2026-11-28)
 
 *Amended by D-293 (2026-12-12): a template picked from Get BotApps is published at once, no longer a draft.*
+
+*Amended by D-162 (2026-11-29): nothing updates by itself: an app takes its template's new version only when an owner or
+admin presses Update.*
 
 The owner: every app tile showed the same person or star, there were only eight templates, and they asked for a
 catalogue for four kinds of use (corporate, small business, family, personal) with a filter, pictures that fit each
@@ -5961,6 +6110,9 @@ fixed before it opens, an answer checked and explained, its quiz) and the templa
 
 *Amended 2026-12-07 (D-35's amendment that day): the sidebar's Apps section lists the home's pins, then its other live apps and the apps whose bot the person talks to, in BotApp Center's order (no longer the newest chat first); an app chat's row keeps its unread dot and opens with its chat when that has news.*
 
+*Amended by D-185 (2026-12-01): an app from the sidebar's Apps opens with the chats, with its chat only when that has
+news.*
+
 The owner: every app gets a bot you can talk to from inside it, "absolutely very easy to instruct with basic prompts
 CAREFULLY avoiding busting the cache", "aware, EASILY, of what page the app has open … SPECTACULAR: to the text in the
 textboxes", "FULLY aware about EVERYTHING about the app … created automatically by mercbot, like pre-packaged and always
@@ -6147,6 +6299,9 @@ rule. The nine menus without it took it.
 
 *Amended 2026-12-07 (D-35's amendment that day): the section is the home's apps for everyone in it, its pins (the home's, which its owners and admins change) then its other live apps, past seven "N more"; its + only for those who may install apps.*
 
+*Amended by D-158 (2026-11-29): App Center and Home files are full-width rows under the top row, no longer small buttons
+beside the home's name.*
+
 *Amends D-35's pinned apps beside the header's Apps button.*
 
 The owner: pinned apps should show as a list above People, with their pictures and names, giving the home's name more
@@ -6301,6 +6456,9 @@ someone who didn't ask shows the step, then the next as it changes, with screens
 
 ## D-156 — A person carrying on with a bot is answered by it, decided in code (2026-11-29)
 
+*Amended by D-174 (2026-12-01): in a chat whose bots don't join in, a bot that replied to a person in the last 30
+minutes keeps listening; the others sleep until called.*
+
 *Amends D-129 and R3. The owner: "I am in a room, I am talking to a bot, and after the third reply, it stops
 answering… I am the human and I am obviously engaged". And: "You might end up in a room with 4 bots, all answering —
 and sometimes to each other."*
@@ -6365,6 +6523,10 @@ shell below it, with no banner; the browser's sheet, then gone once installed; t
 nothing; none installed; on an iPhone the Home Screen guide, and none opened from the Home Screen; none on a computer).
 
 ## D-158 — App Center, Create an app, and a close that goes back one level (2026-11-29)
+
+*Amended by D-202 (2026-12-02): an app opens on its own screen with its icon in a bar of open apps, and App Center's
+tabs are My apps, Get apps and My data among others. Amended by D-207 (2026-12-02): App Center is BotApp Center, its
+tabs My BotApps and Get BotApps.*
 
 Amends D-123 and D-151. The owner, on a phone: from the drawer to Apps, then an app, its X went past Apps to the chat:
 "The user is confused as he expected to go to 'Apps'". Apps "must be WAY more visible, it's a CENTRAL part of
@@ -6545,6 +6707,9 @@ person's to choose:
   version; Study's (a fork) Explore the differences opened its Builder chat with the request ready.
 
 ## D-163 — Ask the app's bot first, a way back to its chat, Back that asks, and a Shopping list that is its list (2026-11-29)
+
+*Amended by D-247 (2026-12-03): a lesson holds several pictures, each its own record, added from Change this lesson →
+Pictures.*
 
 The owner, trying Study and the Shopping list on a phone.
 - **Ask <bot> is the bar's one filled button** (`AppFrame.vue` `app-frame__ask`, tonal while the chat is open, its avatar
@@ -6818,6 +6983,8 @@ thing's last purchase in the Kitchen (D-171), its earlier ones used up, as the u
 
 *Amended by D-292 (2026-12-12): the shell's Up gives the screen returned to its values back, not only its scroll.*
 
+*Amended by D-279 (2026-12-07): an app's list items, chips and options wrap, never truncate.*
+
 The owner, on the Shopping template's Settings > Items > an item: one long page with an edit form (Save and "← Items"
 inside it), a table of the item's shops with Edit and Remove on each row, an add form, and a Bought table. "we don't
 WANT big monster pages like these that include an edit form, an editable list, and an adding form, all cobbled up
@@ -6918,6 +7085,9 @@ and `tests/client/appIcons.vitest.js` (every icon the save check takes is drawn)
 
 *Amended by D-244 (2026-12-03): a second view of the same records is a tab or a pane of one destination.*
 
+*Amended by D-173 (2026-11-30): `navigation.style` is refused, no longer accepted and ignored, as are more than 5
+everyday navigation items and a label over 12 characters.*
+
 The owner, on 29 Nov, looking at the Shopping app: "Shouldn't "List" and "Shop run" be at the bottom on phones, and on
 the left as a menu in larger screens? Isn't that what Material 3 masterclass apps do? What should actually happen with
 "Settings"? Neither is selected right? And isn't their selection supposed to be more evident? I keep on asking for these
@@ -6997,6 +7167,9 @@ in 20 px steps at 700, 915 and 1100 px high, an app and a chat on show: one bott
 nothing wider than the window or the app's frame).*
 
 ## D-169 — An app's records move with its template's new versions; the Builder takes over an update that fails (2026-11-30)
+
+*Amended by D-175 (2026-11-30): an update whose new version's tests fail doesn't fit: the app is unchanged and still
+follows its template.*
 
 Amends D-130, D-162 and D-122. The owner, on template updates: "check that when upgrading an app by hand the bot gets
 data guidance. But when updating an app automatically, we MUST provide some kind of way to migrate the data, otherwise
@@ -7145,6 +7318,9 @@ app_data_upgrade takes no such step (it changes a field's checks with field_chec
 takes the product's, its minimum kept), each seen to fail first.*
 
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
+
+*Amended by D-173 (2026-11-30): the save check refuses more, each with what to do instead: a table used as a list, a
+headline as a screen's first part, a list or table without `empty` words.*
 
 The owner wants an app's screens to be a Material 3 masterclass, with Shopping the reference. An independent audit of
 Shopping found: at 1400 px every screen was one 712 px column on the left, 42% of the canvas empty; at 390 px the tick's
@@ -7431,6 +7607,8 @@ run).
 
 ## D-173 — Rails for what a cheap model builds: an amendment to D-170 and D-168 (2026-11-30)
 
+*Amended by D-176 (2026-11-30): a list item's button that runs a script that writes needs its `undo`, or is refused.*
+
 The Builder, on a cheap model (DeepSeek V4.1 Flash), built a shopping app from plain requests. It worked, and it fell short
 of the reference template (`shopping_list.json`): every screen a table with a "Got it" button, a headline repeating the
 screen's name, seven navigation items with labels such as "Where things are", `navigation.style` set to "rail", lists
@@ -7470,6 +7648,8 @@ Proved by `tests/server/appsMaterialRules.test.js` (each refusal and what it lea
 `tests/server/botGoals.integration.test.js` (a question waiting for its pick, and the pick reaching the Builder).
 
 ## D-174 — A bot that's called keeps listening for 30 minutes, then sleeps (2026-12-01)
+
+*Amended by D-193 (2026-12-01): a message that calls one bot is for that bot alone: the others stay out, awake or not.*
 
 *Amends D-129 and D-156 for a chat whose bots don't join in. The owner: "for 30 minutes, it will be as if the switch is
 on … Use the exact same system for 30 minutes if they are talked to. If possible, make them look 'asleep' while they
@@ -7601,6 +7781,8 @@ Proved by `tests/server/appsRails.test.js` (the refusal and what it leaves alone
 ## D-177 — A library of ready-made pieces; the first shows a table's records in one of nine kinds (2026-11-30)
 
 *Amended by D-243 (2026-12-03): a ready-made app's status is a tone; a named colour only for a category its row names.*
+
+*Amended by D-239 (2026-12-03): a record's page takes 4 actions of its own, not 3.*
 
 **Context.** The owner, after AppSheet's view types: an app's screens stay free to compose, as they are ("I want to leave
 people freedom"), "but in terms of 'showing data', have several 'types of list'", and "the unified ui would be just a
@@ -8973,6 +9155,11 @@ address included (`mercbot.publish-check`): 403 `apps_webhook_refused`, "This we
 after the address is found and before anything of the call is read or kept.*
 
 ## D-214 — The Calendar app: your events and your Google calendars, changed in Google first (2026-12-02)
+
+*Amended by D-215 (2026-12-02): the Calendar app keeps a Google calendar in sync, both ways. Amended by D-217
+(2026-12-02): it works on real calendars a share at a time, within a script's record and Google call limits. Amended by
+D-250 (2026-12-04): it works on the calendar layer (D-246), Google and Outlook calendars alike.*
+
 *The owner, 2 Dec 2026: "each event could have an ID and be managed by an external calendar (e.g. Google). Or I could
 just add my own events locally. When I change a linked event, the linked calendar changes too (if that fails, our move
 fails too) … Every record we keep, we ADD our own information thanks to 1:1 rel."*
@@ -8992,6 +9179,10 @@ Proved by the template's own script tests (a connected app's refusal in a test, 
 real call throws it), `appsCalendarTemplate.integration.test.js` and the template checks.
 
 ## D-215 — The Calendar app keeps a Google calendar in sync, both ways (2026-12-02)
+
+*Amended by D-217 (2026-12-02): it works on real calendars a share at a time, within a script's record and Google call
+limits. Amended by D-250 (2026-12-04): it works on the calendar layer (D-246), Google and Outlook calendars alike.*
+
 *Amends D-214, from the same request: "Gmail could listen to events and move events accordingly."*
 
 - **Google's sync calls, for apps' scripts:** the Calendar tool's `calendar_info` gains `changes` (what changed since
@@ -9015,6 +9206,10 @@ to it lands there; notices on one channel sync once a batch) and the template's 
 for the owner to try on Staging.
 
 ## D-216 — BotApps from their own repository, checked, without a redeploy (2026-12-02)
+
+*Amended by D-217 (2026-12-02): one server reads the BotApps repository, its refresh claimed through
+`app_catalogue_claims`.*
+
 *The owner, 2 Dec 2026: "Move botapps to an external repository, where updating the botapps doesn't mean
 redeployment … A separate repository, checked etc."*
 
@@ -9044,6 +9239,11 @@ Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a t
 *Amended by D-221 (2026-12-03): apps are read one at a time when opened, with no timer, claim or stored catalogue; Update all updates every app that isn't a fork.*
 
 ## D-217 — The Calendar app works on real calendars a share at a time; one server reads the BotApps repository (2026-12-02)
+
+*Amended by D-219 (2026-12-02): the sync reads a page's links at once, and two syncs of one calendar never meet. Amended
+by D-221 (2026-12-03): no server reads the repository on a timer: each app is checked against it when it's opened, one
+at a time. Amended by D-250 (2026-12-04): it works on the calendar layer (D-246), Google and Outlook calendars alike.*
+
 *Amends D-214, D-215 and D-216, from the re-review of the owner's night work (each finding took its recommended answer,
 by the owner's standing rule).*
 
@@ -9124,6 +9324,9 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
   person's record the first time).
 
 ## D-219 — The Calendar app's sync reads a page's links at once, and two syncs of one calendar never meet (2026-12-02)
+
+*Amended by D-250 (2026-12-04): it works on the calendar layer (D-246), Google and Outlook calendars alike.*
+
 *Amends D-217, from the Data pass.*
 
 - **One read a page.** `syncOne` reads a page's links in one call (`external_id in params.ids`, at most 50) and finds
@@ -9181,6 +9384,9 @@ desk installed in June. Its stories and posts now say "launch day", "open day" a
 `appsPublishingDesk.test.js`, seen to fail first.*
 
 ## D-221 — BotApps checked when they're opened, one at a time, and Update all (2026-12-03)
+
+*Amended by D-248 (2026-12-03): Check for updates asks the repository again at once.*
+
 *Amends D-216 and D-217. The owner, 3 Dec 2026: the timer, the one server claiming it and the stored catalogue were far
 more than needed; "the server … asks the github server whether that particular app has a new version … when the app is
 launched", and "update all — but work the right way".*
@@ -9622,6 +9828,9 @@ path changes, never the product: no new permission, rule, limit or stored data.
 
 ## D-238 — A new home's welcome is short for someone who has met Mercbot, and greets before it answers (2026-12-03)
 
+*Amended by D-294 (2026-12-12): the welcome no longer asks whether anyone else will use the home: every home has its
+everyone chat from the start.*
+
 Amends the welcome chat's script (D-10, D-109, D-112). The User experience pass's walks: a person making a second home
 went through the whole script again (naming the main bot, how bots work, the Gmail card) as on their first day; and
 someone who asked for something in a new welcome chat's first seconds got the bot's answer before its hello, with the
@@ -9657,6 +9866,8 @@ recommended answer.
   `tests/server/appsTemplatesAnswers.test.js` ("Customer orders: a shipped order is marked as delivered from its page").
 
 ## D-240 — What the walks found people missing is named, shown or said where they look (2026-12-03)
+
+*Amended by D-306 (2026-12-14): Notifications is a section of Your account, no longer of Settings.*
 
 The User experience pass's BEFORE walks, built as follow-ups (group FB, part 2). Each settled by the person's standing
 rule's recommended answer; the path changes, never the product: no new permission, rule, limit or stored data.
@@ -10100,6 +10311,10 @@ paths read in the same moment: 3 pictures in one request, 120 in two") and `time
 first.*
 
 ## D-252 — Layer tables: the home's events and contacts are kept by their layer, and its fields are locked (2026-12-04)
+
+*Amended by D-253 (2026-12-04): a linked event changed anywhere changes in its calendar first, the lock still refusing
+anything that comes round.*
+
 *The owner, 4 Dec 2026: "we create a way so that the layers *automatically* sync up with a table... an app should 'know'
 that a table is linked up with a layer... The CRM module would use that table as the base one and extend it as it sees
 fit -- the only requirement is that it doesn't delete or rename the fields handled by the layer... And they should be
@@ -10608,6 +10823,9 @@ address books it isn't keeping yet (`layer_homes`, D-254's `adoptDue`), a claim 
 like the links' own: 80 statements an idle minute, not 77. A fixed cost a minute that doesn't grow with the homes.*
 
 ## D-262 — Notifications through JSKIT's push-core and push-web (2026-12-04)
+
+*Amended by D-306 (2026-12-14): Notifications is a section of Your account, no longer of Settings.*
+
 *Amends D-133. Mercbot's own web push (`packages/account/src/server/push.js`, its routes and its two tables) moves onto
 JSKIT's push-core and push-web (0.1.6 with JSKIT 0.2.157), which send to browsers and to phones' own notifications
 (Apple's APNs, Google's FCM) alike. What people see doesn't change.*
@@ -11032,6 +11250,8 @@ and bot; a model call with no step under way refused, nothing sent or recorded) 
 (a forwarded operation runs for all of whom its work was for; one from no one's work for no one).
 
 ## D-270 — Every kind of chat of a bot sends the same start: instructions, then shared tools (2026-12-06)
+
+*Amended by D-274 (2026-12-06): what the bot is comes after the shared tools, in Mercbot's notes.*
 
 *Amends D-147 (where the app's part goes) and D-113's layout (R5).*
 

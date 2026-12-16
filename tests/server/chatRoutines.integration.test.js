@@ -178,6 +178,19 @@ test("a routine's line in the chat says when it runs, after its name", async (co
   assert.deepEqual([paused.body.text, paused.body.name], ["Created routine, paused", "Later"]);
 });
 
+test("a routine isn't renamed to the name of another of the bot's routines in the chat, in any case; to its own in another case it is", async (context) => {
+  const { anna, menu, askedBy } = await kitchen(context);
+  await ACTIONS.create_routine.run(askedBy(anna), { name: "Daily plan", schedule: "Every day at 9:00 (UTC)", cron: "0 9 * * *", timezone: "UTC", instructions: "Plan." });
+  const renamed = await ACTIONS.update_routine.run(askedBy(anna), { routine: "Weekly menu", name: "DAILY PLAN" });
+  assert.deepEqual([renamed.body.text, renamed.body.detail], [
+    "There's already a routine called \"DAILY PLAN\" here, so \"Weekly menu\" keeps its name.",
+    "There's already a routine called \"DAILY PLAN\" here, so \"Weekly menu\" keeps its name. Nothing was changed."
+  ]);
+  assert.equal((await knex("bot_routines").where({ id: menu }).first("name")).name, "Weekly menu");
+  assert.equal((await ACTIONS.update_routine.run(askedBy(anna), { routine: "Weekly menu", name: "WEEKLY MENU" })).body.text, "Updated routine");
+  assert.equal((await knex("bot_routines").where({ id: menu }).first("name")).name, "WEEKLY MENU");
+});
+
 test("two routines of one name set up at once for a bot in a chat make one, and the second is refused plainly", async (context) => {
   const { anna, chef, kitchenChat, askedBy } = await kitchen(context);
   const chatBotId = kitchenChat.chatBotIds.get(chef);

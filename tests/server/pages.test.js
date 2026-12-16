@@ -281,7 +281,7 @@ test("saving a page asks where the home keeps its files as often with 30 of its 
   const few = await asks(3);
   const many = await asks(30);
   assert.equal(many, few, `with 3 of each ${few} asks, with 30 ${many}`);
-  assert.equal(few, 2, "once for the page's folder and once for the files it names");
+  assert.equal(few, 3, "once for the page's folder, once for the files it names, and once for the folder its copies are written in");
 });
 
 // A standalone copy (GET …/pages/copy, anyone in the home) puts the page's style sheets inside it, and theirs inside

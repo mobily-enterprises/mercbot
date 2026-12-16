@@ -209,6 +209,13 @@ What these waited for has happened, so nothing stops them now.
 
 ## 5. Known gaps and bugs
 
+- [ ] **A push from a working copy reads each file by its path** (`syncedTree.js` `pushNow`, `remote.upload(local(rel))`):
+  writes, moves, removals and pulls act through the folder opened and checked (`fileStore.js` `openFolderIn`), but a push
+  walks the folder, then reads each file by its path, so a bot's command swapping a folder for a link between the two
+  could send another home's file to this home's storage. A home's own storage hands rclone a path, which a
+  `/proc/self/fd` path can't be. Recommended: open each file without following a link through its folder opened and
+  checked, and send what was opened (a copy in the tree's temporary folder for rclone). Likewise a move across disks
+  (`fileCopies.js` `carry`, EXDEV) removes the source folder with `fs.rm` by a path below the folder it opened.
 - [ ] **A sandbox's memory limit is what gVisor counts** (D-77 Measured, `packages/files/src/server/gvisor.js`
   `sandboxMemory`): with Claude Code waiting, gVisor counted 437 MiB while its memory file held 818 MiB of the host's
   memory, so a sandbox at its 3 GB limit can hold more than 3 GB. Recommended: measure the gap during a real run, and
@@ -237,7 +244,7 @@ What these waited for has happened, so nothing stops them now.
   without it. A sleeping computer's x11vnc, ended with its display, is no longer taken for a stop: it was logged
   (`stopped (code 2): caught signal: 15`), started again on the display already gone (`didn't start again`, with
   x11vnc's can't-open-display text), and the computer put away a second time with "The screen connection stopped.".
-- [ ] **A fresh toolbox has no mount points, and a sandbox user can't make them** (D-51,
+- [x] **A fresh toolbox has no mount points, and a sandbox user can't make them** (D-51,
   `scripts/build-toolbox.sh`, `scripts/setup-sandbox-user.sh`): gVisor's gofer makes each missing mount point
   (`/files/mine`, `/runs`, `/io`, `/profile`, `/gateway`, `/opt/coding`, ...) in the toolbox itself the first time a
   sandbox needs it. The server's own user can; with `MERCBOT_SANDBOX_USER` the toolbox is only readable by that
@@ -245,6 +252,10 @@ What these waited for has happened, so nothing stops them now.
   permission denied", seen on a test host with a root-owned toolbox, 2026-11-12). A copy on Vibe64 doesn't use a
   sandbox user (D-68). Recommended: `build-toolbox.sh` makes them (with a `REVISION` change), before a sandbox user
   is set up anywhere. Coding sandboxes never put a project's name there (D-77).
+  Done: every toolbox has the sandboxes' mount points (`TOOLBOX_MOUNT_POINTS` in `packages/files/src/server/gvisor.js`):
+  `scripts/build-toolbox.sh` makes them in a toolbox it builds and in one it already has
+  (`scripts/toolbox-mount-points.mjs`), and before a sandbox starts the server makes any it lacks
+  (`ensureMountPoints`), or, in a toolbox it may not write, refuses the sandbox naming the command its owner runs.
 - [ ] **A coding run refused while the home's files move, or while its Google Drive needs signing in again, names
   no reason** (D-77 on D-80; found landing the coding sandbox, 2026-11-12): its folder is for writing, so the store
   refuses it then (`store.existingFolder`, `tests/server/files.test.js`), as D-80 has a computer woken meanwhile go
@@ -300,9 +311,10 @@ What these waited for has happened, so nothing stops them now.
     and new-bot specs turn it on (`tests/e2e/harness.ts`);
   - [x] other bot routes still pass a model's own HTTP status (401, 429, 5xx) through to the page.
 - [ ] **From the 2026-11-12 check of those fixes** (low severity):
-  - [ ] a teaching recording that fails leaves the bot's row in the list saying "Putting it together" until
-    the page is reloaded: `setWork(botId, "")` clears the status line but not the row's preview
-    (`src/components/mercbot/useBotWork.js`, `useLiveView.js`);
+  - [ ] a teaching recording that fails leaves the chat's row in the list saying "Putting it together" until
+    the page is reloaded: `setWork(chatId, "")` clears the status line but not the row's preview, which it
+    changes only for a status with words (`src/components/mercbot/useChatWork.js`; `useLiveView.js`
+    `finishTeaching`);
   - [ ] every AI SDK error counts as the provider's failure (502 `bots_model_failed`), Mercbot's own
     mistakes in a request too (a prompt or tool schema the SDK refuses), and is logged with its message
     only, no stack (`packages/bots/src/server/modelFailures.js`);
@@ -319,7 +331,9 @@ What these waited for has happened, so nothing stops them now.
     - [ ] a write that passed this server's "already copied" check just before another server reset,
       published or swept the copy lands under the dropped copy's tenant; those records have no
       `any_resource_configs` row, so the sweep never finds them (storage only, a narrow window);
-    - [ ] each server's list of tables already copied (`copiedHere`) grows for the life of the process;
+    - [x] each server's list of tables already copied (`copiedHere`) grows for the life of the process. Gone:
+      the tables a copy holds are its row's (`app_practices.copied`), read for each call and kept on that call's
+      own practice, never on the server (`practice.js` `practiceOf`);
     - [ ] what the Builder saves with `app_try` doesn't refresh a preview that is already open (practice
       writes send no `apps-data` notice); it shows on the next load or screen change;
     - [ ] a view placed in a draft's screen still reads the live records;
@@ -342,7 +356,8 @@ What these waited for has happened, so nothing stops them now.
   and the stacked faces of a chat with several people still show the person's initials when they have a picture
   (`MercbotSettingsGeneral.vue`, `shellInitials.js`). Show it there too?
   - [ ] JSKIT's account page doesn't follow a new picture until a reload (found 2026-11-12, tried in a test copy
-    at 1280 then 390 px): after uploading one, going Up to the home and opening Account details again, Profile
+    at 1280 then 390 px): after uploading one, going Up to the home and opening Account details (since D-306 Your
+    account) again, Profile
     shows the default silhouette and no **Remove avatar**, though each `GET /api/settings` it made answered
     `hasUploadedAvatar: true`; a reload shows the picture. The sidebar's button shows it all along. JSKIT's
     account settings runtime (users-web) owns that page's state.

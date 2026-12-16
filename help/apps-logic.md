@@ -44,13 +44,13 @@ Scripts follow the home's time zone too: their today's date is the home's, and s
 |---|---|---|
 | **Button** | Runs when someone presses a button. It can read and change records, then show a message, open a screen or open a dialog. | "Promote to customer" that updates a contact and its deals |
 | **Screen data** | Supplies a screen with data that a filter can't express, for tables, totals, charts or single values. | A top-ten list of leads, scored across several tables |
-| **Rule on saving** | Runs before records of a table are added or changed, whoever makes the change. It can refuse the save with a reason, or fill in fields. | "End date must be after start date" |
+| **Rule on saving** | Runs before records of a table are added or changed, whoever makes the change, and, when the Builder asks for it, before one is put away. It can refuse the save or the putting away with a reason, or fill in fields of a record being saved. | "End date must be after start date" |
 | **Formula function** | A small calculation the app's formulas can use by name. | Adding VAT to an amount |
 | **Job** | Runs every 15 minutes, every hour, every day (or only on chosen weekdays), every week or every month (on a day such as the 1st, or the last day) at a set time, or when a table's records change, without waking a bot. | Each morning, mark overdue invoices |
 
 A rule on saving knows who is making the change and their role in the home (owner, admin or member), or that it's a bot or a script. So an expense app can refuse anyone approving their own claim, and let only owners and admins approve. A button's or a job's script can ask the same about the person pressing the button or the job's person.
 
-A rule on saving applies to every change to its table: from any app's screens, My data, imports, bots and other scripts. So one rule protects the table everywhere.
+A rule on saving applies to every change to its table: from any app's screens, My data, imports, bots and other scripts. So one rule protects the table everywhere. A rule that also runs as a record is put away, one at a time or many at once, can stop that too: in Expense claims, once a claim is approved or paid, only the home's owners and admins can put one of its items away.
 
 ## How the Builder writes a script
 
@@ -65,7 +65,7 @@ A rule on saving applies to every change to its table: from any app's screens, M
 Open an app's details and choose **Logic**. Each script is listed with:
 
 - a plain-language summary of what it does
-- its kind, its short name, when it runs (for example "Before Leave requests records are added or changed", or "Every day at 07:30 (Europe/London)") and its version
+- its kind, its short name, when it runs (for example "Before Leave requests records are added or changed", "…added or changed or put away" for a rule that also runs as a record is put away, or "Every day at 07:30 (Europe/London)") and its version
 - an **Off** chip if it's switched off, or a **Failing** chip if its last run failed
 
 Open a script to see three views:

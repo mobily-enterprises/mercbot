@@ -159,3 +159,22 @@ test("installed with its sample, the Kitchen rings Bananas and Milk, and Bananas
   const [result] = await runTests({ ...scriptOf("kitchen"), tests: [{ name: "the sample", input: { only: "screen" }, today: sampleDay, records, expect }] }, tables);
   assert.deepEqual(result, { name: "the sample", passed: true });
 });
+
+// An item's page reads its own things as the Kitchen reads them all: past its 100 longest in the kitchen, the 100 opened
+// and the 100 bought most lately too, so the milk bought today shows on Milk's page however much older milk is there.
+test("an item's page shows its thing bought today past its 100 longest in the kitchen", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const { runTests } = createScriptChecks({ pool, ready: null });
+  const records = {
+    shopping_items: [{ name: "Long-life milk", section: "Pantry", open_days: 4 }],
+    shopping_purchases: [
+      ...Array.from({ length: 100 }, (_, index) => ({ item: "1", amount: 1, bought_on: `2026-08-${String((index % 28) + 1).padStart(2, "0")}`, used_up: false })),
+      { item: "1", amount: 1, bought_on: "2026-11-30", used_up: false }
+    ]
+  };
+  const [result] = await runTests({ ...scriptOf("kitchen"), tests: [{ name: "Milk's page", input: { only: "things", item: "1" }, today: "2026-11-30", records }] }, tables);
+  const shown = result.got;
+  assert.equal(shown.length, 101);
+  assert.deepEqual(shown.find((row) => row.id === "101"), { id: "101", item: "Long-life milk", item_id: "1", state: "Unopened", used: null, left: null, life: "Keeps unopened", detail: "bought today" });
+});

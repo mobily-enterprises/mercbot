@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createSyncedTree } from "../../packages/files/src/server/syncedTree.js";
+import { swapAfter } from "../support/swappedFolder.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // A working copy kept in step with remote storage (syncedTree.js, D-91) holds the links a bot's command made there
@@ -60,4 +61,35 @@ test("a pull never fetches a file or makes a folder through a link in the workin
   assert.equal(await tree.fetch("homes/1/shared/away/planted.txt"), null, "fetched alone, it isn't either");
   assert.deepEqual(await readdir(other), []);
   assert.deepEqual(remote.fetched, ["homes/1/shared/notes.txt"]);
+});
+
+// A folder of the working copy swapped for a link after the pull looked for links (a bot's command can do it at any
+// moment): what's fetched is moved in, and what went remotely removed, through the folder opened and checked to be the
+// tree's own (fileStore.js openFolderIn), never through the link.
+test("a pull never fetches a file through a folder swapped for a link after it looked for links", async (context) => {
+  const root = await tempFolder(context, "mercbot-synced-swap-");
+  const other = path.join(root, "homes", "2", "shared");
+  await mkdir(path.join(root, "homes", "1", "shared", "d"), { recursive: true });
+  await mkdir(other, { recursive: true });
+  const remote = memoryRemote({ "homes/1/shared/d/planted.txt": "planted" });
+  const tree = createSyncedTree({ root, remote });
+  swapAfter(context, "lstat", path.join("d", "planted.txt"), { folder: path.join(root, "homes", "1", "shared", "d"), outside: other });
+  await tree.pull("homes/1/shared");
+  assert.deepEqual(await readdir(other), [], "nothing reached the other home's folder");
+});
+
+test("a pull never removes what went remotely through a folder swapped for a link after it looked for links", async (context) => {
+  const root = await tempFolder(context, "mercbot-synced-swap-");
+  const other = path.join(root, "homes", "2", "shared");
+  await mkdir(path.join(root, "homes", "1", "shared", "d"), { recursive: true });
+  await mkdir(other, { recursive: true });
+  await writeFile(path.join(other, "old.txt"), "the other home's");
+  const files = { "homes/1/shared/d/old.txt": "old" };
+  const tree = createSyncedTree({ root, remote: memoryRemote(files) });
+  await tree.pull("homes/1/shared");
+  delete files["homes/1/shared/d/old.txt"];
+  // The second look at d/old.txt is the pull's look for links on the way to it: the folder is swapped just after.
+  swapAfter(context, "lstat", path.join("d", "old.txt"), { folder: path.join(root, "homes", "1", "shared", "d"), outside: other, nth: 2 });
+  await tree.pull("homes/1/shared", { fresh: true });
+  assert.equal(await readFile(path.join(other, "old.txt"), "utf8"), "the other home's");
 });

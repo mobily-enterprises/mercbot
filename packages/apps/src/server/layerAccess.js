@@ -10,9 +10,30 @@ const READ_MOST = 100;
 const MANY = Object.freeze(["createMany", "updateMany", "markObsoleteMany"]);
 
 /**
+ * Work whose record writes through `ctx` commit together or not at all (a sync's page, D-246): in `ctx`'s transaction
+ * when it has one (a script run's, D-140), else in one of the gate's own, which `ctx`'s reads and writes join while the
+ * work lasts. The work asks no provider: only the home's records wait on it.
+ * @param {{ withTransaction: Function }} gate the data gate
+ * @param {object} ctx a ctx the work's records read and write as
+ * @param {() => Promise<any>} work
+ */
+export function inOneTransaction(gate, ctx, work) {
+  if (ctx.txOptions) return work();
+  return gate.withTransaction(ctx, async (txOptions) => {
+    ctx.txOptions = txOptions;
+    try {
+      return await work();
+    } finally {
+      delete ctx.txOptions;
+    }
+  });
+}
+
+/**
  * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get, list (a page of at most
  * a hundred, `page` the one asked), create, update, and createMany, updateMany and markObsoleteMany for a page of them
- * together; any other is refused, never taken for a read.
+ * together; any other is refused, never taken for a read. Its `together(work)` runs work whose writes commit together
+ * (inOneTransaction).
  * @param {object} gate the data gate, unwrapped
  * @param {object} ctx the caller's
  * @param {object[]} tables the home's
@@ -20,7 +41,7 @@ const MANY = Object.freeze(["createMany", "updateMany", "markObsoleteMany"]);
 export function layerRecords(gate, ctx, tables) {
   const layer = { ...ctx, layer: true };
   const table = (key) => tables.find((entry) => !entry.obsolete && entry.key === key);
-  return async (operation, key, ...args) => {
+  const rec = async (operation, key, ...args) => {
     const shaped = (record) => scriptRecord(table(key), record);
     if (operation === "get") return gate.get(layer, key, String(args[0])).then(shaped, () => null);
     if (operation === "create") return shaped(await gate.create(layer, key, args[0]));
@@ -33,6 +54,7 @@ export function layerRecords(gate, ctx, tables) {
     const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page: asked });
     return records.map(shaped);
   };
+  return Object.assign(rec, { together: (work) => inOneTransaction(gate, layer, work) });
 }
 
 /**
@@ -48,7 +70,7 @@ export function layerAsk({ connected, systemContext }, { workspaceId, actorOf, p
     const actorId = String(actorOf(owner) || "");
     if (!actorId) return { error: missing };
     const call = { context: systemContext("a layer keeps a linked calendar or address book as the person who linked it").forWorkspace(workspaceId, { actorId }) };
-    const request = { app: providers[owner.provider], action, input: { ...input, ...(personAsked ? { personAsked: true } : {}) }, account: owner.account || "" };
+    const request = { app: providers[owner.provider], action, input: { ...input, personAsked }, account: owner.account || "" };
     try {
       return await connected().run(call, request, "button", { made: [], waiting: [] });
     } catch (error) {

@@ -182,7 +182,9 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
       asked.push(actionId);
       if (mode !== "button") throw new AppConnectedError(READS_ONLY, "apps_connected_write_refused");
       const action = ACTIONS[actionId];
-      const args = { ...input, ...(extra[actionId] || {}), personAsked: true };
+      // A pressed button's change is its person's own, but one the calendar or contacts layer makes for a bot or a script
+      // says it isn't (layerAccess.js layerAsk), and waits for the yes their rules ask for.
+      const args = { ...input, ...(extra[actionId] || {}), personAsked: input.personAsked !== false };
       // Matching the person's rules to the change is an AI call, for the home and the person who pressed (D-73).
       const decision = action.alwaysAsks
         ? "ask"

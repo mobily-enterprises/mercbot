@@ -36,7 +36,7 @@ async function added(press = () => {}) {
 describe("a library bot's app offer on Suggested bots", () => {
   it("left ticked, sets the app up with the bot", async () => {
     const { sent, text } = await added();
-    expect(text).toContain("Also set up its Meals app, as a draft for you to review");
+    expect(text).toContain("Also set up its Meals app, ready to use");
     expect(sent).toEqual([{ bots: [{ library: "pantry" }], apps: [MEALS] }]);
   });
 

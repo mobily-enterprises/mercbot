@@ -24,7 +24,7 @@ Yes. A job you've started carries on in the background, and routines run at thei
 
 ## What do bots remember?
 
-Within a chat, a bot keeps the thread however long it gets: it summarises the older part in the background and reads the recent part word for word. Across chats, each bot remembers the Public rooms it's in (its Rooms memory), and reads the home's common knowledge, which people asked a bot to tell every bot; a Private chat reaches only chats whose people are all in it. See [What bots remember](/help/memory). Bots made from a template keep what they learn about your job in a notes document in the chat's folder, which anyone who can open the chat can open and correct. What a bot should always do goes in its additions, on its card. See [Bots](/help/bots).
+Within a chat, a bot keeps the thread however long it gets: it summarises the older part in the background and reads the recent part word for word. Across chats, each bot remembers the Public rooms it's in (its Rooms memory), and reads the home's common knowledge, which people asked a bot to tell every bot; a Private chat reaches only chats whose people are all in it. See [What bots remember](/help/memory). Each bot notes what it learns about your job, such as your opening hours or how you like things done: its notes are listed as **<Bot>'s notes** on its card's Details tab, each with the chat it learned it in. Its maker and the home's owners and admins can remove one, and anyone can tell the bot what's wrong. What a bot should always do goes in its additions, on its card. See [Bots](/help/bots).
 
 ## How do bots use websites?
 
@@ -44,7 +44,7 @@ One AI model, at the AI providers your copy of Mercbot's settings name. You don'
 
 ## Who can see my chats?
 
-Everyone in the home can open a **Public** room, and every new room is Public unless you choose **Private** when you make it. Only the members of a Private room can open it, and nothing in it reaches other chats. Your chat with a bot, and your chat with another person, are private to the two of you. A bot in a chat uses only what everyone who can open that chat can also open. See [Rooms, people and bots](/help/chats).
+Everyone in the home can open a **Public** room, and every new room is Public unless you choose **Private** when you make it. Only the members of a Private room can open it, and nothing in it reaches other chats but a bot's notes from it, which it knows only in private chats whose people were all in it. Your chat with a bot, and your chat with another person, are private to the two of you. A bot in a chat uses only what everyone who can open that chat can also open. See [Rooms, people and bots](/help/chats).
 
 ## Do bots see my passwords?
 

@@ -141,6 +141,10 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   its own, and never for a fenced visitor.
 - A sync reads at most a few pages per turn, so a big calendar or book comes in over several turns; one link's failure
   is logged and retried at its next turn.
+- A page is applied whole or not at all: its events (or contacts) and the links naming them by their id there are
+  written in one transaction (`together`, `layerAccess.js` `inOneTransaction`), a script run's own when it has one, else
+  the page's, which asks no provider. A page whose links' write fails leaves no event unlinked, so its next read makes
+  each once, never a second copy.
 - The notices' seal is derived from the copy's secret, never stored; a notice's token is compared in constant time
   (`calendarSync.js` `takeNotices`).
 - An Outlook page or sync token is read only as that calendar's or book's own Graph delta address, else `expired` with
@@ -162,5 +166,5 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/homeLayersStateLine.test.js`, `tests/server/outlookDeltaPlaces.test.js`, `tests/server/repeatingRuleSteps.test.js`
 - `tests/server/outsideWordsMarked.test.js`
 - `tests/server/calendarSeriesCounts.integration.test.js`, `tests/server/layerLinkRace.integration.test.js`
-- `tests/server/layerWriteCounts.integration.test.js`
+- `tests/server/layerWriteCounts.integration.test.js`, `tests/server/layerPageWhole.integration.test.js`
 - `tests/server/appsPublishCheck.integration.test.js` (a refused home's notices, D-267)

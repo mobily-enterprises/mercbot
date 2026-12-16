@@ -96,17 +96,21 @@ test("a dry run on WSL2 says it would turn systemd on, and goes on", (context) =
   assert.deepEqual(calls(), []);
 });
 
-test("a system PostgreSQL older than 16 is replaced by PostgreSQL's own archive's 16, saying so", (context) => {
+test("a system PostgreSQL older than 16: PostgreSQL's own archive is added before any package, so its PostgreSQL is the only one", (context) => {
   const { calls, step } = computer(context);
-  const run = step('INSTALL_DRY_RUN=""; install_postgres_version', { POSTGRES: "15" });
+  const run = step('INSTALL_DRY_RUN=""; INSTALL_ROOT_STEP=1; install_userns_restricted() { return 1; }; install_on_wsl() { return 1; }; install_setting() { :; }; install_database() { :; }; install_root_step', { POSTGRES: "15" });
   assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stderr, "This system's PostgreSQL is 15; Mercbot needs 16, so it comes from PostgreSQL's own archive.\n");
-  assert.deepEqual(calls(), [
+  assert.match(run.stderr, /This system's PostgreSQL is 15; Mercbot needs 16, so it comes from PostgreSQL's own archive\.\n/u);
+  // Installed after the archive, the package postgresql is the archive's (16 or later): Debian 12's 15 never comes, so the
+  // database is made on the one cluster there is.
+  assert.deepEqual(calls().filter((line) => !line.startsWith("sudo loginctl")), [
+    "sudo apt-get update -qq",
+    "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates",
     "sudo install -d /usr/share/postgresql-common/pgdg",
     "sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc",
     'sudo sh -c . /etc/os-release && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" >/etc/apt/sources.list.d/pgdg.list',
     "sudo apt-get update -qq",
-    "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql-16"
+    "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils"
   ]);
 });
 

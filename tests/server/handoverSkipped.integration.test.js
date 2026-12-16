@@ -44,3 +44,24 @@ test("a skipped hand-over lets the chat's computer sleep again when idle", async
   const { chat, holds } = await skipped(context);
   assert.deepEqual(holds, [[chat, false]]);
 });
+
+test("a reply that hands its screen over holds the chat's computer awake, the computer being the chat's (D-197)", async (context) => {
+  const holds = [];
+  const kit = await startChatTurns(context, {
+    computer: { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async (computerId, held) => holds.push([computerId, held]) },
+    reply: async (_bot, _history, tools) => {
+      await tools.askForHelp.execute({ task: TASK });
+      return { text: "Over to you: sign in, then tell me.", transcript: [] };
+    }
+  });
+  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
+  const [bot, other] = await botsOf(kit, homeId, pat, ["Banker", "Other"]);
+  // A room with two bots first, so the chat's id and its bot's seat's differ.
+  await seedChat(kit.knex, { homeId, kind: "private", people: [pat], bots: [bot, other], madeBy: pat });
+  const { id: chat, chatBotIds } = await seedChat(kit.knex, { homeId, direct: { userId: pat, botId: bot } });
+  assert.notEqual(String(chatBotIds.get(bot)), String(chat));
+  const sent = await kit.turns.chat.sendMessage(chat, { text: "Open my bank" }, kit.as(pat, homeId));
+  await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, kit.as(pat, homeId));
+  await kit.drain();
+  assert.deepEqual(holds, [[String(chat), true]]);
+});

@@ -126,8 +126,8 @@ everything they read or write goes through the data gate, audited as the script.
   that couldn't load say so in the tab with Try again): a switched-off rule stops checking saves, a switched-off button or
   data script says so in place, and a job stops running. The Builder removes one with
   `script_remove` when the person agrees.
-- Runs are kept (`app_script_runs`, last 200 per script) with time, calls, error and log, a row
-  per run; a save records its rules' runs at once, an import (`beforeSaveEach`'s `flush`) records
+- Runs are kept (`app_script_runs`, last 200 per script; the hourly prune reads and deletes the older ones 1,000 a
+  statement, at most 50 such batches a sweep, `pruneRuns`) with time, calls, error and log, a row per run; a save records its rules' runs at once, an import (`beforeSaveEach`'s `flush`) records
   all of its rows' rule runs together once the rows are checked, a dry or failed import's too;
   `GET /api/w/:slug/apps/:app/scripts` returns an app's scripts, each with its latest 20 runs, and coding-loop rounds;
   the Logic tab names them Latest runs (`AppLogic.vue`), never a count that reads as every run.

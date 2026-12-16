@@ -463,7 +463,7 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
     } catch {
       return { problem: "The file isn't in the bot's files any more. Add it again, or paste its text instead." };
     }
-    const text = (await fileText(files, place, piece.filePath, file))?.trim();
+    const text = (await fileText(files, place, piece.filePath))?.trim();
     if (text === undefined && file.stat.size > TEXT_FILE_LIMIT) {
       return { problem: "This file is too big to read (over 32 MB). Split it into smaller files, or paste its text in parts." };
     }

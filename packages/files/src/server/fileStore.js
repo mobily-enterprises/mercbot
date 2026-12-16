@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
@@ -35,6 +36,8 @@ const WIDE = Symbol("mercbot.files.widened");
 const ASKED = Symbol("mercbot.files.asked");
 // The folders work another bot asked for only reads: the chat's and the home's, as its commands do (commandTools.js).
 const ASKED_READS = Object.freeze(["chat", "shared"]);
+/** The folders a found file was looked for in (entryAt), so opening it (openFoundIn) asks for them no more. */
+const FOUND_IN = Symbol("mercbot.files.foundIn");
 const MARKER = ".mercbot-files";
 const LIST_LIMIT = 300;
 // A folder's walk stops after this many entries, so one that holds something huge (an unpacked
@@ -210,7 +213,7 @@ async function entryAt(dirs, allowed, real, stat, { reading }) {
   if (!within) throw outside();
   // A change goes where the link leads, so a folder the place only reads refuses it there too (D13, D-130).
   if (!reading && dirs.readOnly.includes(within[0])) throw onlyReads(within[2], dirs);
-  return { real: canonical, stat, folder: within[0] };
+  return { real: canonical, stat, folder: within[0], [FOUND_IN]: { dirs, allowed } };
 }
 
 /**
@@ -297,6 +300,211 @@ async function existingFilesIn(foldersOf, place, virtualPaths) {
   }
   return answers;
 }
+/**
+ * A file existingFile or existingFiles found, opened, and the file opened checked, not its path: a bot's command can
+ * swap a folder on the way for a link between a check and an open, so the open file's own path (/proc/self/fd) must be
+ * in the place's folders, and a place's folder it only reads refuses `writing` there too. Never waits on a pipe swapped
+ * in. Answers the entry with `handle`, its `stat` as opened, and `real`, a path to that same open file
+ * (/proc/<pid>/fd/<n>) for what needs a path; the caller closes `handle`.
+ * @param {(place: object, how: object) => Promise<{ dirs: object }>} foldersOf the store's place folders
+ * @param {object} place
+ * @param {{ real: string }} file
+ * @param {{ writing?: boolean }} [how]
+ */
+async function openFoundIn(foldersOf, place, file, { writing = false } = {}) {
+  const { dirs, allowed } = file[FOUND_IN] ?? await foldersOf(place, { reading: !writing, pull: false })
+    .then(async ({ dirs: asked }) => ({ dirs: asked, allowed: await allowedOf(asked) }));
+  const handle = await fs.open(file.real, (writing ? constants.O_RDWR : constants.O_RDONLY) | constants.O_NONBLOCK);
+  try {
+    const at = await fs.readlink(`/proc/self/fd/${handle.fd}`);
+    const stat = await handle.stat();
+    const within = allowed.find(([, dir]) => at.startsWith(dir + path.sep));
+    if (!within) throw outside();
+    if (!stat.isFile()) throw fileGone();
+    if (writing && dirs.readOnly.includes(within[0])) throw onlyReads(within[2], dirs);
+    return { ...file, handle, stat, folder: within[0], real: `/proc/${process.pid}/fd/${handle.fd}` };
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+}
+
+/**
+ * The bytes of a file existingFile or existingFiles found, read from it opened (openFound), or `bytes` null when it's
+ * over `most` bytes (`size` then says how big): its size as opened is told before any of it is read, and never more
+ * than one byte past `most` is read, however it grows meanwhile.
+ */
+async function readFoundIn(openFound, place, file, { most = Infinity } = {}) {
+  const { handle, stat } = await openFound(place, file);
+  try {
+    if (stat.size > most) return { bytes: null, size: stat.size };
+    const chunks = [];
+    let size = 0;
+    const end = Number.isFinite(most) ? most : undefined;
+    for await (const chunk of handle.createReadStream({ start: 0, end, autoClose: false })) {
+      chunks.push(chunk);
+      size += chunk.length;
+    }
+    return { bytes: size > most ? null : Buffer.concat(chunks), size };
+  } finally {
+    await handle.close();
+  }
+}
+
+const DIRECTORY = constants.O_RDONLY | constants.O_DIRECTORY;
+
+/**
+ * The folder `dir` opened, and the folder opened checked, not its path, as openFoundIn checks a file: a bot's command can
+ * swap a folder on the way for a link between a check and a change, so `within(at, dir)` must answer true for the real
+ * path of the folder opened (its /proc/self/fd link), else it's refused as outside the bot's files; it may throw a
+ * refusal of its own. With `make`, the folders missing on the way are made one at a time, each in the one before it as
+ * opened and checked. Answers `entry(name)`, a path to `name` in that same open folder (/proc/<pid>/fd/<n>/<name>), for
+ * the removal, rename or write that acts there, and `close()`.
+ * @param {string} dir
+ * @param {(at: string, dir: string) => boolean | Promise<boolean>} within
+ * @param {{ make?: boolean }} [how]
+ */
+export async function openFolderIn(dir, within, { make = false } = {}) {
+  const handle = await fs.open(dir, DIRECTORY).catch(async (error) => {
+    if (!make || error?.code !== "ENOENT" || path.dirname(dir) === dir) throw error;
+    const parent = await openFolderIn(path.dirname(dir), within, { make });
+    try {
+      await fs.mkdir(parent.entry(path.basename(dir))).catch((taken) => {
+        if (taken?.code !== "EEXIST") throw taken;
+      });
+      return await fs.open(parent.entry(path.basename(dir)), DIRECTORY);
+    } finally {
+      await parent.close();
+    }
+  });
+  try {
+    if (!(await within(await fs.readlink(`/proc/self/fd/${handle.fd}`), dir))) throw outside();
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+  const at = `/proc/${process.pid}/fd/${handle.fd}`;
+  return { at, entry: (name) => `${at}/${name}`, close: () => handle.close() };
+}
+
+/**
+ * openFolderIn's check for a place's folders (`dirs`, and `allowed` as allowedOf answers): in one of them, and, unless
+ * only `reading`, one the place may change.
+ */
+const changeableIn = (dirs, allowed, { reading = false } = {}) => (at) => {
+  const within = allowed.find(([, dir]) => at === dir || at.startsWith(dir + path.sep));
+  if (within && !reading && dirs.readOnly.includes(within[0])) throw onlyReads(within[2], dirs);
+  return Boolean(within);
+};
+
+/** A folder that went, or became a file, between a look and an open: the file it held is gone. */
+const goneIfMissing = (error) => {
+  throw error?.code === "ENOENT" || error?.code === "ENOTDIR" ? fileGone() : error;
+};
+
+/** The folder holding an entry existingEntry found, opened and checked (openFolderIn), to change it or only `reading`. */
+function foundFolder(entry, { reading = false } = {}) {
+  const { dirs, allowed } = entry[FOUND_IN];
+  return openFolderIn(path.dirname(entry.real), changeableIn(dirs, allowed, { reading })).catch(goneIfMissing);
+}
+
+/**
+ * Writes `data` (text, bytes or a stream) as `name` in a folder opened and checked (openFolderIn): a file there is opened
+ * and the file opened checked (`within`, as the folder was) before it's emptied, and a new one is made only where nothing
+ * is (O_EXCL), so no link at the name leads the write elsewhere either.
+ */
+async function writeAt(folder, name, data, within) {
+  const at = folder.entry(name);
+  const file = await fs.open(at, constants.O_WRONLY | constants.O_NONBLOCK).catch((error) => {
+    if (error?.code !== "ENOENT") throw error;
+    return fs.open(at, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o666);
+  });
+  try {
+    if (!(await within(await fs.readlink(`/proc/self/fd/${file.fd}`))) || !(await file.stat()).isFile()) throw outside();
+    await file.truncate(0);
+    await file.writeFile(data);
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * A folder of a place (its folders `dirs`) to change: one of its folders or one in them (`virtualFolder`), opened and
+ * checked (openFolderIn), made when missing; null when the path isn't in the place's folders. Answers openFolderIn's,
+ * with `write(name, data)` (writeAt); the caller closes it.
+ */
+async function openPlaceFolder(dirs, virtualFolder) {
+  const value = path.posix.normalize(String(virtualFolder || "").trim()).replace(/(.)\/$/u, "$1");
+  const real = rootsOf(dirs).find(([prefix]) => prefix === value)?.[1] ?? realIn(dirs, value, { reading: false });
+  if (!real) return null;
+  const changeable = changeableIn(dirs, await allowedOf(dirs));
+  const folder = await openFolderIn(real, changeable, { make: true }).catch(goneIfMissing);
+  return { ...folder, write: (name, data) => writeAt(folder, name, data, changeable) };
+}
+
+/**
+ * Writes `data` at a path in a place's folders (`dirs`), through its folder opened and checked (openFolderIn, made when
+ * missing), once its links are known to lead to a folder the place may change (landsWritable). Answers the path, or null
+ * when it isn't in the place's folders.
+ */
+async function writeIn(dirs, virtualPath, data) {
+  const real = realIn(dirs, virtualPath, { reading: false });
+  if (!real) return null;
+  await landsWritable(dirs, real);
+  const changeable = changeableIn(dirs, await allowedOf(dirs));
+  const folder = await openFolderIn(path.dirname(real), changeable, { make: true });
+  try {
+    await writeAt(folder, path.basename(real), data, changeable);
+  } finally {
+    await folder.close();
+  }
+  return virtualPath;
+}
+
+/** Deletes a file, or an empty folder, as existingEntry found it, through its folder opened and checked (foundFolder). */
+async function removeFound(entry) {
+  const folder = await foundFolder(entry);
+  try {
+    const at = folder.entry(path.basename(entry.real));
+    if (!entry.stat.isDirectory()) return await fs.unlink(at);
+    if ((await fs.readdir(at)).length) {
+      throw new FilesError(409, "That folder isn't empty. Move or delete what's in it first.", { code: "files_folder_not_empty" });
+    }
+    await fs.rmdir(at);
+  } finally {
+    await folder.close();
+  }
+}
+
+/**
+ * Renames an entry existingEntry found to `target`, a real path in its place's folders, through both folders opened and
+ * checked (openFolderIn), the target's made when missing, never over what's there.
+ */
+async function renameFound(source, target) {
+  const { dirs, allowed } = source[FOUND_IN];
+  const from = await foundFolder(source);
+  try {
+    const to = await openFolderIn(path.dirname(target), changeableIn(dirs, allowed), { make: true });
+    try {
+      if (await fs.lstat(to.entry(path.basename(target))).then(() => true, () => false)) throw nameTaken(target);
+      await fs.rename(from.entry(path.basename(source.real)), to.entry(path.basename(target)));
+    } finally {
+      await to.close();
+    }
+  } finally {
+    await from.close();
+  }
+}
+
+/** `work` given an open file (openFoundIn's), which is closed once it's done. */
+async function withOpened(file, work) {
+  try {
+    return await work(file);
+  } finally {
+    await file.handle.close();
+  }
+}
+
 /** The folders a place has, in words: "/files/chat, /files/bot or /files/shared". */
 function placeFolders(place) {
   const named = [...(place.chatId != null ? [CHAT] : []), ...(place.botId != null && !place.home ? [BOT] : []), SHARED];
@@ -591,6 +799,19 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   /** An existing file to read, or to change in place with `writing` (refused while the home's files are moved). */
   const existingFile = (place, virtualPath, { writing = false } = {}) => existingEntry(place, virtualPath, { reading: !writing });
 
+  /** A file existingFile or existingFiles found, opened, and the file opened checked (openFoundIn). */
+  const openFound = (place, file, how) => openFoundIn(foldersOf, place, file, how);
+
+  /** An existing file the bot may reach, opened (existingFile, then openFound); the caller closes its `handle`. */
+  const openFile = async (place, virtualPath, how) => openFound(place, await existingFile(place, virtualPath, how), how);
+
+  /** The bytes of a file existingFile or existingFiles found (readFoundIn), and of one by its path (`readBytes`). */
+  const readFound = (place, file, how) => readFoundIn(openFound, place, file, how);
+  const readBytes = async (place, virtualPath, how) => readFound(place, await existingFile(place, virtualPath), how);
+
+  /** `work` given the file opened (openFile), closed once it's done. */
+  const withFile = async (place, virtualPath, work, how) => withOpened(await openFile(place, virtualPath, how), work);
+
   /** existingFile for many paths of one place at once (existingFilesIn). */
   const existingFiles = (place, virtualPaths) => existingFilesIn(foldersOf, place, virtualPaths);
 
@@ -782,22 +1003,14 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     if (source.stat.isDirectory() && (target + path.sep).startsWith(source.real + path.sep)) {
       throw new FilesError(400, "A folder can't go inside itself.", { code: "files_folder_into_itself" });
     }
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.rename(source.real, target);
+    await renameFound(source, target);
   }
 
-  /** Deletes a file, or an empty folder (never one of the place's folders themselves). */
-  async function remove(place, virtualPath) {
-    const entry = await existingEntry(place, virtualPath, { folder: true });
-    if (!entry.stat.isDirectory()) return fs.unlink(entry.real);
-    if ((await fs.readdir(entry.real)).length) {
-      throw new FilesError(409, "That folder isn't empty. Move or delete what's in it first.", { code: "files_folder_not_empty" });
-    }
-    await fs.rmdir(entry.real);
-  }
+  /** Deletes a file, or an empty folder but with `folder: false`, never one of the place's own folders (removeFound). */
+  const remove = async (place, virtualPath, { folder = true } = {}) => removeFound(await existingEntry(place, virtualPath, { folder }));
 
   async function makeFolder(place, virtualPath) {
-    await prepare(place);
+    const dirs = await prepare(place);
     const target = await resolve(place, virtualPath);
     if (!target) {
       throw new FilesError(400, `Folders can only go in ${placeFolders(place)}.`, {
@@ -806,11 +1019,15 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     }
     const stat = await fs.lstat(target).catch(() => null);
     if (stat && !stat.isDirectory()) throw nameTaken(target);
-    await fs.mkdir(target, { recursive: true });
+    await (await openFolderIn(target, changeableIn(dirs, await allowedOf(dirs)), { make: true })).close();
   }
 
+  /** A folder of the place to change, opened and checked (openPlaceFolder), and a file written in one (writeIn). */
+  const openFolder = async (place, virtualFolder) => openPlaceFolder(await prepare(place), virtualFolder);
+  const write = async (place, virtualPath, data) => writeIn(await prepare(place), virtualPath, data);
+
   // Copy to… and Move to… between places (fileCopies.js, D-120).
-  const transfer = placeTransfer({ prepare, existingEntry, existingFolder, makeFolder });
+  const transfer = placeTransfer({ prepare, existingEntry, existingFolder, makeFolder, openFolder, foundFolder });
 
   /** Sends what changed in a private folder (privateFolder) here to the bucket. */
   function settlePrivate(name) {
@@ -862,6 +1079,11 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     resolve,
     existingFile,
     existingFiles,
+    openFound,
+    openFile,
+    withFile,
+    readFound,
+    readBytes,
     existingFolder,
     list,
     changedSince,
@@ -871,6 +1093,8 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     transfer,
     remove,
     makeFolder,
+    openFolder,
+    write,
     settle: settleHome,
     placeFor,
     botPlace,

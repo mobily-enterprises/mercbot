@@ -12,6 +12,7 @@ import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf, pacerClock } from "../support/appKey.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // Sedna's writes (D-94), against the stand-in Sedna (fakeSedna.mjs) over HTTP: always as the person's own Sedna user from
 // one of their teams, only on messages in their teams, through approvals, in any chat they ask in (D-77 as amended by
@@ -61,7 +62,12 @@ async function setup(context) {
     store: {
       placeFor: () => ({ homeId: "1", botId: "3", userId: "7" }),
       resolve: async (_place, virtual) => real(virtual),
-      existingFile: async (_place, virtual) => ({ real: real(virtual), stat: await stat(real(virtual)) }),
+      write: async (_place, virtual, data) => {
+        await mkdir(path.dirname(real(virtual)), { recursive: true });
+        await writeFile(real(virtual), data);
+        return virtual;
+      },
+      ...fileReads(async (_place, virtual) => ({ real: real(virtual), stat: await stat(real(virtual)) })),
       settle: async () => {}
     }
   };
@@ -257,6 +263,33 @@ test("tags and job references on the person's messages; a job reference is made 
   await assert.rejects(ACTIONS["sedna_sort.tag"].run(contextOf({ env: TEST_COPY }), { id: "1002", tag: "Fixtures" }), { message: NOT_THEIRS });
 });
 
+// A voyage number is a job reference's name made of digits: named, it's that job reference, never the one whose id
+// those digits happen to be; digits no job reference is called are still its id.
+test("a job reference named by digits is the one with that name, and only digits no name has are an id", async (context) => {
+  const { fake, turn, contextOf } = await setup(context);
+  fake.jobs.push({ id: "7", name: "Alpha", teams: ["11"] }, { id: "9", name: "7", teams: ["11"] });
+  const { tools } = turn();
+  assert.equal((await tools.sednaSort.execute({ action: "link_job", id: "1003", job: "7" })).status, "done");
+  assert.deepEqual(fake.messages.find((message) => message.id === "1003").jobs, ["9"]);
+  assert.equal((await tools.sednaSort.execute({ action: "unlink_job", id: "1003", job: "7" })).status, "done");
+  assert.deepEqual(fake.messages.find((message) => message.id === "1003").jobs, []);
+  assert.equal((await tools.sednaSort.execute({ action: "link_job", id: "1003", job: "401" })).status, "done");
+  assert.deepEqual(fake.messages.find((message) => message.id === "1003").jobs, ["401"], "digits no job reference is called are its id");
+  const read = fake.requests.length;
+  await tools.sednaMessages.execute({ action: "by_job", job: "7" });
+  assert.deepEqual(fake.requests.slice(read).map((entry) => entry.route).filter((route) => route.includes("/messageV2")), ["/2019-01-01/job-reference/9/messageV2"]);
+  // Sedna's 409 for a name already there answers the job reference with that name, its own id.
+  const again = await ACTIONS["sedna_sort.create_job"].run(contextOf(), { name: "7" });
+  assert.deepEqual([again.result.made, again.result.id, again.result.name], [false, "9", "7"]);
+});
+
+test("Sedna's 409 for a name several of the person's job references have asks which, never says it's outside their teams", async (context) => {
+  const { fake, contextOf } = await setup(context);
+  fake.jobs.push({ id: "10", name: "Beta", teams: ["11"] }, { id: "11", name: "beta", teams: ["11"] });
+  await assert.rejects(ACTIONS["sedna_sort.create_job"].run(contextOf(), { name: "Beta" }),
+    { message: "Several Sedna job references match Beta: Beta (10); beta (11). Ask which with ask_with_options." });
+});
+
 test("a message is assigned only to an active colleague in its team; Sedna's API can't unassign", async (context) => {
   const { fake, turn } = await setup(context);
   const { tools } = turn();
@@ -402,7 +435,7 @@ test("a file past 10 MB is refused for a Sedna message before any of it is read,
       connections: { accessToken: async () => ({ ...accessOf("k"), api: "http://sedna.invalid/platform" }), appPerson: async () => ({ person: PAT }) }
     },
     // The file grew past 10 MB after the card checked it: its size is known, its bytes are never read.
-    files: { store: { existingFile: async (_place, virtual) => ({ real: path.join(tmpdir(), "never-read", virtual), stat: { size: 11 * 1024 * 1024 } }) } },
+    files: { store: fileReads(async (_place, virtual) => ({ real: path.join(tmpdir(), "never-read", virtual), stat: { size: 11 * 1024 * 1024 } })) },
     place: { homeId: "1", botId: "3" }
   };
   await assert.rejects(

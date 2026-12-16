@@ -266,8 +266,10 @@ async function loadApp() {
   try {
     const next = await appsApi.get(slug.value, version.value);
     if (turn !== appReads) return;
-    // The app's named formulas (D-78) and script functions, callable from its formulas.
-    functions.value = withNamedFormulas(next.definition?.formulas, await browserFunctions(next.functions).catch(() => null));
+    // The app's named formulas (D-78) and script functions, callable from its formulas; made while another read may start.
+    const scripts = await browserFunctions(next.functions).catch(() => null);
+    if (turn !== appReads) return;
+    functions.value = withNamedFormulas(next.definition?.formulas, scripts);
     // "Today" in the app's formulas is in the home's time zone (D-140).
     useTimeZoneSource(() => next.timeZone || "UTC");
     loaded.value = next;

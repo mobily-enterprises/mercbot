@@ -58,6 +58,18 @@ describe("a recurring task's switch in Settings", () => {
     page.unmount();
   });
 
+  // A job whose last run failed is still on (recurringTasks.js: state "failing" while enabled, as the server answers it
+  // to an owner, can pause and not resume): its switch is on and pauses it.
+  it("pauses an app's job whose last run failed, which is still on", async () => {
+    const failing = { ...JOB, state: "failing", can: { ...JOB.can, pause: true, resume: false } };
+    const { page, told } = await section([failing]);
+    expect([page.setup.switchNote(failing), page.setup.switchedOn(failing)]).toEqual(["", true]);
+    await page.setup.toggle(failing);
+    expect(server.calls).toEqual([["setScriptEnabled", "budget", "nightly", false]]);
+    expect(told).toEqual([["notify", "Paused “Nightly totals”"]]);
+    page.unmount();
+  });
+
   it("resumes an app's job through that app's job, by its key, and says so", async () => {
     const { page, told } = await section([JOB]);
     await page.setup.toggle(JOB);

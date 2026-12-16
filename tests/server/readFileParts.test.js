@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // A long text is read in parts, whole lines at a time, and each cut-off part says where to carry on
 // (D-48, as Claude Code's reader does); one over-long line still moves reading on. Each part holds whole lines up to
@@ -27,7 +28,7 @@ before(async () => {
   await writeFile(path.join(dir, "min.json"), `${MINIFIED}\n{"b":2}`);
   await writeFile(path.join(dir, "app.vue"), "<template>\n  <p>{{ hello }}</p>\n</template>\n");
   await writeFile(path.join(dir, "tool.bin"), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 1, 2]));
-  const files = { store: { existingFile: async (_place, wanted) => ({ real: path.join(dir, path.basename(wanted)), stat: statSync(path.join(dir, path.basename(wanted))) }), list: async () => ({ mine: [], shared: [] }), settle: async () => {} }, apps: { session: () => ({ close() {} }), textOf: async () => null } };
+  const files = { store: { ...fileReads(async (_place, wanted) => ({ real: path.join(dir, path.basename(wanted)), stat: statSync(path.join(dir, path.basename(wanted))) })), list: async () => ({ mine: [], shared: [] }), settle: async () => {} }, apps: { session: () => ({ close() {} }), textOf: async () => null } };
   ({ tools } = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, files,
     seat: { id: "1", workspace_id: "1", user_id: "1", chat_id: "1", chat_bot_id: "1", chat: { id: "1", kind: "public" } } })));
 });

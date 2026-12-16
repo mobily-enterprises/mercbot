@@ -94,10 +94,11 @@ export function registerRoutes(http, { files, records, uploads }) {
     return store.homePlace(homeId);
   }
 
+  /** The file the query names, opened (store.openFile: what's opened is what's checked); the caller closes `handle`. */
   async function find(request) {
     const place = await placeOf(request);
     const virtualPath = String(request.query?.path || "");
-    const file = await store.existingFile(place, virtualPath);
+    const file = await store.openFile(place, virtualPath);
     return { place, virtualPath, ...file, ext: path.extname(virtualPath).slice(1).toLowerCase(), name: path.basename(virtualPath) };
   }
 
@@ -135,10 +136,12 @@ export function registerRoutes(http, { files, records, uploads }) {
     const tag = `W/"${[file.stat.ino, file.stat.size, Math.round(file.stat.mtimeMs * 1000)].map((part) => part.toString(36)).join("-")}"`;
     reply.header("etag", tag);
     if (String(request.headers["if-none-match"] || "").split(",").some((asked) => asked.trim() === tag)) {
+      await file.handle.close();
       reply.code(304).send();
       return;
     }
-    reply.send(fs.createReadStream(file.real));
+    // The stream closes the file once it's sent.
+    reply.send(file.handle.createReadStream());
   }));
 
   // What the viewer shows: a picture as it is, an .xlsx or .csv as a table per sheet, text as text (the viewer renders
@@ -146,6 +149,14 @@ export function registerRoutes(http, { files, records, uploads }) {
   // a page). A spreadsheet that can't be read as a table falls back on those.
   router.register("GET", `${base}/preview`, home, served(async function filePreview(request, reply) {
     const file = await find(request);
+    try {
+      await preview(file, reply);
+    } finally {
+      await file.handle.close();
+    }
+  }));
+
+  async function preview(file, reply) {
     if (INLINE[file.ext]?.startsWith("image/") || INLINE[file.ext]?.startsWith("audio/")) {
       reply.send({ kind: "image" });
       return;
@@ -174,7 +185,7 @@ export function registerRoutes(http, { files, records, uploads }) {
       pages: preview.pages.map((page) => `data:image/png;base64,${page.toString("base64")}`),
       more: preview.more
     });
-  }));
+  }
 
   // An upload: a file the person attaches in the chat goes in Uploads in the chat's folder (a bot's page, the bot's; the
   // home's Files page, the home's); the file browser names the folder (?folder=/files/bot/Invoices). A name already
@@ -185,8 +196,7 @@ export function registerRoutes(http, { files, records, uploads }) {
     const uploadsFolder = `${dirs.chat ? CHAT : dirs.bot ? BOT : SHARED}/Uploads`;
     const virtualFolder = String(request.query?.folder || uploadsFolder).replace(/\/+$/u, "");
     const roots = new Map([[CHAT, dirs.chat], [BOT, dirs.bot], [SHARED, dirs.shared]]);
-    const folder = roots.get(virtualFolder) || await store.resolve(place, virtualFolder);
-    if (!folder) {
+    if (!roots.get(virtualFolder) && !await store.resolve(place, virtualFolder)) {
       throw new FilesError(400, "Files can only go in the folders this page shows.", {
         code: "files_file_destination_invalid"
       });
@@ -204,31 +214,38 @@ export function registerRoutes(http, { files, records, uploads }) {
       .slice(-120) || "file";
     const { name: stem, ext } = path.parse(clean);
     let name = clean;
-    // A name a link holds is taken too, where the link leads or not: a bot's command may have made it (`ln -s`).
-    const taken = (candidate) => fs.promises.lstat(path.join(folder, candidate)).then(() => true, () => false);
-    for (let count = 2; await taken(name); count += 1) name = `${stem} (${count})${ext}`;
-    const target = path.join(folder, name);
-    await writeUpload(part.stream, {
-      target,
-      media: files.media,
-      item: {
-        origin: "upload",
-        workspaceId: place.homeId,
-        userId: request.user.id,
-        botId: place.botId ?? null,
-        conversationId: place.chatId ?? null,
-        // Where it's kept, so a copy's later review can remove it (files.media.remove).
-        place,
-        path: `${virtualFolder}/${name}`,
-        ip: request.ip ?? null
+    // Written in the folder opened and checked (store.openFolder), never where a link swapped in after the check leads.
+    const folder = await store.openFolder(place, virtualFolder);
+    let size;
+    try {
+      // A name a link holds is taken too, where the link leads or not: a bot's command may have made it (`ln -s`).
+      const taken = (candidate) => fs.promises.lstat(folder.entry(candidate)).then(() => true, () => false);
+      for (let count = 2; await taken(name); count += 1) name = `${stem} (${count})${ext}`;
+      const target = folder.entry(name);
+      await writeUpload(part.stream, {
+        target,
+        media: files.media,
+        item: {
+          origin: "upload",
+          workspaceId: place.homeId,
+          userId: request.user.id,
+          botId: place.botId ?? null,
+          conversationId: place.chatId ?? null,
+          // Where it's kept, so a copy's later review can remove it (files.media.remove).
+          place,
+          path: `${virtualFolder}/${name}`,
+          ip: request.ip ?? null
+        }
+      });
+      if (part.stream.truncated || uploadStopped(request)) {
+        await fs.promises.rm(target, { force: true });
+        throw part.stream.truncated ? tooBig() : uploadIncomplete();
       }
-    });
-    if (part.stream.truncated || uploadStopped(request)) {
-      await fs.promises.rm(target, { force: true });
-      throw part.stream.truncated ? tooBig() : uploadIncomplete();
+      ({ size } = await fs.promises.stat(target));
+    } finally {
+      await folder.close();
     }
     await store.settle(place.homeId);
-    const { size } = await fs.promises.stat(target);
     reply.send({ path: `${virtualFolder}/${name}`, name, size, type: part.mimeType });
   }));
 
@@ -293,15 +310,18 @@ export function registerRoutes(http, { files, records, uploads }) {
     const place = await placeOf(request, { writing: true });
     const virtualPath = String(request.body?.path || "");
     if (!virtualPath.endsWith(".md")) throw new FilesError(400, "Only pages have checklists.", { code: "files_checklist_not_page" });
-    const file = await store.existingFile(place, virtualPath, { writing: true });
     const index = Number(request.body?.line);
     for (let tries = 0; tries < 3; tries += 1) {
-      const text = await fs.promises.readFile(file.real, "utf8");
-      const lines = text.split("\n");
-      const match = /^(\s*[-*] )\[( |x|X)\]/u.exec(lines[index] ?? "");
-      if (!match) throw new FilesError(409, "That checklist item has changed. Reload the page to see it as it is now.", { code: "files_checklist_item_changed" });
-      lines[index] = `${match[1]}[${request.body?.checked ? "x" : " "}]${lines[index].slice(match[0].length)}`;
-      if (await rewriteIfUnchanged(file.real, text, lines.join("\n"))) {
+      // Opened afresh each try (store.withFile: what's opened is what's checked), so a page a bot saved anew is seen.
+      const ticked = await store.withFile(place, virtualPath, async (file) => {
+        const text = await fs.promises.readFile(file.real, "utf8");
+        const lines = text.split("\n");
+        const match = /^(\s*[-*] )\[( |x|X)\]/u.exec(lines[index] ?? "");
+        if (!match) throw new FilesError(409, "That checklist item has changed. Reload the page to see it as it is now.", { code: "files_checklist_item_changed" });
+        lines[index] = `${match[1]}[${request.body?.checked ? "x" : " "}]${lines[index].slice(match[0].length)}`;
+        return rewriteIfUnchanged(file.real, text, lines.join("\n"));
+      }, { writing: true });
+      if (ticked) {
         await store.settle(place.homeId);
         reply.send({ line: index, checked: Boolean(request.body?.checked) });
         return;

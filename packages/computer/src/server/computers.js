@@ -88,12 +88,14 @@ function browserFile({ files, placeOf, shared }) {
   return async (computerId, file) => {
     const place = filePlace(files, await placeOf(computerId));
     if (!place) throw new AppError(404, "That computer isn't here.", { code: "computer_not_found" });
-    const { real } = await files.store.existingFile(place, file);
-    const copy = shared(computerId, `uploads/${randomBytes(8).toString("hex")}/${path.posix.basename(file)}`);
-    if (!copy) throw new Error("The computer isn't awake.");
-    await fs.mkdir(path.dirname(copy.file), { recursive: true });
-    await fs.copyFile(real, copy.file);
-    return copy.inside;
+    // Opened before it's copied, and the file opened checked (store.withFile), so no link swapped in meanwhile leads it.
+    return files.store.withFile(place, file, async ({ real }) => {
+      const copy = shared(computerId, `uploads/${randomBytes(8).toString("hex")}/${path.posix.basename(file)}`);
+      if (!copy) throw new Error("The computer isn't awake.");
+      await fs.mkdir(path.dirname(copy.file), { recursive: true });
+      await fs.copyFile(real, copy.file);
+      return copy.inside;
+    });
   };
 }
 

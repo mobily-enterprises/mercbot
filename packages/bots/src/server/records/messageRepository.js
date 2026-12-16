@@ -87,8 +87,8 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
 
   /**
    * Messages written in a chat, in order: each `{ role, kind, body, authorUserId?, authorBotId? }`, a person's message
-   * written by the caller's person unless it names its author. They count as the chat's activity, and anything by
-   * someone (a person or a bot, not Mercbot's own lines) is unread for the chat's other people until they open it.
+   * by the caller's person unless it names its author. They're the chat's activity, and anything by someone (a person or
+   * a bot, not Mercbot's own lines) is unread for its other people: not the one who wrote it, nor a bot's written with it.
    * @param {string} chatId
    * @param {Array<{ role: "user" | "bot" | "system", kind: string, body: object, authorUserId?: string | null, authorBotId?: string | null }>} list
    * @param {CallOptions} options
@@ -109,7 +109,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const chat = await conversations.patch(String(chatId), { lastActivityAt: new Date().toISOString() }, { ...home, missing: "skip", returning: "record" });
     const authors = rows.filter((row) => row.role !== "system");
     if (authors.length) {
-      const onlyBy = new Set(authors.map((row) => row.authorUserId));
+      const onlyBy = new Set(authors.filter((row) => row.role === "user").map((row) => row.authorUserId));
       const author = onlyBy.size === 1 ? [...onlyBy][0] : null;
       await chatPeople.patchWhere(
         { conversationId: String(chatId), unread: false, ...(author ? { notUserId: author } : {}) },

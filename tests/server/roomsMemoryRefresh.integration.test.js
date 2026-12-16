@@ -217,6 +217,25 @@ test("a deleted public chat is gone from the digest at once, and from the one ma
   assert.deepEqual(Object.keys(remade.covers), [String(f.garden.id)], "nor kept as read");
 });
 
+test("a rebuild is done once: a refresh asked while it runs is an ordinary one, and a failed rebuild is still a rebuild", async (context) => {
+  const f = await gardenHome(context, async () => "");
+  const queue = f.kit.records.roomsMemory;
+  const system = { context: f.kit.systemContext("memory refresh test") };
+  const inHome = { context: f.kit.systemContext("memory refresh test").forWorkspace(f.homeId) };
+  await queue.ask([{ botId: f.chef, minutes: 0 }], { rebuild: true }, inHome);
+  const run = await queue.claim("this server", 60, system);
+  assert.equal(run.rebuild, true);
+  // A message in a public room asks for a refresh while the rebuild runs: it stays, and isn't a rebuild.
+  await queue.ask([{ botId: f.chef, minutes: 0 }], {}, inHome);
+  await queue.done(run, system);
+  assert.equal((await f.row()).rebuild, false, "the next is made from this digest, not from the chats again");
+
+  await queue.ask([{ botId: f.chef, minutes: 0 }], { rebuild: true }, inHome);
+  const failing = await queue.claim("this server", 60, system);
+  await queue.failed(failing, new Error("The model is down"), system);
+  assert.equal((await f.row()).rebuild, true, "a rebuild that failed is tried again as one");
+});
+
 test("on a serving server, a refresh asked for now runs at once, not at its loop's next turn", async (context) => {
   const f = await gardenHome(context, async (_system, content) => content.split("\n").filter((line) => line.startsWith("[")).join("\n"));
   // The loop's own interval runs on a clock the test never moves: only the asked-for refresh can make the digest.

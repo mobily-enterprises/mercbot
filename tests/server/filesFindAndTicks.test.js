@@ -80,13 +80,16 @@ async function page(shared, text) {
   return { real, tick: (line, checked = true) => ({ query: {}, body: { path: "/files/shared/plan.md", line, checked } }) };
 }
 
-/** The page's reads by the route, with `meanwhile` run (once per read, as `meanwhile(read)` says) between each read and its answer. */
+/**
+ * The page's reads by the route, with `meanwhile` run (once per read, as `meanwhile(read)` says) between each read and
+ * its answer. The route reads the page it opened (/proc/<pid>/fd/<n>, fileStore.js openFoundIn).
+ */
 function between(context, real, meanwhile) {
   const read = fsSync.promises.readFile;
   let reads = 0;
   context.mock.method(fsSync.promises, "readFile", async (file, ...rest) => {
     const text = await read(file, ...rest);
-    if (file === real) await meanwhile((reads += 1));
+    if (file === real || fsSync.realpathSync(String(file)) === real) await meanwhile((reads += 1));
     return text;
   });
 }

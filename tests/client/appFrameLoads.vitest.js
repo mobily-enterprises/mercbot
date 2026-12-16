@@ -6,7 +6,8 @@ import { stubGlobalForFile } from "./fileGlobals.js";
 
 // An app's frame read as the address moves from one app to another (D-161: a newer move wins). The address is the
 // test's; the app's read answers only when the test says, so a slower answer for the app left can come in last.
-const calls = vi.hoisted(() => ({ gets: [], queries: [], route: null }));
+// The app's script functions are made at once, or, with `holding` set, when the test lets each go (`held`).
+const calls = vi.hoisted(() => ({ gets: [], queries: [], route: null, holding: false, held: [] }));
 stubGlobalForFile("window", {
   history: { state: null },
   location: { search: "", origin: "http://mercbot.test" },
@@ -32,7 +33,9 @@ vi.mock("../../src/components/apps/useAppExit.js", () => ({ useAppExit: () => ({
 vi.mock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: () => ({ catchUp: () => {} }) }));
 vi.mock("../../src/components/apps/useAppStyle.js", () => ({ useAppStyle: () => {} }));
 vi.mock("../../src/components/apps/useTopAppBar.js", () => ({ useTopAppBar: () => ({ scrolled: ref(false), height: ref(64) }) }));
-vi.mock("../../src/components/apps/scriptFunctions.js", () => ({ browserFunctions: async () => null }));
+vi.mock("../../src/components/apps/scriptFunctions.js", () => ({
+  browserFunctions: () => (calls.holding ? new Promise((resolve) => calls.held.push(() => resolve(null))) : Promise.resolve(null))
+}));
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));
 vi.mock("../../src/components/apps/AppTheme.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
@@ -77,6 +80,34 @@ describe("an app's frame moved on to another app", () => {
     expect(frame.setup.runtime.screenKey).toBe("notes_home");
     expect(calls.queries).toEqual(["notes:notes_home"]);
     frame.unmount();
+  });
+
+  it("shows the app it's at, even when the script functions of the app it left are made last", async () => {
+    calls.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
+    calls.gets.length = 0;
+    calls.queries.length = 0;
+    calls.held.length = 0;
+    calls.holding = true;
+    try {
+      const frame = bareMount(AppFrame);
+      await promiseSteps();
+      calls.gets[0].answer();
+      await promiseSteps();
+      Object.assign(calls.route, at("notes"));
+      Object.assign(calls.route.params, { slug: "notes" });
+      await promiseSteps();
+      calls.gets[1].answer();
+      await promiseSteps();
+      expect(calls.held.length).toBe(2);
+      calls.held[1]();
+      await promiseSteps();
+      calls.held[0]();
+      await promiseSteps();
+      expect([frame.setup.loaded.app.slug, frame.setup.runtime.screenKey, calls.queries]).toEqual(["notes", "notes_home", ["notes:notes_home"]]);
+      frame.unmount();
+    } finally {
+      calls.holding = false;
+    }
   });
 });
 

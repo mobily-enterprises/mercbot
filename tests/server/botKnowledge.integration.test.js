@@ -12,6 +12,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { newHome, newPeople, newStamp, testBot, testHome } from "../support/homes.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { fileReads } from "../support/fileReads.mjs";
 
 // What a bot knows (D-107), on the test database: who may change it, what a turn keeps in mind and searches, a book
 // read and split in the background at a cost that follows its text, and what a piece that can't be read says.
@@ -56,12 +57,12 @@ function filesIn(dir) {
     store: {
       // The bot's own folder (/files/bot), which its knowledge files are read from.
       botPlace: (place) => ({ ...place, kind: "bot" }),
-      async existingFile(_place, virtualPath) {
+      ...fileReads(async (_place, virtualPath) => {
         const real = path.join(dir, path.basename(virtualPath));
         const found = await stat(real).catch(() => null);
         if (!found) throw Object.assign(new Error("That file isn't there any more."), { statusCode: 404, code: "files_file_gone" });
         return { real, stat: found };
-      }
+      })
     },
     // No office apps here: a document that isn't text is read as plain text, or not at all.
     apps: { textOf: async () => null }

@@ -56,4 +56,18 @@ describe("a message's React", () => {
     const { html } = await opened(SAID, "react");
     expect([menusIn(html).map((menu) => menu.name), html.match(/aria-label="React with /gu).length]).toEqual([[undefined], QUICK_REACTIONS.length + MORE_REACTIONS.length]);
   });
+
+  // A reaction is taken off by choosing it again (MercbotTimeline.vue toggledReaction), from More reactions as from the row.
+  it("marks a reaction chosen from More reactions as yours, and choosing it again takes it off", async () => {
+    const answer = { id: "3", kind: "text", role: "bot", authorBotId: "7", body: { text: "Booked.", reactions: { "user:1": "🔥" } }, ...at };
+    const reacted = [];
+    const { html, setup } = await renderedWithPresses(MercbotTimeline, { me: "1", chat: CHAT, messages: [answer], onReact: (choice) => reacted.push(choice) }, {
+      drive: (state) => { state.actionMenu = { open: true, kind: "react", target: BUTTON, message: answer }; }
+    });
+    const chosen = [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*aria-label="React with ([^"]+)"/gu)].filter(([, classes]) => classes.includes("mb-react__emoji--chosen")).map(([, , emoji]) => emoji);
+    expect(chosen).toEqual(["🔥"]);
+    setup.reactWith("🔥");
+    setup.reactWith("👀");
+    expect(reacted.map(({ message, emoji }) => [message.id, emoji])).toEqual([["3", null], ["3", "👀"]]);
+  });
 });

@@ -107,15 +107,16 @@
     {
       "key": "claims_decided_by_approver",
       "kind": "rule",
-      "summary": "Keeps approving, rejecting and paying a claim (and taking one back) to the home's owners and admins.",
+      "summary": "Keeps approving, rejecting and paying a claim (and taking one back, or putting an approved or paid one away) to the home's owners and admins.",
       "settings": {
         "table": "expense_claims",
         "on": [
           "create",
-          "update"
+          "update",
+          "markObsolete"
         ]
       },
-      "code": "// An approver decides a claim: approved, rejected or paid. Only the home's owners and admins decide one or take a\n// decision back, their own claims too (a home's only owner is often its only claimant); a claimant drafts and submits it.\n// A bot or a job never decides.\nconst DECIDED = [\"Approved\", \"Rejected\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const status = (input.record && input.record.status) || \"\";\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  if (status === was || (!DECIDED.includes(status) && !DECIDED.includes(was))) return {};\n  const actor = input.actor || {};\n  if (actor.type !== \"person\" || !APPROVERS.includes(actor.role)) return { refuse: \"Only an owner or admin of this home approves, rejects or pays a claim.\" };\n  return {};\n}",
+      "code": "// An approver decides a claim: approved, rejected or paid. Only the home's owners and admins decide one or take a\n// decision back, their own claims too (a home's only owner is often its only claimant); a claimant drafts and submits it.\n// A bot or a job never decides.\nconst DECIDED = [\"Approved\", \"Rejected\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const status = (input.record && input.record.status) || \"\";\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  const approver = actor.type === \"person\" && APPROVERS.includes(actor.role);\n  // Putting an approved or paid claim away would take the money owed or paid with it (D-301): that's an approver's too.\n  if (input.action === \"markObsolete\") {\n    return [\"Approved\", \"Paid\"].includes(was) && !approver ? { refuse: \"Only an owner or admin of this home puts away a claim that's approved or paid.\" } : {};\n  }\n  if (status === was || (!DECIDED.includes(status) && !DECIDED.includes(was))) return {};\n  if (!approver) return { refuse: \"Only an owner or admin of this home approves, rejects or pays a claim.\" };\n  return {};\n}",
       "tests": [
         {
           "name": "a claimant doesn't approve their claim",
@@ -291,6 +292,54 @@
               "title": "Lyon",
               "claimant": "2",
               "status": "Submitted"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Draft"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a claimant doesn't put away a paid claim",
+          "input": {
+            "action": "markObsolete",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Paid"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Paid"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home puts away a claim that's approved or paid."
+          }
+        },
+        {
+          "name": "a claimant puts away their own draft",
+          "input": {
+            "action": "markObsolete",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Draft"
             },
             "previous": {
               "title": "Lyon",
@@ -982,14 +1031,14 @@
               {
                 "type": "chart",
                 "kind": "line",
-                "label": "Spending by month",
+                "label": "Spending by month, every claim",
                 "rows": "=data.byMonth",
                 "measure": "total"
               },
               {
                 "type": "chart",
                 "kind": "pie",
-                "label": "By category",
+                "label": "By category, every claim",
                 "rows": "=data.byCategory",
                 "measure": "total"
               }
@@ -997,7 +1046,7 @@
           },
           {
             "type": "totals",
-            "label": "By category",
+            "label": "By category, every claim",
             "rows": "=data.byCategory"
           }
         ]

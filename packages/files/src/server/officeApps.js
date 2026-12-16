@@ -266,7 +266,8 @@ export function createOfficeApps({ store, env }) {
     const dirs = await store.prepare(place);
     const target = await store.resolve(place, virtualPath);
     if (!target) throw new Error("Charts go in /files/chat, /files/bot or /files/shared.");
-    await fs.mkdir(path.dirname(target), { recursive: true });
+    // Its folder made through the folders opened and checked (store.openFolder), never where a link swapped in leads.
+    await (await store.openFolder(place, path.posix.dirname(virtualPath))).close();
     const commands = chartCommands(chart);
     const deck = cli("slides");
     const script = `${deck} run --cmd "$2" --cmd "$3" --cmd "$4" --cmd "$5" --save /out/chart.deckcraft >/dev/null` +
@@ -301,7 +302,8 @@ export function createOfficeApps({ store, env }) {
     const dirs = await store.prepare(place);
     const target = await store.resolve(place, virtualPath);
     if (!target) throw new Error("Voice memos go in /files/chat.");
-    await fs.mkdir(path.dirname(target), { recursive: true });
+    // Its folder made through the folders opened and checked (store.openFolder), never where a link swapped in leads.
+    await (await store.openFolder(place, path.posix.dirname(virtualPath))).close();
     const box = await gvisorProcess({
       runtimeEnv: env,
       dirs,

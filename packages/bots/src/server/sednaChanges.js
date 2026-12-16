@@ -8,6 +8,8 @@ import {
   linkedTeams,
   messageText,
   named,
+  namedAs,
+  onlyOne,
   ownContact,
   ownMessage,
   pagesOf,
@@ -267,13 +269,13 @@ export async function sendDraft(access, person, id, wantedTeam = "", commit = di
 }
 
 /** A tag or job reference by name or id, only one the person may see (for an id, read first and checked). */
-async function pickOwn(access, person, kind, wanted) {
-  const text = String(wanted ?? "").trim();
-  if (!/^\d{1,20}$/u.test(text)) return pick(access, person, kind, wanted);
-  const { data: found } = await sednaGet(access, `${kind.path}/${text}`, {});
-  if (!found || !visible(found, person)) throw new ConnectedAppError(`That ${kind.word} isn't one of the person's teams', so it isn't used. Nothing was changed.`);
-  return { id: String(found.id), name: named(found) };
-}
+const pickOwn = (access, person, kind, wanted) => pick(access, person, kind, wanted, {
+  byId: async (id) => {
+    const { data: found } = await sednaGet(access, `${kind.path}/${id}`, {});
+    if (!found || !visible(found, person)) throw new ConnectedAppError(`That ${kind.word} isn't one of the person's teams', so it isn't used. Nothing was changed.`);
+    return { id: String(found.id), name: named(found) };
+  }
+});
 
 /** Adds or takes off a tag or job reference on a message in the person's teams. */
 async function changeLink(access, person, kind, messageId, wanted, { remove = false, commit = direct } = {}) {
@@ -312,9 +314,10 @@ export async function createJob(access, person, team, { name, type = "" }, commi
     return { id: idOf(done), name: clean, made: true, simulated: Boolean(done?.simulated) };
   } catch (error) {
     if (error.status !== 409) throw error;
-    const existing = await pick(access, person, JOB, clean).catch(() => null);
-    if (!existing) throw new ConnectedAppError(`A job reference called ${clean} already exists in Sedna, outside the person's teams. Nothing was made.`);
-    return { ...existing, made: false };
+    // The one with exactly that name, digits or not; several of the person's are asked about, never called outside.
+    const { chosen, exact } = await namedAs(access, person, JOB, clean);
+    if (!exact) throw new ConnectedAppError(`A job reference called ${clean} already exists in Sedna, outside the person's teams. Nothing was made.`);
+    return { ...onlyOne(JOB, clean, chosen), made: false };
   }
 }
 

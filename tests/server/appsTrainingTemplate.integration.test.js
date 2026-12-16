@@ -114,6 +114,27 @@ test("a renewed record that is the latest again is unmarked and back under Expir
   assert.deepEqual((await query("records", "training_records_shown_2")).records.map((row) => [row.who, row.expires_on]), [["Ana", day(-5)]]);
 });
 
+// The job reads the changed records as its watch passed them, put away ones too: a later record changed and then put
+// away before the job ran no longer renews the earlier one, which counts again and is back under "Expiring or expired".
+test("a later record changed and put away before mark_renewed runs leaves the earlier one unmarked", async (context) => {
+  const { home, ctx, gate, query } = await freshTemplateApp(context, "training", "training-put-away");
+  const { scripts, watches } = home.apps;
+  const aid = await gate.create(ctx, "courses", { name: "First aid", valid_months: 36 });
+  await gate.create(ctx, "training_records", { who: "Ana", course: aid.id, completed_on: day(-1100), expires_on: day(-5) });
+  const later = await gate.create(ctx, "training_records", { who: "Ana", course: aid.id, completed_on: day(-1), expires_on: day(1094) });
+  const marked = async () => {
+    await earlierTransactionsEnded(home.knex);
+    await scripts.runDue({ matchChanges: watches.matchChanges });
+  };
+  await marked();
+
+  await gate.update(ctx, "training_records", later.id, { notes: "Recorded twice by mistake" });
+  await gate.markObsolete(ctx, "training_records", later.id);
+  await marked();
+  assert.deepEqual((await query("records", "training_records_shown")).records.map((row) => [row.completed_on, row.renewed === true]), [[day(-1100), false]]);
+  assert.deepEqual((await query("records", "training_records_shown_2")).records.map((row) => [row.who, row.expires_on]), [["Ana", day(-5)]]);
+});
+
 // A certificate is expired from the day after its expiry; one with no expiry never is.
 test("a training record is expired after its expiry day, not on it, and never without one", async (context) => {
   const { ctx, gate, query } = await freshTemplateApp(context, "training", "training-expired");

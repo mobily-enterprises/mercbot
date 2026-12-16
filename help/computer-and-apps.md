@@ -279,7 +279,7 @@ Every account connected in a home is the home's. Everyone in the home, and every
 - **Who can change an account.** The person who added it and the home's owners and admins can rename it, sign it in again, choose its pace and remove it. Everyone else sees its status.
 - **Your accounts go with you.** If you're no longer in a home, for example because an owner or admin removed you, the accounts you connected there are signed out and removed, and the **Activity** tab in **BotApp Center** says so. Your accounts in your other homes stay.
 
-To keep an account to yourself, connect it in a home only you are in, such as the one Mercbot made for you.
+To keep an account to yourself, connect it in a home only you are in, such as the first one you made.
 
 Sedna works in any chat, always as the asking person's own Sedna user: its API credentials could read the whole organisation, so a bot reads only your own Sedna teams.
 

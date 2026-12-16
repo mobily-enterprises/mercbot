@@ -9,7 +9,7 @@ Each bot is a helper with its own name, face and job, and a member of your home 
 - browse the web in a browser, on a small computer of the chat's own;
 - use the apps you connect in **Connect apps**, such as your email, calendar, files or GitHub;
 - make real files: documents, spreadsheets, slide decks, PDFs, charts and pictures;
-- keep notes for its job in the chat's folder, such as your opening hours or how you like things done;
+- note what it learns about your job, such as your opening hours or how you like things done;
 - do things on a schedule, through routines you set up by asking;
 - pass a task to another bot in the home.
 
@@ -25,7 +25,7 @@ Because the computer runs with Mercbot, not in your browser, the bot keeps going
 
 ### Homes
 
-Everything in Mercbot lives in a **home**: its people and bots, their chats, files and computers. You get your own home to start with, and can create more homes for different parts of your life, such as one for the family and one for a small business. A new room is **Public**, so everyone in the home can open it; choose **Private** to keep a room to its members. Your chat with a bot or with another person is private to the two of you. See [Rooms, people and bots](/help/chats) and [Homes](/help/homes).
+Everything in Mercbot lives in a **home**: its people and bots, their chats, files and computers. The first time you open Mercbot you make your home: its web address (which can't be changed later), its name and your own name. You can create more homes for different parts of your life, such as one for the family and one for a small business. A new room is **Public**, so everyone in the home can open it; choose **Private** to keep a room to its members. Your chat with a bot or with another person is private to the two of you. See [Rooms, people and bots](/help/chats) and [Homes](/help/homes).
 
 ### Apps
 
@@ -56,7 +56,7 @@ Yes. A bot's work runs where Mercbot runs, not in your browser. You can close th
 
 ### Does it remember things?
 
-Within a chat, the bot keeps track of the whole conversation, however long it gets. Bots made from a template keep what they learn about your job in a notes document in the chat's folder, which everyone who can open the chat can read and correct. For something a bot should always do, ask it to add it to its additions.
+Within a chat, the bot keeps track of the whole conversation, however long it gets. Each bot notes what it learns about your job, such as your opening hours or how you like things done: its notes are listed as **<Bot>'s notes** on its card's Details tab, each with the chat it learned it in. Its maker and the home's owners and admins can remove one, and anyone can tell the bot what's wrong. For something a bot should always do, ask it to add it to its additions.
 
 ### Can it use websites that need a login?
 

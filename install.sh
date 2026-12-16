@@ -294,8 +294,8 @@ install_root_step() {
     install_wsl_systemd
   fi
   install_root apt-get update -qq
-  install_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${INSTALL_PACKAGES[@]}"
   install_postgres_version
+  install_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${INSTALL_PACKAGES[@]}"
   password="$(install_setting DB_PASSWORD)"
   install_database "$password"
   install_root loginctl enable-linger "$user"
@@ -318,18 +318,20 @@ install_wsl_systemd() {
 Then open Ubuntu again and run the installer again."
 }
 
-# PostgreSQL 16 or later: the system's when it has one, else PostgreSQL's own archive's (Debian 12 ships 15).
+# PostgreSQL 16 or later: the system's when it has one, else PostgreSQL's own archive's (Debian 12 ships 15), added
+# before any package is installed, so the package postgresql is the archive's and its cluster the only one (the
+# system's 15 installed first would keep port 5432, where the database is made).
 install_postgres_version() {
   local candidate
   candidate="$(apt-cache policy postgresql 2>/dev/null | sed -n 's/^ *Candidate: \([0-9]*\).*/\1/p')"
   [ -z "$candidate" ] || [ "$candidate" -lt 16 ] || return 0
   [ -n "$INSTALL_DRY_RUN" ] && [ -z "$candidate" ] && return 0
   install_say "This system's PostgreSQL is $candidate; Mercbot needs 16, so it comes from PostgreSQL's own archive."
+  install_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates
   install_root install -d /usr/share/postgresql-common/pgdg
   install_root curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
   install_root sh -c ". /etc/os-release && echo \"deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt \$VERSION_CODENAME-pgdg main\" >/etc/apt/sources.list.d/pgdg.list"
   install_root apt-get update -qq
-  install_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql-16
 }
 
 # The database "mercbot" and its user, which owns it (so `mercbot restore` can replace its schema), with the settings'

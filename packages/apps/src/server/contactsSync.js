@@ -89,8 +89,13 @@ function contactValues(contact, organisations, book) {
  * @param {{ note: (book: object) => Promise<void>, forget: (bookId: string) => Promise<void> }} dependencies.schedule
  *   the platform's schedule (layerSchedule.js, D-254), told of each book linked or unlinked
  * @param {() => Date} [dependencies.now]
+ * @param {(work: () => Promise<any>) => Promise<any>} [dependencies.together] runs a page's writes in one transaction
+ *   (layerAccess.js inOneTransaction), so a page is applied whole or not at all: never its contacts made and their
+ *   sources not, which its next read would make again
  */
-export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
+export function createContactsSync({
+  rec, ask, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date(), together = (work) => work()
+}) {
   const inChunks = chunked(rec);
   /**
    * The rows of `table` whose `field` is one of `values`, every one: a read answers at most PAGE rows, so a page of
@@ -134,8 +139,8 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
   }
 
   /**
-   * One page of a book's contacts applied here (see above). Answers how many changed, and for its count: `live`, `made`
-   * and `gone`.
+   * One page of a book's contacts applied here (see above), in one transaction (`together`): its new contacts and their
+   * sources are kept both or neither. Answers how many changed, and for its count: `live`, `made` and `gone`.
    */
   async function applyPage(book, contacts) {
     const ids = contacts.map((contact) => String(contact.id));
@@ -244,7 +249,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         return { changed, done: false, total: total(), problem };
       };
       if (!answer || answer.error) return stop(`failed: ${why(answer)}`);
-      const taken = await appliedOr(() => applyPage(book, answer.contacts || []), "contacts", (words) => stop(`stopped: ${words}`));
+      const taken = await appliedOr(() => together(() => applyPage(book, answer.contacts || [])), "contacts", (words) => stop(`stopped: ${words}`));
       if (taken.stopped) return taken.stopped;
       const { applied } = taken;
       changed += applied.changed;

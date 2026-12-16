@@ -156,8 +156,9 @@ const entries = computed(() => current.value?.entries || []);
 // on the server, in the whole folder, once the person pauses typing (PLACE_SEARCH_PAUSE_MS), so an old file is found
 // and "Nothing matches" is true; meanwhile the matches among the newest show. Only the latest search's answer counts.
 const filter = ref("");
-watch(at, () => {
-  filter.value = "";
+// The same place's same folder read again (a reload, a chat's news) keeps what was typed.
+watch(at, (open, before) => {
+  if (open?.item.key !== before?.item.key || open?.folder !== before?.folder) filter.value = "";
 });
 const words = computed(() => filter.value.trim().toLowerCase());
 const wholeFolder = computed(() => Boolean(current.value) && !current.value.left && !current.value.partial);

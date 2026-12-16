@@ -14,6 +14,7 @@ import { recordingNotices } from "./botDoubles.mjs";
 import { memberOptions, startBotParts } from "./botRecords.mjs";
 import { newHome } from "./homes.mjs";
 import { testFeatureEnv } from "./testEnv.mjs";
+import { fileReads } from "./fileReads.mjs";
 
 // The bots' surfaces (step 2's B, D-112) put together on real records the way botsService.js composes them, with the
 // other owners' parts as recording doubles: the computer (what sleeps and what a deleted chat removes), the apps (the
@@ -58,7 +59,7 @@ export async function startSurfaces(knex, context, {
       botPlace: (place) => ({ ...place, kind: "bot" }),
       remove: async (place, path) => { calls.files.push({ remove: path, place }); },
       settle: async () => {},
-      existingFile: async () => ({})
+      ...fileReads(async () => ({}))
     },
     pages: { pathChanged: async (change) => { calls.files.push({ pathChanged: change }); } }
   };

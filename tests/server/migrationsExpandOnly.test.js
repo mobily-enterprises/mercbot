@@ -95,3 +95,18 @@ test("the check sees a migration that drops, renames, deletes or changes a colum
     assert.deepEqual(takesAway(source), [], source);
   }
 });
+
+// CREATE INDEX CONCURRENTLY that fails part way leaves an invalid index behind, and the migration fails; run again,
+// `IF NOT EXISTS` finds that invalid index and the migration is recorded done with no usable index. Every such
+// migration from here on drops an invalid leftover first, as 20270127120100_usage_events_goal_chat_index.cjs does
+// (reading pg_index.indisvalid). Those before it have run and are never edited.
+const LEFTOVER_CHECKED_AFTER = "20270201120000";
+test("an index built CONCURRENTLY IF NOT EXISTS first drops an invalid leftover of an earlier failed run", () => {
+  const unguarded = checkedMigrations()
+    .filter((file) => path.basename(file).slice(0, 14) > LEFTOVER_CHECKED_AFTER)
+    .filter((file) => {
+      const source = String(require(path.join(ROOT, file)).up);
+      return /create\s+(?:unique\s+)?index\s+concurrently\s+if\s+not\s+exists/iu.test(source) && !/indisvalid/u.test(source);
+    });
+  assert.deepEqual(unguarded, [], "drop an invalid leftover first (see 20270127120100_usage_events_goal_chat_index.cjs)");
+});

@@ -29,7 +29,8 @@ describe("an app draft's card", () => {
   });
 
   it("says the draft has been published or replaced when the server answers apps_draft_missing, whatever its words", async () => {
-    calls.refusal = Object.assign(new Error("Pantry's draft went live a moment ago."), { status: 409, data: { error: "Pantry's draft went live a moment ago.", code: "apps_draft_missing" } });
+    // As JSKIT's client makes a refusal (http-runtime's buildHttpError): its code on the error itself.
+    calls.refusal = Object.assign(new Error("Pantry's draft went live a moment ago."), { status: 409, code: "apps_draft_missing" });
     const { text } = await rendered(MercbotAppDraftCard, { message: { body: { slug: "pantry", name: "Pantry", summary: "Adds a shopping list" } } }, (setup) => setup.publish());
     calls.refusal = null;
     expect(text).toBe("App draft · Pantry Adds a shopping list This draft has been published or replaced.");

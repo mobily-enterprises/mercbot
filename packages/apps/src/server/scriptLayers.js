@@ -42,16 +42,16 @@ export function createScriptLayers({ connectedApps, webhooks, schedule, homeZone
    * One run's layers, as `(group, name, args)`.
    * @param {object} run as scriptCalendars.js's, with `hostWith(data)`: a host of the run as the layer (D-252), whose
    *   record calls have an allowance of their own: the run's for calendars, more for address books (their contacts are
-   *   many); each made only when its layer is used
+   *   many); each made only when its layer is used, and `together(work)`, which writes a sync's page in one transaction
    */
-  function forRun({ ctx, limits, row, hostWith, personOfRun }) {
+  function forRun({ ctx, limits, row, hostWith, personOfRun, together }) {
     /** A host of the run as the layer with `allowance` record calls, made the first time it's called. */
     const hostOnUse = (allowance) => {
       let made = null;
       return (...args) => (made ||= hostWith(allowance))(...args);
     };
-    const calendarsCall = calendars.forRun({ ctx, limits, row, host: hostOnUse(limits.data), personOfRun });
-    const addressBooksCall = addressBooks.forRun({ ctx, limits, row, host: hostOnUse(BOOK_RECORDS), personOfRun });
+    const calendarsCall = calendars.forRun({ ctx, limits, row, host: hostOnUse(limits.data), personOfRun, together });
+    const addressBooksCall = addressBooks.forRun({ ctx, limits, row, host: hostOnUse(BOOK_RECORDS), personOfRun, together });
     const mailCall = mail.forRun({ ctx, limits, row });
     return (group, name, args) => {
       if (group === "mail") return mailCall(name, args);

@@ -434,9 +434,11 @@ export function createScreenRuntime({
   // more). `sourceOf` is the query a list picks from, or null; `picksOf` the lists picked from a query.
   const sourceOf = (name) => (screen.data?.[name]?.of !== undefined && screen.data[name].script === undefined ? screen.data[name].of : null);
   const picksOf = (name) => Object.keys(screen.data || {}).filter((key) => sourceOf(key) === name);
-  async function load(name, { quiet = false } = {}) {
+  // `failed` is told a quiet read's failure, when it is still the last read of its query (browse and showDays undo
+  // what they changed, and say it).
+  async function load(name, { quiet = false, failed = null } = {}) {
     if (reading.signal.aborted) return;
-    if (sourceOf(name) !== null) return load(sourceOf(name), { quiet });
+    if (sourceOf(name) !== null) return load(sourceOf(name), { quiet, failed });
     const turn = (latest[name] = (latest[name] || 0) + 1);
     // A single record whose id is empty (a dialog's, before a tap picks one) is no record: nothing is asked, as the
     // server would answer none. An id the browser can't work out is asked for.
@@ -476,6 +478,7 @@ export function createScreenRuntime({
         data[pick] = "record" in picked ? picked.record : picked.records;
       }
     } catch (error) {
+      if (quiet && failed && !reading.signal.aborted && latest[name] === turn) failed(error);
       if (!quiet && !reading.signal.aborted && latest[name] === turn) {
         // A private table's records (D-138) aren't the person's to see: the list says so, rather than "needs attention";
         // a read that failed (the server, the connection) says it couldn't load.
@@ -498,11 +501,18 @@ export function createScreenRuntime({
     return Promise.all(Object.keys(screen.data || {}).filter((name) => reads(queryTable(name))).map((name) => load(name, { quiet: true })));
   }
 
-  /** Changes a list's page, sort or search (a new sort or search starts again at page 1) and reads it again. */
+  /**
+   * Changes a list's page, sort or search (a new sort or search starts again at page 1) and reads it again. A read that
+   * fails is said, and the list goes back to the page, sort and search it shows.
+   */
   function browse(name, change) {
     const list = listOf(name);
+    const { page, sort, search, more } = list;
     Object.assign(list, change, "page" in change ? {} : { page: 1 }, { more: 0 });
-    return load(name, { quiet: true });
+    return load(name, { quiet: true, failed: (error) => {
+      Object.assign(list, { page, sort, search, more });
+      onError(error);
+    } });
   }
 
   /**
@@ -537,9 +547,16 @@ export function createScreenRuntime({
     if (!shown || reading.signal.aborted) return null;
     const key = JSON.stringify(fields);
     if (shown[key] && shown[key].from <= from && shown[key].to >= to) return null;
+    const [before, { more }] = [shown[key], listOf(name)];
     shown[key] = { ...fields, from, to };
     listOf(name).more = 0;
-    return load(name, { quiet: true });
+    // A read that fails is said, and the days read stay those read before, so the next look at these days reads them.
+    return load(name, { quiet: true, failed: (error) => {
+      if (before) shown[key] = before;
+      else delete shown[key];
+      listOf(name).more = more;
+      onError(error);
+    } });
   }
 
   /** The records a form's link field can be set to: the first 100, or those whose title has `search`. */

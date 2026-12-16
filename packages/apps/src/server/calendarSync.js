@@ -262,8 +262,13 @@ function allDayWriter(inChunks) {
  * @param {() => Date} [dependencies.now]
  * @param {() => Promise<string>} dependencies.zone the home's time zone (homeZone.js zoneOf), which a calendar's changes
  *   are read in (zoneInput): every layer has its home's, so none reads them on the server's clock
+ * @param {(work: () => Promise<any>) => Promise<any>} [dependencies.together] runs a page's writes in one transaction
+ *   (layerAccess.js inOneTransaction), so a page is applied whole or not at all: never its events made and their links
+ *   not, which its next read would make again
  */
-export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date(), zone }) {
+export function createCalendarSync({
+  rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date(), zone, together = (work) => work()
+}) {
   const providerName = (calendar) => (LINKED.includes(calendar.provider) ? calendar.provider : "Google");
 
   const inChunks = chunked(rec);
@@ -271,8 +276,8 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
 
   /**
    * One page of a calendar's events applied here: each made, changed or cancelled by its id, the page's links read in one
-   * call and its writes made together (a few calls a page, never a call an event). Answers how many changed, and what
-   * counts the calendar's events: `live` (its events in the page), `made` and `gone` (here).
+   * call and its writes made together, in one transaction (`together`, so its new events and their links are kept both
+   * or neither). Answers how many changed, and `live` (its events in the page), `made` and `gone` (here).
    */
   async function applyPage(calendar, events) {
     const ids = events.map((event) => String(event.id));
@@ -315,10 +320,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     const made = toMake.length ? await writeEvents("createMany", toMake.map(({ values }) => ({ ...values, status: "Confirmed" }))) : [];
     if (made.length) {
       const links = toMake.map(({ event, kept }, index) => ({
-        event: made[index].id,
-        calendar: calendar.id,
-        external_id: String(event.id),
-        ...kept
+        event: made[index].id, calendar: calendar.id, external_id: String(event.id), ...kept
       }));
       await inChunks("createMany", "calendar_events", links);
     }
@@ -497,7 +499,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         return { changed, done: false, total: total(), problem };
       };
       if (!answer || answer.error) return stop(`failed: ${why(answer)}`);
-      const taken = await appliedOr(() => applyPage(calendar, answer.events || []), "events", (words) => stop(`stopped: ${words}`));
+      const taken = await appliedOr(() => together(() => applyPage(calendar, answer.events || [])), "events", (words) => stop(`stopped: ${words}`));
       if (taken.stopped) return taken.stopped;
       const { applied } = taken;
       changed += applied.changed;
@@ -629,6 +631,8 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       const answer = await ask(calendar, "change_calendar_event", {
         eventId: link.external_id,
         calendarId: calendar.external_id,
+        // Its times are UTC moments, kept as such whatever the calendar's own zone.
+        timezone: "UTC",
         title: values.title,
         ...(values.starts && !link.all_day ? { start: utc(values.starts) } : {}),
         ...(values.ends && !link.all_day ? { end: utc(values.ends) } : {}),
@@ -682,6 +686,8 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     const ends = values.ends ? utc(values.ends) : utc(Date.parse(values.starts) + HOUR_MS);
     const answer = await ask(calendar, "add_calendar_event", {
       calendarId: calendar.external_id,
+      // Its times are UTC moments, kept as such whatever the calendar's own zone.
+      timezone: "UTC",
       title: String(values.title || "(no title)"),
       start: starts,
       end: ends,
@@ -722,7 +728,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     if (linked && READ_ONLY.includes(linked.calendar.provider)) return { notify: READ_ONLY_WORDS };
     if (linked) {
       const { link, calendar } = linked;
-      const answer = await ask(calendar, "delete_calendar_event", { eventId: link.external_id, calendarId: calendar.external_id });
+      const answer = await ask(calendar, "delete_calendar_event", { eventId: link.external_id, calendarId: calendar.external_id, timezone: "UTC" });
       const refused = refusalWords(answer, calendarWords(calendar), `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
       if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
       await rec("update", "calendar_events", link.id, { external_id: "", changed_here: true });

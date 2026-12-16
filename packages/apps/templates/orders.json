@@ -415,7 +415,7 @@
               {
                 "type": "chart",
                 "kind": "pie",
-                "label": "Units sold by product",
+                "label": "Units ordered by product",
                 "rows": "=data.byProduct",
                 "measure": "total"
               }
@@ -889,7 +889,7 @@
           "update"
         ]
       },
-      "code": "// A line's price, when it's left empty, is its product's (one read: the product); one typed in stays, 0 too. With no\n// price on either, the line is refused, saying what to do. Its amount is its quantity times its price.\nasync function main(input) {\n  const line = input.record || {};\n  const empty = (value) => value === null || value === undefined || value === \"\";\n  let price = line.unit_price;\n  const set = {};\n  if (empty(price) && line.product) {\n    const product = await records.get(\"products\", String(line.product));\n    if (!product || empty(product.price)) {\n      return { refuse: (product && product.name ? product.name : \"This product\") + \" has no price: type this line's price, or give the product one.\" };\n    }\n    price = product.price;\n    set.unit_price = price;\n  }\n  set.amount = Math.round(Number(line.quantity || 0) * Number(price || 0));\n  return { set };\n}\n",
+      "code": "// A line's price, when it's left empty, is its product's (one read: the product); one typed in stays, 0 too. With no\n// price on either, the line is refused, saying what to do. A line changed to another product at the price it had (an\n// edit's record holds its earlier values, so its price is never empty) takes the new product's, when that has one: a\n// price typed in that equals the earlier one is taken for it. Its amount is its quantity times its price.\nasync function main(input) {\n  const line = input.record || {};\n  const previous = input.previous || null;\n  const empty = (value) => value === null || value === undefined || value === \"\";\n  let price = line.unit_price;\n  const set = {};\n  const moved = Boolean(previous && line.product && String(line.product) !== String(previous.product || \"\") &&\n    !empty(price) && !empty(previous.unit_price) && Number(price) === Number(previous.unit_price));\n  if ((empty(price) || moved) && line.product) {\n    const product = await records.get(\"products\", String(line.product));\n    if (product && !empty(product.price)) {\n      price = product.price;\n      set.unit_price = price;\n    } else if (empty(price)) {\n      return { refuse: (product && product.name ? product.name : \"This product\") + \" has no price: type this line's price, or give the product one.\" };\n    }\n  }\n  set.amount = Math.round(Number(line.quantity || 0) * Number(price || 0));\n  return { set };\n}\n",
       "tests": [
         {
           "name": "two at 15.00",
@@ -972,6 +972,40 @@
           },
           "expect": {
             "refuse": "Sample has no price: type this line's price, or give the product one."
+          }
+        },
+        {
+          "name": "another product at the old product's price takes the new product's",
+          "input": {
+            "action": "update",
+            "record": {
+              "product": "2",
+              "quantity": 2,
+              "unit_price": 500
+            },
+            "previous": {
+              "product": "1",
+              "quantity": 2,
+              "unit_price": 500
+            }
+          },
+          "records": {
+            "products": [
+              {
+                "name": "Tea",
+                "price": 500
+              },
+              {
+                "name": "Coffee",
+                "price": 800
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "unit_price": 800,
+              "amount": 1600
+            }
           }
         }
       ]

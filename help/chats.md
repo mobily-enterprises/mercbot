@@ -35,7 +35,7 @@ The room opens with you in it and a first line, for example "Anna started this r
 - **With a person:** select them under **People**, or **Message** on their card. Your chat with them opens, and starts the first time. Nobody else can be added to it, and no bot is in it.
 - **With a bot:** select it under **Bots**, or **Message** on its card. Your chat with it opens, where it greets you the first time. Nobody else can be added to it. To bring others in, continue it with them (see [Continue with others](#continue-with-others)).
 
-These chats are **private, completely**. The header says, for example, "Private · only you and Chef". Nobody else can open them, find them in search or follow a link to them. A bot never carries what's said there into any other chat, and no bot ever reads a chat between two people. Mercbot's welcome chat and a new bot's greeting are chats with a bot, so they're private too.
+These chats are **private, completely**. The header says, for example, "Private · only you and Chef". Nobody else can open them, find them in search or follow a link to them. A bot never brings what's said there into a chat with anyone who wasn't in it, and no bot ever reads a chat between two people. What a bot notes there (its notes, on its card) it remembers only in other private chats whose people were all in this one. Mercbot's welcome chat and a new bot's greeting are chats with a bot, so they're private too.
 
 ## Block someone
 
@@ -53,7 +53,7 @@ To unblock someone, choose **Unblock** on their card, or in **Settings** → **G
 A room you make with **New room** is **Public** unless you choose **Private**. A room a bot offers to start on a card is **Private** unless the bot proposes **Public**, and the card says which before you select **Go ahead**. New room says what each means:
 
 - **Public:** "Everyone in *your home* can open it, and its bots remember what's said here in their other chats."
-- **Private:** "Only its members can open it, and nothing in it reaches other chats."
+- **Private:** "Only its members can open it, and nothing in it reaches other chats." Only a bot's notes from it reach further: its other private chats whose people were all in this one.
 
 | | Public | Private |
 |---|---|---|
@@ -62,7 +62,7 @@ A room you make with **New room** is **Public** unless you choose **Private**. A
 | Does it reach other chats? | Yes: its bots remember it, and use it in any chat of the home | No: nothing in it reaches a chat someone else can open |
 | Putting it away | Archived, for everyone in it | Hidden, by each member for themselves |
 
-The rule behind this is simple: **a bot in a chat uses only what everyone who can open that chat can also open.** It doesn't matter who has actually looked. Your private chats with a person or a bot are reached from no other chat at all.
+The rule behind this is simple: **a bot in a chat uses only what everyone who can open that chat can also open.** It doesn't matter who has actually looked. Your private chats with a person or a bot are read from no other chat; only a bot's notes from them are known in that bot's other private chats with you alone.
 
 The room's header shows a globe and **Public**, or a lock and **Private**. The message box says who can read what you write: "Everyone in Rossi family can read this · Chef remembers it" in a Public room, naming the bots in it, or "Only you and Ben can read this" in a Private one. On a phone the line is shorter: "Everyone can read this", or "Only you and Ben" (or "Only its members" when the names don't fit). What the bots remember, and the bots' common knowledge, are in [What bots remember](/help/memory). The first time you write in a Public room, a note above the message box explains what Public means; select **Got it** to dismiss it.
 
@@ -148,7 +148,7 @@ Every home has a chat for everyone, its default room, from the moment it's first
 
 - It's always the first row under **Rooms**, with a pin beside its name: it's pinned for everyone, and it can't be unpinned, moved, archived or deleted. You can hide it from your sidebar.
 - Everyone in the home is in it, people who join later too. You leave it only by leaving the home, and nobody can take a person out of it. Chat details says: "Everyone in *your home* is in this chat, for as long as they're in the home."
-- The person who started it, and the home's owners and admins, can take a bot out of it, as in any chat.
+- Anyone in the home can take a bot out of it in **Chat details**, as in any Public room.
 
 ## Organise your sidebar
 

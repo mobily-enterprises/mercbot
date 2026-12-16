@@ -18,7 +18,8 @@ const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/u;
 const LOCAL_TIME_WORDS = "a local date or time, e.g. 2026-10-28 or 2026-10-28T09:00";
 // An event's start or end, a local time to the minute (2026-10-28T09:00 or 2026-10-28T09:00:00), refused in words before
 // a calendar is asked: "next Tuesday 1pm" would otherwise be the server's "Invalid time value".
-const LOCAL_MINUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/u;
+// A local time, or (from the calendar layer, D-253) a moment with its offset or in UTC, which zoned() keeps as it is.
+const LOCAL_MINUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d\d:\d\d)?$/u;
 const LOCAL_MINUTE_WORDS = "a local time, e.g. 2026-10-28T09:00";
 
 /** Whether `zone` is a time zone this server knows (an IANA name, e.g. Australia/Perth). */
@@ -341,6 +342,8 @@ export function buildCalendarTools({
    * for wrote counts, in a chat with others (R4).
    */
   const describedCalendar = async () => {
+    // A change with no chat behind it (the calendar layer's, an app's script's) names its calendar itself.
+    if (conversationId == null) return "";
     const latest = await turns.latestMessage(conversationId, { role: "user", kind: "text", authorUserId: String(userId) }, call);
     const picked = await turns.latestMessage(conversationId, { kind: "choice", answeredQuestion: true, ...(latest ? { afterId: String(latest.id) } : {}) }, call);
     if (picked) return "";
