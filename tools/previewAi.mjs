@@ -51,12 +51,14 @@ export function aiKeysOf(env) {
  * model (standInModel.mjs) on a local port, which the app is sent to with MERCBOT_TEST_AI_URL, for every kind `kept`
  * gives no key (aiKeysOf): such a kind names its provider, as it would with a key, and has none, so nothing it asks
  * reaches a provider and nothing waits on a real call failing. A Test Preview keeps no key, so all its AI is the
- * stand-in; a Preview's kinds with their keys use their providers (D-118).
+ * stand-in; a Preview's kinds with their keys use their providers (D-118). It runs for as long as the copy does, so its
+ * stand-in keeps none of the requests it answers unless `keepRequests` asks it to, for a test that reads them.
  * @param {Record<string, string>} [kept]
+ * @param {{ keepRequests?: boolean }} [options]
  * @returns {Promise<{ env: Record<string, string>, standIn: Awaited<ReturnType<typeof startStandInModel>>, stop: () => Promise<void> }>}
  */
-export async function startPreviewAi(kept = {}) {
-  const standIn = await startStandInModel();
+export async function startPreviewAi(kept = {}, { keepRequests = false } = {}) {
+  const standIn = await startStandInModel({ keepRequests });
   const env = { MERCBOT_TEST_AI_URL: standIn.url, ...kept };
   for (const kind of Object.values(AI_KINDS)) {
     if (kept[kind.keySetting]) continue;

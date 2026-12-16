@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { buildAccountTools } from "../../packages/bots/src/server/accountTools.js";
@@ -84,7 +84,8 @@ test("create_drive_document sends Drive the text as HTML: headings, one list for
   assert.match(upload.body, /\{"name":"Plan","mimeType":"application\/vnd.google-apps.document"\}/u);
 });
 
-test("create_drive_document for OneDrive makes a Word file with the bot's office and saves it at the top level of the person's OneDrive", async (context) => {
+/** A OneDrive document titled Plan, made by the bot's office in a folder of the test's own: what was typed, sent and left. */
+async function oneDriveDocument(context) {
   const folder = await tempFolder(context, "mercbot-onedrive-doc-");
   const typed = [];
   // The bot's office as the word app answers it: the typed text lands in the saved file, at the path it's given.
@@ -95,24 +96,37 @@ test("create_drive_document for OneDrive makes a Word file with the bot's office
       return {};
     }
   };
-  const files = { store: fileReads(async (_place, wanted) => ({ real: path.join(folder, path.basename(wanted)) })) };
+  const real = (wanted) => path.join(folder, path.basename(wanted));
+  const files = { store: { ...fileReads(async (_place, wanted) => ({ real: real(wanted) })), remove: (_place, wanted) => unlink(real(wanted)) } };
   const calls = standIn(context, {
     "POST /drive/root:/": { uploadUrl: "https://upload.example/session-1" },
     "PUT https://upload.example/session-1": { id: "O1", name: "Plan.docx", webUrl: "https://onedrive.example/O1", lastModifiedDateTime: "2026-11-20T10:00:00Z" }
   });
   const { tools } = toolsFor([onedriveAccount], { files, office });
   const answer = await tools.createDriveDocument.execute({ title: "Plan", content: "# Plan\n- a & b" }, {});
+  return { answer, typed, calls, left: await readdir(folder) };
+}
+
+test("create_drive_document for OneDrive makes a Word file with the bot's office and saves it at the top level of the person's OneDrive", async (context) => {
+  const { answer, typed, calls } = await oneDriveDocument(context);
   assert.deepEqual(answer, { made: "Plan.docx", id: "O1", kind: "a Word document", place: "the top level of your OneDrive", account: "OneDrive: pat@example.com" });
+  const [, , [, , { path: draft }]] = typed;
+  assert.match(draft, /^\/files\/chat\/Drive\/\.draft-[0-9a-f-]{36}\.docx$/u, "a hidden draft of its own, never a file of the chat's");
   assert.deepEqual(typed, [
     ["word", "new_document", {}],
     ["word", "type_text", { text: "# Plan\n- a & b" }],
-    ["word", "save_document", { path: "/files/chat/Drive/Plan.docx" }]
+    ["word", "save_document", { path: draft }]
   ]);
   assert.deepEqual(calls.map((entry) => `${entry.method} ${entry.url}`), [
     "POST https://graph.microsoft.com/v1.0/me/drive/root:/Plan.docx:/createUploadSession",
     "PUT https://upload.example/session-1"
   ], "named after the title, at the top level, not in a Mercbot folder");
-  assert.equal(Buffer.from(calls[1].body).toString(), await readFile(path.join(folder, "Plan.docx"), "utf8"), "the office's file itself");
+  assert.equal(Buffer.from(calls[1].body).toString(), "# Plan\n- a & b", "the office's file itself");
+});
+
+test("create_drive_document for OneDrive leaves no copy of the document in the bot's files", async (context) => {
+  const { left } = await oneDriveDocument(context);
+  assert.deepEqual(left, []);
 });
 
 test("bin_drive_file moves the file to the bin, notes it in the chat, and answers how long it can be restored", async (context) => {

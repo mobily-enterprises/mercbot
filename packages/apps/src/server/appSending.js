@@ -81,15 +81,26 @@ export function createAppSending({ resources, connected, homeBots, homeZone }) {
     return { notices: counts.notice ?? 0, emails: counts.email ?? 0 };
   }
 
-  /** One more of `what` today for the app, `by` at a time, when it stays within `cap`; else false. Counted under its row's lock. */
-  async function counted(appId, what, cap, by, options) {
+  /**
+   * Today's counts for the app, each of `limits` ({ what, cap, by }) `by` more, all or none: answers the first limit
+   * that more would pass, counting nothing, or null once every one is counted. The rows are locked together, in `what`
+   * order, so a send refused by one of its limits counts against none of the others.
+   */
+  async function counted(appId, limits, options) {
     const day = await homeZone.today(options);
     return retryLostInsertRace(options, () => appSendCounts.withTransaction(passedOn(options), async (txOptions) => {
-      const [row] = await appSendCounts.lockWhere({ appId, day, what }, txOptions);
-      if ((row?.count ?? 0) + by > cap) return false;
-      if (row) await appSendCounts.patch(row.id, { count: row.count + by }, { ...txOptions, returning: "none" });
-      else await appSendCounts.create({ appId, day, what, count: by }, { ...txOptions, returning: "none" });
-      return true;
+      const whats = limits.map((limit) => limit.what);
+      const rows = new Map((await appSendCounts.lockWhere({ appId, day, whats }, { ...txOptions, sort: ["what"] })).map((row) => [row.what, row]));
+      const passed = limits.find(({ what, cap, by }) => (rows.get(what)?.count ?? 0) + by > cap);
+      if (passed) return passed;
+      const kept = limits.filter(({ what }) => rows.has(what));
+      const added = limits.filter(({ what }) => !rows.has(what));
+      if (kept.length) {
+        const changes = kept.map(({ what, by }) => ({ id: rows.get(what).id, count: rows.get(what).count + by }));
+        await appSendCounts.patchMany(changes, { ...txOptions, returning: "none" });
+      }
+      if (added.length) await appSendCounts.createMany(added.map(({ what, by }) => ({ appId, day, what, count: by })), { ...txOptions, returning: "none" });
+      return null;
     }));
   }
 
@@ -128,7 +139,7 @@ export function createAppSending({ resources, connected, homeBots, homeZone }) {
     if (!userIds.length || userIds.length > 20 || userIds.some((id) => !home.has(id))) {
       throw refused("A notice goes to someone in the home (by id), up to 20 of them, or to \"owners\".", "apps_notify_invalid");
     }
-    if (!(await counted(app.id, "notice", settings.daily, userIds.length, call))) {
+    if (await counted(app.id, [{ what: "notice", cap: settings.daily, by: userIds.length }], call)) {
       throw limited(`This app has sent its ${counting(settings.daily, "notice")} for today.`);
     }
     await connected().notifyMembers(call, { userIds, text: `From ${app.name}: ${words}` });
@@ -156,14 +167,10 @@ export function createAppSending({ resources, connected, homeBots, homeZone }) {
       throw refused("An email has a subject (up to 300 characters) and a text (up to 20,000).", "apps_email_invalid");
     }
     const call = { context: ctx.options.context };
-    if (visitor) {
-      for (const address of addresses) {
-        if (!(await counted(app.id, `to:${address}`, VISITOR_DAILY, 1, call))) {
-          throw limited(`This form has emailed ${address} ${VISITOR_DAILY} times today.`);
-        }
-      }
-    }
-    if (!(await counted(app.id, "email", settings.daily, 1, call))) throw limited(`This app has sent its ${counting(settings.daily, "email")} for today.`);
+    const toEach = visitor ? addresses.map((address) => ({ what: `to:${address}`, cap: VISITOR_DAILY, by: 1, address })) : [];
+    const passed = await counted(app.id, [...toEach, { what: "email", cap: settings.daily, by: 1 }], call);
+    if (passed?.address) throw limited(`This form has emailed ${passed.address} ${VISITOR_DAILY} times today.`);
+    if (passed) throw limited(`This app has sent its ${counting(settings.daily, "email")} for today.`);
     const sent = await connected().sendEmail(call, { account: settings.account, to: addresses, subject: title, text: body });
     await recorded(ctx, app, { kind: "email", to: addresses.length, subject: title.slice(0, 120), ...(sent?.simulated ? { logged: true } : {}) });
     return { sent: addresses.length, ...(sent?.simulated ? { logged: true } : {}) };
@@ -201,7 +208,7 @@ export function createAppSending({ resources, connected, homeBots, homeZone }) {
     if (!(await connected().members(call)).map(String).includes(person)) throw refused("A message goes to someone in the home, by their id.", "apps_tell_invalid");
     const bot = appBotOf(app, await homeBots(call));
     if (!bot) throw refused("This home has no bot to say it: an owner or admin chooses a main bot in Settings.", "apps_bot_missing");
-    if (!(await counted(app.id, `tell:${person}`, TELL.daily, 1, call))) {
+    if (await counted(app.id, [{ what: `tell:${person}`, cap: TELL.daily, by: 1 }], call)) {
       throw limited(`This app has told this person ${TELL.daily} things today.`);
     }
     await connected().tellPerson(call, { appId: app.id, title: app.name, botId: bot.id, userId: person, text: words });

@@ -547,7 +547,7 @@ function picturesAnswer(request) {
  * The stand-in's answer to one request for `kind`: a text kind's chat API or the images kind's Gemini API; anything
  * else is a 404 saying what was asked.
  * @param {{ method: string, path: string, kind: string, body: string }} asked
- * @param {object[]} requests where each request is kept, with its kind
+ * @param {{ push: (request: object) => void }} requests where each request is kept, with its kind
  * @param {Record<string, string>} misbehave
  */
 function answerRequest({ method, path, kind, body }, requests, misbehave) {
@@ -568,11 +568,14 @@ function answerRequest({ method, path, kind, body }, requests, misbehave) {
 
 /**
  * Serves the stand-in on a local port until `stop()`. Point MERCBOT_TEST_AI_URL at `url`, and every kind of AI's
- * requests come here, under /<kind>; `requests` keeps each, with its `kind`.
- * @param {{ misbehave?: Record<string, "quiz" | "routine-unasked" | "send"> }} [options]
+ * requests come here, under /<kind>; `requests` keeps each, with its `kind`, for a test to read. With `keepRequests`
+ * false it keeps none and stays empty, as a stand-in that runs for as long as a Preview does must, or it would hold
+ * every request it was ever sent.
+ * @param {{ misbehave?: Record<string, "quiz" | "routine-unasked" | "send">, keepRequests?: boolean }} [options]
  */
-export async function startStandInModel({ misbehave = {} } = {}) {
+export async function startStandInModel({ misbehave = {}, keepRequests = true } = {}) {
   const requests = [];
+  const kept = keepRequests ? requests : { push() {} };
   const server = createServer((incoming, outgoing) => {
     const chunks = [];
     incoming.on("data", (chunk) => chunks.push(chunk));
@@ -580,7 +583,7 @@ export async function startStandInModel({ misbehave = {} } = {}) {
       const path = new URL(incoming.url, "http://stand-in").pathname;
       let response;
       try {
-        response = answerRequest({ method: incoming.method, path, kind: path.split("/")[1], body: Buffer.concat(chunks).toString("utf8") }, requests, misbehave);
+        response = answerRequest({ method: incoming.method, path, kind: path.split("/")[1], body: Buffer.concat(chunks).toString("utf8") }, kept, misbehave);
       } catch (error) {
         response = Response.json({ error: { message: `The stand-in model failed: ${error.message}` } }, { status: 500 });
       }

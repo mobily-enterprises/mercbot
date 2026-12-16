@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { nanoMoney, saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
-import { uploadFile } from "./filesApi.js";
+import { sendToFolder } from "./filesApi.js";
 
 // Where a file added to a bot's knowledge is kept: the bot's own folder, in no chat, which its card's Files show (D-107,
 // D-112 R6).
@@ -160,7 +160,7 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
     for (const file of files) {
       adding.value = file.name;
       try {
-        const uploaded = await uploadFile(botId, file, KNOWLEDGE_FOLDER, null);
+        const uploaded = await sendToFolder(botId, file, KNOWLEDGE_FOLDER, null);
         show(botId, await botsApi.addKnowledge(botId, { title: file.name, file: uploaded.path }));
       } catch (error) {
         onFailure(error);

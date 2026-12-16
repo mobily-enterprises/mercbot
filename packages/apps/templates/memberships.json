@@ -136,7 +136,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "members",
-                "where": "=status == \"Active\" && renews >= addDays(today(), -30) && renews <= addDays(today(), 30)",
+                "where": "=status == \"Active\" && renews != \"\" && renews <= addDays(today(), 30)",
                 "sort": "renews",
                 "label": "Renewing soon",
                 "icon": "clock",
@@ -151,7 +151,7 @@
                 },
                 "open": "member",
                 "add": false,
-                "empty": "Nobody renews in the next month."
+                "empty": "Nobody is due to renew in the next month."
               }
             ]
           }
@@ -762,6 +762,32 @@
                 }
               ],
               "notify": "Marked as cancelled."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A member whose renewal is long past stays in Renewing soon",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "members",
+            "values": {
+              "name": "Omar Haddad",
+              "member_number": "M-0043",
+              "plan": "Monthly",
+              "renews": "2026-04-01",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Omar Haddad",
+                "68 days late"
+              ]
             }
           }
         ]

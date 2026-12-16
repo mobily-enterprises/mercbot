@@ -175,6 +175,7 @@ const turnNeutral = {
   // A Vault with nothing saved in it (D-263): no logins or secrets, and nothing to list or show.
   account: () => ({
     openLogins: async () => [],
+    giveLogin: async () => null,
     openSecrets: async () => [],
     vault: async () => ({ items: [], next: null, counts: { all: 0, login: 0, card: 0, secret: 0, contact: 0 } }),
     vaultItem: async () => null,
@@ -206,6 +207,8 @@ const TURN = {
   requestTools: () => ({ ask: async () => ({ error: "There's no other bot to ask in this test." }), answer: null, askBack: null, answerBot: null }),
   settleDraft: () => missing("draft"),
   post: () => async () => {},
+  // A Vault value given to the chat during the turn (D-263): nothing blanks it in a tools test.
+  secretGiven: () => () => {},
   botSkills: () => [],
   goalOperations: () => null,
   inbox: () => null,

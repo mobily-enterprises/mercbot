@@ -172,12 +172,12 @@ const inputValue = computed({
 const confirming = ref(false);
 const pressing = ref(false);
 const pressButton = () => (props.node.confirm ? (confirming.value = true) : press());
-async function press(record = null) {
+async function press() {
   const steps = `${props.path}/do`;
   pressing.value = true;
   try {
     if (form !== NO_APP_FORM) return await form.submit(steps);
-    return await runtime.run(steps, { row: record?.id ?? sentRow(props.scope) });
+    return await runtime.run(steps, { row: sentRow(props.scope) });
   } finally {
     pressing.value = false;
   }

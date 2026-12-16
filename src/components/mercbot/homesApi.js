@@ -36,6 +36,8 @@ const toHome = (entry) => ({
 const homes = ref(null);
 // readable-check: allow module-state - shared resource: every component that asks for the homes shares the one request in flight
 let loading = null;
+// readable-check: allow module-state - shared resource: counts the reads, so an older one answering after a newer one changes nothing
+let homeReads = 0;
 // Counts changes to a home's people or invitations heard from the server, so open lists refresh.
 // readable-check: allow module-state - shared resource: the server's news arrives in the shell and refreshes lists in other components
 export const homeChanges = ref(0);
@@ -57,13 +59,24 @@ export function homeNameProblem(name) {
   return wanted.length > HOME_NAME_MAX ? `A home's name has at most ${HOME_NAME_MAX} characters.` : "";
 }
 
-/** The person's homes, read once and shared; `fresh` reads them again. */
+/**
+ * The person's homes, read once and shared; `fresh` reads them again, a read of its own even while an older one is on
+ * its way (one asked after a home was made must have it). The list is the newest read's: an older read answering later
+ * changes nothing, and answers with the newest one.
+ */
 async function loadHomes({ fresh = false } = {}) {
   if (homes.value && !fresh) return homes.value;
-  loading ||= read("/api/workspaces")
-    .then((result) => { homes.value = (result?.data || []).map(toHome); return homes.value; })
-    .finally(() => { loading = null; });
-  return loading;
+  if (loading && !fresh) return loading;
+  const turn = ++homeReads;
+  const reading = read("/api/workspaces")
+    .then((result) => {
+      if (turn !== homeReads) return loading || homes.value;
+      homes.value = (result?.data || []).map(toHome);
+      return homes.value;
+    })
+    .finally(() => { if (loading === reading) loading = null; });
+  loading = reading;
+  return reading;
 }
 
 export function useHomes() {

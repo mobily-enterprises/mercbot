@@ -207,7 +207,13 @@ lines and routine acknowledgements a bot writes, and out of every card and line 
 options, a draft, a hand-over's task, a room's brief, an event line, a voice memo's transcript: every posted message's
 words but its action and transcript), the values read once for the turn (`botTurns.js` `turnSecrets`, `vaultPasswords`, from
 `account.openSecrets`; `botReplies.js` passes it to the turn's tools, the lines posted at once and the final post;
-D-263 amended 2026-12-06). When the Vault's values can't be read (the key keeper down, D-264), a reply is held back with a
+D-263 amended 2026-12-06). Those are the values of the items the turn's chat was given, alone (D-263 amended
+2026-12-16: a bot can only repeat what its chat was given; the cost follows what the chat was given, never the Vault's
+size): `sign_in_with_saved_login` gives the chat the login it fills in (`vaultLogins.js` `giveSavedLogin`,
+`account.giveLogin`), and blanks its password from the rest of the turn at once (`turnSecrets` `add`, through
+`secretGiven`); a login saved from the chat's secure form is given to it (`botCards.js`). A value the chat saw stays
+blanked after its item is changed or deleted. A note (`remember`) and common knowledge are written from the turn
+with its blanking, so a value given to one chat never crosses into another through them. When the Vault's values can't be read (the key keeper down, D-264), a reply is held back with a
 sorry ("I can't show my reply just now: the home's Vault didn't answer, …") and one log line, and a status line,
 acknowledgement or card with words isn't posted; a server that keeps no Vault holds nothing back.
 
@@ -527,6 +533,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/independentWaits.test.js` (github_read's rounds and its newest comments past a page)
 - `tests/server/vaultCardSecrets.test.js`
 - `tests/server/turnSecretsWords.test.js`
+- `tests/server/turnSecretsGiven.test.js`
 - `tests/server/appLinksShown.test.js`
 - `tests/server/cardReach.integration.test.js`
 - `tests/server/repeatingRuleSteps.test.js`

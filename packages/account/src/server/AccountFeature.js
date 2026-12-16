@@ -3,7 +3,7 @@ import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { VAULT_SEARCH, createAccountService } from "./accountService.js";
 import { createLocalKeeper } from "./localKeeper.js";
 import { openBaoKeeperFrom } from "./openBaoKeeper.js";
-import { VAULT_HOME_KEY_SEARCH, createVaultKeys } from "./vaultKeys.js";
+import { VAULT_GIVEN_SEARCH, VAULT_HOME_KEY_SEARCH, createVaultKeys } from "./vaultKeys.js";
 import { createMediaGuard } from "./mediaCheck.js";
 import { createMeter, logAiFailure, logUntrackedCalls } from "./meter.js";
 import { registerRoutes } from "./registerRoutes.js";
@@ -20,6 +20,7 @@ import {
   usageJobResource,
   usageMonthlyResource,
   usageTaskDailyResource,
+  vaultGivenItemResource,
   vaultHomeKeyResource,
   vaultItemResource
 } from "./tableResources.js";
@@ -28,6 +29,7 @@ import {
 export const ACCOUNT_OWNS = Object.freeze([
   { resource: vaultItemResource, searchSchema: VAULT_SEARCH },
   { resource: vaultHomeKeyResource, searchSchema: VAULT_HOME_KEY_SEARCH },
+  { resource: vaultGivenItemResource, searchSchema: VAULT_GIVEN_SEARCH },
   { resource: usageEventResource, searchSchema: USAGE_FILTERS.usageEvents },
   { resource: usageDailyResource, searchSchema: USAGE_FILTERS.usageDaily },
   { resource: usageMonthlyResource, searchSchema: USAGE_FILTERS.usageMonthly },

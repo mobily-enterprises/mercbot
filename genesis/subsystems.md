@@ -405,6 +405,7 @@ their welcome chat is over, `person_tours`, by the tours feature, `mercbot.accou
 - Table `database` `default` `usage_jobs`
 - Table `database` `default` `vault_items`
 - Table `database` `default` `vault_home_keys`
+- Table `database` `default` `vault_given_items`
 - Table `database` `default` `person_tours`
 - Table `database` `default` `push_devices`
 - Table `database` `default` `push_settings`

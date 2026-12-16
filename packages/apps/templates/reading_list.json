@@ -197,7 +197,7 @@
         "data": {
           "byMonth": {
             "from": "books",
-            "where": "=status == \"Finished\" && finished >= addDays(today(), -365)",
+            "where": "=status == \"Finished\" && finished >= startOfMonth(addMonths(today(), -11))",
             "groupBy": "finished",
             "by": "month"
           },

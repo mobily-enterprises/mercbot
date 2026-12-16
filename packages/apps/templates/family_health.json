@@ -396,13 +396,19 @@
         "params": [
           "birthday"
         ],
-        "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : daysBetween(birthday, today()) >= 30 ? string(daysBetween(birthday, today()) / 30) + (daysBetween(birthday, today()) / 30 == 1 ? \" month old\" : \" months old\") : daysBetween(birthday, today()) == 0 ? \"Born today\" : string(daysBetween(birthday, today())) + (daysBetween(birthday, today()) == 1 ? \" day old\" : \" days old\")"
+        "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : months_old(birthday) >= 1 ? string(months_old(birthday)) + (months_old(birthday) == 1 ? \" month old\" : \" months old\") : daysBetween(birthday, today()) == 0 ? \"Born today\" : string(daysBetween(birthday, today())) + (daysBetween(birthday, today()) == 1 ? \" day old\" : \" days old\")"
       },
       "kind_name": {
         "params": [
           "kind"
         ],
         "formula": "=kind == \"\" ? \"Other\" : kind"
+      },
+      "months_old": {
+        "params": [
+          "birthday"
+        ],
+        "formula": "=(addMonths(birthday, 1) <= today() ? 1 : 0) + (addMonths(birthday, 2) <= today() ? 1 : 0) + (addMonths(birthday, 3) <= today() ? 1 : 0) + (addMonths(birthday, 4) <= today() ? 1 : 0) + (addMonths(birthday, 5) <= today() ? 1 : 0) + (addMonths(birthday, 6) <= today() ? 1 : 0) + (addMonths(birthday, 7) <= today() ? 1 : 0) + (addMonths(birthday, 8) <= today() ? 1 : 0) + (addMonths(birthday, 9) <= today() ? 1 : 0) + (addMonths(birthday, 10) <= today() ? 1 : 0) + (addMonths(birthday, 11) <= today() ? 1 : 0)"
       }
     },
     "tests": [
@@ -654,6 +660,32 @@
               "hides": [
                 "Eyes",
                 "31 days late"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A baby of eleven months is 11 months old, never 12",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Leo",
+              "birthday": "2025-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Leo",
+                "11 months old"
+              ],
+              "hides": [
+                "12 months old"
               ]
             }
           }

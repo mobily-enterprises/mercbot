@@ -24,6 +24,7 @@ import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { leftLine } from "./archiveBot.js";
 import { chatTitle, detailsNews, isDirect, kindIcon, kindLabel, libraryNews } from "./chatView.js";
 import extensions from "./extensions.js";
+import { initialsOf } from "./messageAuthors.js";
 import { useBlocks } from "./useBlocks.js";
 import { fileUrl } from "./filesApi.js";
 import { shellPreferences } from "./shellPreferences.js";
@@ -110,7 +111,6 @@ async function unblockPerson() {
     emit("failure", error);
   }
 }
-const initialsOf = (text) => String(text || "?").split(/\s+/u).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
 /** The line under a member's name: a person's role; a bot's maker, or when it left. */
 const line = computed(() => {

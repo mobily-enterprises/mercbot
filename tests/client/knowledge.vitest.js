@@ -83,7 +83,20 @@ describe("a file added to a bot's knowledge", () => {
     const fetched = [];
     vi.stubGlobal("fetch", async (url, options = {}) => {
       fetched.push([options.method || "GET", url]);
-      return { ok: true, json: async () => ({ csrfToken: "t", path: `${KNOWLEDGE_FOLDER}/prices.pdf` }) };
+      return { ok: true, json: async () => ({ csrfToken: "t" }) };
+    });
+    // The file goes up by XMLHttpRequest (uploadFile.js), which tells how much has gone.
+    vi.stubGlobal("XMLHttpRequest", class {
+      upload = {};
+      open(method, url) {
+        Object.assign(this, { method, url });
+      }
+      setRequestHeader() {}
+      send() {
+        fetched.push([this.method, this.url]);
+        Object.assign(this, { status: 200, responseText: JSON.stringify({ path: `${KNOWLEDGE_FOLDER}/prices.pdf` }) });
+        this.onload();
+      }
     });
     const failures = [];
     const knowledge = useBotKnowledge({ bot: () => ({ id: "7", name: "Chef" }), tab: computed(() => "details"), onFailure: (error) => failures.push(error) });

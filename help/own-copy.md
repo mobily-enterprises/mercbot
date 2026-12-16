@@ -23,7 +23,7 @@ Mercbot runs on your own Linux computer (Ubuntu 24.04 or Debian 12 on x86_64), f
 
 - Ubuntu 24.04 or Debian 12 on x86_64, and Node 26.
 - For chats' computers: Xvfb, openbox, x11vnc and `tar`. Two small programs draw the desktop's bars and wallpaper; Mercbot's install script unpacks them when the system lacks them.
-- A working sandbox. The office apps and the computers' browser only ever run sandboxed, which needs user namespaces. Ubuntu lets only programs it trusts make them, so the installer's one root step puts root's own copies of the two programs Mercbot needs in `/usr/local/lib/mercbot`, allowed just those. Mercbot never switches the restriction off for the whole computer. Without a working sandbox, the apps are unavailable and chats' computers don't start.
+- A working sandbox. The office apps and the computers' browser only ever run sandboxed, which needs user namespaces. Ubuntu lets only programs it trusts make them, so the installer's one root step puts root's own copies of the two programs Mercbot needs in `/usr/local/lib/mercbot`, allowed just those, and runnable only by you (your account's group). Mercbot never switches the restriction off for the whole computer. Without a working sandbox, the apps are unavailable and chats' computers don't start.
 
 Before starting, Mercbot checks the computer and says which command fixes anything missing, such as `sudo apt-get install xvfb x11vnc openbox`.
 

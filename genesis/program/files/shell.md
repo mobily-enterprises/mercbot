@@ -203,7 +203,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     while data moves, once 64 MB wait and as it closes (never once a connection), giving back then the share it
     didn't use, and takes the bot's connections from `internet_minutes` 1, 2, 4, 8 then 16 at a time, giving back the
     rest as it closes. A failed read or write is
-    logged and never refuses; a failed write is tried again after a pause, 10 s and twice as long each time up to
+    logged and never refuses: a share it couldn't take is its own, never given back, as it was never taken; a failed write is tried again after a pause, 10 s and twice as long each time up to
     5 min, never at once. Whatever the gateway refused or ended, and why, is a note (the private addresses and
     mail ports too), at most ten and then a count: the run's output, and its whole output when kept, end with them,
     after a blank line (`withNotes`). `files.internet.today(options, homeId)` is the home's day for Settings →

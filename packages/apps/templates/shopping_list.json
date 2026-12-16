@@ -3356,7 +3356,7 @@
           "writes": true
         }
       },
-      "code": "// One line typed into the list: \"milk\", \"2 milk\" or \"milk x2\", or a running-low thing's Add, with its amount.\n// The item is found by its name (any case) or made new, and goes on the list with how many (else as many as it's\n// usually bought); one already on it gets the new amount.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(foldings(name)), limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  // A running-low thing's Add gives its amount itself, and its text is the item's whole name (\"7 Up\").\n  const given = typeof (input && input.amount) === \"number\" && input.amount > 0 ? input.amount : null;\n  const parsed = given !== null ? { amount: null, name: String(input.text || \"\").replace(/\\s+/g, \" \").trim() } : parse(input && input.text);\n  const amount = given ?? parsed.amount;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null) await records.update(\"shopping_wants\", listed.id, { amount });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Settings.\" };\n}",
+      "code": "// One line typed into the list: \"milk\", \"2 milk\" or \"milk x2\", or a running-low thing's Add, with its amount.\n// The item is found by its name (any case) or made new, and goes on the list with how many (else as many as it's\n// usually bought); one already on it gets the new amount.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in params.names\", params: { names: foldings(name) }, limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  // At most 100 characters, whole ones: an emoji is never cut in two.\n  const text = [...String(typed || \"\").replace(/\\s+/g, \" \").trim()].slice(0, 100).join(\"\");\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  // A running-low thing's Add gives its amount itself, and its text is the item's whole name (\"7 Up\").\n  const given = typeof (input && input.amount) === \"number\" && input.amount > 0 ? input.amount : null;\n  const parsed = given !== null ? { amount: null, name: String(input.text || \"\").replace(/\\s+/g, \" \").trim() } : parse(input && input.text);\n  const amount = given ?? parsed.amount;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null) await records.update(\"shopping_wants\", listed.id, { amount });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Settings.\" };\n}",
       "tests": [
         {
           "name": "a known item, with how many",
@@ -5228,6 +5228,58 @@
           "expect": {
             "notify": "Added Nappies (2 packs)."
           }
+        },
+        {
+          "name": "a long name of emoji is never cut through one",
+          "input": {
+            "text": "a🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "bunch"
+              },
+              {
+                "name": "dozen"
+              },
+              {
+                "name": "kg"
+              },
+              {
+                "name": "packs"
+              },
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Bananas",
+                "unit": "1"
+              },
+              {
+                "name": "Eggs",
+                "unit": "2"
+              },
+              {
+                "name": "Apples",
+                "unit": "3"
+              },
+              {
+                "name": "Nappies",
+                "unit": "4"
+              },
+              {
+                "name": "Tissues",
+                "unit": "5"
+              }
+            ],
+            "shopping_wants": []
+          },
+          "expect": {
+            "notify": "Added A🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛, new to your items: say where to buy it in Settings."
+          }
         }
       ]
     },
@@ -6034,7 +6086,7 @@
       "kind": "action",
       "summary": "Ticks a thing off as bought today (on the list, or on a shop's way round) and keeps its purchase, with its shop.",
       "settings": {},
-      "code": "// Ticked off as bought today: a thing on the list (its id), or one ticked on a shop's way round that wasn't on it (its\n// item). Its purchase is kept with the shop it was bought at (given on a shop's way round, else the one shop that\n// sells it, when only one does), so the list learns how fast it runs out.\n\nasync function main(input) {\n  const given = input || {};\n  let want = null;\n  if (given.id) {\n    want = await records.get(\"shopping_wants\", String(given.id));\n    if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n    if (want.done) return {};\n  }\n  const itemId = want ? want.item : given.item ? String(given.item) : null;\n  const item = itemId ? await records.get(\"shopping_items\", itemId) : null;\n  if (!item) return { notify: \"That's no longer one of your items.\" };\n  const day = today();\n  let shop = given.shop ? String(given.shop) : null;\n  if (!shop) {\n    const places = await records.list(\"shopping_item_shops\", { where: \"=item == params.item\", params: { item: item.id }, limit: 2 });\n    shop = places.length === 1 ? places[0].shop : null;\n  }\n  if (want) await records.update(\"shopping_wants\", want.id, { done: true, bought_on: day });\n  const amount = want ? want.amount : typeof given.amount === \"number\" ? given.amount : null;\n  await records.create(\"shopping_purchases\", { item: item.id, shop, amount: amount || 1, bought_on: day });\n  return { notify: \"Got \" + item.name + \".\" };\n}",
+      "code": "// Ticked off as bought today: a thing on the list (its id), or one ticked on a shop's way round that wasn't on it (its\n// item). Its purchase is kept with the shop it was bought at (given on a shop's way round, else the one shop that\n// sells it, when only one does), so the list learns how fast it runs out.\n\nasync function main(input) {\n  const given = input || {};\n  let want = null;\n  if (given.id) {\n    want = await records.get(\"shopping_wants\", String(given.id));\n    if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n    if (want.done) return {};\n  }\n  const itemId = want ? want.item : given.item ? String(given.item) : null;\n  const item = itemId ? await records.get(\"shopping_items\", itemId) : null;\n  if (!item) return { notify: \"That's no longer one of your items.\" };\n  const day = today();\n  let shop = given.shop ? String(given.shop) : null;\n  // Ticked on a shop's way round twice (a second tap, or a page not yet showing the first): got there today already.\n  if (!want && shop) {\n    const [got] = await records.list(\"shopping_purchases\", { where: \"=item == params.item && shop == params.shop && bought_on == params.day\", params: { item: item.id, shop, day }, limit: 1 });\n    if (got) return {};\n  }\n  if (!shop) {\n    const places = await records.list(\"shopping_item_shops\", { where: \"=item == params.item\", params: { item: item.id }, limit: 2 });\n    shop = places.length === 1 ? places[0].shop : null;\n  }\n  if (want) await records.update(\"shopping_wants\", want.id, { done: true, bought_on: day });\n  const amount = want ? want.amount : typeof given.amount === \"number\" ? given.amount : null;\n  await records.create(\"shopping_purchases\", { item: item.id, shop, amount: amount || 1, bought_on: day });\n  return { notify: \"Got \" + item.name + \".\" };\n}",
       "tests": [
         {
           "name": "a thing on the list says it was got",
@@ -6915,6 +6967,192 @@
           "expect": {
             "notify": "That's no longer one of your items."
           }
+        },
+        {
+          "name": "a thing ticked on a shop's way round already got there today says nothing back",
+          "input": {
+            "id": null,
+            "item": "2",
+            "amount": 1,
+            "shop": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29"
+              }
+            ]
+          },
+          "expect": {}
         }
       ]
     },
@@ -8021,7 +8259,7 @@
       "kind": "action",
       "summary": "Brings the home's old Shopping list in once: each thing still to get becomes an item on this list, and the old one is ticked off.",
       "settings": {},
-      "code": "// The home's old Shopping list (the shared list's shopping items), brought in once: each thing still to get becomes an\n// item (found by name, or made) on this list, and the old one is ticked off, so it's never brought in twice. A few at a\n// time, as each takes three record calls (and reading may take a few); pressing again brings the rest.\nconst AT_ONCE = 12;\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main(input) {\n  const old = await records.list(\"list_items\", { where: \"=kind == \\\"shopping\\\" && done != true\", sort: \"title\", limit: AT_ONCE + 1 });\n  if (!old.length) return { notify: \"Your old list is in already.\" };\n  const batch = old.slice(0, AT_ONCE);\n  const titles = batch.map((row) => String(row.title || \"\").trim()).filter(Boolean);\n  const names = [...new Set(titles.flatMap(foldings))];\n  const items = names.length ? await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(names), limit: 100 }) : [];\n  if (titles.some((title) => casedBeyondAscii(title) && !items.some((item) => lower(item.name) === lower(title)))) {\n    for (const item of await allItems()) if (titles.some((title) => lower(item.name) === lower(title)) && !items.some((entry) => entry.id === item.id)) items.push(item);\n  }\n  // What of those is on the list already, whatever the list's length (a few items, so one read).\n  const wants = items.length ? await records.list(\"shopping_wants\", { where: \"=done != true && removed != true && item in \" + JSON.stringify(items.map((item) => item.id)), limit: 100 }) : [];\n  const day = today();\n  let added = 0;\n  for (const row of batch) {\n    const title = String(row.title || \"\").trim();\n    if (title) {\n      let item = items.find((entry) => lower(entry.name) === lower(title));\n      if (!item) {\n        item = await records.create(\"shopping_items\", { name: title, section: row.group || null });\n        items.push(item);\n      }\n      if (!wants.some((want) => want.item === item.id)) {\n        const want = await records.create(\"shopping_wants\", {\n          name: item.name,\n          item: item.id,\n          amount: row.quantity ?? null,\n          unit: row.unit || null,\n          section: item.section || row.group || null,\n          added: day,\n          done: false,\n          removed: false\n        });\n        wants.push(want);\n        added += 1;\n      }\n    }\n    await records.update(\"list_items\", row.id, { done: true });\n  }\n  const more = old.length > AT_ONCE ? \" Press it again for the rest.\" : \"\";\n  return { notify: \"Brought in \" + added + \" from your old list.\" + more };\n}",
+      "code": "// The home's old Shopping list (the shared list's shopping items), brought in once: each thing still to get becomes an\n// item (found by name, or made) on this list, and the old one is ticked off, so it's never brought in twice. A few at a\n// time, as each takes three record calls (and reading may take a few); pressing again brings the rest.\nconst AT_ONCE = 12;\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main(input) {\n  const old = await records.list(\"list_items\", { where: \"=kind == \\\"shopping\\\" && done != true\", sort: \"title\", limit: AT_ONCE + 1 });\n  if (!old.length) return { notify: \"Your old list is in already.\" };\n  const batch = old.slice(0, AT_ONCE);\n  const titles = batch.map((row) => String(row.title || \"\").trim()).filter(Boolean);\n  const names = [...new Set(titles.flatMap(foldings))];\n  const items = names.length ? await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in params.names\", params: { names }, limit: 100 }) : [];\n  if (titles.some((title) => casedBeyondAscii(title) && !items.some((item) => lower(item.name) === lower(title)))) {\n    for (const item of await allItems()) if (titles.some((title) => lower(item.name) === lower(title)) && !items.some((entry) => entry.id === item.id)) items.push(item);\n  }\n  // What of those is on the list already, whatever the list's length (a few items, so one read).\n  const wants = items.length ? await records.list(\"shopping_wants\", { where: \"=done != true && removed != true && item in params.items\", params: { items: items.map((item) => item.id) }, limit: 100 }) : [];\n  const day = today();\n  let added = 0;\n  for (const row of batch) {\n    const title = String(row.title || \"\").trim();\n    if (title) {\n      let item = items.find((entry) => lower(entry.name) === lower(title));\n      if (!item) {\n        item = await records.create(\"shopping_items\", { name: title, section: row.group || null });\n        items.push(item);\n      }\n      if (!wants.some((want) => want.item === item.id)) {\n        const want = await records.create(\"shopping_wants\", {\n          name: item.name,\n          item: item.id,\n          amount: row.quantity ?? null,\n          unit: row.unit || null,\n          section: item.section || row.group || null,\n          added: day,\n          done: false,\n          removed: false\n        });\n        wants.push(want);\n        added += 1;\n      }\n    }\n    await records.update(\"list_items\", row.id, { done: true });\n  }\n  const more = old.length > AT_ONCE ? \" Press it again for the rest.\" : \"\";\n  return { notify: \"Brought in \" + added + \" from your old list.\" + more };\n}",
       "tests": [
         {
           "name": "things still to get say how many came in",

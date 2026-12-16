@@ -138,7 +138,7 @@ describe("Add N bots", () => {
     ]);
   });
 
-  it("adds a suggestion's bots ticked, with no section, and says a new template's problems when it's refused (D-109)", async () => {
+  it("adds a suggestion's bots ticked, with no section, and says plainly when a new template is refused (D-109)", async () => {
     answers.byUrl.set("POST /api/w/casa/bots/batch", { bots: [{ id: "8", name: "Rota" }], added: ["8"], skipped: [] });
     const { made, done } = newBot();
     made.openNewBot();
@@ -148,9 +148,12 @@ describe("Add N bots", () => {
     expect([made.newBotOpen.value, done.opened, done.notes]).toEqual([false, [], ["Added Rota. It's under Bots in the sidebar."]]);
 
     made.openNewBot();
-    answers.fail = Object.assign(new Error("The template isn't ready to save: tag: Another template already has this tag."), { status: 422 });
+    // The server's refusal of a suggested template names its parts ("tag: …"), which aren't the person's to put right here.
+    answers.fail = Object.assign(new Error("The template isn't ready to save: tag: Another template already has this tag."), {
+      status: 422, code: "bots_template_draft_invalid", params: { problems: [{ field: "tag", text: "Another template already has this tag." }] }
+    });
     await made.addBots({ bots: chosen, apps: [] });
-    expect([made.newBotOpen.value, made.createError.value]).toEqual([true, "The template isn't ready to save: tag: Another template already has this tag."]);
+    expect([made.newBotOpen.value, made.createError.value]).toEqual([true, "A suggested bot couldn't be made as it was suggested, so none were added. Describe what you need again for new suggestions."]);
     answers.fail = Object.assign(new Error("Network request failed."), { status: 0 });
     await made.addBots({ bots: chosen, apps: [] });
     expect(made.createError.value).toBe("The bots couldn't be added. Try again.");

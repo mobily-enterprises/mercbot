@@ -261,19 +261,27 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
   }
 }
 
-/** A message sent with what's on screen now; the bot replies. */
+/**
+ * A message sent with what's on screen now; the bot replies. Only into an open chat; closed, or moved to another app's
+ * chat, while it went, it shows nothing here and asks no reply: the message is in its chat when that opens again.
+ */
 async function send(payload, retryOf = null) {
+  const asked = chat.value;
+  if (!asked) return;
+  const gone = () => closed || chat.value !== asked;
   const pending = retryOf || { id: `pending-${Date.now()}`, kind: "text", role: "user", authorUserId: props.me, authorBotId: null, body: { text: payload.text } };
   merge([{ ...pending, pending: true, failed: false }]);
   sendProblem.value = "";
   let result;
   try {
-    result = await chatsApi.send(chat.value.id, { ...payload, snapshot: props.snapshot(), clientId: pending.id });
+    result = await chatsApi.send(asked.id, { ...payload, snapshot: props.snapshot(), clientId: pending.id });
   } catch (error) {
+    if (gone()) return;
     merge([{ ...pending, payload, pending: false, failed: true }]);
     sendProblem.value = saidByServer(error, "Your message didn't send.");
     return;
   }
+  if (gone()) return;
   drop(pending.id);
   merge(result.messages);
   await reply(result.messages.at(-1).id);

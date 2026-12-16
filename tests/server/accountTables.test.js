@@ -14,6 +14,7 @@ test("the account's table resources are exactly the tables the account feature o
   assert.deepEqual(TABLE_RESOURCES.map((resource) => resource.tableName), [
     "vault_items",
     "vault_home_keys",
+    "vault_given_items",
     "usage_events",
     "usage_daily",
     "usage_monthly",

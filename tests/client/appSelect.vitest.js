@@ -66,6 +66,25 @@ describe("a select", () => {
     });
     expect(runtime.state.topics).toBe("");
   });
+
+  it("keeps one picked whole when its value has a comma in it", async () => {
+    const runtime = runtimeFor({ topics: "Smith, Jo" });
+    let picked = null;
+    await draw(runtime, { ...NODE, multiple: undefined, value: "=row.name" }, (setup) => {
+      picked = setup.picked;
+    });
+    expect(picked).toBe("Smith, Jo");
+  });
+
+  it("ticks each of several whole when one's value has a comma in it", async () => {
+    const people = [{ id: "1", name: "Smith, Jo" }, { id: "2", name: "Lee" }];
+    const runtime = runtimeFor({ topics: "Lee,Smith, Jo" }, { rows: people });
+    let picked = null;
+    await draw(runtime, { ...NODE, value: "=row.name" }, (setup) => {
+      picked = setup.picked;
+    });
+    expect(picked).toEqual(["Lee", "Smith, Jo"]);
+  });
 });
 
 // A select whose rows couldn't be read says why under it (D-220), never an "All" with nothing to choose and no reason.

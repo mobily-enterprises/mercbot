@@ -130,7 +130,7 @@
           "update"
         ]
       },
-      "code": "// A plant's next watering follows its last one, at the pace it really gets watered at, else every so many days as set:\n// set as a plant is added with when it was last watered, and when that or how often it's watered is changed by hand. A\n// save that sets the next watering itself (Watered and its Undo) keeps it, and a plant never watered needs water now.\nconst DAY_MS = 86400000;\nconst addDays = (day, days) => new Date(Date.parse(day + \"T00:00:00Z\") + days * DAY_MS).toISOString().slice(0, 10);\n\nfunction main(input) {\n  const plant = input.record || {};\n  const was = input.previous;\n  if (!plant.last_watered) return {};\n  if (was ? String(was.next_water || \"\") !== String(plant.next_water || \"\") : Boolean(plant.next_water)) return {};\n  if (was && was.last_watered === plant.last_watered && Number(was.water_every_days) === Number(plant.water_every_days)) return {};\n  const every = Number(plant.pace_days) > 0 ? Number(plant.pace_days) : Number(plant.water_every_days) || 7;\n  return { set: { next_water: addDays(plant.last_watered, every) } };\n}\n",
+      "code": "// A plant's next watering follows its last one, at the pace it really gets watered at, else every so many days as set:\n// set as a plant is added with when it was last watered, and when that or how often it's watered is changed by hand. A\n// save that sets the next watering itself (Watered and its Undo) keeps it, and a plant never watered needs water now:\n// one whose last watering is cleared by hand too.\nconst DAY_MS = 86400000;\nconst addDays = (day, days) => new Date(Date.parse(day + \"T00:00:00Z\") + days * DAY_MS).toISOString().slice(0, 10);\n\nfunction main(input) {\n  const plant = input.record || {};\n  const was = input.previous;\n  if (was ? String(was.next_water || \"\") !== String(plant.next_water || \"\") : Boolean(plant.next_water)) return {};\n  if (!plant.last_watered) return was && was.last_watered && plant.next_water ? { set: { next_water: null } } : {};\n  if (was && was.last_watered === plant.last_watered && Number(was.water_every_days) === Number(plant.water_every_days)) return {};\n  const every = Number(plant.pace_days) > 0 ? Number(plant.pace_days) : Number(plant.water_every_days) || 7;\n  return { set: { next_water: addDays(plant.last_watered, every) } };\n}\n",
       "tests": [
         {
           "name": "added with its last watering",
@@ -173,6 +173,27 @@
             }
           },
           "expect": {}
+        },
+        {
+          "name": "last watering cleared by hand: needs water now",
+          "input": {
+            "action": "update",
+            "record": {
+              "water_every_days": 7,
+              "last_watered": null,
+              "next_water": "2026-06-08"
+            },
+            "previous": {
+              "water_every_days": 7,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-08"
+            }
+          },
+          "expect": {
+            "set": {
+              "next_water": null
+            }
+          }
         }
       ]
     },
@@ -251,7 +272,7 @@
       "kind": "action",
       "summary": "Takes back a plant's newest watering, putting the plant back as it was before it.",
       "settings": {},
-      "code": "// Watered by mistake: the plant's newest watering put away, and the plant as it was before it (its last and next\n// watering and its pace), which the watering kept.\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const plant = id ? await records.get(\"plants\", id) : null;\n  if (!plant) return {};\n  const [newest] = await records.list(\"plant_waterings\", { where: \"=plant == params.plant\", params: { plant: id }, sort: \"-watered_on\", limit: 1 });\n  if (!newest) return {};\n  await records.markObsolete(\"plant_waterings\", newest.id);\n  await records.update(\"plants\", id, { last_watered: newest.before_last || null, next_water: newest.before_next || null, pace_days: newest.before_pace ?? null });\n  return { notify: \"Not watered: \" + plant.name + \".\" };\n}\n",
+      "code": "// Watered by mistake: the plant's newest watering put away, and the plant as it was before it (its last and next\n// watering and its pace), which the watering kept. Only the watering that made its last watering: one set by hand (no\n// watering on that day) leaves an older watering alone.\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const plant = id ? await records.get(\"plants\", id) : null;\n  if (!plant) return {};\n  const [newest] = await records.list(\"plant_waterings\", { where: \"=plant == params.plant\", params: { plant: id }, sort: \"-watered_on\", limit: 1 });\n  if (!newest) return {};\n  if (newest.watered_on !== plant.last_watered) return { notify: plant.name + \"'s last watering was set by hand: change it with Edit.\" };\n  await records.markObsolete(\"plant_waterings\", newest.id);\n  await records.update(\"plants\", id, { last_watered: newest.before_last || null, next_water: newest.before_next || null, pace_days: newest.before_pace ?? null });\n  return { notify: \"Not watered: \" + plant.name + \".\" };\n}\n",
       "tests": [
         {
           "name": "says it took the watering back",
@@ -299,6 +320,34 @@
             "plant_waterings": []
           },
           "expect": {}
+        },
+        {
+          "name": "a last watering set by hand takes back no older watering",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "plants": [
+              {
+                "name": "Fern",
+                "water_every_days": 7,
+                "last_watered": "2026-06-08",
+                "next_water": "2026-06-15"
+              }
+            ],
+            "plant_waterings": [
+              {
+                "plant": "1",
+                "watered_on": "2026-06-01",
+                "before_last": "2026-05-25",
+                "before_next": "2026-06-01"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Fern's last watering was set by hand: change it with Edit."
+          }
         }
       ]
     }

@@ -51,14 +51,14 @@ const compiles = (slug, key, where, table) => {
 test("Sieve skips the issues it already suggested in one read for them all, never an issue at a time", () => {
   const words = wordsOf("bug-triage-helper");
   assert.equal(words.includes("(data_query by repository and number)"), false);
-  assert.ok(words.includes('found in one read for them all (data_query where repository == "<the repository>" && number >= <the lowest of their numbers>), never an issue at a time'));
+  assert.ok(words.includes('found in one read for them all (data_query where repository == "<the repository>" && number >= <the lowest of their numbers>, with data_export past a page), never an issue at a time'));
   compiles("bug-triage-helper", "triage_suggestions", 'repository == "acme/shop" && number >= 412');
 });
 
 test("Kindly reads the reviews already kept from the new ones' days in one read, never a review at a time", () => {
   const words = wordsOf("review-replies");
   assert.equal(words.includes("Check with data_query that a review isn't there already before adding it."), false);
-  assert.ok(words.includes("read the ones already kept from their days in one data_query (where date >= <the oldest new review's date>), never a review at a time"));
+  assert.ok(words.includes("read the ones already kept from their days in one data_query (where date >= <the oldest new review's date>, with data_export past a page), never a review at a time"));
   compiles("review-replies", "reviews", 'date >= "2026-11-24"');
 });
 
@@ -70,8 +70,41 @@ test("Minute Hand's weekly list reads the open actions, not every action of ever
 });
 
 test("Tender's open quotes are the Sent ones, not the whole Quotes table", () => {
-  assert.ok(wordsOf("quote-writer").includes('list from the Quotes table\'s Sent quotes (data_query where status == "Sent")'));
+  assert.ok(wordsOf("quote-writer").includes('list from the Quotes table\'s Sent quotes (data_query where status == "Sent", with data_export past a page)'));
   compiles("quote-writer", "quotes", 'status == "Sent"');
+});
+
+// Quote numbers are text (Q-0099, Q-0100, or the person's own), so the highest is the highest number in them, never the
+// last in a text sort, where Q-99 comes after Q-100 and Q-9999 after Q-10000.
+test("Tender numbers a quote after the highest number among the newest quotes, compared as a number", () => {
+  const words = wordsOf("quote-writer");
+  assert.equal(words.includes("data_query sort -number"), false);
+  const next = "carrying on from the highest number among the newest quotes (data_query sort -issued, limit 50), its digits compared as a number, never as text: Q-0100 follows Q-0099, and Q-10000 follows Q-9999";
+  assert.equal(words.split(next).length - 1, 2, "its job's words and its Getting started skill");
+});
+
+// data_query answers a page of at most 50 rows: a read whose rows the work needs every one of says to go on past it
+// with data_export, as Minute Hand's does.
+test("Keel reads every open deal and to-do, past a page", () => {
+  assert.ok(wordsOf("deal-follow-ups").includes('and the open to-dos in the "Deal follow-ups" list, with data_query, and with data_export past a page.'));
+});
+
+test("Shortlist's weekly status reads every candidate still in play, past a page", () => {
+  assert.ok(wordsOf("recruiting-coordinator").includes('read the candidates still in play (data_query where stage in ["Applied", "Interview", "Offer"], with data_export past a page)'));
+  compiles("recruiting-coordinator", "candidates", 'stage in ["Applied", "Interview", "Offer"]');
+});
+
+test("Leeway's summary reads the leave requests of the current leave years, past a page, not the whole table's first page", () => {
+  const words = wordsOf("time-off-tracker");
+  assert.equal(words.includes('Read the rows of the "Leave requests" table with data_query.'), false);
+  assert.ok(words.includes('Read the rows of the "Leave requests" table that end in the current leave years (data_query where to >= "<the earliest start of anyone\'s current leave year>", with data_export past a page).'));
+  compiles("time-off-tracker", "leave_requests", 'to >= "2026-01-01"');
+});
+
+test("Ramp reads every issue already found on the page, past a page", () => {
+  const words = wordsOf("accessibility-checker");
+  assert.ok(words.includes('for issues already found on this page (data_query where page == "<the page\'s address>", with data_export past a page)'));
+  compiles("accessibility-checker", "accessibility_issues", 'page == "https://example.com/shop"');
 });
 
 // A routine runs a whole turn each time (D-130), so the rhythms a template offers as examples are the ones its work
@@ -118,7 +151,7 @@ test("Shoebox looks for a batch's duplicates in one read and logs the batch with
   const words = wordsOf("expense-receipt-tidy");
   assert.equal(words.includes("(data_query by supplier, amount and date)"), false);
   assert.doesNotMatch(words, PER_ROW_CREATE);
-  assert.ok(words.includes("one read for the whole batch: data_query where amount in [<each amount in whole cents>], then compare supplier and date, never a receipt at a time"));
+  assert.ok(words.includes("one read for the whole batch: data_query where amount in [<each amount in whole cents>], with data_export past a page, then compare supplier and date, never a receipt at a time"));
   assert.ok(words.includes('add the batch\'s expenses to the "Expenses" table with one data_import from a file in /files/chat, never a data_create per receipt'));
   compiles("expense-receipt-tidy", "expenses", "amount in [1250, 4999]");
   compiles("expense-receipt-tidy", "organisations", 'name in ["Acme", "Brightco"]');

@@ -358,6 +358,34 @@ test("upgrade prepares the new release beside the old, backs up, migrates and sw
   assert.match(older.stderr, /is Mercbot 0\.0\.8, older than this copy's 0\.1\.0\. To go back, restore a backup made with Mercbot 0\.0\.8: mercbot restore FILE\n$/u);
 });
 
+test("upgrade to a pre-release of the installed version is refused as older, before anything changes", async (context) => {
+  const { root, home, mercbot } = await computer(context);
+  const refused = await mercbot(["upgrade", await release(root, "0.1.0-rc.1")]);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr, `${path.join(root, "mercbot-0.1.0-rc.1.tar.gz")} is Mercbot 0.1.0-rc.1, older than this copy's 0.1.0. ` +
+    "To go back, restore a backup made with Mercbot 0.1.0-rc.1: mercbot restore FILE\n");
+  assert.deepEqual(refused.calls, []);
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+});
+
+test("restore of a backup from a pre-release of the installed version isn't refused as newer: it comes back", async (context) => {
+  const { root, mercbot, state } = await computer(context);
+  const archive = backupOf(root, "candidate.tar.gz", "0.1.0-rc.1", "0.1.0-rc.1's database");
+  const restored = await mercbot(["restore", archive]);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.equal(readFileSync(path.join(state, "database"), "utf8"), "0.1.0-rc.1's database\n");
+});
+
+test("versions are ordered as SemVer orders them: by number, a release after its pre-releases, their parts by number then word", () => {
+  const after = (a, b) => spawnSync("bash", ["-c", `. "${MERCBOT}"; mercbot_version_after "$1" "$2"`, "after", a, b]).status === 0;
+  const ordered = ["0.9.0", "1.2.0-alpha", "1.2.0-alpha.1", "1.2.0-alpha.beta", "1.2.0-beta", "1.2.0-rc.2", "1.2.0-rc.10", "1.2.0", "1.10.0"];
+  for (const [index, version] of ordered.entries()) {
+    for (const [other, earlier] of ordered.entries()) {
+      assert.equal(after(version, earlier), index > other, `${version} after ${earlier}`);
+    }
+  }
+});
+
 // A release's version names its folder under releases/, which an upgrade empties and `current` links, so an archive
 // whose version is a path (9/../../victim, ..) would aim them anywhere: it's refused before anything changes.
 test("upgrade refuses a release whose version is a path, before anything changes", async (context) => {

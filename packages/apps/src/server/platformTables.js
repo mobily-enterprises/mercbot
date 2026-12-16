@@ -315,8 +315,15 @@ const PLATFORM_OWNS = Object.freeze([
   { resource: layerLinkResource, searchSchema: { due: hasCome("nextSyncAt"), leaseFree: leaseFree("leaseUntil") } },
   // The homes the layers' schedule looks for links in (layerSchedule.js `adoptDue`): those whose look has come.
   { resource: layerHomeResource, searchSchema: { due: hasCome("nextLookAt") } },
-  // An app's send counts by day (appSending.js): those past their days, removed.
-  { resource: appSendCountResource, searchSchema: { dayBefore: { type: "date", actualField: "day", filterOperator: "<" } } },
+  // An app's send counts by day (appSending.js): those past their days, removed, and a send's several kinds (whats)
+  // locked together.
+  {
+    resource: appSendCountResource,
+    searchSchema: {
+      dayBefore: { type: "date", actualField: "day", filterOperator: "<" },
+      whats: { type: "array", items: { type: "string" }, actualField: "what", filterOperator: "in" }
+    }
+  },
   // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js).
   { resource: appWebAccessResource, searchSchema: { origin: { type: "string", actualField: "origin", filterOperator: "=" } } }
 ]);

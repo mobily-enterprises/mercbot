@@ -8,6 +8,7 @@ import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
 import { memberOptions } from "../support/botRecords.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
@@ -131,6 +132,16 @@ async function setup(context) {
   return { knex, cleanup, env, homeId, build, owner: memberOptions({ userId: String(owner.id), homeId, role: "owner", permissions: MANAGES }) };
 }
 
+/** A chat of the home given every Vault item the home has now (D-263): what its replies are blanked of. */
+async function chatGivenAll(knex, homeId) {
+  const { id } = await seedChat(knex, { homeId, title: "Given" });
+  await knex.raw(
+    "insert into vault_given_items (workspace_id, conversation_id, item_id) select workspace_id, ?, id from vault_items where workspace_id = ? on conflict do nothing",
+    [id, homeId]
+  );
+  return id;
+}
+
 /** What the code under test warns, kept off the run's output and answered, until the test ends. */
 function caughtWarnings(context) {
   const logged = [];
@@ -192,6 +203,26 @@ test("a value sealed before home keys still opens and changes, and the upkeep se
   assert.deepEqual((await build().account.revealVaultItem(id, owner)).values, { password: "Old-1", notes: "" });
 });
 
+// A value a chat was given stays blanked there after its item is deleted, kept sealed in the chat's record (D-263):
+// one sealed before home keys is sealed again under its home's key by the same upkeep, so it still opens.
+test("a chat's retired value sealed before home keys is sealed again under its home's key once, and still blanked", async (context) => {
+  const { knex, env, homeId, build, owner } = await setup(context);
+  const old = Buffer.from(env.MERCBOT_VAULT_KEY, "base64");
+  const [row] = await knex("vault_items").insert({
+    workspace_id: homeId, kind: "login", label: "old.example",
+    data: { website: "old.example", username: "hana", secret: seal({ password: "Old-1", notes: "" }, old) }
+  }).returning("id");
+  const { id: chat } = await seedChat(knex, { homeId, title: "Given" });
+  const { account, vaultKeys } = build();
+  await account.giveLogin(chat, String(row.id), owner);
+  await account.deleteVaultItem(String(row.id), owner);
+  assert.equal(await vaultKeys.reseal(), 1);
+  const { retired } = await knex("vault_given_items").where({ conversation_id: chat }).first("retired");
+  assert.deepEqual(retired.map((entry) => [entry.kind, entry.secret.v]), [["login", 2]]);
+  assert.equal(await vaultKeys.reseal(), 0, "a second upkeep finds nothing to move");
+  assert.deepEqual(await build().account.openSecrets(chat, owner), ["Old-1"]);
+});
+
 test("the upkeep moves a home's key from Mercbot's keeper to a copy's, once, and values keep opening", async (context) => {
   const { knex, homeId, build, owner } = await setup(context);
   const { item } = await build().account.addVaultItem(LOGIN(1), owner);
@@ -226,9 +257,10 @@ test("opening a home's values asks its keeper once, for 5 items as for 500", asy
       rows.push({ workspace_id: homeId, kind: "secret", label: `Key ${count}-${n}`, data: { name: `Key ${count}-${n}`, secret: await vaultKeys.seal({ value: `v-${n}`, notes: "" }, owner) } });
     }
     await knex("vault_items").insert(rows);
+    const chat = await chatGivenAll(knex, homeId);
     const fresh = build(keeper).account;
     const before = keeper.calls.unlock;
-    const values = await fresh.openSecrets(owner);
+    const values = await fresh.openSecrets(chat, owner);
     return [values.length, keeper.calls.unlock - before];
   };
   assert.deepEqual(await unlocks(5), [5, 1]);
@@ -514,11 +546,12 @@ test("a bot signing in gets only its own home's login for a site, never another 
   assert.equal((await savedLogin(account, "shop.example", otherOwner)).password, "Theirs-1");
 });
 
-test("the values kept out of a bot's reply read its home's logins and secrets alone, at 20 cards and contacts as at 2,000", async (context) => {
+test("the values kept out of a bot's reply read its chat's given logins and secrets alone, at 20 other items as at 2,000", async (context) => {
   const { knex, homeId, build, owner } = await setup(context);
   const { account } = build();
   await account.addVaultItem(LOGIN(1), owner);
   await account.addVaultItem({ kind: "secret", data: { name: "Wi-Fi", value: "Purple-Llama-9" } }, owner);
+  const chat = await chatGivenAll(knex, homeId);
   const others = (from, count) => knex.raw(
     "insert into vault_items (workspace_id, kind, label, data) select ?, case when g % 2 = 0 then 'contact' else 'card' end, 'Other ' || g, "
       + "jsonb_build_object('fullName', 'Other ' || g) from generate_series(?::int, ?::int) g",
@@ -528,7 +561,7 @@ test("the values kept out of a bot's reply read its home's logins and secrets al
     await knex.raw("analyze vault_items");
     let values = null;
     const plans = await plansDuring(knex, async () => {
-      values = await account.openSecrets(owner);
+      values = await account.openSecrets(chat, owner);
     });
     const vault = plans.filter((plan) => /from "vault_items"/u.test(plan.sql));
     return { values: values.sort(), statements: vault.length, rows: vault.reduce((sum, plan) => sum + plan.rowsRead, 0) };

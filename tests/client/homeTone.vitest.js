@@ -7,13 +7,15 @@ import { PLACE_ALERT, elements, rendered, textOf } from "./ssrRendered.js";
 // level and that only owners change it. The home's route (GET and PATCH /api/w/<home>/home-tone) is a stand-in that
 // notes what it's sent and answers as the server's contract says.
 // `readRefusal`, when set, is the GET's failure, shaped as JSKIT's HTTP client throws it.
-const server = vi.hoisted(() => ({ tone: "neutral", canChange: true, sent: [], refuse: null, hold: null, readRefusal: null }));
+// `homeTones`, when set, is each home's own tone; `readHold` holds the GET until it resolves.
+const server = vi.hoisted(() => ({ tone: "neutral", canChange: true, sent: [], refuse: null, hold: null, readRefusal: null, homeTones: null, readHold: null }));
 vi.mock("../../src/components/mercbot/httpClient.js", () => ({
   httpClient: {
     request: async (url, { method = "GET", body } = {}) => {
       if (!/^\/api\/w\/[a-z]+\/home-tone$/u.test(url)) throw new Error(`Not a stand-in route: ${url}`);
       if (method === "GET" && server.readRefusal) throw server.readRefusal;
-      if (method === "GET") return { tone: server.tone, canChange: server.canChange };
+      if (method === "GET" && server.readHold) await server.readHold;
+      if (method === "GET") return { tone: server.homeTones?.[url.split("/")[3]] ?? server.tone, canChange: server.canChange };
       server.sent.push(body);
       if (server.hold) await server.hold;
       if (server.refuse) throw server.refuse;
@@ -23,11 +25,11 @@ vi.mock("../../src/components/mercbot/httpClient.js", () => ({
   }
 }));
 const { default: MercbotHomeTone } = await import("../../src/components/mercbot/MercbotHomeTone.vue");
-const { TONES, TONE_NOTE } = await import("../../src/components/mercbot/homeTone.js");
+const { TONES, TONE_NOTE, useHomeTone } = await import("../../src/components/mercbot/homeTone.js");
 
 beforeEach(() => {
   setCurrentHome("rossi");
-  Object.assign(server, { tone: "neutral", canChange: true, sent: [], refuse: null, hold: null, readRefusal: null });
+  Object.assign(server, { tone: "neutral", canChange: true, sent: [], refuse: null, hold: null, readRefusal: null, homeTones: null, readHold: null });
 });
 
 /** The section after its read, and after `drive` did what the person would. */
@@ -116,5 +118,19 @@ describe("the home's tone in Settings", () => {
     setCurrentHome("bruni");
     const { html, text } = await toneSection();
     expect([PLACE_ALERT.test(html), text]).toEqual([true, "Tone Workspace not found. Try again"]);
+  });
+
+  it("reads a home's own tone while another home's read is still on its way", async () => {
+    let release = () => {};
+    server.readHold = new Promise((resolve) => { release = resolve; });
+    server.homeTones = { verdi: "serious", neri: "playful" };
+    setCurrentHome("verdi");
+    const first = useHomeTone().load();
+    setCurrentHome("neri");
+    const neri = useHomeTone();
+    const second = neri.load();
+    release();
+    await Promise.all([first, second]);
+    expect(neri.tone.value).toBe("playful");
   });
 });

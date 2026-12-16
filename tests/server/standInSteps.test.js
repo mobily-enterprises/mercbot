@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { botNotes, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { roundPrompt, wrapPrompt } from "../../packages/bots/src/server/discussions.js";
+import { startPreviewAi } from "../../tools/previewAi.mjs";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 
 // The stand-in model's answers that only the browser suite reached before (tools/standInModel.mjs): a bot asked about its
@@ -73,4 +74,19 @@ test("in a discussion, a bot makes one placeholder point in round 1, passes afte
   assert.equal((await step(whiskers, turn(1))).content, "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.");
   assert.equal((await step(whiskers, turn(2))).content, "PASS");
   assert.equal((await step(whiskers, wrapPrompt({ question: "Where shall we go?" }))).content, "To sum up: this copy runs on a stand-in model, so the bots agreed only on placeholders, and the question is still open.");
+});
+
+test("a Preview's stand-in answers each request and keeps none of them, as it runs for as long as the Preview does", async () => {
+  const preview = await startPreviewAi();
+  try {
+    const response = await fetch(`${preview.standIn.url}/premium/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "stand-in", messages: [{ role: "user", content: "Hello" }] })
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(preview.standIn.requests, []);
+  } finally {
+    await preview.stop();
+  }
 });

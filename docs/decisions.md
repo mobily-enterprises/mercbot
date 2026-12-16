@@ -199,6 +199,9 @@ one helps, and a decision here), and then built.
 
 ## D-19 — Workers are disposable (2026-10-25)
 
+*Amended by D-179 (2026-12-01): a saved browser is still a zstd tar archive, but Node compresses and opens it, so a
+machine needs no zstd program.*
+
 Any machine can be replaced at any time, as cloud platforms do, and the people using
 Mercbot must lose nothing: at most they see a short wait. In particular, bots must
 never lose their website sign-ins when a machine goes.
@@ -521,6 +524,9 @@ pre-bundling must never reload a page mid-session.
 *Amended by D-220 (2026-12-03): a template's sample names the day it was written for (`sampleDay`), and installing moves its dates to the home's today.*
 
 ## D-36 — Homes (2026-10-27)
+
+*Amended by D-113 (2026-11-22): what a bot remembers is the home's Public chats and its notes; nothing personal is
+kept per person.*
 
 *Amended by D-295 (2026-12-12): the first home is made by the person, not automatically, and a home's address is chosen when it's made and never changes.*
 
@@ -1018,6 +1024,9 @@ So KVM is no longer used whenever `/dev/kvm` is open: it's turned on per server 
 `MERCBOT_GVISOR_PLATFORM=kvm`, after measuring there (docs/deployment.md).
 
 ## D-52 — The agent loop becomes its own package, without Mastra (2026-10-31)
+
+*Amended by D-57 (2026-11-06): the state note goes after the history, so the loop's requests are no longer
+byte-identical to Mastra's on that one point.*
 
 The loop should be something other software can use, working on its own, with Mercbot adding its
 extras on top. Mastra is dropped (only its basic loop was used). The result must be neat and easy to
@@ -5665,6 +5674,9 @@ Proved by `tests/server/appsSending.integration.test.js`, `appsSending.test.js` 
 
 ## D-138 — Owners and admins can make a table private (2026-11-27)
 
+*Amended by D-180 (2026-12-01): a running app's screens hide every control that would change a table the person may
+only read.*
+
 *Amends D-66: a table can be kept to some people. Apps, views, connections and the vault stay the whole home's, and
 public apps keep their visitor access.*
 
@@ -5717,6 +5729,9 @@ script goes through Draft → Publish like a screen.
 Proved by `tests/server/appsScriptDrafts.integration.test.js`.
 
 ## D-140 — Apps that can do real work (2026-11-27)
+
+*Amended by D-179 (2026-11-30): every date function reads a moment as the day it falls on in the home's time zone, and
+`formatDate` gives a moment's time of day there.*
 
 The research of 2026-11-27 found where everyday apps hit a wall (a form couldn't pick a deal's contact, a list
 stopped at 100 records, an invoice couldn't add up its lines, no calendar or board, no PDF). The owner: "Fix
@@ -6040,6 +6055,9 @@ private". Proved by `appsHabitsTemplate`, `appsJobApplicationsTemplate`, `appsFa
 `appsCatalog.integration.test.js` and `templateChecks.test.js`, each seen to fail first.*
 
 ## D-146 — Apps run programs on their bot's computer; Learn to program and Make your own LLM (2026-11-28)
+
+*Amended by D-179 (2026-11-30): Make your own LLM is a ready-made course inside Learn to program, on its own Make an
+LLM tab.*
 
 *Amends D-145: an app's job watching a personal table hears every person's changes, as its run already reads them.*
 
@@ -6671,6 +6689,10 @@ Learn to Progress from below the top each keep the screen before where it was un
   then goes to that position, any other move to the top (`appScroll.js`; `tests/client/apps.vitest.js`, red before).
 
 ## D-162 — An app takes its template's update only when asked (2026-11-29)
+
+*Amended by D-179 (2026-11-30): templates merged (Subscriptions with Household bills, Appointments with Bookings,
+Quotes into Invoices, Gift ideas with Wish list; Packing list's place is Trip planner). Amended by D-180 (2026-12-01):
+apps made before apps recorded their template are linked to it, so they're offered its updates.*
 
 Amends D-141. The owner, on being told an app that follows its template updates itself once its new version is
 released: "I don't want to automatically spend people's tokens. And they might not want to update it." Updating an app
@@ -7319,6 +7341,9 @@ takes the product's, its minimum kept), each seen to fail first.*
 
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
+*Amended by D-179 (2026-12-01): the list pane is only ever a list screen, never another record's page, and between 840
+and 1199 px wide it is 320 px.*
+
 *Amended by D-173 (2026-11-30): the save check refuses more, each with what to do instead: a table used as a list, a
 headline as a screen's first part, a list or table without `empty` words.*
 
@@ -7780,6 +7805,11 @@ Proved by `tests/server/appsRails.test.js` (the refusal and what it leaves alone
 
 ## D-177 — A library of ready-made pieces; the first shows a table's records in one of nine kinds (2026-11-30)
 
+*Amended by D-178 (2026-11-30): a saved test may give its day, a tick is never a row button, one main screen a
+script's rows, and a record page's own actions go in the top bar. Amended by D-179 (2026-11-30 and 2026-12-01): a
+section's heading on a tonal tile, a row's status chip and named colours, rows that say nothing leave a record page,
+which may show no rows of fields, its head names a linked record, and a calendar, board or timeline adds as a list does.*
+
 *Amended by D-243 (2026-12-03): a ready-made app's status is a tone; a named colour only for a category its row names.*
 
 *Amended by D-239 (2026-12-03): a record's page takes 4 actions of its own, not 3.*
@@ -7875,7 +7905,7 @@ A file may run to 1200 lines (`eslint.config.mjs`; the owner, 30 Nov, agreed wit
 coherent module to fit 750 makes it harder to read. Functions stay under 600 lines and lines under 140, as JSKIT's; the
 Builder's test tools moved to `builderTestTools.js`, their own module, as its template tools are.
 
-### D-174 amended: Plant care remade from the cheap model's Green Thumb (2026-11-30)
+### Plant care remade from the cheap model's Green Thumb (2026-11-30)
 
 The owner asked for the cheap-model Builder's plant app to replace the old Plant care. Its design is kept (one list to tick
 off what needs water, with Undo; what's coming up, each with its ring; a plant's page with its next watering as the
@@ -9890,8 +9920,8 @@ rule's recommended answer; the path changes, never the product: no new permissio
 - **Rooms say room** on their buttons (Rename room, Copy room ID, Delete room); a home's own template shows as its tag
   chip in the picker; a page's Share links Settings → Website, opened over the page by Settings' address (D-237); a
   folder's files are found by name on screen.
-- Proved by the client tests named in `.git/genesis/passes/ux-pass/ledger-followups-FB.md` (part 2), each seen failing
-  first, and the browser specs run after.
+- Proved by the pass's client tests (named in its working notes, which aren't kept in the repository), each seen
+  failing first, and the browser specs run after.
 
 ## D-241 — What the AFTER walks found missing in a room, a routine, a second home and an app is said, kept or started (2026-12-03)
 
@@ -9954,7 +9984,8 @@ recommended answer; the path changes, never the product: no new permission, rule
   "Put Mercbot on your phone", **Install**) over an open chat or page, so the conversation keeps the screen; the big
   section stays at `/` and over the shell with nothing open. Still every visit, with nothing to put it away (D-157):
   a way to put it away would be a remembered answer, which this pass doesn't add.
-- Proved by the client tests named in `.git/genesis/passes/ux-pass/ledger-followups-FE-B.md`, each seen failing first.
+- Proved by the pass's client tests (named in its working notes, which aren't kept in the repository), each seen
+  failing first.
 
 ## D-227 — A person can block someone in their home (2026-12-03)
 
@@ -10947,6 +10978,50 @@ which is blanked again with the turn's other cards; when the values can't be rea
 "The home's Vault didn't answer, so the voice memo wasn't made. Say so, and try again in a moment." Proved by
 `turnSecretsWords.test.js`, seen failing first, which also proves that an approval's action and a reply's transcript
 stay as they are and that a message with no words still posts when the Vault can't be read.*
+
+*Amended 2026-12-16 (the owner's decision, the review): **a bot can only repeat a Vault value its chat was given.**
+Every turn opened every login's password and secret's value in the home's Vault to blank them out of what it posts, so
+a turn's cost grew with the Vault however little its bots used it. Now:*
+- ***What a chat was given is recorded**, per chat and item, by the item's id, never its value (`vault_given_items`,
+  the account's: the chat, the item, when it was first given; gone with the chat;
+  `20270202120000_vault_given_items.cjs`). A Vault value reaches a chat at two points, the only two in the code: a
+  saved login filled into its computer's page (`sign_in_with_saved_login`, `vaultLogins.js` `giveSavedLogin`,
+  `accountService.js` `giveLogin`), and a login saved from its secure form, which was typed into its page
+  (`botCards.js`, `saveLogin` given the chat). Nothing else puts a Vault value where the model reads it: `vault_list`
+  and `vault_card` give what identifies an item, Show answers the person's page and never the chat, a Vault card's Add is
+  typed by the person into the Vault, secrets' values reach no bot, and apps' secret headers, connected accounts'
+  tokens, a home's storage details, websites' keys and saved browsers are not Vault items.*
+- ***What is blanked.** A turn's posts are blanked of the values of the items its chat was given
+  (`account.openSecrets(chatId)`, opened once for the turn), and of a login filled in during the turn from that moment
+  on (`botTurns.js` `turnSecrets` `add`), without opening the Vault again. Only those items are opened: the cost follows
+  what the chat was given, never the Vault's size, and another chat pays nothing for it. How values are blanked, what
+  is blanked of them, and that a reply is held back and cards and lines with words aren't posted when they can't be
+  read, are as before.*
+- ***An item changed or deleted after it was given.** The model may still hold the value it saw (the chat's history
+  and screenshots keep it), and a deleted login's password still works at its site, so that value stays blanked in that
+  chat: changing the item's value, or deleting the item, moves the value each chat given it saw, sealed as the Vault
+  seals it and never in the clear, into that chat's record (`retired`), under the item's lock, so a login filled in at
+  that moment is given wholly before or after the change. The new value is blanked there once the chat is given it. A
+  retired value lasts as long as its chat, and one sealed before home keys is sealed again under its home's key by the
+  same upkeep as the items (D-264, `vaultKeys.js` `resealRetired`, proved by `vaultHomeKeys.integration.test.js`, seen
+  failing first).*
+- ***Across chats.** A bot's notes (D-305) and the home's common knowledge (D-113) are read in other chats, so they
+  are blanked where they cross: written through the writing turn's blanking, a note or knowledge holding a value its
+  chat was given is refused, as before. Rooms memory reads other chats' posted messages, already blanked, and work
+  another bot is asked for is done and answered in the asking chat. A file a bot writes stays outside D-263's
+  blanking, as it was: whoever opens it sees what it holds.*
+- ***What this gives up.** A Vault value that reaches a chat other than as a given item (a person pasting one into a
+  message, a page or an email that happens to hold one) is no longer blanked there; before, every value of the Vault was
+  blanked everywhere.*
+
+*Proved by `vaultGiven.integration.test.js` (a given login is what the chat's replies are blanked of and nothing else
+is opened; one value opened at 3 items as at 300; another chat opens nothing; a changed login's old password stays
+blanked and its new one once given again; a deleted one's stays blanked; the secure form's saved login is given to its
+chat alone; a chat deleted takes its record), `turnSecretsGiven.test.js` (the turn asks for its chat's values; a
+login filled in mid-turn is blanked at once with no second read; the sign-in tool gives the login to the chat), each
+seen failing first, and `resilience.integration.test.js` (a real turn blanks a login and a secret its chat was given;
+the secure form gives its chat the login it saves). `vaultChanges.integration.test.js`,
+`vaultHomeKeys.integration.test.js` and `vaultLogins.test.js` now name the chat, as the account does.*
 
 ## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
 *Builds on D-17 and D-263.*
@@ -12916,7 +12991,7 @@ Decided:
 - **A bot's notes** (`bot_notes`, `botNotes.js`, `records/notesRepository.js`): one fact a note (3 to 500 characters),
   written with `remember` and dropped with `forget`, straight away, with a status line at most ("Noting something…"),
   never a file or a card. At most 100 a bot, counted under the bot's row lock ("You've noted 100 things already: forget
-  one that no longer matters first."); a note holding one of the Vault's passwords is refused. Both tools are a
+  one that no longer matters first."); a note holding one of the Vault's passwords is refused (since D-263's amendment of 2026-12-16, one its chat was given). Both tools are a
   person's turn's and a routine's run's, never work another bot asked for.
 - **Where a note counts** (`rowPolicies.js` `ofReadableNote`): a note is the chat it was learned in's. A public room's
   notes are known in every chat of the bot; a private chat's in that chat and in other private chats whose people (now)

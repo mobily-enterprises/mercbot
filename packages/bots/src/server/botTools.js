@@ -195,6 +195,8 @@ const NOTHING_NEW_INPUT = z.object({});
  *   (D-153): it has no ask_for_help
  * @param {(text: string) => Promise<string>} [options.withoutSecrets] a status line with the Vault's values blanked (D-263),
  *   "" when they can't be read: the line then isn't posted (botTurns.js withoutSecrets)
+ * @param {(value: string) => void} options.secretGiven a Vault value given to the chat during the turn (a saved login
+ *   filled in), which the turn's posts are blanked of from then on (botTurns.js turnSecrets add)
  */
 export function buildTools({
   call,
@@ -229,6 +231,7 @@ export function buildTools({
   toolSwitches = { skip: {}, removed: [], connected: [] },
   handsOver = true,
   withoutSecrets = async (text) => text,
+  secretGiven,
   knowledgeTools = {},
   roomsMemoryTools,
   commonKnowledgeTools,
@@ -487,7 +490,8 @@ export function buildTools({
       signedIn,
       browser,
       // A step refused with what a person has to do first: their card under the reply, once (D-281).
-      asked: createTurnAsks({ names: (ids) => records.chats.names(ids, call), after })
+      asked: createTurnAsks({ names: (ids) => records.chats.names(ids, call), after }),
+      secretGiven
     })
     : {};
   Object.assign(
@@ -835,6 +839,7 @@ export function sharedStartTools({ roomsMemory, ...collaborators }, work) {
     requestTools: { ask: neverCalled, handOff: neverCalled, answer: null, askBack: null, answerBot: null },
     settleDraft: neverCalled,
     post: neverCalled,
+    secretGiven: neverCalled,
     botSkills: [],
     // A person's own turn may open a goal and hears what they write while it works (botReplies.js replyTurn).
     goalOperations: theirOwn ? { create: neverCalled, get: neverCalled, update: neverCalled } : null,

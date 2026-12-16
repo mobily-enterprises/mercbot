@@ -23,7 +23,7 @@ vi.mock("../../src/components/mercbot/useViewerFocus.js", () => ({ useViewerFocu
 vi.mock("@jskit-ai/shell-web/client/error", () => ({ useShellWebErrorRuntime: () => ({ report() {} }) }));
 
 const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
-const { uploadFile } = await import("../../src/components/mercbot/filesApi.js");
+const { sendToFolder } = await import("../../src/components/mercbot/filesApi.js");
 const { copyPictureToClipboard } = await import("../../src/components/mercbot/messageMenus.js");
 const { default: MercbotFileViewer } = await import("../../src/components/mercbot/MercbotFileViewer.vue");
 const { default: MercbotMarkdownPage } = await import("../../src/components/mercbot/MercbotMarkdownPage.vue");
@@ -77,14 +77,26 @@ describe("a screen's own request inside a phone app (D-251)", () => {
     page.unmount();
   });
 
+  // A file goes up by XMLHttpRequest (uploadFile.js), which sends no cookie when it carries the app's sign-in.
   it("sends a file to the app's server, signed in as the app, with the page's CSRF token", async () => {
     const headers = [];
-    vi.stubGlobal("fetch", async (url, init) => {
-      sent.push([url, init.headers.authorization, init.credentials]);
-      headers.push(init.headers["csrf-token"]);
-      return answer({ path: "/files/bot/Knowledge/prices.txt" });
+    vi.stubGlobal("XMLHttpRequest", class {
+      upload = {};
+      headers = {};
+      open(method, address) {
+        this.address = address;
+      }
+      setRequestHeader(name, value) {
+        this.headers[name] = value;
+      }
+      send() {
+        sent.push([this.address, this.headers.authorization, this.withCredentials ? "include" : "omit"]);
+        headers.push(this.headers["csrf-token"]);
+        Object.assign(this, { status: 200, responseText: JSON.stringify({ path: "/files/bot/Knowledge/prices.txt" }) });
+        this.onload();
+      }
     });
-    const uploaded = await uploadFile("7", new File(["prices"], "prices.txt"), "Knowledge", null);
+    const uploaded = await sendToFolder("7", new File(["prices"], "prices.txt"), "Knowledge", null);
     expect([sent, headers, uploaded]).toEqual([
       [toServer("/api/w/rossi/files/upload?folder=Knowledge&bot=7")], ["csrf-1"], { path: "/files/bot/Knowledge/prices.txt" }
     ]);

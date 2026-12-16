@@ -77,6 +77,26 @@ test("the registry's refusals", async (context) => {
     });
   });
 
+  await context.test("a field of an obsolete table renamed", async () => {
+    const old = await registry.createTable(person, { key: "old_notes", fields: [{ key: "title", type: "text" }] }, options);
+    await home.knex("app_tables").where({ id: old.id }).update({ obsolete_at: new Date() });
+    await assert.rejects(registry.renameField(person, old.fields[0].id, { key: "heading" }, options), {
+      statusCode: 404,
+      code: "apps_field_not_found",
+      message: "No such field."
+    });
+  });
+
+  await context.test("a field of an obsolete table given checks", async () => {
+    const old = await registry.createTable(person, { key: "old_leads", fields: [{ key: "title", type: "text" }] }, options);
+    await home.knex("app_tables").where({ id: old.id }).update({ obsolete_at: new Date() });
+    await assert.rejects(registry.changeChecks(person, old.fields[0].id, { required: true }, options), {
+      statusCode: 404,
+      code: "apps_field_not_found",
+      message: "No such field."
+    });
+  });
+
   await context.test("a field added under a key the table has", async () => {
     await assert.rejects(registry.addField(person, "clients", { key: "Email", type: "text" }, options), {
       statusCode: 409,

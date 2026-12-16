@@ -62,8 +62,10 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
   const paused = computed(() => running.value && Boolean(blocked()));
   const step = computed(() => (running.value && !offering.value ? TOUR_STEPS[index.value] || null : null));
   const slug = () => calendar.value?.app.slug || "";
+  // Started, while it reads the home's apps: no card yet, never the one the tour before left.
+  const opening = ref(false);
   const card = computed(() => {
-    if (!running.value) return null;
+    if (!running.value || opening.value) return null;
     if (offering.value) return OFFER;
     return cardFor({
       step: step.value.id,
@@ -237,7 +239,9 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
     if (running.value) return;
     mode.value = startMode;
     running.value = true;
+    opening.value = true;
     calendar.value = await readCalendar().catch(() => null);
+    opening.value = false;
     if (!running.value) return;
     offering.value = startMode === "whats_new";
     drawerOpen = false;

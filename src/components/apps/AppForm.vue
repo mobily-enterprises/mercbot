@@ -92,16 +92,20 @@ async function findLinks(key, text = "") {
 }
 const linkItems = (key) => links.choices[key] || (links.now[key] ? [links.now[key]] : []);
 
-// Values as typed: money in units, links as the linked record's id.
-const toInput = (field, value) => {
+// Values as typed: money in units, links as the linked record's id. `typedValue` only works it out (for comparing, as
+// `changed` does); `toInput` is for a value going into the draft, and notes a link's record for its picker.
+const typedValue = (field, value) => {
   if (SHARED_TYPES.has(field.type)) return inputOf(field, value);
   if (value === null || value === undefined) return field.type === "yesno" ? false : "";
   if (field.type === "money") return String(Number(value) / 100);
-  if (field.type === "link") {
-    links.now[field.key] = { value: String(value.id), title: String(value.label ?? `#${value.id}`) };
-    return String(value.id);
-  }
+  if (field.type === "link") return String(value.id);
   return value;
+};
+const toInput = (field, value) => {
+  if (field.type === "link" && value !== null && value !== undefined) {
+    links.now[field.key] = { value: String(value.id), title: String(value.label ?? `#${value.id}`) };
+  }
+  return typedValue(field, value);
 };
 const toStored = (field, value) => {
   if (SHARED_TYPES.has(field.type)) return storedOf(field, value);
@@ -283,7 +287,7 @@ const problem = (entry) => {
 };
 const valid = computed(() => entries.value.filter(shown).every((entry) => !problem(entry)));
 const shownProblem = (entry) => (creating.value && !touched.has(entry.field) ? "" : problem(entry));
-const changed = computed(() => entries.value.some((entry) => String(draft[entry.field] ?? "") !== String(toInput(entry.def, record.value?.[entry.field]) ?? "")));
+const changed = computed(() => entries.value.some((entry) => String(draft[entry.field] ?? "") !== String(typedValue(entry.def, record.value?.[entry.field]) ?? "")));
 const buttonScope = computed(() => formScope(valid.value, changed.value));
 
 // What this form shows now, for the app's chat (D-147): read as the person sends a message (appSnapshot.js).
@@ -293,7 +297,7 @@ const onScreen = () => formOnScreen({
   creating: creating.value,
   entries: entries.value.filter(shown),
   draft,
-  toInput
+  toInput: typedValue
 });
 const forms = runtime.forms;
 forms?.set(props.path, onScreen);

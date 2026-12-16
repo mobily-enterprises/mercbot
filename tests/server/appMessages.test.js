@@ -14,7 +14,8 @@ const call = { context: { workspace: { id: "5" } } };
 function parts({ connected = true } = {}) {
   const posted = [];
   const records = {
-    directory: { homeBotFaces: async () => [{ id: "3", name: "Otto", main: true, archived: false }, { id: "4", name: "Ida", main: false }] },
+    // The home's main bot in use, as the directory reads it alone.
+    directory: { liveMainBot: async () => ({ id: "3", name: "Otto" }) },
     chats: {
       directsWith: async (botId, userIds) => new Map(userIds.map((userId) => [userId, `chat-${botId}-${userId}`]))
     },
@@ -56,8 +57,8 @@ test("a notice reaches each person's open pages as news of their own chat with t
 
 test("a notice is refused while the home has no main bot to send it through, and nothing is posted", async () => {
   const { posted, records, integrations, notices, told } = parts();
-  // The home's main bot was archived: its other bot isn't the main one.
-  records.directory.homeBotFaces = async () => [{ id: "3", name: "Otto", main: true, archived: true }, { id: "4", name: "Ida", main: false }];
+  // The home's main bot was archived: the directory finds no main bot in use.
+  records.directory.liveMainBot = async () => null;
   const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system, notices });
   await assert.rejects(messages.notifyMembers(call, { userIds: ["7"], text: "From Leave: hello" }), {
     code: "apps_notify_no_bot",

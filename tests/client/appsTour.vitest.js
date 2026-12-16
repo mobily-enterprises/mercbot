@@ -416,6 +416,19 @@ describe("a replay from Help", () => {
     expect([tour.offering.value, at()]).toEqual([false, "what/show"]);
     stop();
   });
+
+  it("shows no card from the tour before while it reads the home's apps", async () => {
+    const { tour, at, stop } = walk();
+    await tour.start("welcome");
+    tour.act("next");
+    tour.act("skipTour");
+    await promiseSteps();
+    const starting = tour.start("replay");
+    const during = [tour.card.value, tour.announcement.value];
+    await starting;
+    expect([during, at()]).toEqual([[null, ""], "what/show"]);
+    stop();
+  });
 });
 
 describe("the apps tour on a phone", () => {

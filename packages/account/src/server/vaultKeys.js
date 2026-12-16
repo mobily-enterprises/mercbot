@@ -98,6 +98,21 @@ const lostRace = (error) => error?.code === "23505" || error?.cause?.code === "2
 const notALock = (answer) => (typeof answer === "string" && answer ? null : "it answered without a locked key");
 const notAKey = (answer) => (Buffer.isBuffer(answer) ? null : "it answered without a key");
 
+/**
+ * The search entries the upkeep uses on what chats were given (D-263): the rows after an id, and those keeping a
+ * retired value sealed before home keys (`v: 1`).
+ */
+export const VAULT_GIVEN_SEARCH = Object.freeze({
+  idAfter: Object.freeze({ type: "id", actualField: "id", filterOperator: ">" }),
+  retiredSealedBefore: Object.freeze({
+    type: "boolean",
+    applyFilter(query, _input, { column }) {
+      // "\\?" is jsonpath's filter, kept from knex's bindings.
+      query.whereRaw(`jsonb_path_exists(??, '$[*].secret \\? (@.v == 1 || @.v == "1")')`, [column("retired")]);
+    }
+  })
+});
+
 /** The search entries the home keys and the items' upkeep use beyond their tables' own fields. */
 export const VAULT_HOME_KEY_SEARCH = Object.freeze({
   // The rows after an id: the upkeep walks forward, so a row it has to leave never stops the ones after it.
@@ -113,7 +128,7 @@ export const VAULT_HOME_KEY_SEARCH = Object.freeze({
 
 /**
  * @param {object} dependencies
- * @param {{ vaultHomeKeys: any, vaultItems: any }} dependencies.resources the account feature's handles
+ * @param {{ vaultHomeKeys: any, vaultItems: any, vaultGivenItems: any }} dependencies.resources the account feature's handles
  * @param {import("./types.js").VaultKeeper | null} dependencies.keeper a copy's own keeper, or null
  * @param {import("./types.js").VaultKeeper | null} dependencies.localKeeper Mercbot's own, or null without MERCBOT_VAULT_KEY
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
@@ -124,7 +139,7 @@ export const VAULT_HOME_KEY_SEARCH = Object.freeze({
 export function createVaultKeys({
   resources, keeper, localKeeper, env, systemContext, now = Date.now, server = `${os.hostname()}:${process.pid}`.slice(0, 120)
 }) {
-  const { vaultHomeKeys, vaultItems, usageJobs } = resources;
+  const { vaultHomeKeys, vaultItems, vaultGivenItems, usageJobs } = resources;
   const inUse = keeper || localKeeper;
   const envKey = vaultKey(env);
   /** @type {Map<string, { key: Buffer, until: number }>} */
@@ -366,7 +381,9 @@ export function createVaultKeys({
   /**
    * Every Vault value sealed before home keys (`v: 1`, under MERCBOT_VAULT_KEY) sealed again under its home's key, a
    * batch at a time: each home's key is had first, then the batch's rows are locked and written in one statement. An
-   * item whose sealed value changed meanwhile is left as it is now. Needs MERCBOT_VAULT_KEY. Answers how many moved.
+   * item whose sealed value changed meanwhile is left as it is now. The values chats were given before their item was
+   * changed or deleted (`vault_given_items.retired`, D-263) are moved the same way (resealRetired). Needs
+   * MERCBOT_VAULT_KEY. Answers how many values moved.
    */
   async function reseal() {
     if (!inUse || !envKey) return 0;
@@ -394,6 +411,51 @@ export function createVaultKeys({
           .map((row) => ({ id: String(row.id), data: { ...row.data, secret: sealed.get(String(row.id)).secret } }));
         if (!changes.length) return 0;
         return (await vaultItems.patchMany(changes, { ...txOptions, missing: "skip", returning: "ids" })).length;
+      });
+    });
+    return moved + await resealRetired(options);
+  }
+
+  /**
+   * Each chat's retired values sealed before home keys sealed again under its home's key (reseal): each opened, and its
+   * home's key had, before the rows are locked; a row whose retired values changed meanwhile is left as it is now. A
+   * value that doesn't open with MERCBOT_VAULT_KEY is left as it is. Answers how many values moved.
+   */
+  async function resealRetired(options) {
+    let moved = 0;
+    const search = { filters: { retiredSealedBefore: true }, fields: ["workspaceId", "retired"] };
+    await eachBatch("resealRetired", vaultGivenItems, search, options, async (rows) => {
+      const sealed = new Map();
+      for (const row of rows) {
+        let count = 0;
+        const retired = [];
+        for (const entry of row.retired || []) {
+          if (String(entry?.secret?.v) !== "1") {
+            retired.push(entry);
+            continue;
+          }
+          let opened;
+          try {
+            opened = openVaultSecret(entry.secret, { envKey });
+          } catch {
+            console.warn(`A retired Vault value (given row ${row.id}) sealed before home keys doesn't open with MERCBOT_VAULT_KEY; it's left as it is.`);
+            retired.push(entry);
+            continue;
+          }
+          const key = await homeKey(homeOptions("seal a Vault value again under its home's key", row.workspaceId));
+          retired.push({ ...entry, secret: sealForHome(opened, key) });
+          count += 1;
+        }
+        if (count) sealed.set(String(row.id), { was: JSON.stringify(row.retired), retired, count });
+      }
+      if (!sealed.size) return;
+      moved += await vaultGivenItems.withTransaction(options, async (txOptions) => {
+        const locked = await vaultGivenItems.lockMany([...sealed.keys()], { ...txOptions, missing: "skip", fields: ["retired"] });
+        const kept = locked.filter((row) => JSON.stringify(row.retired) === sealed.get(String(row.id)).was);
+        if (!kept.length) return 0;
+        const changes = kept.map((row) => ({ id: String(row.id), retired: sealed.get(String(row.id)).retired }));
+        await vaultGivenItems.patchMany(changes, { ...txOptions, missing: "skip", returning: "none" });
+        return kept.reduce((sum, row) => sum + sealed.get(String(row.id)).count, 0);
       });
     });
     return moved;

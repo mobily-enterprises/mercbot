@@ -130,7 +130,7 @@ The expert's rules (Material 3). Where the platform does it, it says so: don't d
 3. List rows are 56/72/88 for one/two/three lines. The platform does this, so don't: give a list its title, supporting and overline, and never style row heights.
 4. Headings, chips, fields and list text share one left keyline, with 16 px margins on phones. The platform does this, so don't: no margin, padding or width in style.
 5. One primary action a screen; other bar actions are icon buttons, and the rest go in the overflow menu. Yours: one FAB or primary button, and an actions part.
-6. Records are shown value-first, with Edit in the bar and Remove in the overflow in error. Yours: field parts, and Edit and a Remove with confirm in an actions part.
+6. Records are shown value-first, with Edit in the bar and Remove in the overflow in error. The platform does this for a record piece: yours, a record piece with "remove": true, never field parts and an actions part.
 7. The search-bar style is only for search; an add field is a text field. Yours: the search icon only to find things, the add icon on a quick add.
 8. Every control's target is at least 48 px, and snackbars and FABs stay above the navigation bar. The platform does this, so don't.
 9. Focus stays visible with a 2 px ring, and keyboard place is kept with pending, never disabled. The platform does this, so don't: never style outlines or focus, and don't disable a button while its steps run.

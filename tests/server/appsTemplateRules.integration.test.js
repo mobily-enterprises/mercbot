@@ -128,6 +128,16 @@ test("Leave requests refuses a request that ends before it starts, made or moved
   assert.deepEqual(await valuesOf(home, ctx, "leave_requests", ["from", "to"]), [["2026-06-12", "2026-06-16"]]);
 });
 
+test("Jobs and work orders refuses a job that finishes before it starts, made or moved so", async (context) => {
+  const { home, gate, ctx } = await homeWithApp(context, "work_orders");
+  const refused = refusedWith("A job finishes on the day it starts or after it: check its start and finish dates.");
+  await assert.rejects(gate.create(ctx, "work_orders", { title: "Fence", starts: "2026-06-12", finishes: "2026-06-10" }), refused);
+  const oneDay = await gate.create(ctx, "work_orders", { title: "Gutters", starts: "2026-06-12", finishes: "2026-06-12" });
+  await assert.rejects(gate.update(ctx, "work_orders", oneDay.id, { starts: "2026-06-15" }), refused);
+  await gate.update(ctx, "work_orders", oneDay.id, { finishes: "2026-06-16", notes: "Two days" });
+  assert.deepEqual(await valuesOf(home, ctx, "work_orders", ["starts", "finishes"]), [["2026-06-12", "2026-06-16"]]);
+});
+
 // Plant care's next watering follows its last one, whoever writes the plant: added with when it was last watered, or
 // with that or how often it's watered changed by hand. A save that sets the next watering itself (Watered, its Undo)
 // keeps what it set, and a plant never watered needs water now.

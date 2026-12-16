@@ -510,9 +510,9 @@ export function createRemoteMounts({
    * Starts the home's rclone (remote control only, no mount) and its synced tree: a fresh working copy here, filled as
    * its folders are pulled.
    */
-  async function start(userId, settings) {
-    const dir = path.join(dataDir, "mounts", String(userId));
-    const socket = path.join(sockets, `${userId}.sock`);
+  async function start(homeId, settings) {
+    const dir = path.join(dataDir, "mounts", String(homeId));
+    const socket = path.join(sockets, `${homeId}.sock`);
     const drive = settings.kind === "drive";
     if (drive && driveUnreachable()) throw driveUnreachable();
     // What a copy here held before was pushed when it stopped, or is from a server that stopped without it.
@@ -525,7 +525,7 @@ export function createRemoteMounts({
     // last minute, `checkTimer` its look at its key every CHECK_SECONDS, `swapping` a swap under way, and `draining` the
     // rclones swapped out that are finishing their calls, each with what stops it.
     const entry = {
-      userId,
+      homeId,
       settings,
       dir,
       socket,
@@ -546,7 +546,7 @@ export function createRemoteMounts({
       swapping: null,
       draining: new Map()
     };
-    if (drive) driveMounts.set(driveKeyOf, { ...driveEntry(userId, settings), ...(onSocket ? { swapTo: (got) => swap(entry, got) } : {}) });
+    if (drive) driveMounts.set(driveKeyOf, { ...driveEntry(homeId, settings), ...(onSocket ? { swapTo: (got) => swap(entry, got) } : {}) });
     // What the rclone swapped out answers is its own: only the current one's turned-down key is renewed.
     const remote = rcloneRemote(() => entry.socket, drive ? "person:" : "person:Mercbot", (used) => used === entry.socket && refused(entry), tracked);
     // A change sent to the storage is use too: the mount sleeps only once IDLE_MS passed with nothing to send.
@@ -565,7 +565,7 @@ export function createRemoteMounts({
       if (drive) driveMounts.delete(driveKeyOf);
       throw error;
     }
-    mounts.set(userId, entry);
+    mounts.set(homeId, entry);
     return entry;
   }
 
@@ -647,7 +647,7 @@ export function createRemoteMounts({
       quiet(entry);
       if (entry.asleep) return;
       if (entry.driveKey) driveMounts.delete(entry.driveKey);
-      if (mounts.get(entry.userId) === entry) mounts.delete(entry.userId);
+      if (mounts.get(entry.homeId) === entry) mounts.delete(entry.homeId);
     });
     for (let tries = 0; tries < 100 && child.exitCode === null; tries += 1) {
       if (await request(socket, "rc/noop", {}, 2000).then(() => true, () => false)) return child;
@@ -711,14 +711,14 @@ export function createRemoteMounts({
   async function swapNow(entry, given) {
     const mount = driveMounts.get(entry.driveKey);
     const current = entry.child;
-    const live = () => mounts.get(entry.userId) === entry && !entry.asleep && !entry.stopping && entry.child === current;
+    const live = () => mounts.get(entry.homeId) === entry && !entry.asleep && !entry.stopping && entry.child === current;
     if (!mount || !live()) return;
     const got = given ?? await keyNow(driveKey, mount);
     if (!got.key && !got.refused) return;
     // Refused for good: its saves can't arrive, so a reply doesn't wait for them from now on.
     if (got.refused) mount.blocked = true;
     if (!live()) return;
-    const socket = path.join(sockets, `${entry.userId}-${(entry.swaps += 1)}.sock`);
+    const socket = path.join(sockets, `${entry.homeId}-${(entry.swaps += 1)}.sock`);
     const child = await rcd(entry, socket, driveEnvironment(env, entry.settings, { token: handedToken(got.key), tokenUrl: NO_KEY_URL }));
     if (!live()) {
       child.kill("SIGTERM");
@@ -739,7 +739,7 @@ export function createRemoteMounts({
    * use does.
    */
   function putToSleep(entry) {
-    if (entry.asleep || entry.stopping || mounts.get(entry.userId) !== entry) return;
+    if (entry.asleep || entry.stopping || mounts.get(entry.homeId) !== entry) return;
     quiet(entry);
     entry.asleep = watch(entry.dir, { recursive: true }, () => wake(entry).catch(() => {}));
     entry.asleep.on("error", () => wake(entry).catch(() => {}));
@@ -926,8 +926,8 @@ export function createRemoteMounts({
    * The home's storage as a folder here, with the synced tree that keeps it (`{ dir, tree }`), starting its rclone if
    * needed (again if the settings changed).
    */
-  async function folder(userId, settings) {
-    const key = String(userId);
+  async function folder(homeId, settings) {
+    const key = String(homeId);
     const entry = mounts.get(key);
     if (entry?.key === JSON.stringify(settings) && (entry.asleep || entry.child.exitCode === null)) {
       await wake(entry);
@@ -948,8 +948,8 @@ export function createRemoteMounts({
    * `blocked`: its saves can't arrive before a renewal works or the account is signed in again, so a reply or a shutdown
    * doesn't wait for them; they stay here, and the next push sends them.
    */
-  async function settle(userId, ms = SETTLE_MS) {
-    const entry = mounts.get(String(userId));
+  async function settle(homeId, ms = SETTLE_MS) {
+    const entry = mounts.get(String(homeId));
     if (!entry) return;
     // A save made a moment ago may not have woken a sleeping mount yet.
     if (!(await wake(entry).then(() => true, () => false))) return;
@@ -968,8 +968,8 @@ export function createRemoteMounts({
     }
   }
 
-  async function stop(userId) {
-    const entry = mounts.get(String(userId));
+  async function stop(homeId) {
+    const entry = mounts.get(String(homeId));
     if (!entry) return;
     entry.stopping = true;
     await entry.waking?.catch(() => {});
@@ -981,7 +981,7 @@ export function createRemoteMounts({
       clearInterval(entry.timer);
       clearTimeout(entry.keyTimer);
       clearInterval(entry.checkTimer);
-      await settle(userId);
+      await settle(homeId);
       entry.child.kill("SIGTERM");
     }
     // Stopped means its rclones have exited (one put to sleep, or swapped out, may still be exiting): nothing of it
@@ -990,11 +990,11 @@ export function createRemoteMounts({
     quiet(entry);
     await Promise.all(left.filter((child) => child.exitCode === null && child.signalCode === null).map((child) => once(child, "exit")));
     if (entry.driveKey) driveMounts.delete(entry.driveKey);
-    mounts.delete(String(userId));
+    mounts.delete(String(homeId));
   }
 
   async function closeAll() {
-    await Promise.all([...mounts.keys()].map((userId) => stop(userId).catch(() => {})));
+    await Promise.all([...mounts.keys()].map((homeId) => stop(homeId).catch(() => {})));
     await fs.rm(sockets, { recursive: true, force: true });
   }
 

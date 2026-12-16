@@ -1,11 +1,11 @@
 import { h } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { rendered, wordsIn } from "./ssrRendered.js";
+import { buttonNamed, rendered, wordsIn } from "./ssrRendered.js";
 
 // A page's Versions (MercbotPageVersions.vue) when there's nothing to list or a read fails: a page with none says so, a
-// read that failed says so in place instead of a list, an Older versions read that failed says so under the list it
-// leaves as it was, and a Restore that failed says so with nothing restored. The page routes are stand-ins; the dialog
-// frame draws its body and actions in place.
+// read that failed says so in place instead of a list, with Try again, an Older versions read that failed says so under
+// the list it leaves as it was, and a Restore that failed says so with nothing restored. The page routes are stand-ins;
+// the dialog frame draws its body and actions in place.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
 vi.mock("../../src/components/mercbot/MercbotDialogFrame.vue", () => ({
   default: { setup: (_props, { slots }) => () => h("div", [slots.default?.(), slots.actions?.()]) }
@@ -39,6 +39,7 @@ async function versionsShown(drive) {
     rows: wordsIn(html, /class="v-list-item-title"/u),
     empty: wordsIn(html, /class="mb-versions__empty"/u),
     problem: wordsIn(html, /role="alert"/u),
+    tryAgain: buttonNamed(html, "Try again") !== null,
     restored,
     setup
   };
@@ -55,6 +56,21 @@ describe("a page's Versions", () => {
     routes.versions = async () => { throw OFFLINE; };
     const { rows, empty, problem } = await versionsShown();
     expect([rows, empty, problem]).toEqual([[], [], ["The versions couldn't load."]]);
+  });
+
+  it("offers Try again when the read failed, which reads the versions again", async () => {
+    routes.versions = async () => { throw OFFLINE; };
+    const { rows, problem, tryAgain } = await versionsShown(async (state) => {
+      routes.versions = async () => FIRST;
+      await state.retry();
+    });
+    expect([rows, problem, tryAgain]).toEqual([["Changed by Paige (showing)", "Saved by Paige"], [], false]);
+  });
+
+  it("shows Try again beside what it says when the read failed", async () => {
+    routes.versions = async () => { throw OFFLINE; };
+    const { tryAgain } = await versionsShown();
+    expect(tryAgain).toBe(true);
   });
 
   it("says the older versions couldn't load under the list it leaves as it was", async () => {

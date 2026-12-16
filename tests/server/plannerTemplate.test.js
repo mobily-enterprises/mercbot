@@ -86,6 +86,15 @@ test("no other bot in the gallery adds, moves or removes events itself when aske
   }
 });
 
+// Kitbag, folded into Planner, still runs in the homes that have it (its template retired, never offered for new bots):
+// it hands event changes to Planner as every other bot does, and never changes the calendar itself when asked.
+test("Kitbag hands event changes to Planner, as every other bot does", () => {
+  const kitbag = LIBRARY.get("kids-activities-planner");
+  const handOver = /Changing the calendar is Planner's job: when the person wants an event added[^.]*, ask Planner with message_bot, which makes the change and answers them; if the home has no Planner, offer to add it, and make the change yourself only if they ask you to\./u;
+  assert.match(words(kitbag), handOver);
+  assert.equal(words(kitbag).includes("Add, move or remove calendar events only when the person asks for exactly that"), false);
+});
+
 test("Planner changes events with the calendar tools", () => {
   assert.match(words(LIBRARY.get("planner")), /add_calendar_event, change_calendar_event or delete_calendar_event/u);
 });

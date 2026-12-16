@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // One CSRF token for the page (Speed pass, M2-3, A-3): Mercbot's API clients share one HTTP client (httpClient.js), and a
-// file sent by fetch (a chat's attachment, filesApi.uploadFile) or by XMLHttpRequest (a record's file, uploadFile.js)
+// file sent by XMLHttpRequest (a chat's attachment, filesApi.sendToFolder, or a record's file, both through uploadFile.js)
 // takes its token, so the session is read once, not once per client and once per file. A token the server refuses is
 // read again and the file sent once more. The server is a stand-in: the session route answers a token, the upload
 // routes and the rest answer as the test says.
@@ -71,8 +71,8 @@ describe("the page's CSRF token", () => {
     await chatsApi.create({ kind: "public", title: "Plans", people: [], bots: [] });
     await pluginsApi.install("gmail");
     await appsApi.setBuilder("4");
-    await filesApi.uploadFile(null, file());
-    await filesApi.uploadFile(null, file());
+    await filesApi.sendToFolder(null, file());
+    await filesApi.sendToFolder(null, file());
     await uploadFile("/api/w/you/app-data/files", file());
     await uploadFile("/api/w/you/app-data/files", file());
     expect(sessionReads()).toBe(1);
@@ -85,7 +85,7 @@ describe("the page's CSRF token", () => {
     await chatsApi.create({ kind: "public", title: "Plans", people: [], bots: [] });
     world.token = "t2";
     world.refuseFirstUpload = true;
-    await filesApi.uploadFile(null, file());
+    await filesApi.sendToFolder(null, file());
     expect(sessionReads()).toBe(2);
     expect(world.calls.filter((call) => call.address.includes("/upload")).map((call) => call.token)).toEqual(["t1", "t2"]);
   });

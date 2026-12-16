@@ -148,7 +148,7 @@
                     "record": "=row",
                     "set": {
                       "last_done": "=row.done_before",
-                      "next_due": "=row.due_before"
+                      "next_due": "=row.due_before != \"\" && row.next_due == next_after(row.every_months) ? row.due_before : row.next_due"
                     }
                   }
                 }
@@ -667,6 +667,38 @@
                     "next_due": "2026-06-08"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a job whose done day was typed in keeps its next date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Service the boiler",
+              "area": "Heating",
+              "every_months": 12,
+              "last_done": "2026-06-08",
+              "next_due": "2027-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/undo",
+            "row": {
+              "task": "Service the boiler"
+            },
+            "expect": {
+              "shows": [
+                "In 365 days"
+              ],
+              "hides": [
+                "No date"
               ]
             }
           }

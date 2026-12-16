@@ -50,6 +50,7 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20270116120000_usage_events_chat_turn.cjs`
 - `migrations/20270117120000_usage_events_start_key.cjs`
 - `migrations/20270120120000_bot_requests_turn.cjs`
+- `migrations/20270202120000_vault_given_items.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -486,7 +487,16 @@ Try again. Its rules and
   password and notes, a secret's value and notes, or a card's number, code and billing address (contact info: 400
   `account_vault_nothing_hidden`), with `Cache-Control: no-store`; one item shows at a time, each value with Copy, and
   is forgotten on Hide, another Show, leaving the screen or after a minute. An item not in the home is 404
-  `account_vault_item_missing`. What makes an item complete is one set of rules,
+  `account_vault_item_missing`. **What each chat was given** (D-263, amended 2026-12-16): a bot can only repeat a
+  value its chat was given, so `vault_given_items` (one row per chat and item: the item's id, never its value, with
+  `first_given_at`; gone with the chat) records each item whose value reached a chat: a saved login filled into its
+  computer's page (`giveLogin`, which locks the item while it writes the row, then opens the value) and a login saved
+  from its secure form (`saveLogin` given `chatId`). `openSecrets(chatId)` answers the values a bot's posts there are
+  blanked of, opening only those items, whatever the Vault holds: a login's password or a secret's value as it is now
+  (`sees_current`), and every value the chat saw before its item was changed or deleted (`retired`, sealed as the
+  Vault seals it: `updateVaultItem` and `deleteVaultItem` move it there, under the item's lock, when the value changes
+  or the item goes; the chat sees the new value only once given it again; the upkeep that seals values made before home
+  keys again under their home's key moves retired ones too, `vaultKeys.js` `resealRetired`). What makes an item complete is one set of rules,
   `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the CSV import's preview and the server
   all check. Contact info is plain. A login's password and notes, a secret's value and notes, and a card's number,
   code and billing address, are sealed with AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website
@@ -572,6 +582,7 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/vault.test.js`
 - `tests/server/vault.integration.test.js`
 - `tests/server/vaultChanges.integration.test.js`
+- `tests/server/vaultGiven.integration.test.js`
 - `tests/server/vaultHomeKeys.integration.test.js`
 - `tests/server/vaultKeys.test.js`
 - `tests/server/mediaCheck.test.js`

@@ -173,33 +173,41 @@ export function createBotTurns({
 }) {
   /**
    * Passwords and secrets' values from the home's vault, blanked out of a reply (D-263): a bot may read one on a page or
-   * a form, but never writes it in the chat. A server that keeps no Vault has none (vaultPasswords). When they can't be
+   * a form, but never writes it in the chat. Those of the items the chat (`chatId`) was given alone: a bot can only
+   * repeat what its chat was given. A server that keeps no Vault has none (vaultPasswords). When they can't be
    * opened (the key keeper down, D-264), the reply is held back with a sorry and one log line: never posted unblanked.
    * `heldBack` is what it says then: the sorry for a reply, "" for a status line, which then isn't posted.
    */
-  function withoutSecrets(text, call, heldBack = HELD_BACK) {
-    return turnSecrets(call).text(text, heldBack);
+  function withoutSecrets(text, call, chatId, heldBack = HELD_BACK) {
+    return turnSecrets(call, chatId).text(text, heldBack);
   }
 
   /**
-   * The Vault's values one turn blanks out of everything its bot posts (D-263), opened once for the turn, when first
-   * needed, and kept for it. `text` is a reply or status line as withoutSecrets gives it. `messages` is every card and
-   * line the turn posts (botReplies.js passes them all here: the reply's lines and cards, those posted at once, a run's
-   * ending), with the Vault's values blanked out of each one's words (WORDS); when they can't be read, a message with
-   * words isn't posted at all, as a status line isn't. What a card runs once the person says yes (an approval's
-   * `action`) and the model's own steps (`transcript`) aren't words shown, so they stay as they are.
+   * The Vault's values one turn blanks out of everything its bot posts (D-263): those of the items its chat was given
+   * (account.openSecrets for the chat, so the cost follows what the chat was given, never the Vault's size), opened once
+   * for the turn, when first needed, and kept for it, and each value given during the turn (`add`: a saved login filled
+   * into the chat's page), blanked from then on without opening the Vault again. `text` is a reply or status line as
+   * withoutSecrets gives it. `messages` is every card and line the turn posts (botReplies.js passes them all here: the
+   * reply's lines and cards, those posted at once, a run's ending), with the values blanked out of each one's words
+   * (WORDS); when they can't be read, a message with words isn't posted at all, as a status line isn't. What a card
+   * runs once the person says yes (an approval's `action`) and the model's own steps (`transcript`) aren't words shown,
+   * so they stay as they are.
    * @param {object} call the turn's call options
+   * @param {string} chatId the turn's chat
    */
-  function turnSecrets(call) {
+  function turnSecrets(call, chatId) {
     let opened;
-    const values = () => (opened ??= vaultPasswords(account, call).then(
-      (secrets) => secrets.filter((secret) => secret.length >= 4),
+    const added = [];
+    const values = () => (opened ??= vaultPasswords(account, chatId, call).then(
+      (secrets) => secrets,
       (error) => {
         console.warn(`A bot's reply was held back: the Vault's values couldn't be read to keep them out of it: ${error?.message || error}`);
         return null;
       }
     ));
-    const blank = (text, secrets) => secrets.reduce((result, secret) => result.split(secret).join("•••"), text);
+    const blank = (text, secrets) => [...secrets, ...added]
+      .filter((secret) => secret.length >= 4)
+      .reduce((result, secret) => result.split(secret).join("•••"), text);
     async function text(value, heldBack = HELD_BACK) {
       if (!value) return value;
       const secrets = await values();
@@ -211,9 +219,14 @@ export function createBotTurns({
       if (!secrets) return list.filter((message) => !hasWords(message.body));
       return list.map((message) => ({ ...message, body: blankWords(message.body, (words) => blank(words, secrets)) }));
     }
+    /** A value the chat was given during the turn (D-263): blanked from everything the turn posts from now on. */
+    function add(value) {
+      if (value) added.push(String(value));
+    }
     return Object.freeze({
       text,
-      messages
+      messages,
+      add
     });
   }
 
@@ -520,7 +533,7 @@ export function createBotTurns({
     call
   ) {
     // The turn's Vault values (turnSecrets), opened once for everything it posts: its reply's, when botReplies.js runs it.
-    const secrets = given || turnSecrets(call);
+    const secrets = given || turnSecrets(call, seat.chat_id);
     // Each read goes out at once, none waiting for another's answer (a round trip each to the database).
     const [toolSwitches, builder, template, known, app, leader, homeName] = await Promise.all([
       // Actions switched off for an app in Connect apps: the home's (plugin_actions_off).
@@ -576,6 +589,8 @@ export function createBotTurns({
       post,
       // The status lines it writes as it works are its reply too (D-263): blanked, and not posted when they can't be.
       withoutSecrets: (text) => secrets.text(text, ""),
+      // A saved login filled into the chat's page is given to it, and blanked from the rest of the turn at once.
+      secretGiven: secrets.add,
       knowledgeTools: knowledge.toolsFor(seat, known, call),
       roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call }),
       commonKnowledgeTools: commonKnowledgeToolsFor({

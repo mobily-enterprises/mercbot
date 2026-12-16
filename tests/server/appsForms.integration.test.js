@@ -90,6 +90,24 @@ test("a field's checks: min, max, pattern and unique", async (context) => {
     assert.deepEqual(await refusal(gate.update(ctx, "members", bo.id, { joined: "2019-12-31" })), outOfRange("Joined: must be at least 2020-01-01."));
   });
 
+  // The values are read on the transaction's own connection, so the change never holds one connection while it waits for
+  // another, and nothing changes the field between its records' check and its write.
+  await context.test("a field made unique has its records' values checked in the transaction that makes it unique", async () => {
+    const postcode = members.fields.find((field) => field.key === "postcode");
+    const statements = [];
+    const seen = (query) => statements.push({ sql: String(query.sql), tx: query.__knexTxId ?? null });
+    home.knex.on("query", seen);
+    try {
+      await registry.changeChecks(person, postcode.id, { unique: true }, options);
+    } finally {
+      home.knex.removeListener("query", seen);
+    }
+    const [checked] = statements.filter((statement) => /count\(\*\)::int as count/u.test(statement.sql));
+    const [written] = statements.filter((statement) => /^update "app_fields"/u.test(statement.sql));
+    assert.notEqual(written.tx, null, "the field is changed in a transaction");
+    assert.equal(checked.tx, written.tx);
+  });
+
   await context.test("a check that doesn't fit its field is refused", async () => {
     assert.deepEqual(await refusal(registry.addField(person, "members", { key: "nick", type: "text", min: 3 }, options)),
       badCheck("A text field can't have a min: only number, money and date fields do."), "min on text");

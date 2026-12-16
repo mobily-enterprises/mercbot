@@ -409,14 +409,14 @@
         "data": {
           "byPerson": {
             "from": "gifts",
-            "where": "=status != \"Idea\" && when >= addDays(today(), -365)",
+            "where": "=status != \"Idea\" && status != \"\" && when >= addDays(today(), -365)",
             "groupBy": "for_whom",
             "sum": "price",
             "grandTotal": true
           },
           "byOccasion": {
             "from": "gifts",
-            "where": "=status != \"Idea\"",
+            "where": "=status != \"Idea\" && status != \"\"",
             "groupBy": "occasion",
             "sum": "price"
           }
@@ -763,6 +763,59 @@
               "hides": [
                 "This month",
                 "Later"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Spending leaves out ideas, one with no status too",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Grandma Rose"
+            }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Uncle Ben"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Framed photo",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-05-20",
+              "price": 2000,
+              "status": "Bought"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "A boat",
+              "for_whom": "Uncle Ben",
+              "occasion": "Birthday",
+              "when": "2026-05-21",
+              "price": 50000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "spending",
+            "expect": {
+              "shows": [
+                "20.00"
+              ],
+              "hides": [
+                "500.00",
+                "520.00"
               ]
             }
           }

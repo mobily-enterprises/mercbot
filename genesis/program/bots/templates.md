@@ -114,8 +114,9 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - **Planner and templates another took over (D-212):** Planner is the gallery's one bot that changes calendars. A
   template with `replacedBy` (a gallery template's slug) is left out of `GALLERY` and teams and kept in `LIBRARY`, so
   its bots keep working; Kitbag's is Planner. Every other template that reads calendars hands event changes to Planner
-  with message_bot. Planner changes a Calendar app event as a record (data_create, data_update, data_mark_obsolete; a
-  linked one in its calendar first, D-253), with tools it has in a hand-off and its own chat, never only through the
+  with message_bot, Kitbag too, as its bots still run where homes have them (2026-12-16). Planner changes a Calendar
+  app event as a record (data_create, data_update, data_mark_obsolete; a linked one in its calendar first, D-253),
+  with tools it has in a hand-off and its own chat, never only through the
   app's own tools, which app_call reaches only in its chat inside the app (D-164; `plannerTemplate.test.js`, 11 Dec).
 
 
@@ -144,7 +145,10 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   its app has no place for (Nest Egg's Savings goals, Docket's Receipts, Shortlist's Job openings); its words name each
   (`templateChecks.test.js`, `KEPT_IN`). A bot that moves on the dates its app's tick moves on (Joist's Done, Billfold's
   Paid) keeps the dates it replaces where the tick's Undo reads them (Done before, Paid before, Due before), so the
-  app's Undo after the bot's change puts the right ones back (`templateChecks.test.js`, 11 Dec).
+  app's Undo after the bot's change puts the right ones back (`templateChecks.test.js`, 11 Dec). A read whose rows the
+  work needs every one of (a duplicate check, a weekly status, a summary) says to go on past data_query's page of 50
+  with data_export, and Tender carries quote numbers on from the highest among the newest quotes, its digits compared
+  as a number, never as text (`botTemplatesReads.test.js`, 2026-12-16).
 - **Tested badge (D-43, D-79):** `npm run check:templates [-- <slug> ...]` adds each template's bot
   as a new person through the routes and plays first contact (D-203): an AI-played person asks for the first thing the
   greeting suggests, answers briefly and says "not now" to a regular job, and an AI judge fails a greeting that asks

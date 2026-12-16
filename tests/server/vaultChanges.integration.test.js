@@ -6,6 +6,7 @@ import { createAccountService, mustManageVault } from "../../packages/account/sr
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { memberOptions } from "../support/botRecords.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -149,9 +150,14 @@ test("a secret is sealed, counted in its tab and found by its name, never by its
 });
 
 test("the values kept out of bots' replies are the logins' passwords and the secrets' values, never cards'", async (context) => {
-  const { account, admin, member } = await setup(context);
-  await account.addVaultItem(LOGIN, admin);
-  await account.addVaultItem({ kind: "secret", data: { name: "Key", value: "Api-key-123" } }, admin);
-  await account.addVaultItem({ kind: "card", data: { number: "4242424242424242", expiry: "07/28" } }, admin);
-  assert.deepEqual((await account.openSecrets(member)).sort(), ["Api-key-123", "Bank-secret-1"]);
+  const { knex, homeId, account, admin, member } = await setup(context);
+  const items = [
+    await account.addVaultItem(LOGIN, admin),
+    await account.addVaultItem({ kind: "secret", data: { name: "Key", value: "Api-key-123" } }, admin),
+    await account.addVaultItem({ kind: "card", data: { number: "4242424242424242", expiry: "07/28" } }, admin)
+  ];
+  // A chat given all three (D-263): its replies are blanked of the values a bot could repeat.
+  const { id: chat } = await seedChat(knex, { homeId, title: "Given" });
+  await knex("vault_given_items").insert(items.map(({ item }) => ({ workspace_id: homeId, conversation_id: chat, item_id: item.id })));
+  assert.deepEqual((await account.openSecrets(chat, member)).sort(), ["Api-key-123", "Bank-secret-1"]);
 });

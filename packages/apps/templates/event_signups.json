@@ -888,6 +888,48 @@
       }
     ]
   },
+  "scripts": [
+    {
+      "key": "signup_going",
+      "kind": "rule",
+      "summary": "Marks a sign-up saved with no status as Going.",
+      "settings": {
+        "table": "signups",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A sign-up with no status is going, as the app shows one (signup_status): saved so, Going counts it too.\nasync function main(input) {\n  const signup = input.record || {};\n  return signup.status ? {} : { set: { status: \"Going\" } };\n}\n",
+      "tests": [
+        {
+          "name": "a sign-up with no status is going",
+          "input": {
+            "action": "create",
+            "record": {
+              "name": "Sam"
+            }
+          },
+          "expect": {
+            "set": {
+              "status": "Going"
+            }
+          }
+        },
+        {
+          "name": "a sign-up on the waiting list keeps its status",
+          "input": {
+            "action": "create",
+            "record": {
+              "name": "Rosa",
+              "status": "Waiting list"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ],
   "upgrades": [
     {
       "id": "signups-open",
@@ -903,6 +945,19 @@
               "table": "calendar_events",
               "link": "event"
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "signups-going",
+      "note": "A sign-up with no status counts as going: each one saved without a status is marked Going, so Going counts it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "signups",
+            "field": "status",
+            "value": "Going"
           }
         }
       ]

@@ -23,8 +23,9 @@ database.
   "From <app>: …") and `email` (1 to 10 addresses, a subject up to 300 characters and a text up to 20,000) refuse
   when off (`apps_notify_off`, `apps_email_off`), for someone outside the home (`apps_notify_invalid`) and past the
   daily limit (429 `apps_send_limit`, until the home's next day): `app_send_counts` (app, the home's day in its time
-  zone, what, count) counted under the row's lock, each person a notice reaches one, each email one, and for a public
-  form at most 3 emails a day to one address. Each send
+  zone, what, count) counted under the rows' locks, each person a notice reaches one, each email one, and for a public
+  form at most 3 emails a day to one address; a send's counts (a public form's email: each address's and the app's)
+  are checked and counted together, so one refused by a limit counts against none of them. Each send
   is an activity row (action `sent`; a logged one says so).
 - Jobs call `notify.member` and `notify.email` (`fromRun`, the app as it is now); a draft's preview only says what it
   would send.

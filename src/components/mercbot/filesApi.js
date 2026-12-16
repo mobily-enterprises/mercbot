@@ -1,6 +1,4 @@
-import { appFetch } from "@jskit-ai/http-runtime/client";
-import { serverUrl } from "@jskit-ai/http-web/client";
-import { csrfToken, httpClient as client, tokenRefused } from "./httpClient.js";
+import { httpClient as client } from "./httpClient.js";
 import { serverAddress } from "./serverAddress.js";
 import { homePath } from "./homeApi.js";
 import { placeQuery } from "./chatPlace.js";
@@ -119,8 +117,9 @@ export const internetApi = {
 };
 
 /**
- * A file sent to a folder from the file browser, as uploadFile, telling how much has gone (`onProgress`) and stopped by
- * `signal` (a Cancel), through uploadFile.js; a refusal keeps the server's code, as uploadFile's does.
+ * A file sent to a folder (the file browser's, a chat's attachment into its Uploads, a bot's Knowledge), telling how
+ * much has gone (`onProgress`) and stopped by `signal` (a Cancel), through uploadFile.js, which sends it with the page's
+ * CSRF token (read again and sent once more only if the server refused it); a refusal keeps the server's code.
  */
 export async function sendToFolder(botId, file, folder = "", chat = undefined, { onProgress, signal } = {}) {
   try {
@@ -128,21 +127,4 @@ export async function sendToFolder(botId, file, folder = "", chat = undefined, {
   } catch (error) {
     throw Object.assign(error, { code: error.data?.code || null });
   }
-}
-
-// A file attached in the chat goes into the chat's folder (its Uploads, unless `folder` says), with the page's CSRF token
-// (httpClient.js), read again and sent once more only if the server refused it.
-export async function uploadFile(botId, file, folder = "", chat = undefined) {
-  const address = `${filesBase()}/upload?folder=${encodeURIComponent(folder)}${and(botId, chat)}`;
-  const send = async (fresh) => {
-    const form = new FormData();
-    form.append("file", file, file.name);
-    const response = await appFetch(serverUrl(address), { method: "POST", credentials: "include", headers: { "csrf-token": await csrfToken(fresh) }, body: form });
-    return { response, body: await response.json().catch(() => ({})) };
-  };
-  let { response, body } = await send(false);
-  if (tokenRefused(response.status, body)) ({ response, body } = await send(true));
-  // With the refusal's code, as the HTTP client's errors carry it (a Drive to sign in again, D-80).
-  if (!response.ok) throw Object.assign(new Error(body.error || "That file didn't upload."), { status: response.status, code: body.code || null });
-  return body;
 }

@@ -208,8 +208,9 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     // The pause before the next write since the last one failed, 0 once one is written.
     let pausing = 0;
     // What it may still let through of the home's day it took from and what it took past the day, both going back as
-    // it closes; the share being taken, and the day found spent.
-    let share = { day: "", left: 0, over: 0 };
+    // it closes, but for `own`, the shares the database couldn't give, which were never taken from the day; the share
+    // being taken, and the day found spent.
+    let share = { day: "", left: 0, over: 0, own: 0 };
     let taking = null;
     let spentOn = "";
     // The connections taken from the bot's minute: how many are left and how many were taken last; the minute
@@ -265,11 +266,12 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     function takeShare(day) {
       taking ??= takeFromDay(home, day, SHARE_BYTES).catch((error) => {
         console.warn(`Taking from home ${home}'s internet day failed; its connections go on: ${error?.message}`);
-        return { got: SHARE_BYTES, over: 0 };
-      }).then(({ got, over }) => {
-        if (share.day !== day) share = { day, left: 0, over: 0 };
+        return { got: SHARE_BYTES, over: 0, own: SHARE_BYTES };
+      }).then(({ got, over, own = 0 }) => {
+        if (share.day !== day) share = { day, left: 0, over: 0, own: 0 };
         share.left += got;
         share.over += over;
+        share.own += own;
         if (!got) spentOn = day;
       }).finally(() => {
         taking = null;
@@ -354,8 +356,9 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
         clearTimeout(timer);
         timer = null;
         while (taking) await taking;
-        let givenBack = share.day === dayOf(now()) ? share.left + share.over : 0;
-        share = { day: "", left: 0, over: 0 };
+        // Only what it took from the day goes back: its own shares are kept out of what's left, so never more than it took.
+        let givenBack = share.day === dayOf(now()) ? Math.max(0, share.left - share.own) + share.over : 0;
+        share = { day: "", left: 0, over: 0, own: 0 };
         // Until nothing waits, unless a write fails (it's said; the rest is lost with the gateway).
         while (writing || anyWaiting() || givenBack) {
           if (writing) {

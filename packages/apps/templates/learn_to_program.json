@@ -2189,7 +2189,7 @@
       "key": "llm_open",
       "kind": "action",
       "summary": "Opens a lesson (or the next one the person hasn't passed) with their own code for it, starting from the lesson's starting code.",
-      "code": "// A lesson's page shows the person's own work on it (each person's own, one per lesson and language), made the first\n// time from the lesson's starting code. \"next\" is the first lesson they haven't passed, or their model once all are.\nconst STARTERS = {\"l01\":{\"Python\":\"def total(numbers):\\n    result = 0\\n    # go through the numbers and add each one to result\\n    return result\\n\\n\\ndef count(items, wanted):\\n    found = 0\\n    # go through the items and add 1 to found for each one equal to wanted\\n    return found\",\"JavaScript\":\"function total(numbers) {\\n  let result = 0;\\n  // go through the numbers and add each one to result\\n  return result;\\n}\\n\\nfunction count(items, wanted) {\\n  let found = 0;\\n  // go through the items and add 1 to found for each one equal to wanted\\n  return found;\\n}\"},\"l02\":{\"Python\":\"def tally(text):\\n    counts = {}\\n    # for each character, add 1 to its count (starting from 0)\\n    return counts\",\"JavaScript\":\"function tally(text) {\\n  const counts = {};\\n  // for each character, add 1 to its count (starting from 0)\\n  return counts;\\n}\"},\"l03\":{\"Python\":\"def mean(xs):\\n    return 0\\n\\n\\ndef variance(xs):\\n    middle = mean(xs)\\n    return 0\",\"JavaScript\":\"function mean(xs) {\\n  return 0;\\n}\\n\\nfunction variance(xs) {\\n  const middle = mean(xs);\\n  return 0;\\n}\"},\"l04\":{\"Python\":\"def normalize(counts):\\n    return counts\",\"JavaScript\":\"function normalize(counts) {\\n  return counts;\\n}\"},\"l05\":{\"Python\":\"def sample(probs, r):\\n    running = 0.0\\n    # add each probability to running; once r < running, return its position\\n    return 0\",\"JavaScript\":\"function sample(probs, r) {\\n  let running = 0;\\n  // add each probability to running; once r < running, return its position\\n  return 0;\\n}\"},\"l06\":{\"Python\":\"def dot(a, b):\\n    return 0\\n\\n\\ndef add(a, b):\\n    return a\\n\\n\\ndef scale(a, k):\\n    return a\",\"JavaScript\":\"function dot(a, b) {\\n  return 0;\\n}\\n\\nfunction add(a, b) {\\n  return a;\\n}\\n\\nfunction scale(a, k) {\\n  return a;\\n}\"},\"l07\":{\"Python\":\"def matvec(m, v):\\n    return []\\n\\n\\ndef transpose(m):\\n    return m\",\"JavaScript\":\"function matvec(m, v) {\\n  return [];\\n}\\n\\nfunction transpose(m) {\\n  return m;\\n}\"},\"l08\":{\"Python\":\"import math\\n\\n\\ndef softmax(xs):\\n    return xs\",\"JavaScript\":\"function softmax(xs) {\\n  return xs;\\n}\"},\"l09\":{\"Python\":\"import math\\n\\n\\ndef loss(probs, target):\\n    return 0\\n\\n\\ndef step(weights, grads, rate):\\n    return weights\",\"JavaScript\":\"function loss(probs, target) {\\n  return 0;\\n}\\n\\nfunction step(weights, grads, rate) {\\n  return weights;\\n}\"},\"l10\":{\"Python\":\"def vocabulary(text):\\n    return []\\n\\n\\ndef encode(text, vocab):\\n    return []\\n\\n\\ndef decode(ids, vocab):\\n    return \\\"\\\"\",\"JavaScript\":\"function vocabulary(text) {\\n  return [];\\n}\\n\\nfunction encode(text, vocab) {\\n  return [];\\n}\\n\\nfunction decode(ids, vocab) {\\n  return \\\"\\\";\\n}\"},\"l11\":{\"Python\":\"def bigrams(ids, size):\\n    counts = [[0] * size for _ in range(size)]\\n    return counts\\n\\n\\ndef following(counts, a):\\n    return counts[a]\",\"JavaScript\":\"function bigrams(ids, size) {\\n  const counts = Array.from({ length: size }, () => new Array(size).fill(0));\\n  return counts;\\n}\\n\\nfunction following(counts, a) {\\n  return counts[a];\\n}\"},\"l12\":{\"Python\":\"def generate(counts, start, rs):\\n    ids = [start]\\n    return ids\",\"JavaScript\":\"function generate(counts, start, rs) {\\n  const ids = [start];\\n  return ids;\\n}\"},\"l13\":{\"Python\":\"def predict(weights, a):\\n    return weights[a]\\n\\n\\ndef learn(weights, a, b, rate):\\n    return weights\",\"JavaScript\":\"function predict(weights, a) {\\n  return weights[a];\\n}\\n\\nfunction learn(weights, a, b, rate) {\\n  return weights;\\n}\"},\"l14\":{\"Python\":\"import math\\n\\n\\ndef attention(query, keys, values):\\n    return query\\n\\n\\ndef windows(ids, k):\\n    return []\",\"JavaScript\":\"function attention(query, keys, values) {\\n  return query;\\n}\\n\\nfunction windows(ids, k) {\\n  return [];\\n}\"}};\nconst ORDER = Object.keys(STARTERS);\n\nasync function main(input) {\n  const [me] = await records.list(\"llm_learners\", { limit: 1 });\n  if (!me) return { notify: \"Pick Python or JavaScript first, on the course page.\" };\n  const language = me.language;\n  let lesson = String((input && input.lesson) || \"\");\n  if (lesson === \"next\") {\n    const done = new Set((await records.list(\"llm_work\", { where: \"=passed == true && language == params.language\", params: { language }, limit: 100 })).map((row) => row.lesson));\n    lesson = ORDER.find((key) => !done.has(key)) || \"\";\n    if (!lesson) return { go: { screen: \"model\", params: { id: me.id } } };\n  }\n  if (!STARTERS[lesson]) return { notify: \"There's no such lesson.\" };\n  const [work] = await records.list(\"llm_work\", { where: \"=lesson == params.lesson && language == params.language\", params: { lesson, language }, limit: 1 });\n  const id = work ? work.id : (await createOrFind(\"llm_work\", { lesson, language, slot: lesson + \" \" + language, code: STARTERS[lesson][language], passed: false, tries: 0 }, \"=lesson == params.lesson && language == params.language\", { lesson, language })).id;\n  return { go: { screen: lesson, params: { work: id } } };\n}\n\n// A record made the first time: two taps at once both find none and both make one, and the key lets one in (D-218),\n// so the other finds that one (by `where`) rather than failing.\nasync function createOrFind(table, values, where, params) {\n  try {\n    return await records.create(table, values);\n  } catch (error) {\n    const [made] = await records.list(table, { ...(where ? { where, params } : {}), limit: 1 });\n    if (made) return made;\n    throw error;\n  }\n}",
+      "code": "// A lesson's page shows the person's own work on it (each person's own, one per lesson and language), made the first\n// time from the lesson's starting code. \"next\" is the first lesson they haven't passed, or their model once all are.\nconst STARTERS = {\"l01\":{\"Python\":\"def total(numbers):\\n    result = 0\\n    # go through the numbers and add each one to result\\n    return result\\n\\n\\ndef count(items, wanted):\\n    found = 0\\n    # go through the items and add 1 to found for each one equal to wanted\\n    return found\",\"JavaScript\":\"function total(numbers) {\\n  let result = 0;\\n  // go through the numbers and add each one to result\\n  return result;\\n}\\n\\nfunction count(items, wanted) {\\n  let found = 0;\\n  // go through the items and add 1 to found for each one equal to wanted\\n  return found;\\n}\"},\"l02\":{\"Python\":\"def tally(text):\\n    counts = {}\\n    # for each character, add 1 to its count (starting from 0)\\n    return counts\",\"JavaScript\":\"function tally(text) {\\n  const counts = {};\\n  // for each character, add 1 to its count (starting from 0)\\n  return counts;\\n}\"},\"l03\":{\"Python\":\"def mean(xs):\\n    return 0\\n\\n\\ndef variance(xs):\\n    middle = mean(xs)\\n    return 0\",\"JavaScript\":\"function mean(xs) {\\n  return 0;\\n}\\n\\nfunction variance(xs) {\\n  const middle = mean(xs);\\n  return 0;\\n}\"},\"l04\":{\"Python\":\"def normalize(counts):\\n    return counts\",\"JavaScript\":\"function normalize(counts) {\\n  return counts;\\n}\"},\"l05\":{\"Python\":\"def sample(probs, r):\\n    running = 0.0\\n    # add each probability to running; once r < running, return its position\\n    return 0\",\"JavaScript\":\"function sample(probs, r) {\\n  let running = 0;\\n  // add each probability to running; once r < running, return its position\\n  return 0;\\n}\"},\"l06\":{\"Python\":\"def dot(a, b):\\n    return 0\\n\\n\\ndef add(a, b):\\n    return a\\n\\n\\ndef scale(a, k):\\n    return a\",\"JavaScript\":\"function dot(a, b) {\\n  return 0;\\n}\\n\\nfunction add(a, b) {\\n  return a;\\n}\\n\\nfunction scale(a, k) {\\n  return a;\\n}\"},\"l07\":{\"Python\":\"def matvec(m, v):\\n    return []\\n\\n\\ndef transpose(m):\\n    return m\",\"JavaScript\":\"function matvec(m, v) {\\n  return [];\\n}\\n\\nfunction transpose(m) {\\n  return m;\\n}\"},\"l08\":{\"Python\":\"import math\\n\\n\\ndef softmax(xs):\\n    return xs\",\"JavaScript\":\"function softmax(xs) {\\n  return xs;\\n}\"},\"l09\":{\"Python\":\"import math\\n\\n\\ndef loss(probs, target):\\n    return 0\\n\\n\\ndef step(weights, grads, rate):\\n    return weights\",\"JavaScript\":\"function loss(probs, target) {\\n  return 0;\\n}\\n\\nfunction step(weights, grads, rate) {\\n  return weights;\\n}\"},\"l10\":{\"Python\":\"def vocabulary(text):\\n    return []\\n\\n\\ndef encode(text, vocab):\\n    return []\\n\\n\\ndef decode(ids, vocab):\\n    return \\\"\\\"\",\"JavaScript\":\"function vocabulary(text) {\\n  return [];\\n}\\n\\nfunction encode(text, vocab) {\\n  return [];\\n}\\n\\nfunction decode(ids, vocab) {\\n  return \\\"\\\";\\n}\"},\"l11\":{\"Python\":\"def bigrams(ids, size):\\n    counts = [[0] * size for _ in range(size)]\\n    return counts\\n\\n\\ndef following(counts, a):\\n    return counts[a]\",\"JavaScript\":\"function bigrams(ids, size) {\\n  const counts = Array.from({ length: size }, () => new Array(size).fill(0));\\n  return counts;\\n}\\n\\nfunction following(counts, a) {\\n  return counts[a];\\n}\"},\"l12\":{\"Python\":\"def generate(counts, start, rs):\\n    ids = [start]\\n    return ids\",\"JavaScript\":\"function generate(counts, start, rs) {\\n  const ids = [start];\\n  return ids;\\n}\"},\"l13\":{\"Python\":\"def predict(weights, a):\\n    return weights[a]\\n\\n\\ndef learn(weights, a, b, rate):\\n    return weights\",\"JavaScript\":\"function predict(weights, a) {\\n  return weights[a];\\n}\\n\\nfunction learn(weights, a, b, rate) {\\n  return weights;\\n}\"},\"l14\":{\"Python\":\"import math\\n\\n\\ndef attention(query, keys, values):\\n    return query\\n\\n\\ndef windows(ids, k):\\n    return []\",\"JavaScript\":\"function attention(query, keys, values) {\\n  return query;\\n}\\n\\nfunction windows(ids, k) {\\n  return [];\\n}\"}};\nconst ORDER = Object.keys(STARTERS);\n\nasync function main(input) {\n  const [me] = await records.list(\"llm_learners\", { limit: 1 });\n  if (!me) return { notify: \"Pick Python or JavaScript first, on the course page.\" };\n  const language = me.language;\n  let lesson = String((input && input.lesson) || \"\");\n  if (lesson === \"next\") {\n    const done = new Set((await records.list(\"llm_work\", { where: \"=passed == true && language == params.language\", params: { language }, limit: 100 })).map((row) => row.lesson));\n    lesson = ORDER.find((key) => !done.has(key)) || \"\";\n    if (!lesson) return { go: { screen: \"model\", params: { id: me.id } } };\n  }\n  // Its own lessons only: an object's own words (constructor, toString…) are no lesson.\n  if (!Object.hasOwn(STARTERS, lesson)) return { notify: \"There's no such lesson.\" };\n  const [work] = await records.list(\"llm_work\", { where: \"=lesson == params.lesson && language == params.language\", params: { lesson, language }, limit: 1 });\n  const id = work ? work.id : (await createOrFind(\"llm_work\", { lesson, language, slot: lesson + \" \" + language, code: STARTERS[lesson][language], passed: false, tries: 0 }, \"=lesson == params.lesson && language == params.language\", { lesson, language })).id;\n  return { go: { screen: lesson, params: { work: id } } };\n}\n\n// A record made the first time: two taps at once both find none and both make one, and the key lets one in (D-218),\n// so the other finds that one (by `where`) rather than failing.\nasync function createOrFind(table, values, where, params) {\n  try {\n    return await records.create(table, values);\n  } catch (error) {\n    const [made] = await records.list(table, { ...(where ? { where, params } : {}), limit: 1 });\n    if (made) return made;\n    throw error;\n  }\n}",
       "tests": [
         {
           "name": "a first visit opens the lesson on new work",
@@ -2386,6 +2386,22 @@
           "expect": {
             "notify": "There's no such lesson."
           }
+        },
+        {
+          "name": "a lesson named like one of the language's own words isn't the course's",
+          "input": {
+            "lesson": "constructor"
+          },
+          "records": {
+            "llm_learners": [
+              {
+                "language": "Python"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "There's no such lesson."
+          }
         }
       ]
     },
@@ -2504,7 +2520,7 @@
           "condition": "=row.status == \"Training\" && \"status\" in changed"
         }
       },
-      "code": "// \"Train my model\": the book's text and the person's code of the lessons they've passed go to the computer, which\n// trains their model (a minute at most) and keeps it as a file on their own learner record, with what it said.\nconst RUN = {\n  Python: { file: \"answer.py\", lib: \".py\", check: \"python3 course/check.py \", train: \"python3 course/model.py train 60\", chat: \"python3 course/model.py chat\" },\n  JavaScript: { file: \"answer.js\", lib: \".js\", check: \"node course/check.js \", train: \"node course/model.js train 60\", chat: \"node course/model.js chat\" }\n};\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\n\nasync function main(input) {\n  const trained = [];\n  for (const id of changedIds(input)) {\n    const me = await records.get(\"llm_learners\", id);\n    if (!me || me.status !== \"Training\") continue;\n    if (!me.book) {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"Add a book first: a text, Word or PDF file.\" });\n      continue;\n    }\n    let book;\n    try {\n      book = await docs.text({ record: { table: \"llm_learners\", id }, field: \"book\" });\n    } catch (error) {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"The book couldn't be read: \" + error.message });\n      continue;\n    }\n    const run = RUN[me.language] || RUN.Python;\n    const files = { \"book.txt\": book.text.slice(0, 150000) };\n    const passed = await records.list(\"llm_work\", { where: \"=whose == params.who && passed == true && language == params.language\", params: { who: me.whose, language: me.language }, limit: 100 });\n    for (const row of passed) if (row.passed_code) files[\"lib/\" + row.lesson + run.lib] = row.passed_code;\n    let result;\n    try {\n      result = await computer.run({ command: run.train, files, seconds: 240, keep: { \"model.json\": { table: \"llm_learners\", id, field: \"model\" } } });\n    } catch (error) {\n      // Refused (the computer busy, the server shutting down…): the page says why and Train my model is pressable again,\n      // rather than training for ever.\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"Training couldn't run on the computer: \" + String(error.message).replace(/[.!]+$/, \"\") + \". Press Train my model to try again.\" });\n      continue;\n    }\n    const mine = passed.length\n      ? \"It used your own code from \" + passed.length + (passed.length === 1 ? \" lesson\" : \" lessons\") + \" and the course's for the rest.\"\n      : \"It used the course's code: pass lessons and it uses yours.\";\n    if (result.exitCode === 0 && result.kept[\"model.json\"]) {\n      await records.update(\"llm_learners\", id, { status: \"Ready\", note: result.output.trim() + \"\\n\" + mine, trained: new Date().toISOString(), model_language: me.language });\n      trained.push(id);\n    } else {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: (result.timedOut ? \"Training took too long. \" : \"Training stopped. \") + result.output.trim().slice(-2000) });\n    }\n  }\n  return { trained };\n}",
+      "code": "// \"Train my model\": the book's text and the person's code of the lessons they've passed go to the computer, which\n// trains their model (a minute at most) and keeps it as a file on their own learner record, with what it said.\nconst RUN = {\n  Python: { file: \"answer.py\", lib: \".py\", check: \"python3 course/check.py \", train: \"python3 course/model.py train 60\", chat: \"python3 course/model.py chat\" },\n  JavaScript: { file: \"answer.js\", lib: \".js\", check: \"node course/check.js \", train: \"node course/model.js train 60\", chat: \"node course/model.js chat\" }\n};\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\n\n// A run reads at most 3 books (docs.text): a learner past them, pressed at the same moment as others, is asked to press\n// Train my model again rather than told their book couldn't be read.\nconst BOOKS = 3;\n\nasync function main(input) {\n  const trained = [];\n  const again = [];\n  let books = 0;\n  for (const id of changedIds(input)) {\n    const me = await records.get(\"llm_learners\", id);\n    if (!me || me.status !== \"Training\") continue;\n    if (!me.book) {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"Add a book first: a text, Word or PDF file.\" });\n      continue;\n    }\n    if (books === BOOKS) {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"Others were training their models at the same moment. Press Train my model again.\" });\n      again.push(id);\n      continue;\n    }\n    books += 1;\n    let book;\n    try {\n      book = await docs.text({ record: { table: \"llm_learners\", id }, field: \"book\" });\n    } catch (error) {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"The book couldn't be read: \" + error.message });\n      continue;\n    }\n    const run = RUN[me.language] || RUN.Python;\n    const files = { \"book.txt\": book.text.slice(0, 150000) };\n    const passed = await records.list(\"llm_work\", { where: \"=whose == params.who && passed == true && language == params.language\", params: { who: me.whose, language: me.language }, limit: 100 });\n    for (const row of passed) if (row.passed_code) files[\"lib/\" + row.lesson + run.lib] = row.passed_code;\n    let result;\n    try {\n      result = await computer.run({ command: run.train, files, seconds: 240, keep: { \"model.json\": { table: \"llm_learners\", id, field: \"model\" } } });\n    } catch (error) {\n      // Refused (the computer busy, the server shutting down…): the page says why and Train my model is pressable again,\n      // rather than training for ever.\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: \"Training couldn't run on the computer: \" + String(error.message).replace(/[.!]+$/, \"\") + \". Press Train my model to try again.\" });\n      continue;\n    }\n    const mine = passed.length\n      ? \"It used your own code from \" + passed.length + (passed.length === 1 ? \" lesson\" : \" lessons\") + \" and the course's for the rest.\"\n      : \"It used the course's code: pass lessons and it uses yours.\";\n    if (result.exitCode === 0 && result.kept[\"model.json\"]) {\n      await records.update(\"llm_learners\", id, { status: \"Ready\", note: result.output.trim() + \"\\n\" + mine, trained: new Date().toISOString(), model_language: me.language });\n      trained.push(id);\n    } else {\n      await records.update(\"llm_learners\", id, { status: \"Problem\", note: (result.timedOut ? \"Training took too long. \" : \"Training stopped. \") + result.output.trim().slice(-2000) });\n    }\n  }\n  return again.length ? { trained, again } : { trained };\n}",
       "tests": [
         {
           "name": "a book answers the learner whose model it trained",
@@ -2597,6 +2613,125 @@
           },
           "expect": {
             "trained": []
+          }
+        },
+        {
+          "name": "a fourth learner training at once is asked to press Train again",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "status"
+                ],
+                "record": {
+                  "id": "2"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "status"
+                ],
+                "record": {
+                  "id": "3"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "status"
+                ],
+                "record": {
+                  "id": "4"
+                }
+              }
+            ]
+          },
+          "records": {
+            "llm_learners": [
+              {
+                "language": "Python",
+                "status": "Training",
+                "book": {
+                  "name": "story.txt",
+                  "size": 10,
+                  "type": "text/plain"
+                },
+                "whose": "7"
+              },
+              {
+                "language": "Python",
+                "status": "Training",
+                "book": {
+                  "name": "story.txt",
+                  "size": 10,
+                  "type": "text/plain"
+                },
+                "whose": "8"
+              },
+              {
+                "language": "Python",
+                "status": "Training",
+                "book": {
+                  "name": "story.txt",
+                  "size": 10,
+                  "type": "text/plain"
+                },
+                "whose": "9"
+              },
+              {
+                "language": "Python",
+                "status": "Training",
+                "book": {
+                  "name": "story.txt",
+                  "size": 10,
+                  "type": "text/plain"
+                },
+                "whose": "10"
+              }
+            ]
+          },
+          "docs": {
+            "text": {
+              "name": "story.txt",
+              "text": "Once upon a time.",
+              "more": false
+            }
+          },
+          "computer": {
+            "run": {
+              "exitCode": 0,
+              "output": "Trained for 900 steps in 20 s: the loss went from 3.70 to 1.90.\n",
+              "seconds": 1,
+              "timedOut": false,
+              "files": {},
+              "kept": {
+                "model.json": {
+                  "name": "model.json",
+                  "size": 9000
+                }
+              }
+            }
+          },
+          "expect": {
+            "trained": [
+              "1",
+              "2",
+              "3"
+            ],
+            "again": [
+              "4"
+            ]
           }
         }
       ]
@@ -2856,9 +2991,10 @@
       },
       "done_of": {
         "params": [
-          "mine"
+          "mine",
+          "lessons"
         ],
-        "formula": "=double(size(mine.filter(p, p.done == true)))"
+        "formula": "=double(size(mine.filter(p, p.done == true && lessons.exists(l, l.id == p.lesson))))"
       },
       "lesson_title": {
         "params": [
@@ -3079,7 +3215,7 @@
             "title": "=row.title != \"\" ? row.title : row.goal",
             "subtitle": "=row.level",
             "focus": {
-              "value": "=of(done_of(data.mine), row.lessons)",
+              "value": "=of(done_of(data.mine, data.lessons), row.lessons)",
               "label": "Lessons you've done",
               "tone": "primary"
             },
@@ -3213,7 +3349,7 @@
           {
             "type": "progress",
             "label": "Your progress",
-            "value": "=done_of(data.mine)",
+            "value": "=done_of(data.mine, data.lessons)",
             "max": "=data.course.lessons > 0.0 ? data.course.lessons : 1.0",
             "showIf": "=data.course.lessons > 0.0"
           },
@@ -6417,6 +6553,77 @@
                 "No model yet",
                 "3. Talk to it",
                 "Once your model is trained on a book, talk to it here."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A lesson a new plan put away isn't among those you've done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "prog_courses",
+            "values": {
+              "title": "Python basics",
+              "goal": "Learn Python to make a quiz game",
+              "language": "Python",
+              "status": "Ready",
+              "started": "2026-06-01"
+            }
+          },
+          {
+            "table": "prog_units",
+            "values": {
+              "course": "Python basics",
+              "position": 1,
+              "title": "Basics"
+            }
+          },
+          {
+            "table": "prog_lessons",
+            "values": {
+              "course": "Python basics",
+              "unit": "Basics",
+              "position": 1,
+              "title": "Variables",
+              "goal": "Name things",
+              "status": "New"
+            }
+          },
+          {
+            "table": "prog_lessons",
+            "values": {
+              "course": "Python basics",
+              "unit": "Basics",
+              "position": 2,
+              "title": "Old loops",
+              "goal": "Do things again",
+              "status": "Put away"
+            }
+          },
+          {
+            "table": "prog_progress",
+            "values": {
+              "course": "Python basics",
+              "lesson": "Old loops",
+              "done": true,
+              "tries": 1
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "(open an item)",
+            "row": {
+              "title": "Python basics"
+            },
+            "expect": {
+              "screen": "course",
+              "shows": [
+                "Python basics",
+                "0 of 1",
+                "Variables"
               ]
             }
           }

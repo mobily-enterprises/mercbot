@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createAppCatalogue, repositoryOf } from "../../packages/apps/src/server/appCatalogue.js";
 import { BUNDLED_TEMPLATES, __testables, templateSummaries, templateVersionNow, templateVersionOf } from "../../packages/apps/src/server/templates.js";
+import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 
 // The ready-made apps checked on demand (D-216, amended): an app is read from the BotApps repository when it is opened,
 // the list when the gallery is. A newer app that passes every check takes that one app's place; one that fails, or a
@@ -44,7 +45,15 @@ function catalogueOf(state, extra = {}) {
   const warned = [];
   const stand = github(state);
   let clock = 1_000_000;
-  const catalogue = createAppCatalogue({ config: CONFIG, fetch: stand.fetch, warn: (message, details) => warned.push([message, details]), now: () => clock, ...extra });
+  const catalogue = createAppCatalogue({
+    config: CONFIG,
+    fetch: stand.fetch,
+    warn: (message, details) => warned.push([message, details]),
+    now: () => clock,
+    // The bots' library, as the server asks it (mercbot.app-connected botName).
+    knowsBot: (slug) => LIBRARY.has(String(slug)),
+    ...extra
+  });
   catalogues.push(catalogue);
   return { catalogue, reads: stand.reads, warned, later: (ms) => { clock += ms; } };
 }
@@ -85,6 +94,18 @@ test("a newer app that fails its checks, or isn't the app named, is never taken,
     ["The ready-made app contacts in the repository wasn't taken in", { problems: ["contacts: brief: is a few plain sentences: what the app's bot is for in this app and how it helps."] }],
     ["The ready-made app todos couldn't be read", { error: 'templates/todos.json names the app "chores"' }]
   ]);
+});
+
+// A ready-made app brings the library bots it names (D-148, D-297): one naming a bot this server's library hasn't got is
+// refused as a proposal is (appProposals.js), never taken in for every home to add.
+test("a newer app naming a bot the library hasn't got is never taken, and the log says why", async () => {
+  restore();
+  const todos = { ...bundled("todos"), name: "To-dos, with a stranger", bots: ["no-such-bot"] };
+  delete todos.bot;
+  const { catalogue, warned } = catalogueOf({ files: { todos } });
+  await catalogue.freshen(["todos"]);
+  assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
+  assert.deepEqual(warned, [["The ready-made app todos in the repository wasn't taken in", { problems: ['todos: its bot "no-such-bot" isn\'t in the library'] }]]);
 });
 
 // A file over the limit is never read whole (the gallery reads up to 200 at once): what the server takes of it stops

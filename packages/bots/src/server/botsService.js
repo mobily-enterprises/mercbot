@@ -250,11 +250,12 @@ export function createBotsService({
       runDue: roomsMemory.runner.runDue,
       start: roomsMemory.runner.start
     }),
-    // The home's common knowledge, in Settings (D-113).
+    // A bot's notes, on its card (D-305).
     botNotes: Object.freeze({
       list: botNotes.list,
       remove: botNotes.remove
     }),
+    // The home's common knowledge, in Settings (D-113).
     commonKnowledge: Object.freeze({
       list: commonKnowledge.list,
       count: commonKnowledge.count,

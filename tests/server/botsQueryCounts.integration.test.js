@@ -567,6 +567,20 @@ test("an app's notice reaches 2 members in the statements it takes to reach 32, 
   assert.equal(many, few, `32 members take the statements 2 do (${few})`);
 });
 
+test("an app's notice reads the home's main bot alone: the same bot rows in a home of 40 bots as in one of 2", async (context) => {
+  const { kit, knex, homeId, pat, asHome } = await kitchen(context);
+  await knex("bots").insert({ workspace_id: homeId, made_by: pat, name: "Mercbot", color: "#1E86FC", is_main: true });
+  await botsOf(kit, homeId, pat, ["Helper"]);
+  const messages = createAppMessages({ records: kit.records, integrations: {}, env: {}, systemContext: kit.systemContext, notices: { publishMany: async () => {} } });
+  const botRows = () => rowsFrom(knex, "bots", () => messages.notifyMembers(asHome, { userIds: [pat], text: "Hello" }));
+
+  // The first notice makes Pat's chat with the main bot, which reads it; both counted below find that chat.
+  await botRows();
+  const few = await botRows();
+  await botsOf(kit, homeId, pat, Array.from({ length: 38 }, (_, index) => `Helper ${index + 1}`));
+  assert.deepEqual({ few, many: await botRows() }, { few: 1, many: 1 });
+});
+
 test("a welcome chat's step reads the same statements in a chat of 3 messages and a home of 2 with 2 bots, as in one of 200 and 40 with 31", async (context) => {
   const { kit, knex, homeId, pat, owner } = await kitchen(context);
   // A copy people are invited into, whose welcome asks who else uses the home (the step's most reads).

@@ -179,6 +179,8 @@ export function createViews({ resources, records, registry, apps, runtime }) {
     const row = await find(key, options);
     checkNotShared(await usesOf(row.id, options), "be retired");
     await appRows.withTransaction(options, async (txOptions) => {
+      // The home first, as its delete takes it, before the view's row: its audit row names the home (D-130's holdHome).
+      await apps.holdHome(txOptions);
       await appRows.patch(row.id, { retiredAt: new Date().toISOString() }, { ...txOptions, returning: "none" });
       await homeAppPins.deleteWhere({ appId: row.id }, txOptions);
       await auditEvents.create({
@@ -200,8 +202,8 @@ export function createViews({ resources, records, registry, apps, runtime }) {
 
   /**
    * Bringing a retired view back (D-62), as it was, with its versions. If an app or view now has its
-   * name, it comes back under the next free one, "Deals (2)", so two never look alike. The home's
-   * live apps are locked first, so two views brought back together take different names.
+   * name, it comes back under the next free one, "Deals (2)", so two never look alike. The home is held, then its live
+   * apps are locked, so two views brought back together take different names.
    */
   async function bringBack(person, key, options) {
     const { records: [row] } = await appRows.query(
@@ -210,6 +212,8 @@ export function createViews({ resources, records, registry, apps, runtime }) {
     );
     if (!row) throw notFound(key);
     return appRows.withTransaction(options, async (txOptions) => {
+      // The home first, as its delete takes it, before its apps' rows (D-130's holdHome).
+      await apps.holdHome(txOptions);
       await appRows.lockWhere({ retired: false }, { ...txOptions, fields: ["id"] });
       const live = await appRows.queryAll({ filters: { retired: false }, fields: ["name"] }, txOptions);
       const name = freeName(row.name, live.map((app) => app.name));

@@ -86,9 +86,9 @@ const AppsFeature = defineFeature({
     // ones past their months pruned here (Q14).
     const jobs = createAppJobs({ appJobs: resources.appJobs });
     // The ready-made apps from their own repository when the configuration names one (D-216, amended): each app read as
-    // it is opened, the list as the gallery is, a refused one told in the log.
+    // it is opened, the list as the gallery is, a refused one told in the log; its bots must be in the library (D-296).
     const warn = (message, details) => fastify.log.warn(details, message);
-    const catalogue = createAppCatalogue({ config, env, warn });
+    const catalogue = createAppCatalogue({ config, env, warn, knowsBot: (slug) => connected().botName(slug) !== null });
     // Only a web server that is serving checks watches (D-15, D-131); on shutdown it finishes the
     // claim in hand (D-19).
     let watchLoop = null;

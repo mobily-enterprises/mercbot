@@ -670,7 +670,7 @@
         "params": [
           "birthday"
         ],
-        "formula": "=birthday == \"\" ? \"\" : (yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(daysBetween(birthday, today()) / 30) + (daysBetween(birthday, today()) / 30 == 1 ? \" month old\" : \" months old\"))"
+        "formula": "=birthday == \"\" ? \"\" : (yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(months_old(birthday)) + (months_old(birthday) == 1 ? \" month old\" : \" months old\"))"
       },
       "pet_line": {
         "params": [
@@ -697,6 +697,12 @@
           "due"
         ],
         "formula": "=daysBetween(due, today()) > 0 ? \"danger\" : (daysBetween(today(), due) <= 2 ? \"warning\" : (daysBetween(today(), due) <= 7 ? \"primary\" : \"neutral\"))"
+      },
+      "months_old": {
+        "params": [
+          "birthday"
+        ],
+        "formula": "=(addMonths(birthday, 1) <= today() ? 1 : 0) + (addMonths(birthday, 2) <= today() ? 1 : 0) + (addMonths(birthday, 3) <= today() ? 1 : 0) + (addMonths(birthday, 4) <= today() ? 1 : 0) + (addMonths(birthday, 5) <= today() ? 1 : 0) + (addMonths(birthday, 6) <= today() ? 1 : 0) + (addMonths(birthday, 7) <= today() ? 1 : 0) + (addMonths(birthday, 8) <= today() ? 1 : 0) + (addMonths(birthday, 9) <= today() ? 1 : 0) + (addMonths(birthday, 10) <= today() ? 1 : 0) + (addMonths(birthday, 11) <= today() ? 1 : 0)"
       }
     },
     "tests": [
@@ -1008,6 +1014,32 @@
               ],
               "hides": [
                 "months old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A pet of eleven months says 11 months old, never 12",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Pip",
+              "species": "Cat",
+              "birthday": "2025-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Cat · 11 months old"
+              ],
+              "hides": [
+                "12 months old"
               ]
             }
           }

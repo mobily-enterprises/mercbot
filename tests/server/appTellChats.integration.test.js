@@ -43,3 +43,20 @@ test("a script's message to a person lands in their own chat with the app's bot,
   await kit.drain();
   assert.equal(replied.messages.at(-1).body.text, "Coach here.");
 });
+
+// D-137: a notice goes through the home's main bot in use; once it's archived (D-108) there's none, and nothing is posted.
+test("an app's notice is refused once the home's main bot is archived, and nothing is posted", async (context) => {
+  const kit = await startChatTurns(context);
+  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
+  const [main] = (await kit.knex("bots").insert({ workspace_id: homeId, made_by: pat, name: "Mercbot", color: "#1E86FC", is_main: true, archived_at: new Date() }).returning("id"))
+    .map((row) => String(row.id));
+  await botsOf(kit, homeId, pat, ["Helper"]);
+  const messages = createAppMessages({ records: kit.records, integrations: {}, env: { APP_ENV: "test" }, systemContext: kit.systemContext, notices: {} });
+  const call = { context: kit.systemContext("an app's notice").forWorkspace(homeId) };
+
+  await assert.rejects(messages.notifyMembers(call, { userIds: [pat], text: "From Leave: hello" }), {
+    code: "apps_notify_no_bot",
+    message: "This home has no main bot to send the notice through."
+  });
+  assert.deepEqual(await kit.knex("messages").where({ author_bot_id: main }).select("id"), []);
+});

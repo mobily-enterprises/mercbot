@@ -9,13 +9,16 @@ import { isFenced } from "./visitorAccess.js";
 // Write-through (D-253): a change to an event of a linked Google or Outlook calendar, from anywhere (a form, the Data
 // tab, a bot's record tools, an app's script, an import), goes to its calendar first, through the calendar layer, and
 // is made here only once that calendar took it. So an app needs no calendar code: it changes its records, and the layer
-// keeps them in step. The data gate is wrapped, its own checks unchanged: a call's events are found linked or not in one
-// read of their links and one of their calendars; each linked one's title, times and notes go through the layer's
-// changeEvent, a cancellation or a removal through its removeEvent, as the person who linked the calendar (everything
-// linked is the home's, so any member's change is made); the rest of the call goes to the gate as it came. A refusal,
-// or a change waiting for the person's yes, changes nothing and says why. A bot's or a script's change waits for the
-// yes its person's approval rules ask for; a person's own is theirs to make. No transaction is held across a provider.
-// A linked contact goes the same way (the contacts layer's changeContact and removeContact): its book first, then here.
+// keeps them in step. The data gate is wrapped, its own checks unchanged: a call's events are found linked or not in
+// reads of their links (a hundred a read) and one of their calendars; a cancellation or a removal goes through the
+// layer's removeEvent, and the linked ones' title, times and notes through its changeEvents, each event to its own
+// calendar on its own and what the calendars took written here together (D-253, amended 2026-12-06), as the person who
+// linked the calendar (everything linked is the home's, so any member's change is made); the rest of the call goes to
+// the gate without what the layer made. A refusal, or a change waiting for the person's yes, stops the call there and
+// says why: the event refused and those after it change nothing, and the events taken before it are changed in both
+// places. A bot's or a script's change waits for the yes its person's approval rules ask for; a person's own is theirs
+// to make. No transaction is held across a provider. A linked contact goes the same way (the contacts layer's
+// changeContact and removeContact): its book first, then here.
 
 /** The fields of an event the calendar layer changes in its calendar: title, times and notes; status cancels it. */
 const CHANGED_THERE = Object.freeze(["title", "starts", "ends", "notes"]);

@@ -334,7 +334,8 @@ home, with every change audited and nothing ever deleted (D-35).
   `unique` (text, email and url without case, phone, number), kept on every save, change and import (400
   `apps_value_out_of_range`, 409 `apps_value_unique_taken` under the same locks as a unique link). `registry.changeChecks`
   changes them (`apps_field_check_invalid`, `apps_field_unique_shared` while two live records share a value, compared
-  as a save compares it: without case, each person's own on a personal table, `anyapi.sharedValue`, 2026-12-11;
+  as a save compares it: without case, each person's own on a personal table, `anyapi.sharedValue`, 2026-12-11, read in
+  the change's own transaction;
   `apps_field_checks_worked_out` for a calculated field or a roll-up). The
   server runs people's patterns, and `.matches()` in formulas, on RE2's linear-time engine (re2js, a JavaScript port with no native build; `patterns.js`, loaded by
   `validate.js`; `.matches()` through `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useRegExpEngine`), so no pattern

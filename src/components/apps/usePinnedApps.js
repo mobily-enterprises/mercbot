@@ -124,10 +124,14 @@ export function usePinnedApps({ appChats }) {
   // rows it showed, rather than seeming to have no apps.
   const problem = ref("");
 
+  // Reads in order: only the newest one's answer (or failure) shows, whichever answers last.
+  let reads = 0;
   async function load() {
+    const turn = ++reads;
     try {
       const { asked, answer } = readApps();
       const result = await answer;
+      if (turn !== reads) return;
       apps.value = result.apps;
       pins.value = result.pins;
       canGetApps.value = result.canManage === true;
@@ -136,7 +140,7 @@ export function usePinnedApps({ appChats }) {
       openApps.keepKnown(result.apps.map((app) => app.slug), asked);
       problem.value = "";
     } catch (error) {
-      problem.value = errorText(error, "The home's apps couldn't load.");
+      if (turn === reads) problem.value = errorText(error, "The home's apps couldn't load.");
     }
   }
   const addressOf = (app) => paths.page(`/apps/${app.slug}`);

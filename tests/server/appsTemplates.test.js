@@ -1003,3 +1003,14 @@ test("Expense claims' Spending adds up every claim's items, drafts and rejected 
   const labels = objectsIn(spending.content).filter((part) => ["chart", "totals"].includes(part.type)).map((part) => [part.type, part.label]);
   assert.deepEqual(labels, [["chart", "Spending by month, every claim"], ["chart", "By category, every claim"], ["totals", "By category, every claim"]]);
 });
+
+// Reading list's Your year: its chart of books finished each month and its pages read count the same twelve months, this
+// one and the eleven before, so a book finished early in the month a year ago is in neither.
+test("Reading list's Your year charts the same twelve months its pages read add up", (context) => {
+  useDaySource(() => "2026-06-08");
+  context.after(() => useDaySource(() => null));
+  const { year } = templateNamed("reading_list").definition.screens;
+  const kept = (where) => ["2025-06-20", "2025-07-01", "2026-06-08"].map((finished) => evaluateFormula({ status: "string", finished: "string" }, where, { status: "Finished", finished }));
+  assert.deepEqual(kept(year.data.pages.where), [false, true, true]);
+  assert.deepEqual(kept(year.data.byMonth.where), [false, true, true]);
+});

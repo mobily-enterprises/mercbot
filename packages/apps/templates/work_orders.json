@@ -1082,6 +1082,47 @@
           }
         }
       ]
+    },
+    {
+      "key": "dates_in_order",
+      "kind": "rule",
+      "summary": "Keeps each job finishing on the day it starts or after it.",
+      "settings": {
+        "table": "work_orders",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A job finishes on the day it starts or after it, however it's saved (a form, the Data tab, a bot): one finishing\n// before it started would show as running late before it began, its dates backwards on the calendar.\nfunction main(input) {\n  const job = input.record || {};\n  if (job.starts && job.finishes && String(job.finishes) < String(job.starts)) {\n    return { refuse: \"A job finishes on the day it starts or after it: check its start and finish dates.\" };\n  }\n  return {};\n}\n",
+      "tests": [
+        {
+          "name": "a job finishing before it starts is refused",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Fence",
+              "starts": "2026-06-18",
+              "finishes": "2026-06-10"
+            }
+          },
+          "expect": {
+            "refuse": "A job finishes on the day it starts or after it: check its start and finish dates."
+          }
+        },
+        {
+          "name": "a one-day job is kept",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Gutters",
+              "starts": "2026-06-18",
+              "finishes": "2026-06-18"
+            }
+          },
+          "expect": {}
+        }
+      ]
     }
   ]
 }

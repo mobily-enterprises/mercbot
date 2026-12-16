@@ -1,9 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import fs from "node:fs/promises";
 import path from "node:path";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { FilesError } from "./fileStore.js";
+import { FilesError, rewriteIfUnchanged } from "./fileStore.js";
 import {
   cssAddresses,
   describePage,
@@ -141,20 +140,6 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     if (!file) throw gone();
     const text = (await store.readFound(place, file)).bytes.toString("utf8");
     return { file, text, document: readPage(text) };
-  }
-
-  /** A page file rewritten only while it still holds `was`: never one deleted or changed since it was read. */
-  async function rewriteIfUnchanged(real, was, html) {
-    const handle = await fs.open(real, "r+").catch(() => null);
-    if (!handle) throw gone();
-    try {
-      if ((await handle.readFile("utf8")) !== was) return false;
-      await handle.truncate(0);
-      await handle.write(html, 0);
-      return true;
-    } finally {
-      await handle.close();
-    }
   }
 
   /** Writes a page through its folder opened and checked (store.write), never a path a link swapped in leads elsewhere. */
@@ -313,7 +298,12 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       if (!changed) return { changed };
       // Rewritten in the file opened and checked (store.openFound), never through a link swapped in since it was read.
       const opened = await store.openFound(place, file, { writing: true });
-      const written = await rewriteIfUnchanged(opened.real, text, writePage(document)).finally(() => opened.handle.close());
+      // Only while it still holds what was read (fileStore.js rewriteIfUnchanged); a page gone meanwhile is this page's 404.
+      const written = await rewriteIfUnchanged(opened.real, text, writePage(document))
+        .catch((error) => {
+          throw error?.code === "files_file_gone" ? gone() : error;
+        })
+        .finally(() => opened.handle.close());
       if (written) {
         await store.settle(place.homeId);
         return { changed };

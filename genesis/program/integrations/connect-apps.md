@@ -227,7 +227,7 @@ such as Preview or a home server):
 
 **Files in the home's Google Drive or OneDrive accounts**:
 - `list_drive_files` shows the newest five (more only when the person names a number).
-- `create_drive_document` makes a Google Doc from simple HTML, or for OneDrive a Word file made with the word app, at the top level, with no approval card.
+- `create_drive_document` makes a Google Doc from simple HTML, or for OneDrive a Word file made with the word app (a hidden draft in the chat's files, removed once it's read, so no copy stays there), at the top level, with no approval card.
 - `bin_drive_file` moves a file to the bin (restorable for 30 days), never a permanent delete. Google Drive is signed in with full Drive access (D-42); a drive connected before that can only change files Mercbot made until it's signed in again.
 - The rest of each drive (search, folders, details and sharing, reading, downloading and exporting, making, changing, moving, copying, sharing, Google's comments) is in `driveTools.js` (see `genesis/program/bots/bot-tools.md`).
 - Files shown or made appear as a `drive_files` card: logo, name as a link, kind, date.

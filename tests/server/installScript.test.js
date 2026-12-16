@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const INSTALL = path.join(ROOT, "install.sh");
 const USER = os.userInfo().username;
+// The person's own group, the one the trusted programs are kept to.
+const GROUP = execFileSync("id", ["-gn"], { encoding: "utf8" }).trim();
 const GVISOR_RELEASE = "release-20260101.0";
 
 const STAND_INS = {
@@ -134,15 +136,15 @@ test("a dry run where AppArmor restricts user namespaces also says how the root 
   // In the root step's work folder (a mktemp folder, named here as <work>); the next test runs these steps.
   assert.deepEqual(lines, expected([
     "would download: https://github.com/google/gvisor/releases/download/(the release's pinned gVisor)/gvisor-x86_64.tar.bz2, checked against its digest",
-    "would run as root: install -d -o root -g root -m 755 /usr/local/lib/mercbot",
-    "would run as root: install -o root -g root -m 755 /usr/bin/unshare /usr/local/lib/mercbot/unshare",
-    "would run as root: install -o root -g root -m 755 <work>/runsc /usr/local/lib/mercbot/runsc",
+    `would run as root: install -d -o root -g ${GROUP} -m 750 /usr/local/lib/mercbot`,
+    `would run as root: install -o root -g ${GROUP} -m 750 /usr/bin/unshare /usr/local/lib/mercbot/unshare`,
+    `would run as root: install -o root -g ${GROUP} -m 750 <work>/runsc /usr/local/lib/mercbot/runsc`,
     "would run as root: install -o root -g root -m 644 <work>/apparmor-mercbot /etc/apparmor.d/mercbot",
     "would run as root: apparmor_parser -r /etc/apparmor.d/mercbot"
   ]));
 });
 
-test("on an Ubuntu that restricts user namespaces, the root step puts root's own unshare and the release's pinned runsc beside a profile for just those two", (context) => {
+test("on an Ubuntu that restricts user namespaces, the root step puts root's own unshare and the release's pinned runsc, run by the person's group alone, beside a profile for just those two", (context) => {
   const { root, env, state, calls } = computer(context);
   const work = path.join(root, "work");
   mkdirSync(path.join(work, "gvisor"), { recursive: true });
@@ -161,9 +163,9 @@ test("on an Ubuntu that restricts user namespaces, the root step puts root's own
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(calls(), [
     `curl -fsSL -o ${work}/gvisor-x86_64.tar.bz2 https://github.com/google/gvisor/releases/download/${GVISOR_RELEASE}/gvisor-x86_64.tar.bz2`,
-    "sudo install -d -o root -g root -m 755 /usr/local/lib/mercbot",
-    "sudo install -o root -g root -m 755 /usr/bin/unshare /usr/local/lib/mercbot/unshare",
-    `sudo install -o root -g root -m 755 ${work}/runsc /usr/local/lib/mercbot/runsc`,
+    `sudo install -d -o root -g ${GROUP} -m 750 /usr/local/lib/mercbot`,
+    `sudo install -o root -g ${GROUP} -m 750 /usr/bin/unshare /usr/local/lib/mercbot/unshare`,
+    `sudo install -o root -g ${GROUP} -m 750 ${work}/runsc /usr/local/lib/mercbot/runsc`,
     `sudo install -o root -g root -m 644 ${work}/apparmor-mercbot /etc/apparmor.d/mercbot`,
     "sudo apparmor_parser -r /etc/apparmor.d/mercbot"
   ]);
@@ -320,6 +322,23 @@ test("a newer release goes in through mercbot upgrade, which backs up first, and
   const older = install(["--dry-run", "--archive", releaseArchive(root, "0.1.5"), "--no-root-step"]);
   assert.equal(older.status, 1);
   assert.equal(older.stderr.trim().split("\n").at(-1), "This computer has Mercbot 0.2.0, newer than 0.1.5. To go back, restore a backup: mercbot restore FILE");
+});
+
+test("a pre-release comes before its release: 0.2.0-rc.1 is older than an installed 0.2.0, and 0.2.0 newer than an installed 0.2.0-rc.1", (context) => {
+  const { root, install, withNode } = computer(context);
+  withNode();
+  assert.equal(install(["--archive", releaseArchive(root, "0.2.0"), "--no-start", "--no-root-step"]).status, 0);
+  const candidate = install(["--dry-run", "--archive", releaseArchive(root, "0.2.0-rc.1"), "--no-root-step"]);
+  assert.equal(candidate.status, 1);
+  assert.equal(candidate.stderr.trim().split("\n").at(-1), "This computer has Mercbot 0.2.0, newer than 0.2.0-rc.1. To go back, restore a backup: mercbot restore FILE");
+
+  const { root: other, mercbotHome: otherHome, install: installOther, withNode: withOtherNode } = computer(context);
+  withOtherNode();
+  assert.equal(installOther(["--archive", releaseArchive(other, "0.2.0-rc.1"), "--no-start", "--no-root-step"]).status, 0);
+  const release = releaseArchive(other, "0.2.0");
+  const upgrade = installOther(["--dry-run", "--archive", release, "--no-root-step"]);
+  assert.equal(upgrade.status, 0, upgrade.stderr);
+  assert.ok(upgrade.stdout.split("\n").includes(`would run: ${otherHome}/current/scripts/mercbot upgrade ${release}`), upgrade.stdout);
 });
 
 test("a downloaded release whose own version isn't the one asked for is refused before the settings are written", (context) => {

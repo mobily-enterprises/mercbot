@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { fenced } from "@local/account/fenced";
 import { createTool } from "@jskit-ai/agent/server";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
@@ -459,12 +460,14 @@ export function buildAccountTools({
       if (entry.pluginId === "google-drive") {
         made = await inTime(google.createDocument(entry.key, { name: title.trim(), html: documentHtml(content) }), "Making the document");
       } else {
-        // OneDrive takes a Word file, made with the word app like any of the bot's documents.
-        const draft = `/files/chat/Drive/${title.trim().replace(/[\\/]/gu, "-")}.docx`;
+        // OneDrive takes a Word file, made with the word app like any of the bot's documents: a hidden draft of its own,
+        // never one of the chat's files, removed once it's read, whatever then happens to it.
+        const draft = `/files/chat/Drive/.draft-${randomUUID()}.docx`;
         await office.call("word", "new_document", {});
         await office.call("word", "type_text", { text: content });
         await office.call("word", "save_document", { path: draft });
-        const { bytes: data } = await files.store.readBytes(place, draft);
+        const removeDraft = () => files.store.remove(place, draft, { folder: false }).catch(() => {});
+        const { bytes: data } = await files.store.readBytes(place, draft).finally(removeDraft);
         made = {
           ...(await inTime(microsoft.saveFile(entry.key, { name: `${title.trim()}.docx`, data, folder: "" }), "Saving to OneDrive")),
           kind: "a Word document",

@@ -760,7 +760,7 @@
           },
           "byMonth": {
             "from": "invoices",
-            "where": "=status != \"Cancelled\" && issued >= addMonths(today(), -12)",
+            "where": "=(status == \"Sent\" || status == \"Paid\") && issued >= addMonths(today(), -12)",
             "groupBy": "issued",
             "by": "month",
             "sum": "total"
@@ -1321,6 +1321,51 @@
               ],
               "hides": [
                 "It was valid until"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invoiced each month counts invoices sent, never drafts",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1041",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-01",
+              "status": "Paid"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1042",
+              "customer": "Greenleaf Café",
+              "issued": "2026-06-02",
+              "due": "2026-07-02",
+              "status": "Draft"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "summary",
+            "expect": {
+              "shows": [
+                "May 2026"
+              ],
+              "hides": [
+                "Jun 2026"
               ]
             }
           }

@@ -102,3 +102,28 @@ test("a gateway whose day writes keep failing tries again after a pause, 10 s an
   assert.deepEqual(attempts.slice(6), [610]);
   assert.deepEqual(written, [{ bytesIn: __testables.FLUSH_BYTES + 600 * MB, bytesOut: 0, connections: 0 }]);
 });
+
+// D-127: a share the database can't give is the gateway's own, so as it closes nothing of it goes back to the day.
+test("a gateway whose share of the day couldn't be taken gives none of it back as it closes", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const written = [];
+  const internetDays = {
+    raw: (_sql, [, amount]) => amount,
+    column: (field) => field,
+    patchWhere: async (where, added) => {
+      if ("takenBelow" in where) throw new Error("the database is down");
+      written.push(added);
+      return 1;
+    },
+    createMany: async () => {
+      throw new Error("the database is down");
+    }
+  };
+  const usage = createInternetUsage({ internetDays, internetMinutes: {}, systemContext: () => ({ forWorkspace: () => ({}) }), limits: internetLimits({}) });
+  const gateway = usage.forGateway({ workspaceId: "7" });
+
+  assert.equal(await gateway.connection(), null, "the connection goes on");
+  assert.equal(await gateway.add(MB, 0), null, "its bytes pass");
+  await gateway.close();
+  assert.deepEqual(written, [{ bytesIn: MB, bytesOut: 0, connections: 1 }]);
+});

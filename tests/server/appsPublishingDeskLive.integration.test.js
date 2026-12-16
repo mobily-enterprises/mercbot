@@ -76,3 +76,23 @@ test("the To approve tick's Undo makes the post a draft again, back under To app
   await press(untick[0]);
   assert.deepEqual([await status(), await waiting()], ["Draft", ["Studio open day"]]);
 });
+
+// Approve all checks each draft against the brand, kind and limit the post keeps a copy of; the post rule checks it
+// against its channel's kind as it is now. A kind made shorter since (its posts not yet followed) leaves a draft that
+// passes the first check and is refused by the rule: it stays a draft, with the rule's words, and the others are queued.
+test("Approve all keeps a draft the post rule refuses as a draft, saying why, and queues the others", async (context) => {
+  const { home, ctx, app } = await deskHome(context, "publishing-approve-refused");
+  const { gate } = home.apps;
+  const appId = (await home.apps.apps.find(app.slug, home.options)).id;
+  const lantern = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: lantern.id, kind: kind.id });
+  const story = await gate.create(ctx, "publishing_stories", { title: "Winter blend", brand: lantern.id });
+  const draft = (title, text, ideal) => gate.create(ctx, "publishing_posts", { channel: channel.id, story: story.id, title, text, status: "Draft", ideal_at: ideal });
+  await draft("Too long now", "Twenty characters!!!", "2026-12-20T09:00:00.000Z");
+  await draft("Short", "Short.", "2026-12-21T09:00:00.000Z");
+  await gate.update(ctx, "publishing_kinds", kind.id, { max_characters: 10 });
+
+  const approved = await home.apps.scripts.runNamed("action", appId, "approve_story", { story: String(story.id) }, { kind: "button" }, null, home.options);
+  assert.deepEqual(approved, { notify: "1 post queued · 1 stays a draft (Too long now: Too long for X post: 20 characters, and it takes 10. Shorten it, or keep it as a draft.)" });
+});

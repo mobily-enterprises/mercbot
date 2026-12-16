@@ -12,7 +12,7 @@ import { CHAT_KINDS, callFigures } from "./meter.js";
 /** Per-call detail is kept this many days (D-73), in daily partitions. */
 export const DETAIL_DAYS = 14;
 const MINUTE_MS = 60 * 1000;
-/** A bot's maker, home and name, kept this long for its calls, for at most this many bots. */
+/** A bot's home and name, kept this long for its calls, for at most this many bots. */
 const BOT_FOR_MS = 10 * MINUTE_MS;
 const BOTS_KEPT = 2000;
 /** How a call ended when it gave no figures of its own: counted as an estimate. */
@@ -62,7 +62,8 @@ export const monthOf = (at) => at.toISOString().slice(0, 7);
 /**
  * Who a piece of work is for (R8): the person the work names (whose message started a turn, or who set background work
  * up), or none (a chat's summary, which nobody asked for), never the bot's maker; and the bot's home and name, by its bot,
- * unless the work names its home. Each bot is read once every few minutes.
+ * whatever home the work names, or the work's own home when it names no bot this copy has. Each bot is read once every
+ * few minutes.
  * @param {{ botMaker: (botId: string, options: object) => Promise<{ madeBy: string | null, workspaceId: string, name: string } | null> }} directory
  * @param {object} options the call options to read bots with
  * @param {() => Date} now

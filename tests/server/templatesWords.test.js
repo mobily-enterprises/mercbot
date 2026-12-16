@@ -87,7 +87,8 @@ test("Reading list's Find a book searches the books waiting to be read, the list
 });
 
 // A bot's changes line says what it does: "it still reads calendars to spot clashes" only for a bot whose job spots
-// clashes (Slotwise, Satchel, Leeway); the others hand calendar changes to Planner and read calendars for their own work.
+// clashes (Slotwise, Satchel, Leeway, and Kitbag, retired into Planner but still running where homes have it); the others
+// hand calendar changes to Planner and read calendars for their own work.
 test("a bot's changes line says it reads calendars to spot clashes only when its job spots clashes", () => {
   const handing = [];
   for (const template of LIBRARY.values()) {
@@ -99,7 +100,7 @@ test("a bot's changes line says it reads calendars to spot clashes only when its
       ? "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars to spot clashes."
       : "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars.", template.slug);
   }
-  assert.equal(handing.length, 17, "every bot that handed its calendar changes to Planner");
+  assert.equal(handing.length, 18, "every bot that handed its calendar changes to Planner: D-212's seventeen, and Kitbag");
 });
 
 // The Builder tells an owner where an app's template update is by the names on screen: Has updates! in BotApp Center.

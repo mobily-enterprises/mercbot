@@ -121,17 +121,19 @@ export async function templateProblems(template, { checkScript, runTests }, { li
 }
 
 /**
- * What's wrong with a set of apps, each problem naming its app: each one's templateProblems, and no two with one key.
+ * What's wrong with a set of apps, each problem naming its app: each one's templateProblems (given `libraryBots`, its
+ * bots in the library too), and no two with one key.
  * @param {ReadonlyArray<any>} templates
  * @param {{ checkScript: Function, runTests: Function }} scriptChecks
+ * @param {{ libraryBots?: ReadonlySet<string> | ((slug: string) => boolean) }} [options]
  */
-export async function catalogueProblems(templates, scriptChecks) {
+export async function catalogueProblems(templates, scriptChecks, { libraryBots } = {}) {
   const problems = [];
   const keys = new Set();
   if (!templates.length) problems.push("the repository has no apps in templates/");
   for (const template of templates) {
     const named = KEY.test(String(template?.key || "")) ? template.key : "an app";
-    const found = await templateProblems(template, scriptChecks);
+    const found = await templateProblems(template, scriptChecks, { libraryBots });
     if (isWhole(template)) {
       if (keys.has(template.key)) problems.push(`${template.key}: two apps have this key`);
       keys.add(template.key);
@@ -195,7 +197,8 @@ const LIST_CHECKED_MS = 60_000;
  * whether that particular app has a new version … when the app is launched"). When an app made from a template is
  * opened, or the apps list or the Templates gallery is, the server reads that app's file from the repository (raw, no
  * key) and, when its version differs from the one here and it passes every check the apps shipped with Mercbot pass,
- * takes it in place of that one app (`useTemplate`), so the app shows Has updates (D-162). The gallery also reads the
+ * takes it in place of that one app (`useTemplate`), so the app shows Has updates (D-162); its bots must be in this
+ * server's library (`knowsBot`), as a proposed app's must (appProposals.js). The gallery also reads the
  * repository's list, for apps new there. What a server read is kept a few minutes; a failing or unreachable file
  * changes nothing; a test copy (APP_ENV test) never reads.
  * @param {object} dependencies
@@ -204,6 +207,7 @@ const LIST_CHECKED_MS = 60_000;
  * @param {{ checkScript: Function, runTests: Function, close: Function }} [dependencies.scriptChecks]
  * @param {typeof fetch} [dependencies.fetch] GitHub's reads; a test's stand-in
  * @param {(message: string, details?: object) => void} dependencies.warn what a refused file says, for the log
+ * @param {(slug: string) => boolean} dependencies.knowsBot whether a bot is in the library (D-296), read at call time
  * @param {() => number} [dependencies.now]
  */
 export function createAppCatalogue({
@@ -212,6 +216,7 @@ export function createAppCatalogue({
   scriptChecks = scriptChecksWhenNeeded(),
   fetch = globalThis.fetch,
   warn,
+  knowsBot,
   now = Date.now
 }) {
   // Read once, as the server starts: one that isn't a GitHub repository's address stops it, naming the address, rather
@@ -246,7 +251,7 @@ export function createAppCatalogue({
     if (template?.key !== key) throw new Error(`templates/${key}.json names the app "${template?.key}"`);
     const version = templateVersionOf(template);
     if (version === templateVersionNow(key) || refused.get(key) === version) return;
-    const problems = await catalogueProblems([template], scriptChecks);
+    const problems = await catalogueProblems([template], scriptChecks, { libraryBots: knowsBot });
     if (problems.length) {
       refused.set(key, version);
       warn(`The ready-made app ${key} in the repository wasn't taken in`, { problems: problems.slice(0, 20) });

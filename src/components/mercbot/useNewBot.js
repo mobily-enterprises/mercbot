@@ -4,6 +4,9 @@ import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { joinNames } from "./chatView.js";
 
+/** A suggested bot's template the server wouldn't keep (D-109), said plainly. */
+const SUGGESTION_REFUSED = "A suggested bot couldn't be made as it was suggested, so none were added. Describe what you need again for new suggestions.";
+
 /**
  * Add bots (D-109; MercbotNewBotDialog.vue), from Bots' + and the palette. One bot is made on the template chosen (D-98):
  * none for the General helper, or one of the library's or the home's; a bot a person shared (`link`) is added as they
@@ -91,8 +94,9 @@ export function useNewBot({ team, openDirect, notify }) {
   /**
    * Bots made together (addTeam, addBots), answered as { bots, added, skipped }: Bots takes the bots as the server has
    * them, and the person is told who joined, by name, and where they are, with what came of the apps, in one note. No
-   * chat opens. Then the apps asked for are set up. A refusal says why:
-   * every bot already in the home (409) or a new template's problems (422); anything else, `failed`.
+   * chat opens. Then the apps asked for are set up. A refusal says why: every bot already in the home (409) in the
+   * server's words; a suggested template the server wouldn't keep (422) plainly, as its problems name the template's
+   * parts, which aren't the person's to put right here; anything else, `failed`.
    */
   async function addTogether(made, apps, failed) {
     creating.value = true;
@@ -104,7 +108,8 @@ export function useNewBot({ team, openDirect, notify }) {
       else team.loadBots();
       newBotOpen.value = false;
     } catch (error) {
-      createError.value = error?.status === 409 || error?.status === 422 ? error.message : failed;
+      if (error?.code === "bots_template_draft_invalid") createError.value = SUGGESTION_REFUSED;
+      else createError.value = error?.status === 409 ? saidByServer(error, failed) : failed;
     } finally {
       creating.value = false;
     }

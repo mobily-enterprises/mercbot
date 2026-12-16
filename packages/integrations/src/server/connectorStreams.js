@@ -111,14 +111,17 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
   let unhear = () => {};
   let stopping = false;
 
+  /** Waits `ms`, or until `signal` aborts; either way its wait on the signal goes, so pauses never pile up on it. */
   const pause = (ms, signal) =>
     new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      timer.unref();
-      signal.addEventListener("abort", () => {
+      const done = () => {
         clearTimeout(timer);
+        signal.removeEventListener("abort", done);
         resolve();
-      }, { once: true });
+      };
+      const timer = setTimeout(done, ms);
+      timer.unref();
+      signal.addEventListener("abort", done, { once: true });
     });
 
   /** Tells the listener, never letting a failure there end the stream. */

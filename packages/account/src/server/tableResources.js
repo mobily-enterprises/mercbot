@@ -35,6 +35,25 @@ export const vaultHomeKeyResource = defineTableResource({
   }
 });
 
+/** vault_given_items
+ * which of the home's Vault items each chat was given (D-263): by the item's id, never its value, so a bot's posts there
+ * are blanked of those items' values alone; `retired` keeps, sealed, a value the chat saw before its item was changed or
+ * deleted
+ */
+export const vaultGivenItemResource = defineTableResource({
+  name: "vaultGivenItems",
+  tableName: "vault_given_items",
+  ownership: "workspace",
+  schema: {
+    conversationId: { type: "id", required: true, search: true },
+    firstGivenAt: { type: "dateTime" },
+    itemId: { type: "id", required: true, search: true },
+    retired: { type: "array" },
+    seesCurrent: { type: "boolean", search: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /**
  * The fields every usage table's totals keep of the work they add up: what it used, what it cost at its providers where
  * they said (costNano), and how many AI calls' cost is unknown (unknownCostCalls, D-272), counted apart from it.
@@ -205,6 +224,7 @@ export const personTourResource = defineTableResource({
 export const TABLE_RESOURCES = Object.freeze([
   vaultItemResource,
   vaultHomeKeyResource,
+  vaultGivenItemResource,
   usageEventResource,
   usageDailyResource,
   usageMonthlyResource,

@@ -13,7 +13,7 @@ vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMount
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "casa" }, path: "/w/casa" }), useRouter: () => ({ push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
-  appsApi: { list: () => new Promise((resolve) => reads.push((slugs) => resolve({ apps: slugs.map((slug) => ({ id: slug, slug, name: slug })), pins: [] }))) }
+  appsApi: { list: () => new Promise((resolve) => reads.push((slugs) => resolve({ apps: slugs.map((slug) => ({ id: slug, slug, name: slug, liveVersionId: "1" })), pins: [] }))) }
 }));
 
 const app = (slug) => ({ slug, name: slug });
@@ -55,5 +55,19 @@ describe("the sidebar's read of the home's apps", () => {
     await nextTurn();
     expect(openSlugs()).toEqual(["crm"]);
     expect(useOpenApps("casa").state.active).toBe("");
+  });
+
+  it("shows the newest read's apps when an older read answers after it", async () => {
+    let sidebar = null;
+    effectScope().run(() => {
+      sidebar = usePinnedApps({ appChats: () => [] });
+    });
+    await nextTurn();
+    sidebar.retry();
+    reads[1](["crm", "trips"]);
+    await nextTurn();
+    reads[0](["crm"]);
+    await nextTurn();
+    expect(sidebar.pinned.value.map((row) => row.slug)).toEqual(["crm", "trips"]);
   });
 });

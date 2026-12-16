@@ -29,6 +29,8 @@ const versions = ref(null);
 const more = ref(false);
 const readingOlder = ref(false);
 const problem = ref("");
+// The first page couldn't be read: Try again (`retry`) reads it again, its shape showing meanwhile.
+const loadFailed = ref(false);
 // The version being restored, by id, or "".
 const restoring = ref("");
 const restoreLabel = (version) => (restoring.value === version.id ? "Restoring…" : "Restore");
@@ -46,13 +48,19 @@ function shown(page) {
 
 async function load() {
   problem.value = "";
+  loadFailed.value = false;
   try {
     shown(await pagesApi.versions(props.botId, props.path, props.chatId));
   } catch (error) {
     versions.value = [];
     more.value = false;
     problem.value = errorText(error, "The versions couldn't load.");
+    loadFailed.value = true;
   }
+}
+function retry() {
+  versions.value = null;
+  return load();
 }
 
 /** Older versions: the next page, read before the last one shown, under the list. */
@@ -107,6 +115,7 @@ async function restore(version) {
     </v-list>
     <v-btn v-if="versions && more" v-pending="readingOlder" variant="text" size="small" @click="older">{{ readingOlder ? "Reading…" : "Older versions" }}</v-btn>
     <p v-if="problem" class="mb-versions__problem" role="alert">{{ problem }}</p>
+    <v-btn v-if="loadFailed" variant="text" size="small" class="mt-1" @click="retry">Try again</v-btn>
     <template #actions>
       <MercbotPill @click="open = false">Close</MercbotPill>
     </template>

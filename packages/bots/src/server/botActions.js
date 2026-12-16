@@ -23,9 +23,12 @@ import { additionsChange, changeRefusal, mayChangeBot } from "./botAdditions.js"
 
 export const EMAIL_ADDRESS = /[^\s<>,;"]+@[^\s<>,;"]+\.[a-z]{2,}/iu;
 
-/** Nine or more digits in a run (a phone or card number), not counting a date written as 2026-05-03. */
-const hasLongNumber = (text) => [...String(text).matchAll(/\+?\d[\d\s().-]{7,}\d/gu)]
-  .some(([found]) => !/^\d{4}-\d{2}-\d{2}/u.test(found) && found.replace(/\D/gu, "").length >= 9);
+/**
+ * Nine or more digits in a run (a phone or card number), not counting a date written as 2026-05-03: each date is set
+ * apart before the runs are found, so the digits beside it are counted on their own.
+ */
+const hasLongNumber = (text) => [...String(text).replace(/(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/gu, "|").matchAll(/\+?\d[\d\s().-]{7,}\d/gu)]
+  .some(([found]) => found.replace(/\D/gu, "").length >= 9);
 
 /**
  * What the home's common knowledge may never hold (D-113, the notebook's refusals before it): an email address or nine

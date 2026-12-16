@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { uploadFile } from "../../src/components/mercbot/filesApi.js";
+import { sendToFolder } from "../../src/components/mercbot/filesApi.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useComposerFiles } from "../../src/components/mercbot/useComposerFiles.js";
 
@@ -41,7 +41,7 @@ describe("a refused upload", () => {
   it("throws the server's sentence and code, as the file browser shows it", async () => {
     setCurrentHome("home");
     const calls = answering(422, REFUSED);
-    const failure = await uploadFile("4", new File(["x"], "cat.png", { type: "image/png" }), "/files/bot/Pictures").catch((error) => error);
+    const failure = await sendToFolder("4", new File(["x"], "cat.png", { type: "image/png" }), "/files/bot/Pictures").catch((error) => error);
     expect([failure.message, failure.status, failure.code]).toEqual(["This file can't be used.", 422, "media_blocked"]);
     expect(calls.at(-1)).toEqual({ url: "/api/w/home/files/upload?folder=%2Ffiles%2Fbot%2FPictures&bot=4", method: "POST" });
   });
@@ -49,7 +49,7 @@ describe("a refused upload", () => {
   it("throws the server's sentence and code when the file can't be checked right now", async () => {
     setCurrentHome("home");
     answering(503, { error: "This file can't be checked right now. Try again in a few minutes.", code: "media_check_unavailable" });
-    const failure = await uploadFile("4", new File(["x"], "cat.png")).catch((error) => error);
+    const failure = await sendToFolder("4", new File(["x"], "cat.png")).catch((error) => error);
     expect([failure.message, failure.status, failure.code]).toEqual([
       "This file can't be checked right now. Try again in a few minutes.",
       503,

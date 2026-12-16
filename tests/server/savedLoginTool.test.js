@@ -24,7 +24,7 @@ function turnFilling(filled) {
     screenshot: async () => "9-2.jpg",
     status: async () => null
   };
-  const account = { openLogins: async () => [login], openSecrets: async () => [], saveLogin: async () => null };
+  const account = { openLogins: async () => [login], giveLogin: async () => login, openSecrets: async () => [], saveLogin: async () => null };
   return { run: buildTools(turnDoubles({ computer, account, seat: SEAT })), typed };
 }
 

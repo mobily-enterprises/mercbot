@@ -244,9 +244,10 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     await notices.publish("apps-registry", homeId, { from: anyapi.origin, inPlace }).catch((error) => console.warn("Publishing a change notice failed; other servers catch up on their next read.", error));
   }
 
-  /** A live table of the home by id or key, or null. */
-  async function liveTable(idOrKey, txOptions) {
+  /** A live table of the home by id or key, or null; a field's (`ofField`), else that field isn't found either. */
+  async function liveTable(idOrKey, txOptions, { ofField = false } = {}) {
     const { records } = await appTables.query({ filters: { idOrKey: String(idOrKey), obsolete: false }, page: { size: 1 } }, txOptions);
+    if (!records[0] && ofField) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
     return records[0] ?? null;
   }
 
@@ -588,10 +589,11 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     const field = await appFields.withTransaction(options, async (txOptions) => {
       const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
       if (!record) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
+      const table = await liveTable(record.tableId, txOptions, { ofField: true });
       const changes = {};
       if (input?.key !== undefined) {
         const key = cleanKey(input.key, "Field name");
-        if (key !== record.key) keepLayerField(record, await liveTable(record.tableId, txOptions));
+        if (key !== record.key) keepLayerField(record, table);
         if (key !== record.key && (await liveField(record.tableId, key, txOptions))) {
           throw new RegistryError(409, `That table already has a field "${key}".`, { code: "apps_field_rename_taken", params: { key } });
         }
@@ -664,15 +666,13 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       const kept = Object.fromEntries(Object.entries(record.options).filter(([key]) => !keys.includes(key)));
       const next = { ...kept, ...(asked.required ? { required: true } : {}), ...fieldChecks(record.type, asked) };
       if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
-      keepLayerField(record, await liveTable(record.tableId, txOptions), "takes no checks of its own");
+      keepLayerField(record, await liveTable(record.tableId, txOptions, { ofField: true }), "takes no checks of its own");
       if (next.unique && !record.options.unique) {
         const table = tables.find((entry) => entry.id === record.tableId);
         // Compared as every save checks a unique value: text without case, and on a personal table each person's values
-        // their own (D-145), as two people may hold the same one.
-        const top = await anyapi.sharedValue(api, table, record.id, {
-          lower: CASELESS_TYPES.has(record.type),
-          owner: ownerFieldOf(table)?.id ?? null
-        });
+        // their own (D-145), as two people may hold the same one; in this transaction, on its connection.
+        const owner = ownerFieldOf(table)?.id ?? null;
+        const top = await anyapi.sharedValue(api, table, record.id, { lower: CASELESS_TYPES.has(record.type), owner, txOptions });
         if (top) {
           throw new RegistryError(409, `${record.key} can't be unique yet: ${top.count} records have "${top.value}". Change them first.`, {
             code: "apps_field_unique_shared",

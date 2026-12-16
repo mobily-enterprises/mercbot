@@ -178,8 +178,9 @@ const callsOf = (result) => result.calls.map((call) => `${call.operation} ${call
 test("Study's answer tapped twice at once makes one progress in the lesson, the second tap answering nothing rather than failing", async () => {
   const result = await runTemplateScript(pool, "study", "answer", { input: { question: "1", pick: "B" }, records: studyLesson() }, losingTheRace("study_progress"));
   assert.deepEqual(result.value, {});
-  // The create that lost the race, then the read that finds the other tap's progress, which the answer is kept in.
-  assert.deepEqual(callsOf(result), ["get study_questions", "list study_answers", "list study_progress", "get study_lessons", "create study_progress", "list study_progress", "create study_answers"]);
+  // The question and its lesson read live (a put-away one is refused), the create that lost the race, then the read
+  // that finds the other tap's progress, which the answer is kept in.
+  assert.deepEqual(callsOf(result), ["list study_questions", "list study_lessons", "list study_answers", "list study_progress", "create study_progress", "list study_progress", "create study_answers"]);
   assert.deepEqual(result.calls.filter((call) => call.operation === "create").map((call) => call.args), [
     ["study_progress", { course: "1", lesson: "1", done: false }],
     ["study_answers", { progress: "1001", question: "1", picked: "B", correct: true }]
@@ -190,8 +191,9 @@ test("Study's answer tapped twice at once keeps one answer, the second tap answe
   const records = { ...studyLesson(), study_progress: [{ course: "1", lesson: "1", done: false }] };
   const result = await runTemplateScript(pool, "study", "answer", { input: { question: "1", pick: "B" }, records }, losingTheRace("study_answers"));
   assert.deepEqual(result.value, {});
-  // The create that lost the race, then the read that finds the other tap's answer, and nothing written after it.
-  assert.deepEqual(callsOf(result), ["get study_questions", "list study_answers", "list study_progress", "create study_answers", "list study_answers"]);
+  // The question and its lesson read live, the create that lost the race, then the read that finds the other tap's
+  // answer, and nothing written after it.
+  assert.deepEqual(callsOf(result), ["list study_questions", "list study_lessons", "list study_answers", "list study_progress", "create study_answers", "list study_answers"]);
 });
 
 test("Study's I've learnt this tapped twice at once marks the one progress the first tap made done", async () => {
@@ -440,7 +442,8 @@ test("Shopping's and Meal planner's buttons read the same for a few items and pu
     ["shopping_list", "add", { text: "2 milk" }, 3],
     ["shopping_list", "add", { text: "mangoes" }, 2],
     ["shopping_list", "bought", { id: "1" }, 3],
-    ["shopping_list", "bought", { item: "1", shop: "1" }, 1],
+    // Ticked on a shop's way round: the item, then whether it was got there today already.
+    ["shopping_list", "bought", { item: "1", shop: "1" }, 2],
     ["shopping_list", "import_old_list", {}, 3],
     ["shopping_list", "opened", { id: "1" }, 1],
     ["shopping_list", "used_up", { id: "1" }, 1],

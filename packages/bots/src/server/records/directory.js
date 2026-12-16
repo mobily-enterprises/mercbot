@@ -109,6 +109,16 @@ export function createBotDirectory(resources) {
   }
 
   /**
+   * The home's main bot while it's in use (not archived, D-108), `{ id, name }`, or null: one read of that bot alone,
+   * however many the home has. What an app's notice is sent through (appMessages.js).
+   * @param {CallOptions} options
+   */
+  async function liveMainBot(options) {
+    const [record] = await bots.queryAll({ filters: { isMain: true, archived: false }, fields: ["name"] }, passedOn(options));
+    return record ? { id: String(record.id), name: record.name } : null;
+  }
+
+  /**
    * The chats the caller can open, newest made first, `size` of them at most, in one read whatever their history: their
    * own, hidden and archived ones too, and the home's public rooms they aren't in, as the row policies decide; with `q`,
    * only those named so (CHAT_SEARCH `named`: a room's title, a direct chat's bot or person; `exactly`, the whole name,
@@ -319,6 +329,7 @@ export function createBotDirectory(resources) {
     homeBotJobs,
     botNames,
     homeBotFaces,
+    liveMainBot,
     openableChats,
     findBot,
     botNamed,

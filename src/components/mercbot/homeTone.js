@@ -43,16 +43,24 @@ const known = reactive({ home: "", tone: "", canChange: false });
 // readable-check: allow module-state - shared resource: Settings and the bots' cards share the one read in flight
 let reading = null;
 
-/** The home's tone as last read or kept, while the page is in that home. */
+/**
+ * The home's tone as last read or kept, while the page is in that home. A read on its way is shared only within its
+ * home: one asked in another home reads that home's.
+ */
 function readHomeTone() {
   const home = currentHome();
-  reading ||= homeToneApi.read()
+  if (reading?.home === home) return reading.answer;
+  const read = { home, answer: null };
+  read.answer = homeToneApi.read()
     .then((answer) => {
       if (home === currentHome()) Object.assign(known, { home, tone: answer.tone || DEFAULT_TONE, canChange: Boolean(answer.canChange) });
       return answer;
     })
-    .finally(() => { reading = null; });
-  return reading;
+    .finally(() => {
+      if (reading === read) reading = null;
+    });
+  reading = read;
+  return read.answer;
 }
 
 /**

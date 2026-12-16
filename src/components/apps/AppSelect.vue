@@ -24,11 +24,26 @@ const valueOf = (record) => {
   return value === null || value === undefined ? "" : String(value);
 };
 const items = computed(() => rows.value.map((record) => ({ title: String(runtime.evaluate(props.node.option, rowScope(record)) ?? ""), value: valueOf(record) })));
+/**
+ * The values ticked in `text`, split at its commas, a choice whose own value has commas kept whole where it stands
+ * (a totals query's key, a name), so it shows ticked and unticks.
+ */
+function tickedIn(text) {
+  const parts = text ? text.split(",") : [];
+  const whole = items.value.map((item) => item.value).filter((value) => value.includes(","));
+  const ticked = [];
+  for (let at = 0; at < parts.length; at += 1) {
+    const value = whole.find((choice) => parts.slice(at, at + choice.split(",").length).join(",") === choice);
+    ticked.push(value ?? parts[at]);
+    if (value) at += value.split(",").length - 1;
+  }
+  return ticked;
+}
 const picked = computed({
   get: () => {
     const text = String(runtime.state?.[stateName.value] ?? "");
-    const list = text ? text.split(",") : [];
-    return props.node.multiple ? list : (list[0] ?? null);
+    if (!props.node.multiple) return text || null;
+    return tickedIn(text);
   },
   set: (next) => {
     if (!runtime.state) return;

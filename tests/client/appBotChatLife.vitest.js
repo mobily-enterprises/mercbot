@@ -6,7 +6,7 @@ import { bareMount } from "./bareMount.js";
 // another app's chat meanwhile: nothing of it keeps going. Its news follows only an open chat, and a reply's asking
 // again (on the chat's news, or after 30 s without any, appBotChatReplyWait.vitest.js) stops with it. The chat routes
 // answer when the test says; the clock is the test's.
-const calls = vi.hoisted(() => ({ botChat: [], follows: 0, stops: 0, replies: 0, asked: [] }));
+const calls = vi.hoisted(() => ({ botChat: [], follows: 0, stops: 0, replies: 0, asked: [], sends: [], held: [], holdSend: false }));
 vi.mock("../../src/components/mercbot/MercbotChatPanel.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/appBotChat.js", async (importOriginal) => ({
@@ -24,7 +24,11 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
     get: async (id) => ({ chat: { id } }),
     messages: async () => ({ messages: [{ id: "1", kind: "text", role: "user", body: { text: "Hi" } }], cursor: "c1", more: false }),
     markRead: async () => {},
-    send: async () => ({ messages: [{ id: "2", kind: "text", role: "user", body: { text: "Why?" } }] }),
+    send: (chatId) => {
+      calls.sends.push(chatId);
+      const sent = { messages: [{ id: "2", kind: "text", role: "user", body: { text: "Why?" } }] };
+      return calls.holdSend ? new Promise((resolve) => calls.held.push(() => resolve(sent))) : Promise.resolve(sent);
+    },
     reply: async (chatId, afterMessageId) => {
       calls.replies += 1;
       calls.asked.push([chatId, afterMessageId]);
@@ -91,6 +95,38 @@ describe("an app's chat closed early", () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(calls.asked.slice(moved)).toEqual([]);
     expect(inner.value.$.setupState.messages.filter((message) => message.kind === "error")).toEqual([]);
+    frame.unmount();
+  });
+
+  it("sends nothing while the chat is still opening", async () => {
+    vi.useFakeTimers();
+    calls.sends = [];
+    calls.botChat.length = 0;
+    const chat = bareMount(AppBotChat, props);
+    await chat.setup.send({ text: "Why?" });
+    expect([calls.sends, chat.setup.messages, chat.setup.sendProblem]).toEqual([[], [], ""]);
+    chat.unmount();
+  });
+
+  it("keeps a message sent from one app's chat out of another's it has moved to, and asks for no reply", async () => {
+    vi.useFakeTimers();
+    Object.assign(calls, { asked: [], held: [], holdSend: true });
+    calls.botChat.length = 0;
+    const slug = ref("study");
+    const inner = ref(null);
+    const frame = bareMount({ setup: () => () => h(AppBotChat, { ...props, slug: slug.value, ref: inner }) });
+    calls.botChat[0]();
+    await settle();
+    inner.value.$.setupState.send({ text: "Why?" });
+    await settle();
+    slug.value = "budget";
+    await settle();
+    calls.botChat[1]();
+    await settle();
+    calls.held[0]();
+    await vi.advanceTimersByTimeAsync(60000);
+    calls.holdSend = false;
+    expect([calls.asked, inner.value.$.setupState.messages.map((message) => message.id)]).toEqual([[], ["1"]]);
     frame.unmount();
   });
 });

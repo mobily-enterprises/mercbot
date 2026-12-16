@@ -135,8 +135,8 @@ release about 2.2 GB smaller than one built for an Ubuntu host, and its build ab
 Everything bots run is in gVisor (D-49). These steps need root, so the person agrees to them or does them by hand:
 1. **Namespaces on Ubuntu.** Ubuntu lets only programs AppArmor trusts make user namespaces. The installer's root step
    puts root's own `unshare` and `runsc` in `MERCBOT_TRUSTED_DIR` (`/usr/local/lib/mercbot` by default) under an
-   AppArmor profile that lets just those two make them; Mercbot never switches the restriction off for the whole
-   computer. Debian 12 allows namespaces already, so it needs none.
+   AppArmor profile that lets just those two make them, and only root and the person's own group, which Mercbot runs
+   as, may run them; Mercbot never switches the restriction off for the whole computer. Debian 12 allows namespaces already, so it needs none.
 2. **A separate, powerless sandbox user** (optional). Run
    `sudo bash scripts/setup-sandbox-user.sh <Mercbot's user> <MERCBOT_FILES_DIR> <MERCBOT_DATA_DIR> /var/lib/mercbot-sandbox/tmp`
    from Mercbot's folder, then set `MERCBOT_SANDBOX_USER=mercbot-sandbox` and

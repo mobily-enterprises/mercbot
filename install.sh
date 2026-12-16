@@ -100,6 +100,36 @@ install_version_name() {
   [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]
 }
 
+# Whether version $1 comes after version $2, as SemVer orders them: X.Y.Z by number, then a release after its own
+# pre-releases (1.2.0-rc.1 before 1.2.0, which sort -V alone gets backwards), and pre-releases by their dot-separated
+# parts, numbers by value and before words. The same as scripts/mercbot's mercbot_version_after: the installer runs
+# on its own, before any release is there to source.
+install_version_after() { # version, other version
+  local LC_ALL=C main="${1%%-*}" other="${2%%-*}" pre="" other_pre="" i x y
+  if [ "$main" != "$other" ]; then
+    [ "$(printf '%s\n%s\n' "$main" "$other" | sort -V | tail -n 1)" = "$main" ]
+    return
+  fi
+  case "$1" in *-*) pre="${1#*-}" ;; esac
+  case "$2" in *-*) other_pre="${2#*-}" ;; esac
+  [ -n "$pre" ] || { [ -n "$other_pre" ]; return; }
+  [ -n "$other_pre" ] || return 1
+  local -a parts other_parts
+  IFS=. read -ra parts <<<"$pre"
+  IFS=. read -ra other_parts <<<"$other_pre"
+  for ((i = 0; ; i++)); do
+    if [ "$i" -ge "${#other_parts[@]}" ]; then [ "$i" -lt "${#parts[@]}" ]; return; fi
+    [ "$i" -lt "${#parts[@]}" ] || return 1
+    x="${parts[i]}" y="${other_parts[i]}"
+    [ "$x" != "$y" ] || continue
+    if [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]]; then [ "$((10#$x))" -gt "$((10#$y))" ]; return; fi
+    [[ ! "$x" =~ ^[0-9]+$ ]] || return 1
+    [[ ! "$y" =~ ^[0-9]+$ ]] || return 0
+    [[ "$x" > "$y" ]]
+    return
+  done
+}
+
 # ID and VERSION_ID from the system's description.
 install_os_field() { # name
   { sed -n "s/^$1=//p" "$INSTALL_OS_RELEASE" 2>/dev/null || true; } | tr -d '"' | head -n 1
@@ -352,9 +382,12 @@ SQL
   ) || install_fail "The installer couldn't make Mercbot's database; the reason is above."
 }
 
-# Root's copies of unshare and runsc, and the AppArmor profile that lets just those make user namespaces.
+# Root's copies of unshare and runsc, and the AppArmor profile that lets just those make user namespaces. Only root and
+# the person's own group (Mercbot runs as the person) may run them, or reach their folder: any other account on the
+# computer keeps the restriction.
 install_trusted_programs() {
-  local release digest name="gvisor-x86_64.tar.bz2" url profile
+  local release digest name="gvisor-x86_64.tar.bz2" url profile group
+  group="$(id -gn)"
   release="$(install_gvisor_pin GVISOR_RELEASE)"
   digest="$(install_gvisor_pin GVISOR_SHA)"
   if [ -n "$INSTALL_DRY_RUN" ] && [ -z "$release" ]; then release="(the release's pinned gVisor)"; fi
@@ -384,9 +417,9 @@ profile mercbot-runsc $INSTALL_TRUSTED/runsc flags=(unconfined) {
   userns,
 }
 PROFILE
-  install_root install -d -o root -g root -m 755 "$INSTALL_TRUSTED"
-  install_root install -o root -g root -m 755 "$(command -v unshare || echo /usr/bin/unshare)" "$INSTALL_TRUSTED/unshare"
-  install_root install -o root -g root -m 755 "$INSTALL_WORK/runsc" "$INSTALL_TRUSTED/runsc"
+  install_root install -d -o root -g "$group" -m 750 "$INSTALL_TRUSTED"
+  install_root install -o root -g "$group" -m 750 "$(command -v unshare || echo /usr/bin/unshare)" "$INSTALL_TRUSTED/unshare"
+  install_root install -o root -g "$group" -m 750 "$INSTALL_WORK/runsc" "$INSTALL_TRUSTED/runsc"
   install_root install -o root -g root -m 644 "$profile" /etc/apparmor.d/mercbot
   install_root apparmor_parser -r /etc/apparmor.d/mercbot
 }
@@ -429,7 +462,7 @@ install_current_version() {
 # The release in place: kept when it is the one installed, an upgrade (with its backup) when it's newer, and
 # otherwise unpacked, prepared, built, its database migrated and made `current`.
 install_release() {
-  local current release="$INSTALL_HOME/releases/$INSTALL_VERSION" newest
+  local current release="$INSTALL_HOME/releases/$INSTALL_VERSION"
   current="$(install_current_version)"
   if [ -n "$INSTALL_DRY_RUN" ] && [ -z "$INSTALL_VERSION" ]; then INSTALL_VERSION="(the newest)"; fi
   if [ -n "$current" ] && [ "$current" = "$INSTALL_VERSION" ]; then
@@ -437,8 +470,7 @@ install_release() {
     return 0
   fi
   if [ -n "$current" ]; then
-    newest="$(printf '%s\n%s\n' "$current" "$INSTALL_VERSION" | sort -V | tail -n 1)"
-    [ "$newest" != "$current" ] ||
+    ! install_version_after "$current" "$INSTALL_VERSION" ||
       install_fail "This computer has Mercbot $current, newer than $INSTALL_VERSION. To go back, restore a backup: mercbot restore FILE"
     install_run "$INSTALL_HOME/current/scripts/mercbot" upgrade "${INSTALL_RELEASE_ARCHIVE:-mercbot-$INSTALL_VERSION.tar.gz}"
     return 0

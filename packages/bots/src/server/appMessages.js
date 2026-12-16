@@ -41,7 +41,7 @@ export function createAppMessages({ records, integrations, env, systemContext, n
    */
   async function notifyMembers(call, { userIds, text }) {
     const home = resolveWorkspaceScopeValue(call?.context);
-    const main = (await records.directory.homeBotFaces(call)).find((bot) => bot.main && !bot.archived);
+    const main = await records.directory.liveMainBot(call);
     if (!main) throw new AppConnectedError("This home has no main bot to send the notice through.", "apps_notify_no_bot");
     const asHome = { context: systemContext("an app's notice to the home's members, from its main bot").forWorkspace(home) };
     const chats = await records.chats.directsWith(String(main.id), userIds.map(String), asHome);

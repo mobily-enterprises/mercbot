@@ -252,6 +252,35 @@ mercbot_release_name() { # version
   [[ "$1" =~ ^[0-9A-Za-z._-]+$ ]] && [ "$1" != "." ] && [ "$1" != ".." ]
 }
 
+# Whether version $1 comes after version $2, as SemVer orders them: X.Y.Z by number, then a release after its own
+# pre-releases (1.2.0-rc.1 before 1.2.0, which sort -V alone gets backwards), and pre-releases by their dot-separated
+# parts, numbers by value and before words. install.sh has the same as install_version_after.
+mercbot_version_after() { # version, other version
+  local LC_ALL=C main="${1%%-*}" other="${2%%-*}" pre="" other_pre="" i x y
+  if [ "$main" != "$other" ]; then
+    [ "$(printf '%s\n%s\n' "$main" "$other" | sort -V | tail -n 1)" = "$main" ]
+    return
+  fi
+  case "$1" in *-*) pre="${1#*-}" ;; esac
+  case "$2" in *-*) other_pre="${2#*-}" ;; esac
+  [ -n "$pre" ] || { [ -n "$other_pre" ]; return; }
+  [ -n "$other_pre" ] || return 1
+  local -a parts other_parts
+  IFS=. read -ra parts <<<"$pre"
+  IFS=. read -ra other_parts <<<"$other_pre"
+  for ((i = 0; ; i++)); do
+    if [ "$i" -ge "${#other_parts[@]}" ]; then [ "$i" -lt "${#parts[@]}" ]; return; fi
+    [ "$i" -lt "${#parts[@]}" ] || return 1
+    x="${parts[i]}" y="${other_parts[i]}"
+    [ "$x" != "$y" ] || continue
+    if [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]]; then [ "$((10#$x))" -gt "$((10#$y))" ]; return; fi
+    [[ ! "$x" =~ ^[0-9]+$ ]] || return 1
+    [[ ! "$y" =~ ^[0-9]+$ ]] || return 0
+    [[ "$x" > "$y" ]]
+    return
+  done
+}
+
 # Points `current` at a release, in one step.
 mercbot_switch() { # version
   ln -sfn "releases/$1" "$MERCBOT_HOME/current.next"
@@ -272,8 +301,7 @@ mercbot_restore() { # archive
   done
   version="$(cat "$work/version")"
   mercbot_release_name "$version" || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
-  if [ ! -d "$MERCBOT_HOME/releases/$version" ] &&
-    [ "$(printf '%s\n%s\n' "$version" "$(mercbot_version)" | sort -V | tail -n 1)" != "$(mercbot_version)" ]; then
+  if [ ! -d "$MERCBOT_HOME/releases/$version" ] && mercbot_version_after "$version" "$(mercbot_version)"; then
     rm -rf "$work"
     mercbot_fail "$archive comes from Mercbot $version, newer than this copy's $(mercbot_version). Upgrade first with: mercbot upgrade mercbot-$version.tar.gz"
   fi
@@ -326,7 +354,7 @@ mercbot_upgrade() { # release archive
     echo "Mercbot is already at $version."
     return 0
   fi
-  if [ "$(printf '%s\n%s\n' "$version" "$previous" | sort -V | tail -n 1)" = "$previous" ]; then
+  if mercbot_version_after "$previous" "$version"; then
     rm -rf "$work"
     # Going back is a restore: of the newest backup made while that release ran, which an upgrade from it made.
     backup="$(find "$MERCBOT_HOME/backups" -maxdepth 1 -name "mercbot-$version-*.tar.gz" 2>/dev/null | sort | tail -n 1)" || true

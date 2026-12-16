@@ -78,3 +78,33 @@ test("an app on the old Event sign-ups takes the update: its own confirmed event
   const visitorCtx = { actor: { type: "visitor", id: null, name: "Event sign-ups (public page)" }, via: { kind: "public" }, visitor, access: compile(definition, tables, visitor), options: home.job };
   assert.deepEqual((await gate.read(visitorCtx, "events")).records.map((record) => String(record.id)), [String(fair.id)]);
 });
+
+// A sign-up its lists show as going when it has no status (signup_status): one saved so (by a bot, the Data tab or an
+// import) is marked Going as it's saved (the rule signup_going), so the event's Going counts it with its guests.
+test("a sign-up saved with no status is going, and the event's Going counts it", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "event-signups-no-status" });
+  const ctx = await asOwner(home);
+  const { app } = await home.apps.installTemplate(ctx, "event_signups");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate, runtime } = home.apps;
+  const status = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "signups").fields.find((field) => field.key === "status").id;
+  const fair = await gate.create(ctx, "events", { title: "Fair", starts: at(5), status: "Confirmed" });
+  await gate.create(ctx, "signups", { event: fair.id, name: "Rosa", email: "rosa@example.com", status: "Going", guests: 7 });
+  const sam = await gate.create(ctx, "signups", { event: fair.id, name: "Sam", email: "sam@example.com", guests: 8 });
+  assert.equal((await gate.get(ctx, "signups", sam.id))[status], "Going");
+  const { totals } = await runtime.query(ctx, { slug: app.slug, screen: "event", query: "count", params: { id: String(fair.id) } });
+  assert.deepEqual(totals.map(({ key, count, total }) => ({ key, count, total })), [{ key: "Going", count: 2, total: 15 }]);
+});
+
+// Sign-ups saved with no status before the rule are marked Going by the update's upgrade "signups-going".
+test("an app on the old Event sign-ups takes the update, and a sign-up with no status is marked Going", async (context) => {
+  const { home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "event_signups", slug: "signups-going", before: BEFORE });
+  const { gate } = home.apps;
+  const fair = await gate.create(ctx, "events", { title: "Fair", starts: at(5), status: "Confirmed" });
+  const sam = await gate.create(ctx, "signups", { event: fair.id, name: "Sam", email: "sam@example.com", signed_up: day(-1) });
+  const status = async () => (await gate.get(ctx, "signups", sam.id))[(await home.apps.registry.loadTables(home.options)).find((table) => table.key === "signups").fields.find((field) => field.key === "status").id] ?? null;
+  assert.equal(await status(), null);
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  assert.equal(await status(), "Going");
+});

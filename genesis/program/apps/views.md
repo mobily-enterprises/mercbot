@@ -29,7 +29,8 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 - People's routes, under `/api/w/:workspaceSlug/apps/:slug`: `POST restore`, `POST retire` (anyone in the home;
   D-62: the row, versions and key stay, and it leaves lists, search, pins and the save check), and for
   retired ones `GET /apps/retired` and `POST /apps/retired/:slug/bring-back` (anyone in the home; a name another
-  app or view now has becomes the next free "Name (2)"). While an
+  app or view now has becomes the next free "Name (2)"); each holds the home's row first, as its delete takes it, before
+  it changes the view's row or locks the home's apps (D-130's holdHome). While an
   app shares a view, only the Builder changes it, it can't be retired and its params can't change.
   `POST action` always refuses; a draft, Publish, Make public, visitor access and scripts refuse a view (409
   `apps_view_refused`, `apps.js` `notAView`).

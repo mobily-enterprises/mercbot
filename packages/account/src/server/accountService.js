@@ -28,6 +28,12 @@ const REVEALED = Object.freeze({
 /** The answer for an item that isn't in the home's Vault (any more). */
 export const vaultItemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
 
+/** The value a bot's posts are blanked of, by an item's kind (D-263): a login's password, a secret's value. */
+const BLANKED = Object.freeze({ login: "password", secret: "value" });
+
+/** A chat's or an item's id as the record of what chats were given keeps it, or null for one that can't be either. */
+const idOf = (value) => (/^[1-9]\d{0,17}$/u.test(String(value ?? "")) ? String(value) : null);
+
 /** The items a page of the Vault shows (Settings → Vault, Show more for the next), and the most read by their ids at once. */
 const VAULT_PAGE = 50;
 
@@ -90,7 +96,7 @@ function toItem(record) {
  *   (D-264), the ones AccountFeature keeps up
  */
 export function createAccountService({ resources, env, copyRunners, vaultKeys }) {
-  const { vaultItems } = resources;
+  const { vaultItems, vaultGivenItems } = resources;
 
   /**
    * The home's key for sealing an item of `kind` (D-264): none for contact info, which is kept plain. Without any key
@@ -231,7 +237,14 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
       if (!hidden || String(value ?? "").trim()) data[field] = value;
     }
     const entry = vaultEntry({ kind: record.kind, data }, await keyFor(record.kind, data, options));
-    const saved = await vaultItems.patch(String(record.id), { label: entry.label, data: entry.data }, inHome(options));
+    const field = BLANKED[record.kind];
+    const saved = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const locked = await vaultItems.lock(String(record.id), { ...txOptions, fields: ["kind", "data"] });
+      // The value the chats given it saw stays blanked there (retire), when it changes or was changed meanwhile.
+      const changed = field && (String(data[field] ?? "") !== String(kept[field] ?? "") || JSON.stringify(locked.data.secret) !== JSON.stringify(record.data.secret));
+      if (changed) await retire(locked, txOptions);
+      return vaultItems.patch(String(record.id), { label: entry.label, data: entry.data }, txOptions);
+    });
     return { item: toItem(saved) };
   }
 
@@ -290,13 +303,48 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
     return readContactPhoto(env, photo);
   }
 
-  /** An item out of the home's Vault, by one of its owners or admins (D-263); one that isn't there is already gone. */
+  /**
+   * An item out of the home's Vault, by one of its owners or admins (D-263); one that isn't there is already gone. The
+   * value the chats given it saw stays blanked there (retire).
+   */
   async function deleteVaultItem(itemId, options) {
     mustManageVault(options?.context);
     const id = String(itemId ?? "");
     if (!/^\d+$/u.test(id)) return { deleted: id };
-    await vaultItems.delete(id, { ...inHome(options), missing: "skip" });
+    await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const locked = await vaultItems.lock(id, { ...txOptions, missing: "skip", fields: ["kind", "data"] });
+      if (!locked) return;
+      if (BLANKED[locked.kind]) await retire(locked, txOptions);
+      await vaultItems.delete(id, { ...txOptions, missing: "skip" });
+    });
     return { deleted: id };
+  }
+
+  /**
+   * An item's value as it is now kept for every chat that was given it (D-263): the value it saw, sealed as the Vault
+   * keeps it, joins the chat's retired values, and the chat no longer sees the item's current value until it's given
+   * again. In the transaction that holds the item's row, so a login given meanwhile is given after the change.
+   * @param {{ id: string, kind: string, data: Record<string, any> }} locked the item's row, locked
+   * @param {object} txOptions
+   */
+  async function retire(locked, txOptions) {
+    const was = { kind: locked.kind, secret: locked.data.secret };
+    for await (const rows of vaultGivenItems.lockPages({ itemId: String(locked.id), seesCurrent: true }, { ...txOptions, fields: ["retired"] })) {
+      const changes = rows.map((row) => ({ id: String(row.id), seesCurrent: false, retired: [...(row.retired || []), was] }));
+      await vaultGivenItems.patchMany(changes, { ...txOptions, returning: "none" });
+    }
+  }
+
+  /**
+   * A chat was given an item's current value (D-263): its row says so, made the first time, so the chat's posts are
+   * blanked of it from now on.
+   */
+  async function given(chatId, itemId, txOptions) {
+    await vaultGivenItems.createMany([{ conversationId: chatId, itemId: String(itemId), seesCurrent: true }], {
+      ...txOptions,
+      onConflict: { keys: ["conversationId", "workspaceId", "itemId"], action: "merge", merge: ["seesCurrent"] },
+      returning: "none"
+    });
   }
 
   /**
@@ -321,32 +369,78 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
   }
 
   /**
-   * The values that must never show in a bot's reply (D-263): every saved login's password and secret's value.
+   * A saved login of the home, by its id, given to a chat (bots vaultLogins.js, filling it into the chat's computer):
+   * the chat's posts are blanked of its password from now on (D-263). The row is read under a lock while the chat's
+   * record is written, so a change at that moment comes before or after, never between; the value is opened after.
+   * Null for an id that isn't one of the home's logins (any more).
+   * @param {string} chatId
+   * @param {string} itemId
+   * @param {object} options
+   * @returns {Promise<{ id: string, label: string, website: string, username: string, password: string } | null>}
+   */
+  async function giveLogin(chatId, itemId, options) {
+    const chat = idOf(chatId);
+    const id = idOf(itemId);
+    if (!chat || !id) return null;
+    const record = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const locked = await vaultItems.lock(id, { ...txOptions, missing: "skip", fields: ["kind", "label", "data"] });
+      if (locked?.kind !== "login") return null;
+      await given(chat, id, txOptions);
+      return locked;
+    });
+    if (!record) return null;
+    const open = await vaultKeys.open(record.data.secret, options);
+    return { id, label: record.label, website: record.data.website || "", username: record.data.username || "", password: String(open.password || "") };
+  }
+
+  /**
+   * The values that must never show in what a bot posts in a chat (D-263): those of the items the chat was given, a
+   * login's password or a secret's value, as they are now if the chat was given them since, and as they were before a
+   * change or deletion if it saw them then. Only those are opened, however many items the Vault holds.
+   * @param {string} chatId
    * @param {object} options
    * @returns {Promise<string[]>}
    */
-  async function openSecrets(options) {
-    const records = await vaultItems.queryAll({ filters: { kinds: ["login", "secret"] }, fields: ["kind", "data"] }, inHome(options));
+  async function openSecrets(chatId, options) {
+    const chat = idOf(chatId);
+    if (!chat) return [];
+    const rows = await vaultGivenItems.queryAll({ filters: { conversationId: chat }, fields: ["itemId", "seesCurrent", "retired"] }, inHome(options));
+    const current = [];
+    const sealed = [];
+    for (const row of rows) {
+      if (row.seesCurrent) current.push(String(row.itemId));
+      sealed.push(...(row.retired || []));
+    }
+    if (current.length) {
+      const records = await vaultItems.queryAll({ filters: { id: current, kinds: Object.keys(BLANKED) }, fields: ["kind", "data"] }, inHome(options));
+      sealed.push(...records.map((record) => ({ kind: record.kind, secret: record.data.secret })));
+    }
     const values = [];
-    for (const record of records) {
-      const open = await vaultKeys.open(record.data.secret, options);
-      values.push(String((record.kind === "secret" ? open.value : open.password) || ""));
+    for (const { kind, secret } of sealed) {
+      const open = await vaultKeys.open(secret, options);
+      values.push(String(open[BLANKED[kind]] || ""));
     }
     return values;
   }
 
   /**
    * A login the person gave through the secure form, saved in the home's Vault for next time, as theirs (bots
-   * vaultLogins.js): by one of the home's owners or admins (D-263), sealed here under the home's key (D-264).
-   * @param {{ website: string, username?: string, password: string }} login
+   * vaultLogins.js): by one of the home's owners or admins (D-263), sealed here under the home's key (D-264). The form's
+   * chat (`chatId`) was given it, since it was typed into that chat's page: its posts are blanked of it.
+   * @param {{ website: string, username?: string, password: string, chatId?: string }} login
    * @param {object} options
    * @returns {Promise<{ id: string, label: string }>}
    */
-  async function saveLogin({ website, username = "", password }, options) {
+  async function saveLogin({ website, username = "", password, chatId }, options) {
     mustManageVault(options?.context);
     const data = { website, username, password };
     const entry = vaultEntry({ kind: "login", data }, await keyFor("login", data, options));
-    const id = await vaultItems.create({ kind: "login", label: entry.label, data: entry.data, madeBy: maker(options) }, { ...inHome(options), returning: "id" });
+    const chat = idOf(chatId);
+    const id = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const made = await vaultItems.create({ kind: "login", label: entry.label, data: entry.data, madeBy: maker(options) }, { ...txOptions, returning: "id" });
+      if (chat) await given(chat, made, txOptions);
+      return made;
+    });
     return { id: String(id), label: entry.label };
   }
 
@@ -362,6 +456,7 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
     readVaultPhoto,
     deleteVaultItem,
     openLogins,
+    giveLogin,
     openSecrets,
     saveLogin
   });

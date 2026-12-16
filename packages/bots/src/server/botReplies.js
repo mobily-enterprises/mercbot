@@ -248,7 +248,7 @@ export function createBotReplies({
     // discussion's turn reads none of it, so the card's cap covers what it reads (D-115). Only the person's own turn
     // may ask to tell everyone in the home.
     const remembers = !routineRun && !briefOnly && !discussion;
-    const secrets = turns.turnSecrets(call);
+    const secrets = turns.turnSecrets(call, seat.chat_id);
     const { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app } = await turns.turnTools(seat, {
       timeZone,
       language,

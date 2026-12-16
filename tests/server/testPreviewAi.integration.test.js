@@ -39,7 +39,8 @@ before(async () => {
     return original(input, init);
   });
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-preview-ai-"));
-  ai = await startPreviewAi();
+  // Kept, to see which kind each request went to; a Preview's stand-in keeps none (standInSteps.test.js).
+  ai = await startPreviewAi({}, { keepRequests: true });
   const env = testServerEnv({ ...ai.env, AUTH_LOCAL_SESSION_SECRET: "test-preview-ai-test-only-session-secret", NODE_ENV: "test", APP_ENV: "test", HOST: "127.0.0.1", PORT: "0" });
   app = await createServer({ runtimeEnv: await checkCopyEnv(env, { database: process.env.DB_NAME, dataDir }) });
   person = await signUpPerson(app);
