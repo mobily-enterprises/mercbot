@@ -182,9 +182,9 @@ export function ofReadableChatBot(args) {
 
 /**
  * bot_notes (D-305): a bot's own notes. The model's reader for a bot in a chat reads that bot's notes learned in the
- * chats `readable_from(chat)` reaches (the chat itself and the home's public chats), and in the private chats whose
- * people include everyone in its chat, when its chat is private; never another bot's, and never a private chat's in a
- * public one. A person reads the notes of the chats they can open; a bot's memory's reader, public chats' only.
+ * chats `readable_from(chat)` reaches, and, when its chat is private and has people, in every private chat whose people
+ * include everyone in it, direct chats too (which `readable_from` keeps apart, D-117); never another bot's, and never a
+ * private chat's in a public one. A person reads the notes of the chats they can open; a bot's memory's reader, public chats' only.
  */
 export function ofReadableNote(args) {
   const { query, caller, options, ownTable, column } = args;

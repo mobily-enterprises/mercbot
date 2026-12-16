@@ -53,6 +53,13 @@ export function createNotesRepository(resources) {
     return found ? asNote(found) : null;
   }
 
+  /** How many notes the bot holds in all its chats, counted holding its row, so the next add waits for this one. */
+  async function heldUnderLock(botId, txOptions) {
+    await bots.lock(String(botId), { ...passedOn(txOptions), lockMode: "noKeyUpdate", fields: ["id"] });
+    const [{ held = 0 } = {}] = await botNotes.aggregate({ measures: { held: { count: "*" } }, filters: { botId: String(botId) } }, passedOn(txOptions));
+    return Number(held);
+  }
+
   /**
    * Adds a note unless the bot already holds `limit` (in all its chats), counted under its row's lock so two notes at
    * once (here or on another server) can't both pass it: `{ note }`, or `{ full: true }`. Pass the home's system
@@ -64,9 +71,8 @@ export function createNotesRepository(resources) {
    */
   function add({ botId, chatId, text, createdBy = null }, limit, options) {
     return botNotes.withTransaction(passedOn(options), async (txOptions) => {
-      await bots.lock(String(botId), { ...passedOn(txOptions), lockMode: "noKeyUpdate", fields: ["id"] });
-      const [{ held = 0 } = {}] = await botNotes.aggregate({ measures: { held: { count: "*" } }, filters: { botId: String(botId) } }, txOptions);
-      if (Number(held) >= limit) return { full: true };
+      const held = await heldUnderLock(botId, txOptions);
+      if (held >= limit) return { full: true };
       const made = await botNotes.create({
         botId: String(botId),
         conversationId: String(chatId),
@@ -79,19 +85,19 @@ export function createNotesRepository(resources) {
 
   /**
    * Adds several notes of one bot in one chat at once (a notes file moved in, notesMove.js), skipping a text the bot
-   * already noted in that chat, and those past the bot's `limit`: `{ added, skipped }` counts. Under the bot's lock.
+   * already noted in that chat, and those past the bot's `limit`: `{ added, already, overLimit }` counts (`already`
+   * also counts a text the file repeats). Under the bot's lock.
    * @param {{ botId: string, chatId: string, texts: string[] }} notes
    * @param {number} limit
    * @param {CallOptions} options the home's system context
    */
   function addMany({ botId, chatId, texts }, limit, options) {
     return botNotes.withTransaction(passedOn(options), async (txOptions) => {
-      await bots.lock(String(botId), { ...passedOn(txOptions), lockMode: "noKeyUpdate", fields: ["id"] });
-      const [{ held = 0 } = {}] = await botNotes.aggregate({ measures: { held: { count: "*" } }, filters: { botId: String(botId) } }, txOptions);
+      const held = await heldUnderLock(botId, txOptions);
       const here = await botNotes.queryAll({ filters: { botId: String(botId), conversationId: String(chatId) }, fields: ["text"] }, passedOn(txOptions));
       const there = new Set(here.map((record) => record.text));
       const fresh = [...new Set(texts)].filter((text) => !there.has(text));
-      const room = Math.max(0, limit - Number(held));
+      const room = Math.max(0, limit - held);
       const taken = fresh.slice(0, room);
       if (taken.length) {
         const rows = taken.map((text) => ({ botId: String(botId), conversationId: String(chatId), text, createdBy: null }));

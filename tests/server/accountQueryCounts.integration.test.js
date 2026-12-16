@@ -95,14 +95,24 @@ test("a goal's spending in its chat reads that chat's calls alone, however many 
   const readBy = (node) => (/Index/u.test(node["Node Type"]) ? node["Actual Rows"] * node["Actual Loops"] : 0) +
     (node["Rows Removed by Filter"] || 0) * (node["Actual Loops"] || 1) +
     (node.Plans || []).reduce((sum, child) => sum + readBy(child), 0);
+  /** The indexes under a plan's node that read at least one row (found by their scan, or taken away by a filter). */
+  const indexesThatRead = (node) => [
+    ...(node["Index Name"] && (node["Actual Rows"] * (node["Actual Loops"] || 1) + (node["Rows Removed by Filter"] || 0)) > 0 ? [node["Index Name"]] : []),
+    ...(node.Plans || []).flatMap(indexesThatRead)
+  ];
   /** The goal's spending in chat 41, and the rows its statement read. */
   async function spentAndRead() {
     let spent = null;
     const plans = await plansDuring(knex, async () => {
       spent = await recorder(() => now).spentSince({ workspaceId: String(homeId), userId: String(ownerId), botId: String(botId), chatId: "41", since });
     });
-    // Each partition's index on the goal's bot, person and chat (ix_usage_events_goal_chat's), whatever it was named when made.
-    const byChat = plans.every((plan) => [...plan.indexes].length > 0 && [...plan.indexes].every((name) => /_goal_chat$|user_id_chat_id/u.test(name)));
+    // Each partition's index on the goal's bot, person and chat (ix_usage_events_goal_chat's), whatever it was named when
+    // made, for every index that read a row: a day's partition with no calls in it reads none whatever index the planner
+    // takes for it, and which days of the window are empty depends on the hour the test runs.
+    const byChat = plans.every((plan) => {
+      const reading = indexesThatRead(plan.plan);
+      return reading.length > 0 && reading.every((name) => /_goal_chat$|user_id_chat_id/u.test(name));
+    });
     return { spent, statements: plans.length, rowsRead: plans.reduce((sum, plan) => sum + readBy(plan.plan), 0), byChat };
   }
   // A few hundred calls in the other chat from the start: with a handful, the day's whole partition is as cheap to read

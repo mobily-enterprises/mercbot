@@ -12701,8 +12701,10 @@ Decided:
 - **Where a note counts** (`rowPolicies.js` `ofReadableNote`): a note is the chat it was learned in's. A public room's
   notes are known in every chat of the bot; a private chat's in that chat and in other private chats whose people (now)
   were all in it, so the bot remembers what it was told as a person would, but never brings it up in front of anyone
-  who wasn't there, and never in a public room. Membership is read live: someone added to a chat stops it reading notes
-  from chats they weren't in. Deleting a chat forgets its notes.
+  who wasn't there, and never in a public room. Direct chats count as private chats here: unlike what a chat reads of
+  other chats (D-117, a direct chat reads nothing private but itself), a group chat's notes are known in the direct chat
+  of someone who was in it, and a direct chat's in another private chat of that one person alone. Membership is read
+  live: someone added to a chat stops it reading notes from chats they weren't in. Deleting a chat forgets its notes.
 - **Read in every turn, never cached**: the notes are lines of the Current state note, after the home's common
   knowledge, newest first, each with its number (for forget) and where it was learned. A note added or forgotten, or
   someone joining a chat, changes only that last, uncached part (D-113's layout), never the cached instructions, tools

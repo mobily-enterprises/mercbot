@@ -87,6 +87,19 @@ describe("a bot's notes on its card", () => {
     mounted.unmount();
   });
 
+  it("take a note off the list when the server says it's already gone, with nothing to report", async () => {
+    const card = reactive({ bot: CHEF, tab: "details", failures: [] });
+    const mounted = bareMountChild(MercbotNotesSection, () => ({ bot: card.bot, tab: card.tab, onFailure: (error) => card.failures.push(error) }));
+    route.reads[0].resolve({ notes: [VEGETARIAN, COFFEE], canRemove: true });
+    await promiseSteps();
+    mounted.state().removing = VEGETARIAN;
+    const removed = mounted.state().confirmRemove();
+    route.removals[0].reject(Object.assign(new Error("That note isn't there any more."), { status: 404, code: "bots_note_not_found" }));
+    await removed;
+    expect([card.failures, mounted.state().notes.map((note) => note.id)]).toEqual([[], ["11"]]);
+    mounted.unmount();
+  });
+
   it("hand a removal that failed to the card, keeping the note", async () => {
     const card = reactive({ bot: CHEF, tab: "details", failures: [] });
     const mounted = bareMountChild(MercbotNotesSection, () => ({ bot: card.bot, tab: card.tab, onFailure: (error) => card.failures.push(error) }));

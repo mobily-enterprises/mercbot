@@ -14,7 +14,8 @@ any bot's memory.
 
 What each bot notes for itself (D-305): one fact a note, written with remember and dropped with forget, never in a
 file. A note is the chat it was learned in's: a public room's are read in every chat of the bot, a private chat's in
-that chat and in other private chats whose people (now) were all in it (`ofReadableNote`), never in a public room.
+that chat and in other private chats whose people (now) were all in it, direct chats included (`ofReadableNote`), never
+in a public room.
 Every turn, routines' runs included, reads them in its Current state note after the common knowledge; the bot's card
 lists those the person can open, and its maker and the home's owners and admins remove one. Templates never tell a
 bot to keep notes in a file (`notesFileProblems`).

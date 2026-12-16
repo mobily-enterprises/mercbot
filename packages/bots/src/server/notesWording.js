@@ -1,7 +1,8 @@
 // A template's or routine's words about an "X notes" document in /files/chat, reworded for the bot's own notes
 // (D-305): what home templates written before D-305, and the routines their bots made, still say. The library's
 // templates were reworded by hand; the migration that rewords the home's own (20270131120000_notes_documents_to_notes)
-// and its test read this one map, so the two can't disagree. Each rule runs once, in order, the specific ones first.
+// reads this one map, and its test checks the result against templates.js' notesFileProblems, the check a template is
+// saved with. Each rule runs once, in order, the specific ones first.
 
 // The name of a notes document as templates wrote it, quoted plainly or as JSON inside a skill's text.
 const QUOTE = String.raw`\\?"`;

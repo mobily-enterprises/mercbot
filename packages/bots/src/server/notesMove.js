@@ -15,7 +15,8 @@ import { botNoteResource, botResource } from "./records/tableResources.js";
 //   Drive, WebDAV) is reported and left; so is one whose files are being moved, to be run again once the move ends.
 // - Whose: the bot in that chat whose library template kept that document (LIBRARY_NOTES, as the templates named it),
 //   or whose home template's tag or own name is <name>; else the bot that posted the file in that chat (the newest
-//   files message naming it); else nobody can tell, and the file is reported and left.
+//   files message naming it), unless that bot has a library template, whose notes are named exactly, so the file is a
+//   document it made for someone; else nobody can tell, and the file is reported and left.
 // - Read with read_file's own reader (fileText), so a .docx reads too; one that can't be read is reported and left.
 //   Each line is a note, without the file's heading, its "One line per fact" line, blank lines and a leading "- " or
 //   "* ". A line over a note's 500 characters is cut at its last sentence end before that; past the bot's 100 notes the
@@ -30,7 +31,7 @@ import { botNoteResource, botResource } from "./records/tableResources.js";
  * document in /files/chat"), by its slug, as the templates were before bots kept notes of their own (D-305). Frozen
  * here: the templates no longer name them.
  */
-export const LIBRARY_NOTES = Object.freeze({
+const LIBRARY_NOTES = Object.freeze({
   "accessibility-checker": "Accessibility notes",
   "appointment-bookings": "Bookings notes",
   "blog-article-desk": "Blog notes",
@@ -127,7 +128,7 @@ function cutLine(line) {
  * the lines cut to a note's length and `short` those too short to be one.
  * @param {string} text
  */
-export function notesOf(text) {
+function notesOf(text) {
   const texts = [];
   let cut = 0;
   let short = 0;
@@ -135,11 +136,13 @@ export function notesOf(text) {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("#") || FILE_HINT.test(trimmed)) continue;
     let line = trimmed.replace(/^[-*]\s+/u, "").trim();
-    if (line.length < SHORTEST) {
+    // Characters as the database counts them (bot_notes' check), not UTF-16 code units.
+    const characters = Array.from(line).length;
+    if (characters < SHORTEST) {
       short += 1;
       continue;
     }
-    if (Array.from(line).length > BOT_NOTES_LIMITS.note) {
+    if (characters > BOT_NOTES_LIMITS.note) {
       line = cutLine(line);
       cut += 1;
     }
@@ -201,7 +204,10 @@ function ownerOf(file, botsByChat, posters) {
   const named = bots.filter((bot) => [LIBRARY_NAMES.get(bot.library), plain(bot.tag), plain(bot.name)].includes(file.name));
   const ids = [...new Set(named.map((bot) => String(bot.botId)))];
   if (ids.length === 1) return ids[0];
-  return posters.get(`${file.chatId} ${file.path}`) ?? null;
+  // A library template names its notes document exactly (LIBRARY_NOTES): a file its bot posted under another name is
+  // a document it made for someone ("Meeting notes.md"), never its notes, so only another bot's posting counts.
+  const poster = posters.get(`${file.chatId} ${file.path}`) ?? null;
+  return poster && !bots.some((bot) => String(bot.botId) === poster && bot.library) ? poster : null;
 }
 
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

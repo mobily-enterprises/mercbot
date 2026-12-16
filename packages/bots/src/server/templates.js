@@ -97,7 +97,7 @@ export function spreadsheetProblems(template) {
 // A bot keeps what it learns in its notes, with remember (D-305), never in a file: a template may not tell it to keep
 // an "X notes" document, or keep notes, memories or facts in one of its folders (the Coach in a public room, 12 Dec: its
 // template's "Coding notes" in /files/chat posted the file into the room).
-const NOTES_DOCUMENT = /notes\\?"? document|notes document/iu;
+const NOTES_DOCUMENT = /notes\\?"? document/iu;
 const IN_A_FOLDER = /\/files\/(?:chat|bot|shared)\b/iu;
 const KEPT = /\b(?:keeps?|saves?|writes?|stores?)\b[^.]*\b(?:facts?|memor(?:y|ies)|what (?:you|it) learns?)\b/iu;
 

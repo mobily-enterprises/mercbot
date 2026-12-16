@@ -465,11 +465,12 @@ test("on a server listening on a Unix socket, a Drive mount signed out at a chec
   assert.equal(drive.named("while-signed-out.txt"), null);
   assert.equal(await fs.readFile(path.join(dir, "while-signed-out.txt"), "utf8"), "Kept until signed in again.");
 
-  // Signed in again: the next check hands it the new key, and the waiting save goes with the next push.
+  // Signed in again: the next check hands it the new key, and the waiting save goes with the next push, which may come
+  // as soon as the new rclone starts, so what Drive is sent is counted from before the check.
+  const from = drive.keysUsed.length;
   signedOut = false;
   await clock.advance(CHECK_SECONDS * 1000);
   await swapped(clock, rclones, "the mount's rclone was swapped for one with the new key");
-  const from = drive.keysUsed.length;
   await settle();
   assert.equal(drive.named("while-signed-out.txt").data.toString("utf8"), "Kept until signed in again.");
   assert.notEqual(key.accessToken, first);

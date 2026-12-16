@@ -137,7 +137,10 @@ lets people rename a
 bot, read the template it follows (from Mercbot's library or the home's own, shown as a tag beside its
 name everywhere) and change it, write its additions, the rules for that bot alone on top of its template
 (its maker and the home's owners and admins; a bot also changes its additions when asked, on a card the
-person approves), and give it Knowledge. A chat's details list its members, its files
+person approves), and give it Knowledge. A bot keeps what it learns that lasts (a preference, a setup answer, a
+correction) in its own notes, never in a file: a public room's notes are known in all its chats, a private chat's in that
+chat and in other private chats whose people were all in it, never in a public room; its card shows the notes of the
+chats the person can open, and its maker and the home's owners and admins remove one. A chat's details list its members, its files
 and its routines, which people pause, resume, edit or delete there.
 People ask a bot in plain words to do something on a schedule; it sets up a
 routine, says when it will run with the time zone, and then runs it on its own

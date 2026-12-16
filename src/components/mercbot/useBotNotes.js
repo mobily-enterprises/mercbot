@@ -38,11 +38,16 @@ export function useBotNotes({ bot, tab, onFailure }) {
     const note = removing.value;
     if (!note) return;
     const botId = bot().id;
+    const dropped = () => {
+      if (bot().id === botId && noted.value) noted.value = { ...noted.value, notes: noted.value.notes.filter((each) => each.id !== note.id) };
+    };
     try {
       await botsApi.removeBotNote(botId, note.id);
-      if (bot().id === botId && noted.value) noted.value = { ...noted.value, notes: noted.value.notes.filter((each) => each.id !== note.id) };
+      dropped();
     } catch (error) {
-      onFailure(error);
+      // Removed meanwhile (the bot forgot it, or someone else removed it): it's gone either way.
+      if (error?.status === 404) dropped();
+      else onFailure(error);
     }
     removing.value = null;
   }

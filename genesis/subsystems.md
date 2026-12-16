@@ -86,7 +86,8 @@ D-197) that alone uses the chat's computer and runs its routines. It owns who sp
 run on the agent loop of the installed JSKIT agent packages, whose tables it owns through them), the bots' tools,
 hand-offs between bots, each carrying the asked bot's earlier hand-offs from the same chat and a bot brought into that
 chat reading from its first one (D-291), the sidebar's People and Bots and each member's card, Library and archive, bot templates and teams (D-98, D-105), what a bot knows (D-107), what
-each bot remembers of the home's public chats (its rooms memory) and the home's common knowledge (D-113, D-119), routines run as their maker, the home's list of its recurring tasks (every routine and watch in the
+each bot remembers of the home's public chats (its rooms memory), the home's common knowledge (D-113, D-119) and
+each bot's own notes, the chat it learned each in's (D-305), routines run as their maker, the home's list of its recurring tasks (every routine and watch in the
 chats a person can open and every app's job, with what each cost, D-132), the scripted welcome chat, and the start
 every home's bots send the same way, which it keeps warm in the providers' prompt caches through the account's meter
 (D-274, off unless a copy turns it on). Its records (`mercbot.bots.records`) are how the other
@@ -125,6 +126,7 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `approval_rules`
 - Table `database` `default` `bot_knowledge`
 - Table `database` `default` `bot_knowledge_parts`
+- Table `database` `default` `bot_notes`
 - Table `database` `default` `rooms_memories`
 - Table `database` `default` `rooms_memory_queue`
 - Table `database` `default` `push_queue`

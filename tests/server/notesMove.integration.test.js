@@ -70,18 +70,21 @@ async function rossiHome(t) {
   const garden = (await seedChat(knex, { homeId, kind: "private", title: "Garden", people: [anna, ben], bots: [alpha, beta] })).id;
   const posted = (botId) => ({ kind: "files", botId, body: { files: [{ path: "/files/chat/Garden notes.txt", name: "Garden notes.txt" }] } });
   await seedMessages(knex, { homeId, chatId: garden, rows: [posted(alpha), posted(beta)] });
+  // A document Coach made for someone, posted in the room: its template names its notes "Coding notes", so this isn't them.
+  await seedMessages(knex, { homeId, chatId: room, rows: [{ kind: "files", botId: coach, body: { files: [{ path: "/files/chat/Meeting notes.md", name: "Meeting notes.md" }] } }] });
   const longLine = SENTENCE.repeat(16);
   const real = {
     coding: await chatFile(dir, homeId, room, "Coding notes.md", [
       "# Coding notes", "One line per fact, newest last.", "", "- Uses TypeScript", "- Deploys on Fridays", "* Prefers tabs",
-      `- ${longLine}`, "- ok", "- Uses TypeScript", ""
+      `- ${longLine}`, "- ok", "- 🎉🎉", "- Uses TypeScript", ""
     ].join("\n")),
     shopping: await chatFile(dir, homeId, room, "Shopping list.md", "- Milk\n"),
     older: await chatFile(dir, homeId, room, "Old/Coding notes.md", "- Kept in a folder\n"),
     recipes: await chatFile(dir, homeId, kitchen, "recipes-notes.txt", "Anna is vegetarian\r\nBen hates coriander\r\n"),
     docx: await chatFile(dir, homeId, kitchen, "Pip notes.docx", Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0])),
     garden: await chatFile(dir, homeId, garden, "Garden notes.txt", "- Tomatoes by the south wall\n"),
-    mystery: await chatFile(dir, homeId, garden, "Mystery notes.md", "- Nobody knows\n")
+    mystery: await chatFile(dir, homeId, garden, "Mystery notes.md", "- Nobody knows\n"),
+    meeting: await chatFile(dir, homeId, room, "Meeting notes.md", "- Agreed the budget\n")
   };
   return { homeId, store, real, bots: { coach, pip, alpha, beta }, chats: { room, kitchen, garden } };
 }
@@ -103,9 +106,9 @@ const stillThere = async (home) => Object.fromEntries(await Promise.all(Object.e
 test("a dry run reads the notes files and changes nothing", async (t) => {
   const home = await rossiHome(t);
   const { code } = await run(home, false);
-  assert.equal(code, 1, "two files would be left");
+  assert.equal(code, 1, "three files would be left");
   assert.deepEqual(await notesOf(home.homeId), []);
-  assert.deepEqual(Object.values(await stillThere(home)), [true, true, true, true, true, true, true]);
+  assert.deepEqual(Object.values(await stillThere(home)), [true, true, true, true, true, true, true, true]);
 });
 
 test("--write moves each file's notes to the bot that kept it, in that file's chat, and deletes the file", async (t) => {
@@ -113,7 +116,7 @@ test("--write moves each file's notes to the bot that kept it, in that file's ch
   const { coach, pip, beta } = home.bots;
   const { room, kitchen, garden } = home.chats;
   const { code, lines } = await run(home, true);
-  assert.equal(code, 1, "two files are left");
+  assert.equal(code, 1, "three files are left");
   assert.deepEqual(await notesOf(home.homeId), [
     [coach, room, "Uses TypeScript", null],
     [coach, room, "Deploys on Fridays", null],
@@ -124,14 +127,15 @@ test("--write moves each file's notes to the bot that kept it, in that file's ch
     [beta, garden, "Tomatoes by the south wall", null]
   ]);
   assert.deepEqual(await stillThere(home), {
-    coding: false, shopping: true, older: true, recipes: false, docx: true, garden: false, mystery: true
+    coding: false, shopping: true, older: true, recipes: false, docx: true, garden: false, mystery: true, meeting: true
   });
   assert.deepEqual(lines.sort(), [
     `home ${home.homeId}, chat ${garden}, /files/chat/Garden notes.txt: bot ${beta}, 1 note added, deleted`,
     `home ${home.homeId}, chat ${garden}, /files/chat/Mystery notes.md: left, can't tell whose notes these are`,
     `home ${home.homeId}, chat ${kitchen}, /files/chat/Pip notes.docx: left, it couldn't be read`,
     `home ${home.homeId}, chat ${kitchen}, /files/chat/recipes-notes.txt: bot ${pip}, 2 notes added, deleted`,
-    `home ${home.homeId}, chat ${room}, /files/chat/Coding notes.md: bot ${coach}, 4 notes added, skipped 1 already noted, 1 too short, 1 line cut to 500 characters, deleted`
+    `home ${home.homeId}, chat ${room}, /files/chat/Coding notes.md: bot ${coach}, 4 notes added, skipped 1 already noted, 2 too short, 1 line cut to 500 characters, deleted`,
+    `home ${home.homeId}, chat ${room}, /files/chat/Meeting notes.md: left, can't tell whose notes these are`
   ].sort());
 });
 
@@ -145,7 +149,8 @@ test("a second run adds nothing and deletes nothing more", async (t) => {
   assert.deepEqual(await stillThere(home), left);
   assert.deepEqual(lines.sort(), [
     `home ${home.homeId}, chat ${home.chats.garden}, /files/chat/Mystery notes.md: left, can't tell whose notes these are`,
-    `home ${home.homeId}, chat ${home.chats.kitchen}, /files/chat/Pip notes.docx: left, it couldn't be read`
+    `home ${home.homeId}, chat ${home.chats.kitchen}, /files/chat/Pip notes.docx: left, it couldn't be read`,
+    `home ${home.homeId}, chat ${home.chats.room}, /files/chat/Meeting notes.md: left, can't tell whose notes these are`
   ].sort());
 });
 
@@ -158,7 +163,7 @@ test("a home whose files are in its own storage, or being moved, is left as it i
   assert.deepEqual(moving.lines, [`home ${home.homeId}: left, its files are being moved to other storage; run this again once the move ends`]);
   assert.equal(moving.code, 1);
   assert.deepEqual(await notesOf(home.homeId), []);
-  assert.deepEqual(Object.values(await stillThere(home)), [true, true, true, true, true, true, true]);
+  assert.deepEqual(Object.values(await stillThere(home)), [true, true, true, true, true, true, true, true]);
 });
 
 test("the move's statements grow only by each file's own write, at 3 files and at 30", async (t) => {

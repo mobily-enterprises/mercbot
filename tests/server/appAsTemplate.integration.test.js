@@ -58,7 +58,9 @@ function botRecords(knex) {
   };
 }
 
-test("an app's design written out as a ready-made app's file", async (context) => {
+// Its own timeout (JSKIT's rule for a test that needs more than its 10 s): its nine subtests count in it, 9.5 s alone and
+// 10.2 s beside the whole suite's other files (2026-12-16), so twice that.
+test("an app's design written out as a ready-made app's file", { timeout: 20_000 }, async (context) => {
   holdRegistryClock(context);
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();

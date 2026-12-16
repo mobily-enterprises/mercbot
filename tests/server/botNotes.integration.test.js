@@ -179,10 +179,13 @@ test("a note too short or longer than 500 characters is refused, and one of exac
   const { turn, notes } = await patAndChef(context);
   const { results } = await turn(async (tools) => [
     await tools.remember.execute({ text: "  ok  " }),
+    // Two characters, though four UTF-16 code units: counted as the database counts them.
+    await tools.remember.execute({ text: "🎉🎉" }),
     await tools.remember.execute({ text: "x".repeat(BOT_NOTES_LIMITS.note + 1) }),
     (await tools.remember.execute({ text: "y".repeat(BOT_NOTES_LIMITS.note) })).status
   ]);
   assert.deepEqual(results, [
+    { error: "A note needs a few words: say the fact to keep." },
     { error: "A note needs a few words: say the fact to keep." },
     { error: "That's 501 characters; a note holds 500. Keep one fact a note, shorter." },
     "noted"

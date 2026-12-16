@@ -75,7 +75,9 @@ const MOVED = { title: "Dentist at 4", starts: "2030-03-04T16:00:00.000Z", ends:
 /** A record's link or person as its id, as the gate gives it. */
 const idOf = (value) => (value && typeof value === "object" ? String(value.id) : value === null || value === undefined ? null : String(value));
 
-test("the Calendar app links the home's calendars and changes a linked event in its calendar first", async (context) => {
+// Its own timeout (JSKIT's rule for a test that needs more than its 10 s): its subtests count in it, 9.0 s alone and
+// 10.3 s beside the whole suite's other files (2026-12-16), so twice that.
+test("the Calendar app links the home's calendars and changes a linked event in its calendar first", { timeout: 20_000 }, async (context) => {
   const stand = providers();
   const env = testServerEnv({ APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "calendar test secret" });
   const cleanup = cleanupStack(context);

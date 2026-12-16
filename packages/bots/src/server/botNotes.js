@@ -125,9 +125,11 @@ const FORGET_INPUT = z.object({ note: z.string().describe("The note's number, as
 export function botNotesToolsFor({ records, seat, turn, call, home, withoutSecrets }) {
   async function remember({ text }) {
     const said = oneLine(text);
-    if (said.length < 3) return { error: "A note needs a few words: say the fact to keep." };
-    if (said.length > BOT_NOTES_LIMITS.note) {
-      return { error: `That's ${said.length} characters; a note holds ${BOT_NOTES_LIMITS.note}. Keep one fact a note, shorter.` };
+    // Characters as the database counts them (bot_notes' check and varchar), not UTF-16 code units.
+    const characters = [...said].length;
+    if (characters < 3) return { error: "A note needs a few words: say the fact to keep." };
+    if (characters > BOT_NOTES_LIMITS.note) {
+      return { error: `That's ${characters} characters; a note holds ${BOT_NOTES_LIMITS.note}. Keep one fact a note, shorter.` };
     }
     const blanked = await withoutSecrets(said);
     if (!blanked) return { error: VAULT_DOWN };
