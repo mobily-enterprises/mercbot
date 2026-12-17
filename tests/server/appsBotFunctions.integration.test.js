@@ -29,7 +29,7 @@ test("an app's functions as its bot's tools", async (context) => {
     context,
     rules: () => scripts
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const ctx = home.ctx(owner);

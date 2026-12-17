@@ -17,23 +17,21 @@ test("bots and pictures for apps' scripts", async (context) => {
   const cleanup = cleanupStack(context);
   cleanup.after(() => testKnex.destroy());
   // The app jobs' row rule is the bots' records' (botDirectoryOf's stand-in).
-  const home = await appsHome(cleanup, { slug: "apps-ai", knex: testKnex, records: botDirectoryOf(testKnex) });
+  const records = botDirectoryOf(testKnex);
+  const home = await appsHome(cleanup, { slug: "apps-ai", knex: testKnex, records });
   const { knex, userId, workspaceId, options } = home;
   const bot = async (name, extra = {}) =>
     String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name, color: "#1E86FC", ...extra }).returning("id"))[0].id);
-  const otto = await bot("Otto");
-  const ida = await bot("Ida");
-  const bots = [
-    { id: otto, name: "Otto", main: true, archived: false },
-    { id: ida, name: "Ida", main: false, archived: false },
-    { id: ida, name: "Old", main: false, archived: true }
-  ];
+  const otto = await bot("Otto", { is_main: true });
+  await bot("Ida");
+  await bot("Old", { archived_at: new Date() });
+  const coach = await bot("Coach", { archived_at: new Date() });
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     context,
     rules: () => scripts
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => bots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), directory: records.directory });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };
@@ -71,6 +69,18 @@ test("bots and pictures for apps' scripts", async (context) => {
       ["ai_batch", appId, otto, userId, "queued", "Is it urgent?"]
     );
     assert.deepEqual(batch.steps, [{ table: "emails", id: mail.id, text: "Server down", into: "verdict", done: false }]);
+  });
+
+  await context.test("an app whose own bot is archived gives its work to the main bot", async () => {
+    await knex("apps").where({ id: appId }).update({ bot_id: coach });
+    try {
+      await press("judge", { id: mail.id });
+    } finally {
+      await knex("apps").where({ id: appId }).update({ bot_id: null });
+    }
+    const queued = (await jobs()).at(-1);
+    await knex("app_jobs").where({ id: queued.id }).del();
+    assert.equal(String(queued.bot_id), otto);
   });
 
   await context.test("a script lists the home's bots and gives work to one by name", async () => {

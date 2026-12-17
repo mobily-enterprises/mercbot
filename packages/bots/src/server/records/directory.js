@@ -10,8 +10,9 @@ import { idOrNull, isId } from "./recordRows.js";
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /**
  * A bot as the directory answers it; `archivedAt` is when it was archived (D-108), null while it isn't; `madeBy` who
- * made it, null once their account went.
- * @typedef {{ id: string, name: string, color: string, shape: string, madeBy: string | null, archivedAt: string | null }} DirectoryBot
+ * made it, null once their account went; `libraryTemplate` the library template it's on (D-296), or null.
+ * @typedef {{ id: string, name: string, color: string, shape: string, madeBy: string | null, archivedAt: string | null,
+ *   libraryTemplate: string | null }} DirectoryBot
  */
 /**
  * Where a bot works in a chat (D-112): one bot in one chat. `chatKind` says who can open the chat.
@@ -23,7 +24,7 @@ import { idOrNull, isId } from "./recordRows.js";
  * @typedef {{ computerId: string, chatId: string, chatKind: "public" | "private", archived: boolean, workspaceId: string }} ComputerPlace
  */
 
-const BOT_FIELDS = Object.freeze(["name", "color", "shape", "madeBy", "archivedAt"]);
+const BOT_FIELDS = Object.freeze(["name", "color", "shape", "madeBy", "archivedAt", "libraryTemplate"]);
 
 /**
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources
@@ -39,7 +40,8 @@ export function createBotDirectory(resources) {
       color: record.color,
       shape: record.shape,
       madeBy: idOrNull(record.madeBy),
-      archivedAt: record.archivedAt ?? null
+      archivedAt: record.archivedAt ?? null,
+      libraryTemplate: record.libraryTemplate ?? null
     };
   }
 
@@ -94,10 +96,14 @@ export function createBotDirectory(resources) {
 
   /**
    * The home's bots in id order, with how they look, whether they're archived and which is the home's main bot: the
-   * home's Files page and its places.
+   * home's Files page and its places. With `live`, those in use alone (none archived, D-108), filtered in the read: an
+   * app's script's `ai.bots()`.
+   * @param {CallOptions} options
+   * @param {{ live?: boolean }} [which]
    */
-  async function homeBotFaces(options) {
-    const records = await bots.queryAll({ sort: ["id"], fields: ["name", "color", "shape", "archivedAt", "isMain"] }, passedOn(options));
+  async function homeBotFaces(options, { live = false } = {}) {
+    const query = { ...(live ? { filters: { archived: false } } : {}), sort: ["id"], fields: ["name", "color", "shape", "archivedAt", "isMain"] };
+    const records = await bots.queryAll(query, passedOn(options));
     return records.map((record) => ({
       id: String(record.id),
       name: record.name,
@@ -109,13 +115,15 @@ export function createBotDirectory(resources) {
   }
 
   /**
-   * The home's main bot while it's in use (not archived, D-108), `{ id, name }`, or null: one read of that bot alone,
-   * however many the home has. What an app's notice is sent through (appMessages.js).
+   * The home's main bot while it's in use (not archived, D-108), or null: one read of that bot alone, however many the
+   * home has. What an app's notice is sent through (appMessages.js), and an app's bot when it has none of its own in use
+   * (the apps' appBotOf).
    * @param {CallOptions} options
+   * @returns {Promise<DirectoryBot | null>}
    */
   async function liveMainBot(options) {
-    const [record] = await bots.queryAll({ filters: { isMain: true, archived: false }, fields: ["name"] }, passedOn(options));
-    return record ? { id: String(record.id), name: record.name } : null;
+    const [record] = await bots.queryAll({ filters: { isMain: true, archived: false }, fields: [...BOT_FIELDS] }, passedOn(options));
+    return asBot(record ?? null);
   }
 
   /**

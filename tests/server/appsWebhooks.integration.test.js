@@ -52,7 +52,7 @@ async function setup(context, slug, { rule = false } = {}) {
   // The server's own clock, days behind the database's: no call is kept, counted or removed by it.
   const clock = { at: START };
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env: ENV, now: () => new Date(clock.at) });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, homeBots: async () => [], webhooks, pool });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, webhooks, pool });
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const pushFields = [{ key: "body", type: "longtext" }, { key: "headers", type: "longtext" }, { key: "received", type: "datetime" }, { key: "seen", type: "yesno" }, { key: "batch", type: "number" }];
   const pushTable = await registry.createTable(owner, { key: "pushes", fields: pushFields }, options);

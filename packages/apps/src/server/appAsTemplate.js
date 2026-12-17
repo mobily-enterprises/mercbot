@@ -109,11 +109,11 @@ function scriptTables(script) {
  * The library bots a design comes with (D-148, D-297): an improvement keeps its template's, as the template writes them;
  * a new app its own bot when that bot is on a library template (the repository names only library bots), else none.
  */
-async function designBots({ template, app, homeBots }, options) {
+async function designBots({ template, app, directory }, options) {
   if (template) return template.bots ? { bots: [...template.bots] } : template.bot ? { bot: template.bot } : {};
   if (!app.botId) return {};
-  const own = (await homeBots(options)).find((bot) => String(bot.id) === String(app.botId));
-  return own?.libraryTemplate ? { bot: own.libraryTemplate } : {};
+  const own = await directory.findBot(String(app.botId), options);
+  return own && !own.archivedAt && own.libraryTemplate ? { bot: own.libraryTemplate } : {};
 }
 
 /**
@@ -126,14 +126,13 @@ async function designBots({ template, app, homeBots }, options) {
  * tables whole. Everything is by key: tables, links, roll-ups, scripts' settings; a copy that started fresh has its own
  * tables named back as its template names them (copyNamedBack). Its live scripts come with their tests. Never a sample,
  * a record or an id from the home. Answers `{ template, kind: "new" | "improvement", improves: key | null }`.
- * @param {{ apps: object, appScripts: object,
- *   homeBots: (options: object) => Promise<Array<{ id: string, libraryTemplate: string | null }>> }} parts the apps store,
- *   the app scripts' handle (its live scripts, scripts.js liveScripts), and the home's bots in use with the library
- *   template each is on (the bots' directory homeBotJobs)
+ * @param {{ apps: object, appScripts: object, directory: { findBot: Function } }} parts the apps store, the app scripts'
+ *   handle (its live scripts, scripts.js liveScripts), and the bots' directory, whose findBot names the library template
+ *   the app's own bot is on
  * @param {object} options the call's
  * @param {string} slug the app
  */
-export async function appAsTemplate({ apps, appScripts, homeBots }, options, slug) {
+export async function appAsTemplate({ apps, appScripts, directory }, options, slug) {
   const { app, definition, tables } = await apps.get(slug, { version: "live", botNames: true }, options);
   if (!app.liveVersionId || !definition) {
     throw new GateError(409, "Publish the app first: only a published app can be proposed.", {
@@ -211,7 +210,7 @@ export async function appAsTemplate({ apps, appScripts, homeBots }, options, slu
       key: improves || freeKey(app.name),
       name: template?.name || app.name,
       ...look,
-      ...(await designBots({ template, app, homeBots }, options)),
+      ...(await designBots({ template, app, directory }, options)),
       ...(uses.length ? { uses } : {}),
       tables: design.tables,
       ...(design.scripts.length ? { scripts: design.scripts } : {}),

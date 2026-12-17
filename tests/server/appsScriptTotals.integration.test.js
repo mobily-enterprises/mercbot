@@ -40,7 +40,7 @@ test("a script's totals past 100 groups", async (context) => {
   const { knex, userId, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const person = { type: "person", id: String(userId), name: "Pat" };
   const ctx = { options, actor: person, via: { kind: "data" } };

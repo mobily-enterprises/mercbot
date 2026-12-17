@@ -20,7 +20,7 @@ each server keeps one connection listening on it and hands each notice to its
 own listeners for that topic and key; a listener that throws is logged, and the others still hear the notice and the
 connection the next one. Notices only say what changed, such as a
 bot starting a routine run (`bots`, keyed by person), a computer changing state
-(`computer`, keyed by bot) or a home's tables changing (`apps-data`, keyed by
+(`computer`, keyed by the chat's computer) or a home's tables changing (`apps-data`, keyed by
 home); listeners read the state itself from the database.
 `publishIn(transaction, topic, key, event)` sends one as part of a transaction,
 so it goes out only if that commits, and `publishEachIn(transaction, topic, key, events)` several for one key the same

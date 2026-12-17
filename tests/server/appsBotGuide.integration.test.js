@@ -25,18 +25,13 @@ async function setup(context) {
   const bots = botDirectoryOf(knex);
   const ids = {};
   const asked = [];
-  const faces = async () => [
-    { id: ids.otto, name: "Otto", color: "#1E86FC", shape: "cloud", main: true, archived: false },
-    { id: ids.coach, name: "Coach", color: "#0B8043", shape: "tuft", main: false, archived: Boolean(ids.coachArchived) }
-  ];
   const records = {
     ...bots,
-    directory: { ...bots.directory, homeBotFaces: faces },
     chats: { ...membersOn(knex), appBotChat: async (input) => (asked.push(input), { id: "900", ...input }) }
   };
   const home = await appsHome(cleanup, { slug: "apps-bot", knex, records });
-  for (const name of ["Otto", "Coach"]) {
-    ids[name.toLowerCase()] = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color: "#1E86FC" }).returning("id"))[0].id);
+  for (const [name, color, shape, isMain] of [["Otto", "#1E86FC", "cloud", true], ["Coach", "#0B8043", "tuft", false]]) {
+    ids[name.toLowerCase()] = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color, shape, is_main: isMain }).returning("id"))[0].id);
   }
   const actor = { type: "person", id: home.userId, name: "Pat" };
   return { knex, home, ids, asked, actor };
@@ -121,7 +116,7 @@ test("an app's chat is with its own bot, else the home's main bot, and an app wi
 
   await knex("apps").where({ id: app.id }).update({ bot_id: ids.coach });
   assert.equal((await appBots.botChat(app.slug, home.options)).bot.name, "Coach", "its own bot");
-  ids.coachArchived = true;
+  await knex("bots").where({ id: ids.coach }).update({ archived_at: new Date() });
   assert.equal((await appBots.botChat(app.slug, home.options)).bot.name, "Otto", "an archived bot gives way to the main bot");
 
   const view = await apps.createApp(actor, { name: "A view", kind: "view" }, home.options);

@@ -22,6 +22,7 @@ Its code is the browser's: it reads and changes the data below only through its 
 ### Data used
 
 - Table `database` `default` `users`
+- Table `database` `default` `workspaces`
 - Table `database` `default` `bots`
 - Table `database` `default` `conversations`
 - Table `database` `default` `chat_people`
@@ -161,6 +162,8 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `shell_runs`
 - Table `database` `default` `usage_events`
 - Table `database` `default` `vault_items`
+- Table `database` `default` `vault_fingerprints`
+- Table `database` `default` `file_storage`
 - Table `database` `default` `push_devices`
 - Table `database` `default` `push_settings`
 
@@ -206,7 +209,6 @@ account's Tests, and each person's saves and Tests together across all their acc
 
 - Table `database` `default` `users`
 - Table `database` `default` `workspace_memberships`
-- Table `database` `default` `audit_events`
 
 ## `computer` Bot computers
 
@@ -498,8 +500,8 @@ everyone and every bot shares, the audit of every change, the app definitions wi
 and versions, the screens that run them, bots' watches and the tasks they queue for bots, and
 public screens and the visitor access that fences them, who may use what (with private tables, D-138), how apps look,
 templates, scripts with the web addresses they may call (saved into an app's draft, D-139), what an app sends by
-itself (D-137), and the shared tables' catalog every home builds on, with the Contacts and To-dos apps each home starts
-with (D-130), and the home's one ordered list of pinned apps, the same for everyone in it (`home_app_pins`, D-35
+itself (D-137), and the shared tables' catalog every home builds on, with the Contacts, To-dos and Calendar apps each home
+starts with (D-130, D-277), and the home's one ordered list of pinned apps, the same for everyone in it (`home_app_pins`, D-35
 amended 2026-12-07; `app_pins`, each person's own pins before, is kept as it was and read by nothing). A home's owners
 and admins can propose one of its published apps to the BotApps repository: its design only, written as a ready-made
 app's file and checked as the repository checks it, filed by a copy's `mercbot.app-proposals` provider or else posted by

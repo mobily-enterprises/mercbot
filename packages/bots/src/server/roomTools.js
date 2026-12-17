@@ -48,7 +48,8 @@ function addressed(brief, to) {
 
 /**
  * The bots and people a card names, from what the model gave: the home's bots by name (none archived) and its active
- * members by name, the proposing bot and the person always among them. An error the model sees for a name that isn't
+ * members by name, in any case, the proposing bot and the person always among them; each read finds those named alone
+ * (directory.botNamed, chats.membersCalled), whatever the home's size. An error the model sees for a name that isn't
  * one of them.
  * @param {object} shared
  * @param {import("./types.js").BotRecords} shared.records
@@ -57,22 +58,23 @@ function addressed(brief, to) {
  * @param {{ bots: string[], people: string[] }} named
  */
 async function membersNamed({ records, seat, call }, named) {
-  const homeBots = await records.directory.listHomeBots(call);
   const bots = [{ id: String(seat.id), name: seat.name }];
   for (const name of named.bots) {
-    const found = homeBots.find((bot) => sameName(bot.name) === sameName(name));
+    const found = await records.directory.botNamed(name, call);
     if (!found) return { error: `There's no bot called "${name}" in this home. The home's bots are in the Current state note.` };
-    if (found.archived) return { error: `${found.name} is archived, so it can't be in a new room.` };
+    if (found.archivedAt) return { error: `${found.name} is archived, so it can't be in a new room.` };
     if (!bots.some((bot) => bot.id === found.id)) bots.push({ id: found.id, name: found.name });
   }
-  const memberIds = named.people.length ? (await records.chats.everyoneIn(call)).map(String) : [];
-  const names = await records.chats.names([String(seat.user_id), ...memberIds], call);
+  const [names, members] = await Promise.all([
+    records.chats.names([String(seat.user_id)], call),
+    named.people.length ? records.chats.membersCalled(named.people, call) : []
+  ]);
   const people = [{ id: String(seat.user_id), name: names.get(String(seat.user_id)) || "You" }];
   for (const name of named.people) {
-    const matches = memberIds.filter((id) => sameName(names.get(id)) === sameName(name));
+    const matches = members.filter((member) => sameName(member.name) === sameName(name));
     if (!matches.length) return { error: `Nobody called "${name}" is in this home: a room has only the home's people.` };
     if (matches.length > 1) return { error: `More than one person in this home is called "${name}". Ask the person which one they mean.` };
-    if (!people.some((person) => person.id === matches[0])) people.push({ id: matches[0], name: names.get(matches[0]) });
+    if (!people.some((person) => person.id === matches[0].id)) people.push(matches[0]);
   }
   return { bots, people };
 }
@@ -134,10 +136,10 @@ export function buildRoomTools({ records, seat, call, attempt, builderId = null 
   async function inviteBot({ bot }) {
     if (seat.chat.everyone) return { error: `This is the home's everyone chat: no bot is brought into it. ${NO_ROOM_FOR}` };
     if (isDirect(seat.chat)) return { error: `This is a one-to-one chat: no other bot is brought into it. ${NO_ROOM_FOR}` };
-    const found = (await records.directory.listHomeBots(call)).find((homeBot) => sameName(homeBot.name) === sameName(bot));
+    const found = await records.directory.botNamed(bot, call);
     if (!found) return { error: `There's no bot called "${bot}" in this home. The home's bots are in the Current state note.` };
     if (String(found.id) === String(seat.id)) return { error: "That's you: you're already in this chat." };
-    if (found.archived) return { error: `${found.name} is archived, so it can't be brought into this chat.` };
+    if (found.archivedAt) return { error: `${found.name} is archived, so it can't be brought into this chat.` };
     const [here, starts] = await Promise.all([
       records.chats.bots(String(seat.chat_id), call),
       records.chats.startsFor(String(seat.chat_id), [String(found.id)], call)

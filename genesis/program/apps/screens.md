@@ -6,6 +6,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 ## Sources
 
 - Main: `packages/apps/src/server/runtime.js`
+- `packages/apps/src/shared/screenState.js`
+- `packages/apps/src/server/listSelects.js`
+- `src/components/apps/AppSelect.vue`
+- `migrations/20270204120000_multiple_selects_keep_lists.cjs`
 - `packages/apps/src/shared/library.js`
 - `packages/apps/src/shared/choices.js`
 - `src/components/apps/AppCards.vue`
@@ -244,7 +248,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - Ask Builder opens the app's chat with the Builder with a first line naming the app, screen and part
   (`askInChat.js`, `POST /api/w/:slug/apps/:slug/chat`, `apps.appChat`): one per app, made the first time anyone asks
   (two asks at once make one), Public (D15), named after the app, with the Builder and the person who asked; anyone in
-  the home opens it after that. A home without a Builder is refused (409 `apps_builder_missing`), a view has none (409
+  the home opens it after that. A home always has a Builder: one nobody has opened yet gets its main bot made then (`appBuilder.js`, D-169); a view has none (409
   `apps_view_refused`), and an app of another home is 404. When an owner or admin chooses another Builder
   (`apps.setBuilder`, O26), the new one joins every app's chat, archived ones too (`records.chats.changeAppBuilder`),
   where the old one stays a member until someone removes it; the new one leads each of those chats, taking the other

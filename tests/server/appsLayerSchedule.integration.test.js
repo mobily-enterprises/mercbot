@@ -65,7 +65,7 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer schedule test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   const schedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, homeZone: createHomeZone({ resources }), webhooks });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => provider, webhooks, layerSchedule: schedule });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, connected: () => provider, webhooks, layerSchedule: schedule });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   await registry.createTable(owner, { key: "events", fields: catalog("events").fields.filter((field) => ["title", "starts", "ends", "status", "notes"].includes(field.key)) }, options);

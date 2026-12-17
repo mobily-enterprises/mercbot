@@ -15,6 +15,7 @@ const recordsOn = (knex) => ({
   directory: {
     listHomeBots: async () => [],
     homeBotFaces: async () => [],
+    liveMainBot: async () => null,
     findBot: async () => null,
     ensureMainBot: async () => ({ id: "0", name: "Mercbot", color: "#1C1C1C", made: false })
   },

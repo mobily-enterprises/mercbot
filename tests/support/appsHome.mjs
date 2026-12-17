@@ -150,25 +150,32 @@ export function appsParts(home, { context, rules, beforeSave = rules ? (...args)
  */
 export function botDirectoryOf(knex) {
   const inHome = (options) => knex("bots").where({ workspace_id: homeIdOf(options) });
+  const BOT_COLUMNS = ["id", "name", "color", "shape", "made_by", "archived_at", "library_template"];
+  const asBot = (row) => (row
+    ? {
+      id: String(row.id),
+      name: row.name,
+      color: row.color,
+      shape: row.shape,
+      madeBy: row.made_by == null ? null : String(row.made_by),
+      archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null,
+      libraryTemplate: row.library_template ?? null
+    }
+    : null);
   return Object.freeze({
     directory: Object.freeze({
       async listHomeBots(options) {
         const rows = await inHome(options).orderBy("id").select("id", "name", "archived_at");
         return rows.map((row) => ({ id: String(row.id), name: row.name, archived: Boolean(row.archived_at) }));
       },
-      async findBot(botId, options) {
-        const row = await inHome(options).where({ id: botId }).first("id", "name", "color", "shape", "made_by", "archived_at");
-        return row
-          ? {
-            id: String(row.id),
-            name: row.name,
-            color: row.color,
-            shape: row.shape,
-            madeBy: row.made_by == null ? null : String(row.made_by),
-            archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null
-          }
-          : null;
-      }
+      async homeBotFaces(options, { live = false } = {}) {
+        const rows = await inHome(options).modify((query) => (live ? query.whereNull("archived_at") : query)).orderBy("id")
+          .select("id", "name", "color", "shape", "archived_at", "is_main");
+        return rows.map((row) => ({ id: String(row.id), name: row.name, color: row.color, shape: row.shape, archived: Boolean(row.archived_at), main: row.is_main }));
+      },
+      findBot: async (botId, options) => asBot(await inHome(options).where({ id: botId }).first(BOT_COLUMNS)),
+      liveMainBot: async (options) => asBot(await inHome(options).where({ is_main: true }).whereNull("archived_at").first(BOT_COLUMNS)),
+      botNamed: async (name, options) => asBot(await inHome(options).whereRaw("lower(name) = lower(?)", [String(name).trim()]).orderBy("id").first(BOT_COLUMNS))
     }),
     // The chat rules the apps' watches and jobs narrow by (records/rowPolicies.js createChatRules), which the bots'
     // own tests cover: here only an anonymous caller is refused.

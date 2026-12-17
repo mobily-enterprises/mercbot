@@ -102,9 +102,9 @@ Cards from before it (`share-file`, "Share it") still copy on their Yes.
 **Rooms a bot starts** (D-122). In the person's own turn (not a routine's, a request's or an Apps task's run) a bot has
 `start_room {title (1–80), kind: "private" | "public" (default private), bots: [name], people: [name], brief (up to
 8,000 characters)}`, for a job that needs others, above all bringing in the home's Builder for a database or an app.
-Names are resolved when it's called, as the model knows them: bots among the home's (case aside; an unknown or archived
-one is a tool error the model sees), people among the home's active members (one read of them and their names; an
-unknown or ambiguous name is a tool error). The proposing bot and the person are always members. It always asks on an
+Names are resolved when it's called, as the model knows them: bots among the home's (case aside, each read by its name,
+`directory.botNamed`; an unknown or archived one is a tool error the model sees), people among the home's active members
+(case aside, one read of only those named, `chats.membersCalled`; an unknown or ambiguous name is a tool error). The proposing bot and the person are always members. It always asks on an
 approval card for the person (`ACTIONS.start_room`, `alwaysAsks`: "Start the private room "<title>" with you, <people>
 and <bots>?"), whose args carry the title, kind, `bots` and `people` as `{id, name}` and the brief, which the card shows
 in full (`MercbotRoomProposal.vue`, and once the person said yes, the room to open): until the yes the brief, which may carry the chat's own words, is nowhere but on that card. Only that person

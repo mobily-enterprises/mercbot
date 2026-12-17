@@ -29,7 +29,7 @@ test("scripts see tags, files, pictures, links and times as they are", async (co
       real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
     }
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };
   const ctx = home.ctx(actor);

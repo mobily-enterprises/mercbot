@@ -91,7 +91,6 @@ function studyModel(prompts) {
 describe("Study, as a person uses it once it's published with AI allowed", () => {
   const cleanup = cleanupStack({ after });
   let knex, home, userId, options, gate, apps, runtime, scripts, watches, jobs, registry, app, ctx, dir;
-  let mainBot = null;
   // The bot Study comes with (D-144), as the bots make it the first time: Learner, on its library template.
   let learner = null;
   // What the app's scripts tell a person in their chat with its bot (D-147): the bots' side, kept to be read.
@@ -127,19 +126,17 @@ describe("Study, as a person uses it once it's published with AI allowed", () =>
   before(async () => {
     knex = await connectTestDatabase();
     cleanup.after(() => knex.destroy());
-    const bots = botDirectoryOf(knex);
     const appBot = async (slug) => {
       learner ??= String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Learner", color: "#8F59F9", library_template: slug }).returning("id"))[0].id);
       return { id: learner, name: "Learner" };
     };
-    const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }, ...(learner ? [{ id: learner, name: "Learner", main: false, archived: false }] : [])];
-    const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces } };
+    const records = botDirectoryOf(knex);
     const telling = { members: async () => [home.userId], tellPerson: async (_call, message) => told.push(message) };
     home = await appsHome(cleanup, { slug: "apps-study", knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot, ...telling } } } });
     ({ userId, options } = home);
     ({ gate, apps, runtime, scripts, watches, jobs, registry } = home.apps);
     await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "member", status: "active" });
-    mainBot = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+    await knex("bots").insert({ workspace_id: home.workspaceId, made_by: userId, name: "Otto", color: "#1E86FC", is_main: true });
     dir = await recordFilesIn(home, cleanup, "mb-study-");
     // The picture service: Gemini's image model answers a picture, its requests kept; any other address is refused.
     cleanup.after(() => mock.restoreAll());

@@ -17,7 +17,8 @@ const RUN = `async function main(input) {
   return { exitCode: result.exitCode, output: result.output, timedOut: result.timedOut, files: result.files, kept: result.kept };
 }`;
 const TESTS = [{ name: "answers the run", input: { command: "true" }, computer: { run: { exitCode: 0, output: "", timedOut: false, files: {}, kept: {} } }, expect: { exitCode: 0, output: "", timedOut: false, files: {}, kept: {} } }];
-const BOTS = [{ id: "41", name: "Main", main: true, archived: false }, { id: "42", name: "Coach", main: false, archived: false }];
+// The home's main bot, as the bots' directory answers it: the app has no bot of its own.
+const MAIN = Object.freeze({ id: "41", name: "Main", color: "#1E86FC", shape: "cloud", archivedAt: null });
 const DONE = Object.freeze({ exitCode: 0, output: "", seconds: 0, timedOut: false, files: {}, kept: {} });
 /** The files feature's programs, as a stand-in: available, each run answered by `answer` (DONE), each request kept. */
 const standIn = (answer = async () => DONE) => {
@@ -30,18 +31,18 @@ test("programs on the computer, refused before and around the run", async (conte
   const home = await appsHome(cleanup, { slug: "apps-computer-refusals" });
   const { options } = home;
   let scripts = null;
-  // What the server has: the home's bots, and its programs (null before the files feature plugs in). Each test says
+  // What the server has: the home's main bot, and its programs (null before the files feature plugs in). Each test says
   // what it has first, so none depends on another's.
-  let bots = BOTS;
+  let mainBot = MAIN;
   let programs = standIn();
   const serverHas = (given = {}) => {
-    bots = given.bots ?? BOTS;
+    mainBot = given.mainBot === undefined ? MAIN : given.mainBot;
     programs = given.programs ?? standIn();
   };
-  const homeBots = async () => bots;
+  const directory = { findBot: async () => null, liveMainBot: async () => mainBot };
   const computer = () => programs;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots, computer });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), directory, computer });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   await registry.createTable(owner, { key: "books", fields: [{ key: "title", type: "text" }, { key: "file", type: "file" }, { key: "counts", type: "file" }] }, options);
@@ -56,7 +57,7 @@ test("programs on the computer, refused before and around the run", async (conte
   const failed = (words) => ({ statusCode: 422, code: "apps_script_failed", message: `Something went wrong in “Runs a program”: ${words}` });
   // The host's computer calls for one button run, as scripts.js makes them, on the home's own handles and gate.
   const button = { kind: "action", workspaceId: home.workspaceId };
-  const hostCalls = (ctx = {}) => createScriptComputer({ resources, gate, homeBots, computer })
+  const hostCalls = (ctx = {}) => createScriptComputer({ resources, gate, directory, computer })
     .forRun({ options, actor: { type: "script", id: "s1", name: "Runs a program" }, via: { kind: "script", appId: app.id, script: "run" }, ...ctx }, button);
   const counts = (await gate.tableFor("books", options)).table.fields.find((field) => field.key === "counts").id;
 
@@ -79,7 +80,7 @@ test("programs on the computer, refused before and around the run", async (conte
   });
 
   await context.test("a home with no bot whose computer can run it is refused", async () => {
-    serverHas({ bots: [] });
+    serverHas({ mainBot: null });
     await assert.rejects(press({ command: "true" }), failed("this home has no bot whose computer can run it"));
     assert.deepEqual(programs.runs, []);
   });

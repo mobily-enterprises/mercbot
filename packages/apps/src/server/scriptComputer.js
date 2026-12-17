@@ -1,5 +1,6 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { isFileField } from "../shared/formulas.js";
+import { appBotOf } from "./appBots.js";
 import { homeIdOf } from "./callOptions.js";
 import { personOf, refused } from "./scriptConnected.js";
 import { GateError } from "./validate.js";
@@ -33,12 +34,12 @@ const typeOf = (name) => (/\.json$/iu.test(name) ? "application/json" : /\.(?:tx
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources
  *   AppsFeature's handles: apps and appVersions.
  * @param {import("./types.js").DataGate} dependencies.gate
- * @param {(options: object) => Promise<Array<{ id: string, name: string, archived: boolean, main: boolean }>>}
- *   dependencies.homeBots the home's bots, which is its main one
+ * @param {{ findBot: Function, liveMainBot: Function }} dependencies.directory the bots' directory (records.directory),
+ *   whose the app's bot is (appBotOf)
  * @param {() => ({ available: () => boolean, run: Function } | null)} dependencies.computer the files feature's programs,
  *   read at call time (null before it plugs in)
  */
-export function createScriptComputer({ resources, gate, homeBots, computer }) {
+export function createScriptComputer({ resources, gate, directory, computer }) {
   const { apps: appRows, appVersions } = resources;
 
   /** The app's own files and whether its programs may reach the internet: its live definition's, its draft's in a preview. */
@@ -50,10 +51,9 @@ export function createScriptComputer({ resources, gate, homeBots, computer }) {
     return { botId: app.botId, files: settings.files || {}, internet: settings.internet === true };
   }
 
-  /** The bot whose computer runs it: the app's own while it's in the home, else the home's main bot. */
+  /** The bot whose computer runs it: the app's bot (appBotOf: its own while it's in use, else the home's main bot). */
   async function botFor(options, appBotId) {
-    const bots = (await homeBots(options)).filter((bot) => !bot.archived);
-    const bot = (appBotId && bots.find((entry) => String(entry.id) === String(appBotId))) || bots.find((entry) => entry.main);
+    const bot = await appBotOf({ botId: appBotId }, directory, options);
     if (!bot) throw refused("this home has no bot whose computer can run it");
     return bot;
   }

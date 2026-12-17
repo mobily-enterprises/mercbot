@@ -82,9 +82,9 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   reads the server's refusal or App Center's own sentence (`errorText`, screens.md).
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122).
 - The home's pins (D-35, amended 2026-12-07): one ordered list a home, the same for everyone in it (`home_app_pins`,
-  `homeAppPinResource`; `app_pins`, each person's before, kept and no longer read), up to 8 live apps, pins of removed
-  apps kept after them (D-149). `PUT …/apps/pins` is for those who may install apps (`canManage`); a member's is refused
-  (403 `apps_pins_forbidden`). `GET …/apps` answers the pins and `canManage` to everyone.
+  `homeAppPinResource`; `app_pins`, each person's before, kept and no longer read), up to 8 live apps (the live ones of
+  the first 8 ids asked, cut before they're read), pins of removed apps kept after them (D-149). `PUT …/apps/pins` is
+  for those who may install apps (`canManage`); a member's is refused (403 `apps_pins_forbidden`). `GET …/apps` answers the pins and `canManage` to everyone.
 - The home's news that its apps changed (`appsNews.js` `tellAppsChanged`, in each change's transaction): a notice on
   `home-apps` keyed by the home, `{ type: "apps", slug, liveVersionId }` (nulls for the pins), sent by createApp,
   publish, every new live version (addVersion, addVersions: restore, a template's update, a field taken out), rename, a

@@ -89,7 +89,7 @@ test("the Address books part reads a whole address book into the home's contacts
     rules: () => scripts
   });
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "contacts layer test secret" });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, connected: () => google });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   await registry.createTable(owner, { key: "organisations", fields: catalog("organisations").fields.filter((field) => ["name"].includes(field.key)) }, options);

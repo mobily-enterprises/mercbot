@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -22,9 +22,8 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
     context,
     rules: () => scripts
   });
-  const [made] = await knex("bots").insert({ made_by: home.userId, workspace_id: home.workspaceId, name: "Otto", color: "#7E57C2" }).returning("id");
-  const bot = { id: String(made.id), name: "Otto", archived: false, main: true };
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [bot] });
+  await knex("bots").insert({ made_by: home.userId, workspace_id: home.workspaceId, name: "Otto", color: "#7E57C2", is_main: true });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), directory: botDirectoryOf(knex).directory });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   const ctx = home.ctx(owner);

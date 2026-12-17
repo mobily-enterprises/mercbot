@@ -68,7 +68,7 @@ test("a script's rows, and scripts reading records by id with their links' title
     context,
     rules: () => scripts
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const owner = { type: "person", id: String(userId), name: "Pat" };

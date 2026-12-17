@@ -20,7 +20,7 @@ test("a call whose Google channel or delivery id is longer than a key holds is r
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env: ENV });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, homeBots: async () => [], webhooks });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, webhooks });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   await registry.createTable(owner, { key: "pushes", fields: [{ key: "body", type: "longtext" }] }, options);

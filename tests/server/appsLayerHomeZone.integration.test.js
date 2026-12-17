@@ -42,7 +42,7 @@ test("the platform's turn of a linked calendar works out today as the home's day
   const runtime = createAppsRuntime({
     resources: home.handles,
     systemContext: () => home.systemContext,
-    records: { directory: { listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null }, chats: membersOn(knex), rules: { chatBotRule: () => true, personalRule: () => true } },
+    records: { directory: { listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null, liveMainBot: async () => null }, chats: membersOn(knex), rules: { chatBotRule: () => true, personalRule: () => true } },
     anyapi: home.apps.anyapi,
     notices: home.notices,
     env: testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer home zone secret" }),
@@ -114,7 +114,7 @@ async function floatingHome(cleanup, slug, zone) {
   const runtime = createAppsRuntime({
     resources: home.handles,
     systemContext: () => home.systemContext,
-    records: { directory: { listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null }, chats: membersOn(knex), rules: { chatBotRule: () => true, personalRule: () => true } },
+    records: { directory: { listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null, liveMainBot: async () => null }, chats: membersOn(knex), rules: { chatBotRule: () => true, personalRule: () => true } },
     anyapi: home.apps.anyapi,
     notices: home.notices,
     env: testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer floating zone secret" }),

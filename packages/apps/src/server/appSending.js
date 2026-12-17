@@ -44,12 +44,12 @@ export const sendingOf = (app) => ({
  *   AppsFeature's handles: apps, appSendCounts and auditEvents
  * @param {() => import("./types.js").AppConnected} dependencies.connected read at call time: the bots' (mailboxes,
  *   members, managers, notifyMembers, sendEmail, tellPerson)
- * @param {(options: object) => Promise<Array<{ id: string, name: string, main: boolean, archived: boolean }>>}
- *   dependencies.homeBots the home's bots, whose the app's is
+ * @param {{ findBot: Function, liveMainBot: Function }} dependencies.directory the bots' directory (records.directory),
+ *   whose the app's bot is (appBotOf)
  * @param {{ today: (options: object) => Promise<string> }} dependencies.homeZone the home's day, which sends are counted by
  *   (homeZone.js, the one the server keeps for every part)
  */
-export function createAppSending({ resources, connected, homeBots, homeZone }) {
+export function createAppSending({ resources, connected, directory, homeZone }) {
   const { apps: appRows, appSendCounts, auditEvents } = resources;
 
   /**
@@ -206,7 +206,7 @@ export function createAppSending({ resources, connected, homeBots, homeZone }) {
     const call = { context: ctx.options.context };
     const person = String(to ?? "");
     if (!(await connected().members(call)).map(String).includes(person)) throw refused("A message goes to someone in the home, by their id.", "apps_tell_invalid");
-    const bot = appBotOf(app, await homeBots(call));
+    const bot = await appBotOf(app, directory, call);
     if (!bot) throw refused("This home has no bot to say it: an owner or admin chooses a main bot in Settings.", "apps_bot_missing");
     if (await counted(app.id, [{ what: `tell:${person}`, cap: TELL.daily, by: 1 }], call)) {
       throw limited(`This app has told this person ${TELL.daily} things today.`);

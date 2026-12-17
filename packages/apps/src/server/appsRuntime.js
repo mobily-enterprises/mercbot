@@ -118,8 +118,6 @@ export function createAppsRuntime({
   const icons = createAppIcon({ resources, apps, files: () => recordFiles });
   // Every app's bot to talk to (D-147): who it is, each person's chat with it, and what its turn is told of the app.
   const appBots = createAppBots({ resources, records, registry, apps, systemContext });
-  // The home's bots, which is its main one: who a script's ai.work goes to (D-136).
-  const homeBots = (options) => records.directory.homeBotFaces(options);
   // Someone's role in the home is also a script's `people.me()`'s and a rule's actor's (D-140).
   const computer = () => programs;
   // Addresses apps' scripts open for other services (D-213): their calls become records, which jobs take.
@@ -137,7 +135,8 @@ export function createAppsRuntime({
     apps,
     env,
     connected,
-    homeBots,
+    // The bots' directory: the app's bot (appBotOf), who a script's ai.work, computer.run and tell go to (D-136, D-146).
+    directory: records.directory,
     roleOf: people.roleOf,
     computer,
     homeZone,
@@ -191,7 +190,7 @@ export function createAppsRuntime({
   const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId);
   // An app's design written out as a ready-made app's file, for proposing it to BotApps (D-300): its live scripts, and the
   // library template each of the home's bots is on, which names the bot a new app comes with.
-  const proposing = { apps, appScripts: resources.appScripts, homeBots: (options) => records.directory.homeBotJobs(options) };
+  const proposing = { apps, appScripts: resources.appScripts, directory: records.directory };
   const appAsTemplateFor = (options, slug) => appAsTemplate(proposing, options, slug);
   // Proposing one to BotApps (D-300): checked as the repository's commit checks it, its scripts' tests on the scripts' own
   // sandbox, its bots in the library (the bots' names for their slugs, D-296), and sent through the copy's provider.

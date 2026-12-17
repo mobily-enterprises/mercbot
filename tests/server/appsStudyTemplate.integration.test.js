@@ -16,14 +16,9 @@ describe("an app on the old Study", () => {
   let home, ctx, app, takeUpdate, book, course, unit, water, light, question;
   before(async () => {
     cleanup.after(() => mock.timers.reset());
-    let mainBot = null;
-    const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }];
-    const records = (knex) => {
-      const bots = botDirectoryOf(knex);
-      return { ...bots, directory: { ...bots.directory, homeBotFaces: faces } };
-    };
+    const records = (knex) => botDirectoryOf(knex);
     const prepare = async (made, knex) => {
-      mainBot = String((await knex("bots").insert({ workspace_id: made.workspaceId, made_by: made.userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+      await knex("bots").insert({ workspace_id: made.workspaceId, made_by: made.userId, name: "Otto", color: "#1E86FC", is_main: true });
     };
     ({ home, ctx, app, takeUpdate } = await oldTemplateApp({ after: cleanup.after, mock }, { key: "study", slug: "study-update", before: BEFORE, records, prepare }));
     // Installed while the template was the old one, then published, with a book, a course and the person's progress on it.

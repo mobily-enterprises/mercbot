@@ -46,7 +46,7 @@ async function invoicesHome(context, slug) {
       }
     }
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   const ctx = home.ctx(owner);
@@ -139,7 +139,7 @@ test("a button's script reads a record's file as text: plain text as it is, a PD
       text: async (_homeId, virtualPath) => (virtualPath.endsWith(".pdf") ? `Chapter 1. Seeds, from ${path.basename(virtualPath)}` : null)
     }
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   const ctx = home.ctx(owner);

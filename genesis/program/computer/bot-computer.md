@@ -152,7 +152,8 @@ phone): the screen scaled down, "This chat's computer", "Watching" or "You have 
 takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
 again. Opened on another chat, the screen starts asleep until that computer's stream says otherwise, never as the last
 chat's computer was. A stream the browser gives up on (an answer that isn't a stream, such as a proxy's 502 while a
-server starts) is opened again after 5 seconds (`STREAM_RETRY_MS`) while the screen is shown, so it never keeps its last
+server starts) is opened again by JSKIT's event stream, a second later and longer each time, while the screen is shown
+(`computerApi.js` `useComputerStream`), so it never keeps its last
 state for good. A hand-over card's Skip and I'm done are pending ("Skipping…", "Handing back…") until the answer and
 ready again if it didn't go through; a card is settled once, in its own chat (another chat's computer left open stays
 open), and a demonstration stopped twice is saved once.

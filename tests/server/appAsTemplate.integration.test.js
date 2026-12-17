@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAppProposals } from "../../packages/apps/src/server/appProposals.js";
-import { homeIdOf } from "../../packages/apps/src/server/callOptions.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { appsHome, botDirectoryOf, holdRegistryClock } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
@@ -39,8 +38,8 @@ const SPENT = {
 };
 
 /**
- * The bots' records as the apps read them (botDirectoryOf), with the bots in use and the library template each is on, as the
- * bots' directory answers them (homeBotJobs): the bot a new app comes with is named by its library template.
+ * The bots' records as the apps read them (botDirectoryOf), whose findBot answers the library template a bot is on: the
+ * bot a new app comes with is named by its library template.
  */
 function botRecords(knex) {
   const { directory, rules } = botDirectoryOf(knex);
@@ -49,11 +48,7 @@ function botRecords(knex) {
     directory: {
       ...directory,
       homeBotFaces: async () => [],
-      ensureMainBot: async () => ({ id: "0", name: "Mercbot", color: "#1C1C1C", made: false }),
-      async homeBotJobs(options) {
-        const rows = await knex("bots").where({ workspace_id: homeIdOf(options) }).whereNull("archived_at").orderBy("id").select("id", "name", "library_template");
-        return rows.map((row) => ({ id: String(row.id), name: row.name, libraryTemplate: row.library_template ?? null, homeTemplate: null, additions: "" }));
-      }
+      ensureMainBot: async () => ({ id: "0", name: "Mercbot", color: "#1C1C1C", made: false })
     }
   };
 }

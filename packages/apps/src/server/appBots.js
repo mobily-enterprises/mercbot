@@ -24,14 +24,17 @@ export function versionGuide(app, definition, tables, scripts = []) {
 }
 
 /**
- * The bot an app's chat is with, of the home's bots (records.directory.homeBotFaces): its own while it's in the home and
- * not archived, else the home's main bot; null in a home with neither.
+ * The app's bot (D-147), the one rule wherever it's read: who its chat is with, and who says its scripts' messages, does
+ * their AI work and runs their programs. Its own while it's in the home and not archived, else the home's main bot while
+ * that one isn't; null in a home with neither. At most two reads of one bot each, however many bots the home has.
  * @param {{ botId?: string | null }} app
- * @param {Array<{ id: string, name: string, color?: string, shape?: string, main: boolean, archived: boolean }>} faces
+ * @param {{ findBot: Function, liveMainBot: Function }} directory the bots' directory (records.directory)
+ * @param {object} options the call's
+ * @returns {Promise<{ id: string, name: string, color: string, shape: string } | null>}
  */
-export function appBotOf(app, faces) {
-  const own = app.botId ? faces.find((bot) => bot.id === String(app.botId) && !bot.archived) : null;
-  const bot = own || faces.find((face) => face.main && !face.archived) || null;
+export async function appBotOf(app, directory, options) {
+  const own = app.botId == null ? null : await directory.findBot(String(app.botId), options);
+  const bot = own && !own.archivedAt ? own : await directory.liveMainBot(options);
   return bot ? { id: bot.id, name: bot.name, color: bot.color, shape: bot.shape } : null;
 }
 
@@ -50,7 +53,8 @@ export const botIntroduction = (bot, app, joined) => (joined === "made"
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the
  *   apps feature's handles
- * @param {{ directory: { homeBotFaces: Function }, chats: { appBotChat: Function }, messages: { append: Function } }}
+ * @param {{ directory: { homeBotFaces: Function, findBot: Function, liveMainBot: Function }, chats: { appBotChat: Function },
+ *   messages: { append: Function } }}
  *   dependencies.records mercbot.bots.records
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").AppStore} dependencies.apps
@@ -59,8 +63,8 @@ export const botIntroduction = (bot, app, joined) => (joined === "made"
 export function createAppBots({ resources, records, registry, apps, systemContext }) {
   const { apps: appRows, appVersions } = resources;
 
-  /** The bot an app's chat is with (appBotOf), in one read of the home's bots. */
-  const botFor = async (app, options) => appBotOf(app, await records.directory.homeBotFaces(passedOn(options)));
+  /** The bot an app's chat is with (appBotOf). */
+  const botFor = (app, options) => appBotOf(app, records.directory, passedOn(options));
 
   /**
    * The person's own chat with the app's bot, which the chat button in the app opens: made the first time they ask,

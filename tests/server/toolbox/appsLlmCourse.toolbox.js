@@ -63,7 +63,6 @@ const BOOK = [
 describe("the course in use", { skip: SKIP }, () => {
   const cleanup = cleanupStack({ after });
   let knex, home, options, gate, runtime, scripts, watches, ctx, app, appId, dir, learner, model;
-  let mainBot = null;
   const press = (key, input) => scripts.runNamed("action", appId, key, input, { kind: "button" }, null, options);
   const lessons = async () => (await runtime.query(ctx, { slug: app.slug, screen: "llm", query: "lessons" })).records;
   const work = async () => {
@@ -82,14 +81,12 @@ describe("the course in use", { skip: SKIP }, () => {
   before(async () => {
     knex = await connectTestDatabase();
     cleanup.after(() => knex.destroy());
-    const bots = botDirectoryOf(knex);
-    const records = { ...bots, directory: { ...bots.directory, homeBotFaces: async () => [{ id: mainBot, name: "Otto", main: true, archived: false }] } };
-    home = await appsHome(cleanup, { slug: "apps-llm", knex, records });
+    home = await appsHome(cleanup, { slug: "apps-llm", knex, records: botDirectoryOf(knex) });
     const { userId, workspaceId } = home;
     ({ options } = home);
     ({ gate, runtime, scripts, watches } = home.apps);
     await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
-    mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+    await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC", is_main: true });
     dir = await tempFolder(cleanup, "mb-llm-");
     const store = fileStoreIn(dir);
     home.apps.useRecordFiles({

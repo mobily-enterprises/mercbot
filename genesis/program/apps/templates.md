@@ -199,7 +199,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     booked (back to back is fine: "This room is already booked at that time, for <title>: pick another time or another
     room.") and one that ends before it starts (`appsTemplateRules.integration.test.js`). Two saves at the same moment
     can each pass the read before the other is written: Habit tracker's rule also fills the tick's `habit_day`
-    (Habit and day, "<habit id>:<day>", unique among the person's ticks), so the gate's unique check, under its lock,
+    (Habit and day, "<habit id>:<day>", unique among the person's ticks), so the database's unique key (data.md)
     refuses the second; its upgrade `habit-day-keys` fills it for ticks made before, a key fill (data.md), leaving it
     empty where a habit was ticked twice a day (such a tick changed on its own day stays without it while the other is
     there, as Daily takings' cash-ups do). Its `check_in`, finding the tick a second tap at the same moment made, says

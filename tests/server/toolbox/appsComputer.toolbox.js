@@ -22,7 +22,8 @@ const RUN = `async function main(input) {
   return { exitCode: result.exitCode, output: result.output, timedOut: result.timedOut, files: result.files, kept: result.kept };
 }`;
 const TESTS = [{ name: "answers the run", input: { command: "true" }, computer: { run: { exitCode: 0, output: "", timedOut: false, files: {}, kept: {} } }, expect: { exitCode: 0, output: "", timedOut: false, files: {}, kept: {} } }];
-const BOTS = [{ id: "41", name: "Main", main: true, archived: false }, { id: "42", name: "Coach", main: false, archived: false }];
+// The home's main bot, as the bots' directory answers it: the app has no bot of its own.
+const DIRECTORY = Object.freeze({ findBot: async () => null, liveMainBot: async () => ({ id: "41", name: "Main", color: "#1E86FC", shape: "cloud", archivedAt: null }) });
 
 /**
  * A home with an app "Runner" whose button script runs what it's given on the computer, its definition's `computer`
@@ -49,7 +50,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   const { programs: real } = await startShell(home.knex, cleanup, { store, meter });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   scripts = createScripts({
-    roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => BOTS,
+    roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), directory: DIRECTORY,
     computer: () => (programs === "real" ? real : programs)
   });
   cleanup.after(() => scripts.close());

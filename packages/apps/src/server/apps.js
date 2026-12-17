@@ -180,17 +180,19 @@ const versionsAdder = ({ appRows, appVersions, auditEvents }) => async function 
 
 /**
  * The home's pinned apps (D-35, 2026-12-07: the home's, the same for everyone in it; who may change them is the route's),
- * the home's live ones of those asked for, at most 8, in the order asked; its pins of removed apps stay after them, to
- * come back with those apps (D-149). The home is held first (holdHome): the old pins are locked to go before the new
- * ones name the home. Everyone with a page open in the home hears of it (tellAppsChanged).
+ * the home's live ones of the first 8 asked for (the list the sidebar sends: its pins and the one added), in the order
+ * asked; its pins of removed apps stay after them, to come back with those apps (D-149). The home is held first
+ * (holdHome): the old pins are locked to go before the new ones name the home. Everyone with a page open in the home
+ * hears of it (tellAppsChanged).
  */
 const pinsSetter = (appRows, homeAppPins, holdHome) => async function setPins(appIds = [], options) {
-  const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string");
+  // The 8 kept at most, cut before the read: a long list from the client never reaches the query.
+  const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string").slice(0, 8);
   // Of the apps asked for, the home's live ones.
   const known = new Set(asked.length
     ? (await appRows.queryAll({ filters: { id: asked, retired: false }, fields: ["slug"] }, passedOn(options))).map((app) => app.id)
     : []);
-  const wanted = asked.filter((id) => known.has(id)).slice(0, 8);
+  const wanted = asked.filter((id) => known.has(id));
   await homeAppPins.withTransaction(options, async (txOptions) => {
     await holdHome(txOptions);
     // The home's pins of removed apps stay, after these, to come back with them (D-149).
@@ -232,7 +234,7 @@ function usedWithScreens({ app, slug, version, definition, changes, widened }) {
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the apps
  *   feature's handles
- * @param {{ directory: { listHomeBots: Function, findBot: Function, homeBotFaces: Function, ensureMainBot: Function }, chats: {
+ * @param {{ directory: { listHomeBots: Function, findBot: Function, liveMainBot: Function, ensureMainBot: Function }, chats: {
  *   appChat: Function, changeAppBuilder: Function, peopleOf: Function, everyoneIn: Function }, messages: { append: Function } }}
  *   dependencies.records mercbot.bots.records
  * @param {import("@local/notices/server/types").Notices} dependencies.notices an app chat's people hear its Builder changed

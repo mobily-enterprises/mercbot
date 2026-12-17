@@ -6,6 +6,9 @@ home, with every change audited and nothing ever deleted (D-35).
 ## Sources
 
 - Main: `packages/apps/src/server/dataGate.js`
+- `migrations/20270205120000_audit_events_actor_id.cjs`
+- `migrations/20270206120500_unique_field_keys.cjs`
+- `migrations/20270207120000_links_in_indexed_slots.cjs`
 - `packages/apps/src/server/changeRecords.js`
 - `packages/apps/src/shared/fieldTypes.js`
 - `packages/apps/src/server/manyRecords.js`

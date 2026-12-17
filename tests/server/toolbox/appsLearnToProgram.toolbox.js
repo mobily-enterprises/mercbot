@@ -87,7 +87,6 @@ function coachModel(prompts) {
 describe("Learn to program, as a person uses it once it's published with AI allowed", { skip: SKIP }, () => {
   const cleanup = cleanupStack({ after });
   let knex, home, userId, options, gate, apps, runtime, scripts, watches, jobs, app, ctx, actor, runner;
-  let mainBot = null;
   let coach = null;
   // What the app's scripts tell a person in their chat with its bot (D-147): the bots' side, kept to be read.
   const told = [];
@@ -112,19 +111,17 @@ describe("Learn to program, as a person uses it once it's published with AI allo
   before(async () => {
     knex = await connectTestDatabase();
     cleanup.after(() => knex.destroy());
-    const bots = botDirectoryOf(knex);
     const appBot = async (slug) => {
       coach ??= String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Coach", color: "#1E86FC", library_template: slug }).returning("id"))[0].id);
       return { id: coach, name: "Coach" };
     };
-    const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }, ...(coach ? [{ id: coach, name: "Coach", main: false, archived: false }] : [])];
-    const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces } };
+    const records = botDirectoryOf(knex);
     const telling = { members: async () => [home.userId], tellPerson: async (_call, message) => told.push(message) };
     home = await appsHome(cleanup, { slug: "apps-program", knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot, ...telling } } } });
     ({ userId, options } = home);
     ({ gate, apps, runtime, scripts, watches, jobs } = home.apps);
     await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "member", status: "active" });
-    mainBot = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+    await knex("bots").insert({ workspace_id: home.workspaceId, made_by: userId, name: "Otto", color: "#1E86FC", is_main: true });
     const store = fileStoreIn(await tempFolder(cleanup, "mb-program-"));
     const { programs: computer } = await startShell(knex, cleanup, { store, meter: METER });
     home.apps.useComputer(computer);

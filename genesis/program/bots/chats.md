@@ -10,6 +10,10 @@ opens, the home's everyone chat, and search across the chats a person can open.
 ## Sources
 
 - Main: `packages/bots/src/server/chatMembers.js`
+- `packages/bots/src/server/personBlocks.js`
+- `packages/bots/src/server/records/blockRepository.js`
+- `src/components/mercbot/MercbotBlockedPeople.vue`
+- `src/components/mercbot/useBlocks.js`
 - `packages/bots/src/server/chatInvites.js`
 - `packages/bots/src/server/chatLeader.js`
 - `packages/bots/src/server/registerRoutes.js`

@@ -201,8 +201,7 @@ the home, tags, a web address, long notes, a date and time, and files and
 pictures. A record's files live in the home's Database files, which anyone can
 open and copy from but nobody can move, rename or delete. Each table shows what
 it links to, what links to it and what extends it, and each record shows its
-related records. Long term, permissions will be per table only, with what's
-private in an extension only some people can open. The Apps area
+related records. The Apps area
 also shows the home's tables as spreadsheets, which can be exported to CSV or
 Excel and filled from a CSV or Excel file (all rows or none), and an activity
 feed of every change: who made it, where, and what each value was before and after. Nothing is
@@ -223,8 +222,8 @@ the home may read, add or edit: Mercbot keeps those rules and holds every
 visitor's request to them, and a copy built on Mercbot that serves visitors can
 make the app public at its own address.
 
-Nothing inside a home is private: everyone in it sees every app and view and
-changes every table, and public apps, where they are served, are the only way in from outside. A home picks how its apps look (colour,
+Everyone in a home sees every app and view and changes every table, unless its
+owners or admins keep a table to some people (D-138), and public apps, where they are served, are the only way in from outside. A home picks how its apps look (colour,
 light or dark, font, corners, spacing, logo), and each app can change its colour
 and spacing. Beyond that, the Builder can give any app a completely different
 look of its own, with its own style sheet, without ever touching Mercbot around

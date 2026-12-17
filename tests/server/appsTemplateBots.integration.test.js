@@ -35,16 +35,13 @@ async function setup(context) {
     const [made] = await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: NAMES[slug], color: "#0B7A5B", library_template: slug }).returning("id");
     return { id: String(made.id), name: NAMES[slug], made: true };
   };
-  const faces = async () => (await knex("bots").where({ workspace_id: home.workspaceId }).orderBy("id"))
-    .map((row) => ({ id: String(row.id), name: row.name, color: row.color, shape: row.shape, main: row.name === "Otto", archived: false }));
   const records = {
     ...bots,
-    directory: { ...bots.directory, homeBotFaces: faces },
     chats: { ...membersOn(knex), appBotChat: async (input) => ({ id: "900", ...input, joined: chat.joined }) },
     messages: { append: async (chatId, messages) => said.push(...messages.map((message) => ({ chatId, ...message }))) }
   };
   home = await appsHome(cleanup, { slug: "apps-tpl-bots", knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot } } } });
-  const otto = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+  const otto = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC", is_main: true }).returning("id"))[0].id);
   const actor = { type: "person", id: home.userId, name: "Pat" };
   return { knex, home, asked, said, chat, otto, actor };
 }

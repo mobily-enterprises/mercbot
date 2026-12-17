@@ -16,7 +16,7 @@ test("a script job that keeps failing never keeps the layers' schedule from its 
   const home = await appsHome(cleanup, { slug: "apps-background-work" });
   const { knex, userId, workspaceId, options } = home;
   const records = {
-    directory: { listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null },
+    directory: { listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null, liveMainBot: async () => null },
     chats: membersOn(knex),
     rules: { chatBotRule: () => true, personalRule: () => true }
   };

@@ -5184,6 +5184,9 @@ whose one-bot judge it removes.
 
 ## D-130 — Shared tables: bots keep records in the home's tables, built on a small catalog (2026-11-23)
 
+*Amended by D-140 (2026-12-17): a one-to-one link is kept by the database through the record store's unique keys; the
+advisory lock is gone.*
+
 *Amended (2026-11-28, the person, after a bot made from a description kept an "Artwork briefs" sheet through its setup):
 a drafted template is checked as a library one is, and written again when it names a spreadsheet; the writer is told the
 bot's records go in the home's tables and its notes document holds only the setup answers (*since D-305, its own notes,
@@ -5230,9 +5233,9 @@ small and complete; more catalog families and mini apps come in phase 2, and per
   - a table holds at most five links (the shared table's five indexed text slots), removed ones included, and a sixth
     is refused (`apps_table_slots_full`, "no room for another link").
 - **One-to-one links**: a link field may be `unique`, at most one live record per target, which makes its table a
-  one-to-one extension of the one it links to. Every home's records share one table, so no database index can hold it:
-  the data gate checks it in the write's own transaction under an advisory lock (409 `apps_link_unique_taken`), and an
-  import's rows once among them and against the table.
+  one-to-one extension of the one it links to. The database keeps it, through the record store's unique keys (D-140 as
+  amended 2026-12-17; before, the data gate checked it under an advisory lock), refused 409 `apps_link_unique_taken`,
+  an import's rows once among them and against the table.
 - **Empty values in filters**: a formula reads an empty field as `""`, and the database holds it as null.
   `field == ""` now finds empty fields, `field != ""` filled ones, and a date and time, a number or a yes/no compared
   with `""` is a null test.
@@ -9349,7 +9352,7 @@ and that file went with D-221, whose `tests/server/appsCatalogue.test.js` replac
 The person chose the recommended answer for each (standing rule, 2026-12-02); each rule has the test that trips it.
 
 - **Unique on a personal table is per person.** A unique field on a table that is each person's own (D-145) is unique
-  among that person's records, the person in the uniqueness lock; one person's value never blocks another's, and the
+  among that person's records, the person the unique key's scope; one person's value never blocks another's, and the
   refusal never says someone else holds it. Turning unique on later counts duplicates per person.
 - **Names unique within a seat are kept under the seat's lock.** A watch's name, and a routine's, for one bot in one chat
   are checked and saved in one transaction with the seat (`chat_bots`) row locked. No unique index: copies may already

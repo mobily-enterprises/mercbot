@@ -25,7 +25,7 @@ async function twoPeople(context, slug, knex = null) {
   ]);
   let scripts = null;
   const parts = appsParts(home, { context, rules: () => scripts });
-  scripts = createScripts({ roleOf: parts.roleOf, resources: parts.resources, repository: parts.repository, systemContext: parts.systemContext, registry: parts.registry, gate: parts.gate, apps: parts.apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf: parts.roleOf, resources: parts.resources, repository: parts.repository, systemContext: parts.systemContext, registry: parts.registry, gate: parts.gate, apps: parts.apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const person = (id, name) => ({ type: "person", id, name });
   const ann = { options: home.options, actor: person(home.userId, "Ann"), via: { kind: "data" } };

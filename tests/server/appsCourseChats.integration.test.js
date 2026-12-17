@@ -41,15 +41,14 @@ async function courseChat(context, key, answer) {
     made.own ??= { id: String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color: "#1E86FC", library_template: slug }).returning("id"))[0].id), name };
     return made.own;
   };
-  const faces = async () => [{ id: made.main, name: "Otto", main: true, archived: false }, ...(made.own ? [{ ...made.own, main: false, archived: false }] : [])];
   // The person's chat with the app's bot is the bots' real one, made as them.
   const as = () => memberOptions({ userId: home.userId, homeId: home.workspaceId });
   const chats = { ...membersOn(knex), appBotChat: (input) => kit.records.chats.appBotChat(input, as()) };
   // And its messages: the app's own bot introduces itself as it joins the chat (D-148).
   const messages = { append: (chatId, list) => kit.records.messages.append(chatId, list, as()) };
-  const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces }, chats, messages };
+  const records = { ...bots, chats, messages };
   home = await appsHome(kit.cleanup, { slug: `apps-${key}`, knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot } } } });
-  made.main = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+  made.main = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC", is_main: true }).returning("id"))[0].id);
   const actor = { type: "person", id: home.userId, name: "Pat" };
   const { app, errors } = await home.apps.installTemplate(home.ctx(actor), key, {});
   assert.deepEqual(errors, []);

@@ -20,6 +20,7 @@ export const NO_BOTS = Object.freeze({
     listHomeBots: async () => [],
     homeBotFaces: async () => [],
     findBot: async () => null,
+    liveMainBot: async () => null,
     // Every home has a Builder (D-169): this stand-in's main bot, which no chat seats.
     ensureMainBot: async () => ({ id: "0", name: "Mercbot", color: "#1C1C1C", made: false })
   }),

@@ -1,6 +1,7 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishIn } from "@local/notices/server/publishIn";
 import { isFileField } from "../shared/formulas.js";
+import { appBotOf } from "./appBots.js";
 import { personCallFor, personOf, refused } from "./scriptConnected.js";
 
 // Bots and pictures for scripts (D-136): `ai.bots()`, `ai.work(...)` and `ai.picture(...)`, for a button's and a job's
@@ -27,23 +28,26 @@ const ANSWER_TYPES = new Set(["text", "longtext"]);
  *   AppsFeature's handles: apps and appJobs.
  * @param {import("@jskit-ai/resource-runtime/server/types").SystemContext} dependencies.systemContext
  * @param {import("./types.js").Registry} dependencies.registry
- * @param {(options: object) => Promise<Array<{ id: string, name: string, archived: boolean, main: boolean }>>}
- *   dependencies.homeBots the home's bots, which is its main one
+ * @param {{ findBot: Function, liveMainBot: Function, botNamed: Function, homeBotFaces: Function }} dependencies.directory
+ *   the bots' directory (records.directory): the app's bot (appBotOf), one by name and the home's bots in use
  */
-export function createScriptAi({ resources, systemContext, registry, homeBots }) {
+export function createScriptAi({ resources, systemContext, registry, directory }) {
   const { apps: appRows, appJobs } = resources;
 
   /**
-   * The bot a script names: "default" (or none) is the app's own bot when it has one in the home (D-144), else the home's
-   * main bot; else one by name. Archived refuses.
+   * The bot a script names: "default" (or none) is the app's bot (appBotOf: its own while it's in use, D-144, else the
+   * home's main bot); else one by name, in any case, where an archived one refuses.
    */
   async function botNamed(wanted, options, appBotId = null) {
-    const bots = await homeBots(options);
-    const name = String(wanted || "default").trim().toLowerCase();
-    const own = appBotId ? bots.find((entry) => String(entry.id) === String(appBotId)) : null;
-    const bot = name === "default" ? own || bots.find((entry) => entry.main) : bots.find((entry) => entry.name.toLowerCase() === name);
-    if (!bot) throw refused(name === "default" ? "this home has no main bot to do the work" : `there's no bot called ${wanted} in this home`);
-    if (bot.archived) throw refused(`${bot.name} is archived, so it can't take work until someone resumes it`);
+    const name = String(wanted || "default").trim();
+    if (name.toLowerCase() === "default") {
+      const bot = await appBotOf({ botId: appBotId }, directory, options);
+      if (!bot) throw refused("this home has no main bot to do the work");
+      return bot;
+    }
+    const bot = await directory.botNamed(name, options);
+    if (!bot) throw refused(`there's no bot called ${wanted} in this home`);
+    if (bot.archivedAt) throw refused(`${bot.name} is archived, so it can't take work until someone resumes it`);
     return bot;
   }
 
@@ -158,7 +162,7 @@ export function createScriptAi({ resources, systemContext, registry, homeBots })
       const call = personCallFor(systemContext, ctx, script, "bots and pictures");
       if (name === "bots") {
         await allowedApp();
-        return (await homeBots(call)).filter((bot) => !bot.archived).map((bot) => ({ name: bot.name, isMain: bot.main }));
+        return (await directory.homeBotFaces(call, { live: true })).map((bot) => ({ name: bot.name, isMain: bot.main }));
       }
       if (name === "work") return work(call, args[0]);
       return picture(call, args[0]);

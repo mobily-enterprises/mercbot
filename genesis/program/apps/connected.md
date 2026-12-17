@@ -42,8 +42,8 @@ admins allowed it, and never in a public app.
   app, the action and the person.
 - `ai.bots()`, `ai.work({ bot, task, items, into })` and `ai.picture({ prompt, into })` for `action` and `job` scripts
   only, when the app allows `"ai"`: they queue app jobs (`ai_batch`, `ai_picture`, with `app_id`) as the run's person for
-  the app's own bot (D-144) while it's in the home, else the home's main bot, unless `ai.work` names one (archived
-  refuses), into a text field or a file or picture field. Limits: 1 `ai.work`
+  the app's bot (D-147, `appBots.js` `appBotOf`: its own, D-144, while it's in the home and not archived, else the
+  home's main bot), unless `ai.work` names one (archived refuses), into a text field or a file or picture field. Limits: 1 `ai.work`
   a run, 100 items of 8,000 characters, a task of 2,000, 3 batches of an app waiting or running (counted in the
   database as the run asks, with no lock, so runs at the same moment may each queue one past it), 5 `ai.picture` a run. A preview queues nothing. The Logic tab lists the app's newest 20 jobs with done of
   total and why one failed (`app_jobs.error`).

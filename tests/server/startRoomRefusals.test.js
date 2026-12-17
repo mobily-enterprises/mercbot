@@ -12,10 +12,10 @@ import { buildRoomTools } from "../../packages/bots/src/server/roomTools.js";
 function roomTools() {
   const attempted = [];
   const records = {
-    directory: { listHomeBots: async () => [{ id: "3", name: "Mercbot", archived: false }] },
+    directory: { botNamed: async (name) => (name.trim().toLowerCase() === "mercbot" ? { id: "3", name: "Mercbot", archivedAt: null } : null) },
     chats: {
-      everyoneIn: async () => ["7", "8", "9"],
-      names: async (ids) => new Map(ids.map((id) => [id, { 7: "Pat", 8: "Sam", 9: "Sam" }[id]]))
+      names: async (ids) => new Map(ids.map((id) => [id, { 7: "Pat", 8: "Sam", 9: "Sam" }[id]])),
+      membersCalled: async (wanted) => (wanted.some((name) => name.trim().toLowerCase() === "sam") ? [{ id: "8", name: "Sam" }, { id: "9", name: "Sam" }] : [])
     }
   };
   const seat = { id: "3", name: "Mercbot", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } };

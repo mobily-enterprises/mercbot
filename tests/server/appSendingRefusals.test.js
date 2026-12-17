@@ -36,7 +36,7 @@ function sendingParts(stored = []) {
     sendEmail: async (_call, message) => sent.push({ email: message }),
     notifyMembers: async (_call, message) => sent.push({ notice: message })
   });
-  const sending = createAppSending({ resources, connected, homeBots: async () => [], homeZone: { today: async () => "2026-12-12" } });
+  const sending = createAppSending({ resources, connected, homeZone: { today: async () => "2026-12-12" } });
   const ctx = { options: { context: { workspaceId: "3" } }, actor: { type: "script", id: "9", name: "Thanks" }, via: { kind: "app", appId: APP.id } };
   return { sending, sent, counts, writes, ctx };
 }

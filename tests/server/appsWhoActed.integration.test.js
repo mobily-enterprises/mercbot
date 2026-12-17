@@ -40,7 +40,7 @@ test("scripts know who acted, from the home, never from the browser", async (con
     rolesAsked += 1;
     return roleOf(...args);
   };
-  scripts = createScripts({ roleOf: countedRoleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  scripts = createScripts({ roleOf: countedRoleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: userId, name: "Pat" };
   const asPerson = (id, name, role) => ({

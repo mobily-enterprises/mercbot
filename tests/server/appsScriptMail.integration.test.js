@@ -112,7 +112,7 @@ async function mailHome(context, provider, slug) {
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "script mail test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   const layerSchedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, homeZone: createHomeZone({ resources }), webhooks });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => provider, webhooks, layerSchedule });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, connected: () => provider, webhooks, layerSchedule });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   await apps.createApp(owner, { name: "Quotes" }, options);

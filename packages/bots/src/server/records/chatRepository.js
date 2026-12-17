@@ -276,6 +276,56 @@ export async function severalIn(memberships, homeId, options) {
 }
 
 /**
+ * People's names as the chats give them (the display name, else the email's first part, personName): `names`, by id, and
+ * `membersCalled`, the home's active members called one of some names, in any case and without the spaces around them,
+ * each `{ id, name }` in id order, in one statement answering those people alone, whatever the home's size (a bot names
+ * people by name, roomTools.js start_room).
+ * @param {{ profiles: import("@jskit-ai/users-core/server/types").UserProfilesRepository,
+ *   memberships: import("@jskit-ai/workspaces-core/server/types").WorkspaceMembershipsRepository,
+ *   homeOf: (options: CallOptions) => string }} dependencies
+ */
+function createPeopleNames({ profiles, memberships, homeOf }) {
+  /** People's names, by id: the display name, else the email's first part. */
+  async function names(userIds, options) {
+    const ids = [...new Set(userIds.filter((id) => id != null).map(String))];
+    if (!ids.length) return new Map();
+    const found = await profiles.listByIds(ids, passedOn(options));
+    return new Map(found.map((user) => [String(user.id), personName({ displayName: user.displayName || null, email: user.email || null }) || "Someone"]));
+  }
+
+  /**
+   * @param {string[]} wanted
+   * @param {CallOptions} options
+   * @returns {Promise<Array<{ id: string, name: string }>>}
+   */
+  // Knex: report - the people called one of the names, through the users' join source, joined to the home's active
+  // memberships, rooted at the memberships' join source (uq_workspace_memberships_workspace_user leads with the home)
+  async function membersCalled(wanted, options) {
+    const called = [...new Set(wanted.map((name) => String(name ?? "").trim().toLowerCase()).filter(Boolean))];
+    if (!called.length) return [];
+    const user = await profiles.joinSource({ alias: "u" }, passedOn(options));
+    const person = user.query
+      .whereRaw("lower(trim(coalesce(nullif(??, ''), split_part(??, '@', 1)))) = any(?)", [user.column("displayName"), user.column("email"), called])
+      .select({ userId: user.column("id"), shown: user.column("displayName"), mail: user.column("email") })
+      .as("p");
+    const member = await memberships.joinSource(
+      { alias: "m", filters: { workspace: String(homeOf(options)), status: "active" }, columns: ["userId"] },
+      passedOn(options)
+    );
+    const rows = await member.query
+      .join(person, "p.userId", member.column("userId"))
+      .orderBy(member.column("userId"))
+      .select({ id: member.column("userId"), shown: "p.shown", mail: "p.mail" });
+    return rows.map((row) => ({ id: String(row.id), name: personName({ displayName: row.shown || null, email: row.mail || null }) }));
+  }
+
+  return Object.freeze({
+    names,
+    membersCalled
+  });
+}
+
+/**
  * The chats as the home's people and bots see them (D-112): chats, their people and bots, a person's place in each,
  * sections, and the chat seam a home's joins and leaves call. Every method reads through the bots' handles in the
  * call's `options`, so ownership keeps it in the home and the row policies (rowPolicies.js) decide what the caller
@@ -292,6 +342,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   const windows = createSeatWindows(resources);
   const shared = createSharedChatRepository(resources);
   const { homeOf, personOf, asRow } = createCallerReaders();
+  const { names, membersCalled } = createPeopleNames({ profiles, memberships, homeOf });
   /** The first record of `handle` matching `filters` the caller may read, or null. */
   const firstOf = async (handle, filters, options) =>
     (await handle.query({ filters, page: { size: 1 } }, passedOn(options))).records[0] ?? null;
@@ -326,14 +377,6 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     const chat = asRow(await conversations.lock(String(chatId), { ...passedOn(txOptions), lockMode: "noKeyUpdate" }), txOptions);
     if (writing && chat.archived_at) throw archivedRefusal();
     return chat;
-  }
-
-  /** People's names, by id: the display name, else the email's first part. */
-  async function names(userIds, options) {
-    const ids = [...new Set(userIds.filter((id) => id != null).map(String))];
-    if (!ids.length) return new Map();
-    const found = await profiles.listByIds(ids, passedOn(options));
-    return new Map(found.map((user) => [String(user.id), personName({ displayName: user.displayName || null, email: user.email || null }) || "Someone"]));
   }
 
   /** Someone's active membership of the home (one read, without their profile), or null. */
@@ -827,6 +870,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     byIds: chatsByIds(conversations),
     lock,
     names,
+    membersCalled,
     isHomeMember,
     everyoneIn,
     managersIn,

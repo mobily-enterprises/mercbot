@@ -38,7 +38,7 @@ test("an app's sends without a button press", async (context) => {
     context,
     rules: () => scripts
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => bots });
   cleanup.after(() => scripts.close());
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const { sending } = scripts;
@@ -182,7 +182,7 @@ test("an app's daily send limit counts the home's day, in its time zone, and ans
   const ctx = home.ctx(owner);
   const bots = { mailboxes: async () => [{ id: "9", app: "gmail", address: "office@acme.example" }], sendEmail: async () => ({ simulated: true }) };
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
-  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => bots });
   cleanup.after(() => scripts.close());
   await createHomeZone({ resources }).chooseZone(owner, "Pacific/Auckland", options);
   await apps.createApp(owner, { name: "Reminders" }, options);
@@ -215,7 +215,7 @@ test("an app's daily limit on notices counts each person a notice reaches", asyn
     notifyMembers: async (_call, notice) => notices.push(notice.userIds)
   };
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
-  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => bots });
   cleanup.after(() => scripts.close());
   await apps.createApp(owner, { name: "Rota" }, options);
   const app = () => apps.find("rota", options);
@@ -248,7 +248,7 @@ test("two sends at once for the last of an app's daily limit: one goes, the othe
     }
   };
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
-  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => bots });
   cleanup.after(() => scripts.close());
   await apps.createApp(owner, { name: "Alerts" }, options);
   const app = await apps.find("alerts", options);

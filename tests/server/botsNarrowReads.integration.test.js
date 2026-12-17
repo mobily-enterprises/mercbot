@@ -3,18 +3,21 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { registerRoutes as registerComputerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
 import { registerRoutes as registerFileRoutes } from "../../packages/files/src/server/registerRoutes.js";
+import { buildRoomTools } from "../../packages/bots/src/server/roomTools.js";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
+import { newPeople } from "../support/homes.mjs";
 import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Reads that ask the database for the rows they use, against the disposable test database: a chat's computer reads
 // that chat's row, not every chat of the home; a bot asking another by name reads that bot; and the
-// home's Files page reads the home's bots alone. Each answers as before; its cost is counted as the rows the database
+// home's Files page reads the home's bots alone; a bot's start_room and invite_bot read the bots and people they name. Each answers as before; its cost is counted as the rows the database
 // sends back (a page of n rows reads n + 1, to know whether there are more). The group chats' and the notebook's reads
 // went with their tables (D-112).
 
-/** A home of its own the test person owns, their request's options in it, and a way to add bots to it. */
+/** A home of its own the test person owns, their request's options in it, and ways to add bots and members to it. */
 async function setup(context) {
   const knex = await connectTestDatabase();
   const userId = String((await knex("users").orderBy("id").first("id")).id);
@@ -23,10 +26,12 @@ async function setup(context) {
     .returning("id");
   const homeId = String(home.id);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: userId, role_sid: "owner", status: "active" });
+  const people = [];
   context.after(async () => {
     await knex("conversations").where({ workspace_id: homeId }).del();
     await knex("bots").where({ workspace_id: homeId }).del();
     await knex("workspace_memberships").where({ workspace_id: homeId }).del();
+    await knex("users").whereIn("id", people).del();
     await knex("workspaces").where({ id: homeId }).del();
     await knex.destroy();
   });
@@ -42,7 +47,14 @@ async function setup(context) {
     await knex("chat_bots").insert(chats.map((id) => ({ workspace_id: homeId, conversation_id: id, bot_id: member.id, position: 0 })));
     return chats;
   };
-  return { knex, records, options: memberOptions({ userId, homeId }), bot, chatsWith };
+  /** People of the test's own (newPeople), active members of the home: their ids. */
+  const members = async (names) => {
+    const ids = await newPeople({ knex }, names);
+    people.push(...ids);
+    await knex("workspace_memberships").insert(ids.map((id) => ({ workspace_id: homeId, user_id: id, role_sid: "member", status: "active" })));
+    return ids;
+  };
+  return { knex, records, options: memberOptions({ userId, homeId }), bot, chatsWith, members, homeId, userId };
 }
 
 /** A route registered by `register`, called as a request in the home with `options`: its answer. */
@@ -112,4 +124,40 @@ test("the home's Files page lists the home's bots alone, with how they look, in 
   const statements = await queriesDuring(knex, async () => (answer = await homeBots({})));
   assert.deepEqual(answer.body, { bots: made.map((row) => ({ id: String(row.id), name: row.name, color: row.color, shape: row.shape })) });
   assert.equal(statements, 1, "the bots, without their chats, seats or previews");
+});
+
+test("start_room and invite_bot find the bots and people they name, in any case, reading those alone", async (context) => {
+  const { knex, records, options, bot, members, homeId, userId } = await setup(context);
+  // A home of 33 bots and 32 people: the person, Cleo and 30 others.
+  for (let index = 0; index < 30; index += 1) await bot({ name: `Filler ${index}` });
+  const whiskers = await bot({ name: "Whiskers" });
+  const builder = await bot({ name: "Builder" });
+  await bot({ name: "Gardener" });
+  const people = await members(["Cleo", ...Array.from({ length: 30 }, (_, index) => `Person ${index}`)]);
+  const chat = await seedChat(knex, { homeId, kind: "private", title: "Plans", people: [userId], bots: [whiskers.id] });
+  const seat = { id: String(whiskers.id), name: "Whiskers", user_id: userId, chat_id: chat.id, chat_bot_id: chat.chatBotIds.get(String(whiskers.id)), chat: { id: chat.id, kind: "private" } };
+  const asked = [];
+  const tools = buildRoomTools({ records, seat, call: options, attempt: async (actionId, args) => (asked.push([actionId, args]), { status: "waiting_for_approval" }) });
+  /** The rows `work`'s reads of the bots, the memberships and the people send back. */
+  const reads = async (work) => {
+    const counts = {};
+    counts.bots = await rowsFrom(knex, "bots", async () => {
+      counts.workspace_memberships = await rowsFrom(knex, "workspace_memberships", async () => {
+        counts.users = await rowsFrom(knex, "users", work);
+      });
+    });
+    return counts;
+  };
+
+  const started = await reads(() => tools.startRoom.execute({ title: "Garden", bots: ["  bUILDER "], people: ["cLEO"], brief: "Plan the beds." }));
+  const { bots, people: named } = asked.at(-1)[1];
+  assert.deepEqual([bots, named.map((person) => person.id)], [[{ id: String(whiskers.id), name: "Whiskers" }, { id: String(builder.id), name: "Builder" }], [userId, people[0]]]);
+  assert.equal(named[1].name, "Cleo");
+  // The bot named; Cleo's membership, read with her name; and the person's own name, for the card.
+  assert.deepEqual(started, { bots: 1, workspace_memberships: 1, users: 2 }, "the bot and person named, not the home's 33 bots and 32 people");
+
+  const invited = await reads(() => tools.inviteBot.execute({ bot: "gARDENER" }));
+  assert.deepEqual(asked.at(-1), ["invite_bot", { bot: { id: String((await knex("bots").where({ workspace_id: homeId, name: "Gardener" }).first("id")).id), name: "Gardener" }, reads: "whole" }]);
+  // The bot named, and the chat's own bots (Whiskers), whether it's already here.
+  assert.equal(invited.bots, 2, "the bot named and the chat's one, not the home's 33");
 });

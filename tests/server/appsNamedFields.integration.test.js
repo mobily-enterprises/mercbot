@@ -74,7 +74,7 @@ test("an app's AI work for its Logic tab is read without its prompt", async (con
     workspace_id: home.workspaceId, app_id: appId, bot_id: bot.id, kind: "ai_batch", title: "Tidy the notes", prompt: UNNEEDED, status: "queued",
     steps: JSON.stringify([{ done: true }, { done: false }])
   }).returning(["id", "created_at"]);
-  const scriptAi = createScriptAi({ resources: home.handles, systemContext: () => home.systemContext, registry: null, homeBots: null });
+  const scriptAi = createScriptAi({ resources: home.handles, systemContext: () => home.systemContext, registry: null, directory: null });
   const { answer, rows } = await rowsDuring(knex, () => scriptAi.listFor(appId, home.options));
   assert.deepEqual(answer, [{
     id: String(job.id), kind: "ai_batch", title: "Tidy the notes", status: "queued", done: 1, total: 2, error: null,

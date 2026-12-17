@@ -56,7 +56,7 @@ async function homeWithLayers(context, cleanup, slug, refused, provider) {
   };
   /** The scripts' runner over the same gate, as a screen's layer part asks it (layerParts.js), outside any run. */
   const scriptsOf = () => {
-    const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate: failing, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => provider, layerSchedule: schedule });
+    const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate: failing, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => provider, layerSchedule: schedule });
     cleanup.after(() => scripts.close());
     return scripts;
   };

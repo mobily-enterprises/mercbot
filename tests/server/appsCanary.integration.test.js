@@ -78,7 +78,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   const { knex, userId, workspaceId, options } = home;
   const asked = standIns(context);
   const store = fileStoreIn(await tempFolder(cleanup, "mb-canary-"));
-  const ottoId = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+  const ottoId = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC", is_main: true }).returning("id"))[0].id);
 
   // The home's Gmail, as integrations gives it: one account, connected.
   const integrations = {
@@ -110,8 +110,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
     }
   });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
-  const homeBots = async () => [{ id: ottoId, name: "Otto", main: true, archived: false }];
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => layer, homeBots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => layer, directory: records.directory });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
   cleanup.after(() => scripts.close());
 

@@ -99,7 +99,7 @@ test("syncs of one calendar at the same moment make each Google event once", asy
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
   // Two servers' script runners.
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: SECRET });
-  const runner = () => createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google });
+  const runner = () => createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, connected: () => google });
   scripts = runner();
   const other = runner();
   cleanup.after(() => { scripts.close(); other.close(); });

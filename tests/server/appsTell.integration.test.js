@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -20,18 +20,17 @@ async function setup(context) {
     members: async () => [String(home.userId), "8"],
     tellPerson: async (_call, message) => (told.push(message), "500")
   };
-  const bot = async (name) => String((await home.knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color: "#1E86FC" }).returning("id"))[0].id);
-  const [otto, coach] = [await bot("Otto"), await bot("Coach")];
-  const faces = [{ id: otto, name: "Otto", main: true, archived: false }, { id: coach, name: "Coach", main: false, archived: false }];
+  const bot = async (name, extra = {}) => String((await home.knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color: "#1E86FC", ...extra }).returning("id"))[0].id);
+  const [otto, coach] = [await bot("Otto", { is_main: true }), await bot("Coach")];
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => faces, connected: () => bots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), directory: botDirectoryOf(home.knex).directory, connected: () => bots });
   cleanup.after(() => scripts.close());
   const app = await apps.createApp(owner, { name: "Learn" }, home.options);
   await home.knex("apps").where({ id: app.id }).update({ bot_id: coach });
   const ctx = { ...home.ctx(owner), via: { kind: "script", appId: app.id, script: "x" } };
   const code = async (work) => (await work.catch((error) => error)).code;
-  return { home, owner, told, scripts, apps, app, ctx, code, coach, otto, faces };
+  return { home, owner, told, scripts, apps, app, ctx, code, coach, otto };
 }
 
 test("a job's chat.tell messages a person of the home in their own chat with the app's bot", async (context) => {
@@ -88,10 +87,10 @@ test("chat.tell outside a person's own run", async (context) => {
 });
 
 test("chat.tell without the app's own bot", async (context) => {
-  const { home, told, scripts, app, ctx, code, coach, otto, faces } = await setup(context);
+  const { home, told, scripts, app, ctx, code, coach, otto } = await setup(context);
   const tell = (text) => scripts.sending.tellFromRun(ctx, app.id, ["8", text]);
   await context.test("it speaks as the home's main bot when the app's own is archived or it has none", async () => {
-    faces[1] = { ...faces[1], archived: true };
+    await home.knex("bots").where({ id: coach }).update({ archived_at: new Date() });
     await tell("Coach is archived");
     await home.knex("apps").where({ id: app.id }).update({ bot_id: null });
     await tell("No bot of its own");
@@ -99,7 +98,7 @@ test("chat.tell without the app's own bot", async (context) => {
     assert.notEqual(otto, coach);
   });
   await context.test("it is refused with no bot to say it", async () => {
-    faces.length = 0;
+    await home.knex("bots").where({ id: otto }).update({ archived_at: new Date() });
     assert.equal(await code(tell("Nobody to say it")), "apps_bot_missing");
     assert.equal(told.length, 2);
   });

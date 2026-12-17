@@ -327,6 +327,8 @@ async function checkedToSave({ checkScript, runTests }, input, tables, { created
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {import("./types.js").ScriptPool} [dependencies.pool]
  * @param {import("./types.js").WebAccess} [dependencies.web] The addresses scripts may call (tests pass their own).
+ * @param {{ findBot: Function, liveMainBot: Function, botNamed: Function, homeBotFaces: Function }} [dependencies.directory]
+ *   the bots' directory (records.directory): the app's bot (appBots.js appBotOf), and the bots a script's `ai` names
  * @param {() => ({ available: () => boolean, run: Function } | null)} dependencies.computer the files feature's programs
  *   for `computer.run` (D-146), read at call time (null before it plugs in: refused as on a server without a sandbox)
  * @param {ReturnType<typeof createHomeZone>} [dependencies.homeZone] the home's time zone, which a script's `today()` is
@@ -341,7 +343,7 @@ export function createScripts({
   apps,
   env,
   connected,
-  homeBots,
+  directory,
   roleOf,
   pool = createScriptPool(),
   web = createWebAccess({ resources, env }),
@@ -354,10 +356,10 @@ export function createScripts({
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
   const layers = createScriptLayers({ connectedApps, webhooks, schedule: layerSchedule, homeZone });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
-  const aiWork = createScriptAi({ resources, systemContext, registry, homeBots });
+  const aiWork = createScriptAi({ resources, systemContext, registry, directory });
   const documents = createScriptDocs({ gate, homeZone });
-  const programs = createScriptComputer({ resources, gate, homeBots, computer });
-  const sending = createAppSending({ resources, connected, homeBots, homeZone });
+  const programs = createScriptComputer({ resources, gate, directory, computer });
+  const sending = createAppSending({ resources, connected, directory, homeZone });
   // The person a job saved or switched on runs as for connected apps (D-136): the call's, never anything sent.
   const personOf = (options) => resolveAuditActorId(options?.context) ?? null;
   const ready = quickjsOnce();
@@ -703,9 +705,11 @@ export function createScripts({
    * practice copy, as execute() says.
    */
   async function runNamed(kind, appId, key, input, via, reach, options, out = null) {
-    // A draft's preview runs the draft's script (D-139); the live app, the live one.
-    const rows = await remembered(reach?.memo, `script:${appId}:${key}`, () => appScripts.queryAll({ filters: { appId, key: String(key) } }, passedOn(options)));
-    const [row] = reach?.practice ? asDrafted(rows) : rows.filter((entry) => !entry.draft);
+    // A draft's preview runs the draft's script (D-139), over the live one; the live app, the live one alone, read so.
+    const drafted = Boolean(reach?.practice);
+    const filters = { appId, key: String(key), ...(drafted ? {} : { draft: false }) };
+    const rows = await remembered(reach?.memo, `script:${appId}:${key}:${drafted}`, () => appScripts.queryAll({ filters }, passedOn(options)));
+    const [row] = drafted ? asDrafted(rows) : rows;
     if (!row || row.kind !== kind) {
       throw new GateError(409, `This app has no ${kind} script "${key}".`, { code: "apps_script_kind_missing", params: { kind, key } });
     }
@@ -794,9 +798,10 @@ export function createScripts({
    * whenever one of them does (formula environments are cached by it).
    */
   const functionRows = async (appId, options, draft = false) => {
-    const rows = await appScripts.queryAll({ filters: { appId, kind: "function", enabled: true }, sort: ["key"] }, passedOn(options));
-    // The draft's screens call the draft's functions (D-139), the live app's the live ones.
-    return draft ? asDrafted(rows) : rows.filter((row) => !row.draft);
+    // The draft's screens call the draft's functions (D-139), over the live ones; the live app's the live ones alone, read so.
+    const filters = { appId, kind: "function", enabled: true, ...(draft ? {} : { draft: false }) };
+    const rows = await appScripts.queryAll({ filters, sort: ["key"] }, passedOn(options));
+    return draft ? asDrafted(rows) : rows;
   };
   async function functionsFor(appId, options, { draft = false } = {}) {
     const rows = await functionRows(appId, options, draft);

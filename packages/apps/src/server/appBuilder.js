@@ -4,7 +4,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
  * The home's Builder (D-35), as the apps answer it: `builder(options)` → `{ id, name, color }`.
  * @param {object} dependencies
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.appSettings the home's apps settings
- * @param {{ directory: { findBot: Function, homeBotFaces: Function, ensureMainBot: Function }, chats: { everyoneIn: Function } }}
+ * @param {{ directory: { findBot: Function, liveMainBot: Function, ensureMainBot: Function }, chats: { everyoneIn: Function } }}
  *   dependencies.records mercbot.bots.records
  * @param {import("@local/notices/server/types").Notices} dependencies.notices the home's people hear of a main bot made
  */
@@ -21,7 +21,7 @@ export function createBuilderOf({ appSettings, records, notices }) {
     const settings = read ?? (await appSettings.query({ page: { size: 1 } }, passedOn(options))).records[0];
     const chosen = settings?.builderBotId ? await records.directory.findBot(String(settings.builderBotId), passedOn(options)) : null;
     if (chosen) return { id: String(chosen.id), name: chosen.name, color: chosen.color };
-    const main = (await records.directory.homeBotFaces(passedOn(options))).find((bot) => bot.main && !bot.archived);
+    const main = await records.directory.liveMainBot(passedOn(options));
     if (main) return { id: main.id, name: main.name, color: main.color };
     const { made, ...mainBot } = await records.directory.ensureMainBot(passedOn(options));
     if (made) {

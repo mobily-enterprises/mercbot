@@ -85,7 +85,7 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "calendar layer test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   const schedule = createLayerSchedule({ resources, gate, registry, connected: () => google, systemContext, homeZone: createHomeZone({ resources }), webhooks });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google, webhooks, layerSchedule: schedule });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, connected: () => google, webhooks, layerSchedule: schedule });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const events = catalog("events");
