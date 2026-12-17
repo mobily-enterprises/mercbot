@@ -102,8 +102,9 @@ home, with every change audited and nothing ever deleted (D-35).
   url (http or https), longtext (up to 20,000 characters), datetime (an ISO moment) and file and
   image (below). A link takes an indexed text slot as it's made (`fieldStorage` in `anyapi.js`, for a new table and an
   added field alike), so filtering by it is indexed. Five to a table, removed ones included; a sixth is refused
-  (`apps_table_slots_full`). AnyAPI keeps a stored field's slot, so a link made before links were indexed stays in a
-  plain slot. A link may be `unique`: one live record at most per target, kept by the database as a unique field is
+  (`apps_table_slots_full`). AnyAPI refuses to declare indexed a field stored in a plain slot, so a link made before
+  links were indexed was moved into an indexed slot, its values kept, by the record store's own `moveAnyApiFieldSlot`
+  (migration `20270207120000_links_in_indexed_slots.cjs`, which fails naming any field it can't move). A link may be `unique`: one live record at most per target, kept by the database as a unique field is
   (below; 409 `apps_link_unique_taken`), and reported for an import's rows once among them and against the table, in
   one read per such field (`uniqueTakenIn`), which makes its table a one-to-one extension. In filters, `"x" in tags` is one `jsonb_exists`
   (only for a list field: `"x" in` a text is no database query), and an empty field, `""` to formulas and null in

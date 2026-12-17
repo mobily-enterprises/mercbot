@@ -87,9 +87,9 @@ export function uniqueViolationOf(error) {
 /**
  * A stored field as AnyAPI declares it, whether its table is made or the field added to it (`table`, with its fields, for
  * a unique one's declaration). A link takes one of the indexed slots, so a filter on it (related records, a screen's
- * `contact == params.id`) reads only the rows it finds (D-130). AnyAPI chooses a field's slot once, when the field is
- * made, and keeps it: a link made before links were indexed keeps its plain slot for good, and is filtered by reading its
- * table's rows.
+ * `contact == params.id`) reads only the rows it finds (D-130). AnyAPI chooses a field's slot when the field is made,
+ * and refuses to declare indexed a field stored in a plain slot: the links made before links were indexed were moved
+ * into indexed slots by the record store (migration 20270207120000_links_in_indexed_slots.cjs).
  */
 export const fieldStorage = (field, table) => {
   const unique = uniqueDeclaration(field, table);

@@ -5218,10 +5218,15 @@ small and complete; more catalog families and mini apps come in phase 2, and per
   visitor's read `visitor`.
 - **Links are indexed from the moment they're made**: a link field takes one of AnyAPI's indexed text slots, which has
   its own database index, so a filter on a link (related records, the one-to-one check, a screen's `contact ==
-  params.id`) reads only the rows it finds. AnyAPI picks a field's slot once, when the field is made, and keeps it
-  (`indexed` changes nothing for a stored field), so there's no adding an index later:
-  - a link made before this keeps its plain slot for good and is filtered by reading its table's rows (a limitation
-    of AnyAPI, accepted by the owner);
+  params.id`) reads only the rows it finds. AnyAPI picks a field's slot when the field is made, and refuses to declare
+  a stored field indexed while it sits in a plain slot:
+  - a link made before this is moved into an indexed slot, its values kept, by the record store itself
+    (`moveAnyApiFieldSlot`, from the migration `20270207120000_links_in_indexed_slots.cjs`), in each home and each
+    draft's practice copy, a personal table's owner too. *Amended 2026-12-17, the owner, after json-rest-api 3.5 began
+    refusing such a declaration and homes with an old link could no longer build their apps: json-rest-api, which owns
+    the slots, moves them once, with no workaround in Mercbot. A field the record store refuses to move (no free indexed
+    text slot in its table, or a value longer than 255 characters) fails the migration, naming its home, table and
+    field: its home's apps can't be built until it moves.* (Before, such a link kept its plain slot for good.)
   - a table holds at most five links (the shared table's five indexed text slots), removed ones included, and a sixth
     is refused (`apps_table_slots_full`, "no room for another link").
 - **One-to-one links**: a link field may be `unique`, at most one live record per target, which makes its table a

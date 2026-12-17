@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
-import { AnyapiRegistry } from "@jskit-ai/resource-runtime/server/anyapi";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
+import migration from "../../migrations/20270207120000_links_in_indexed_slots.cjs";
 import { celSchema } from "../../packages/apps/src/shared/formulas.js";
 import { compileWhere, planToIds } from "../../packages/apps/src/shared/where.js";
 
@@ -248,23 +247,32 @@ test("a link is made in an indexed slot, five to a table, and a sixth is refused
   await registry.addField(person, "wide", { key: "notes", type: "text" }, options);
 });
 
-// AnyAPI keeps a stored field's slot when its indexed declaration changes: a link made before links were indexed keeps
-// its plain slot and its values, and declaring it indexed never asks for a migration.
-test("a link stored in a plain slot keeps it, and its values, once links are declared indexed", async (context) => {
-  // A connection of its own: AnyAPI's registry runs its own transactions.
-  const knex = await connectTestDatabase();
-  const anyapi = new AnyapiRegistry({ knex });
-  const tenant = `ws:keep-${Date.now()}`;
-  context.after(async () => {
-    await knex("any_records").where({ tenant_id: tenant }).del();
-    await knex("any_resource_configs").where({ tenant_id: tenant }).del();
-    await knex.destroy();
-  });
-  const before = await anyapi.registerResource({ tenant, resource: "t_old", schema: { f_link: { type: "string", nullable: true } } });
-  const slot = before.fields.f_link.slot;
-  assert.match(slot, /^string_\d+$/u);
-  await knex("any_records").insert({ tenant_id: tenant, resource: "t_old", logical_id: "1", [slot]: "42" });
-  const after = await anyapi.registerResource({ tenant, resource: "t_old", schema: { f_link: { type: "string", nullable: true, indexed: true } } });
-  assert.equal(after.fields.f_link.slot, slot, "the same slot");
-  assert.equal((await knex("any_records").where({ tenant_id: tenant }).first(slot))[slot], "42");
+// A link made before links were indexed (D-130, amended 2026-12-17) stays in AnyAPI's plain slot, which AnyAPI refuses
+// to declare indexed, so its home's apps can't be built; the migration moves it into an indexed slot, its values kept,
+// and the home's apps build again, filtering by it through the indexed slot.
+test("a link made before links were indexed is moved to an indexed slot by the migration, and its home's apps build", async (context) => {
+  const { home, knex, gate, ctx, contacts, registry, person, options, workspaceId } = await setup(context);
+  const ana = await gate.create(ctx, "contacts", { name: "Ana" });
+  const ben = await gate.create(ctx, "contacts", { name: "Ben" });
+  const deals = await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text" }, { key: "contact", type: "text" }] }, options);
+  await gate.create(ctx, "deals", { title: "First", contact: ana.id });
+  await gate.create(ctx, "deals", { title: "Second", contact: ben.id });
+  // The registry's rows of a link made before links were indexed; AnyAPI's are the text field's, a plain slot.
+  const contact = deals.fields.find((field) => field.key === "contact");
+  await knex("app_fields").where({ id: contact.id }).update({ type: "link", options: { target: contacts.id } });
+  home.apps.anyapi.drop(workspaceId);
+  const parts = appsParts(home, { context });
+  await assert.rejects(parts.gate.read(ctx, "deals"), /is stored in an unindexed slot, so it cannot add indexed/u, "the home's apps can't be built");
+
+  await migration.up(knex);
+  const slot = (await knex("any_field_configs as f")
+    .join("any_resource_configs as r", "r.id", "f.resource_config_id")
+    .where({ "r.tenant_id": `ws:${workspaceId}`, "r.resource": deals.id, "f.field_name": contact.id })
+    .first("f.slot_column")).slot_column;
+  assert.match(slot, /^indexed_string_\d+$/u);
+  const table = (await parts.registry.loadTables(options)).find((each) => each.key === "deals");
+  const keyToId = new Map(table.fields.map((field) => [field.key, field.id]));
+  const where = { plan: planToIds(compileWhere({ ...celSchema(table), state: {}, params: { id: "string" } }, "=contact == params.id"), keyToId), variables: { state: {}, params: { id: "string" } }, values: { state: {}, params: { id: ben.id } } };
+  const read = await parts.gate.read(ctx, "deals", { where });
+  assert.deepEqual(read.records.map((record) => [record[keyToId.get("title")], record[keyToId.get("contact")]]), [["Second", { id: ben.id, label: "Ben", missing: false, obsolete: false }]]);
 });

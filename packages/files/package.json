@@ -22,7 +22,7 @@
     "@jskit-ai/database-runtime": "0.1.320",
     "@jskit-ai/kernel": "0.2.58",
     "@jskit-ai/resource-core": "0.1.249",
-    "@jskit-ai/resource-runtime": "0.2.90",
+    "@jskit-ai/resource-runtime": "0.2.91",
     "@local/account": "0.1.0",
     "@local/notices": "0.1.0",
     "aws4fetch": "1.0.20",
