@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { seedChat } from "../support/chatFixtures.mjs";
-import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { botsOf, homeOfPeople, startChatTurns, vaultHolding } from "../support/botDoubles.mjs";
 
 // D-263: a Vault value a bot read never shows in what it posts. Every card and line a turn posts passes one place
 // (botReplies.js), where the values the turn opened, once, are blanked out of their words: the reply, a question card
@@ -10,11 +10,11 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 
 const VALUE = "Zebra-Quartz-77";
 
-/** Pat's bot in Pat's direct chat, over a Vault whose values `openSecrets` gives; its reply asks a question and drafts. */
-async function setup(context, openSecrets) {
+/** Pat's bot in Pat's direct chat, over a Vault holding the values `values` gives; its reply asks a question and drafts. */
+async function setup(context, values) {
   const kit = await startChatTurns(context, {
     checkClaims: null,
-    account: { openSecrets },
+    account: { vaultBlanker: vaultHolding(values) },
     reply: async (_bot, _history, tools) => {
       await tools.askWithOptions.execute({ question: `Use ${VALUE} for the bank?`, options: [VALUE, "Another one"] });
       await tools.showDraft.execute({ to: "sam@example.com", subject: `Wi-Fi ${VALUE}`, text: `Hi Sam,\n\nIt's ${VALUE}.\n\nPat` });

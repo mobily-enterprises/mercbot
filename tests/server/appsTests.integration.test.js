@@ -7,6 +7,7 @@ import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // An app's own tests (D-175), replayed on the test database: each on a practice copy of its own that no other test and
@@ -90,6 +91,27 @@ test("a failing expectation comes back in words: the test, its step, what was ex
   ]);
   const notice = await capability.appTests.run(ctx, { slug: "pantry", tests: [{ name: "Wrong notice", steps: [{ press: "Add (Enter)", typed: "milk", expect: { notify: "Added bread" } }] }] });
   assert.equal(notice.results[0].why, 'Test "Wrong notice", step 1: expected the notice "Added bread"; it said "Added milk".');
+});
+
+// What a run reads that its tests don't change is read once for the run: who runs them (their role in the home, which
+// every read and save of a private table asks) and the rules a save runs (the app's scripts). Twice the tests then read
+// them no more often.
+test("a run reads the person's role and the saves' rules once, however many tests it runs", async (context) => {
+  const { capability, ctx, knex } = await pantryHome(context, "tests-read-once");
+  const reads = async (tests) => {
+    const counts = {};
+    for (const [name, matching] of [["role", /from "workspace_memberships"/u], ["rules", /from "app_scripts"/u]]) {
+      counts[name] = await queriesDuring(knex, async () => {
+        const outcome = await capability.appTests.run(ctx, { slug: "pantry", tests });
+        assert.equal(outcome.passed, true, JSON.stringify(outcome.results));
+      }, { matching });
+    }
+    return counts;
+  };
+  const two = await reads([tickTest, addTest]);
+  const four = await reads([tickTest, addTest, tickTest, addTest]);
+  assert.ok(two.role >= 1 && two.rules >= 1, JSON.stringify(two));
+  assert.deepEqual(four, two);
 });
 
 test("two tests don't see each other's changes, and nothing real changes: not the records, the audit trail or the draft's own practice copy", async (context) => {

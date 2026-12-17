@@ -19,6 +19,7 @@ import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
 import { SHOWN_RECORDS, checkboxUndo, fromScript, pickedAnswer, scriptAnswer, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
+import { stateHolds, stateStart, stateType, wordsOf } from "../shared/screenState.js";
 import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, limitProblem, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
@@ -32,7 +33,6 @@ import { GateError, cleanValueOf } from "./validate.js";
 // removed field fails closed (no records, a note) instead of showing too much.
 const DATA_STEPS = new Set(["create", "update", "markObsolete"]);
 const PAGE_SIZE = 100;
-const STATE_DEFAULTS = { string: "", double: 0, bool: false };
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/u;
 // A step refused on a row a script or a totals query worked out (scriptRowRefusal), in the person's words.
 const WORKED_OUT_ROW = "That row is worked out, not a record of its own, so this button can't change it: ask the Builder to fix the button.";
@@ -252,7 +252,9 @@ function scriptEffects(result, screens) {
  */
 function reachOf(ctx) {
   const own = ctx.visitor ? { visitor: ctx.visitor, access: ctx.access } : ctx.practice ? { practice: ctx.practice } : null;
-  return ctx.chatReaders ? { ...own, chatReaders: ctx.chatReaders } : own;
+  const read = ctx.chatReaders ? { ...own, chatReaders: ctx.chatReaders } : own;
+  // What its operation reads once (operationMemo.js: an app's test run) is read once for its scripts too.
+  return ctx.memo ? { ...read, memo: ctx.memo } : read;
 }
 
 // A visitor's page reads `visitor`; a member's reads `me`, who they are in the home.
@@ -424,21 +426,12 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     return { ...loaded, functions, practice };
   }
 
-  /** Page values come from the browser; only declared ones, of the declared type, are used. */
+  /** Page values come from the browser; only declared ones, of the declared type, are used (a list of texts, a list's). */
   function pageValues(screen, state, params) {
-    const types = Object.fromEntries(
-      Object.entries(screen.state || {}).map(([name, def]) => [name, def.type in STATE_DEFAULTS ? def.type : "string"])
+    const types = Object.fromEntries(Object.entries(screen.state || {}).map(([name, def]) => [name, stateType(def)]));
+    const cleanState = Object.fromEntries(
+      Object.entries(screen.state || {}).map(([name, def]) => [name, stateHolds(def, state?.[name]) ? state[name] : stateStart(def)])
     );
-    const cleanState = Object.fromEntries(Object.entries(types).map(([name, type]) => {
-      const value = state?.[name];
-      const ok =
-        type === "string"
-          ? typeof value === "string"
-          : type === "double"
-            ? typeof value === "number" && Number.isFinite(value)
-            : typeof value === "boolean";
-      return [name, ok ? value : (screen.state[name].default ?? STATE_DEFAULTS[type])];
-    }));
     const cleanParams = Object.fromEntries(Object.keys(screen.params || {}).map((name) => [name, String(params?.[name] ?? "")]));
     return {
       variables: { state: types, params: Object.fromEntries(Object.keys(cleanParams).map((name) => [name, "string"])) },
@@ -838,7 +831,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       }
       const step = running[index++];
       if (kind === "go") {
-        const goParams = Object.entries(step.go.params || {}).map(([key, value]) => [key, String(evaluate(value) ?? "")]);
+        const goParams = Object.entries(step.go.params || {}).map(([key, value]) => [key, String(wordsOf(evaluate(value)) ?? "")]);
         effects.push({ go: { screen: step.go.screen, params: Object.fromEntries(goParams) } });
       } else if (kind === "notify") {
         effects.push({ notify: String(evaluate(step.notify) ?? "") });
@@ -852,7 +845,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         const declared = screen.state?.[step.set?.state];
         if (declared) {
           const raw = plainValue(evaluate(step.set.value));
-          const value = declared.type === "double" ? Number(raw) || 0 : declared.type === "bool" ? Boolean(raw) : String(raw ?? "");
+          const value = declared.type === "double" ? Number(raw) || 0 : declared.type === "bool" ? Boolean(raw)
+            : declared.type === "list" ? (Array.isArray(raw) ? raw.map(String) : []) : String(raw ?? "");
           effects.push({ set: { state: step.set.state, value } });
         }
       } else if (kind === "runScript") {

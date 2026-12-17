@@ -4,7 +4,7 @@ import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 import { previewOf } from "../../packages/bots/src/server/botRows.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildVaultTools } from "../../packages/bots/src/server/vaultTools.js";
-import { turnDoubles } from "../support/botDoubles.mjs";
+import { turnDoubles, vaultHolding } from "../support/botDoubles.mjs";
 
 // The home's Vault as a bot has it (D-263): vault_list names what's saved, never a hidden value, searched by the server;
 // vault_card posts one card per item, or asks for one the Vault hasn't got.
@@ -113,7 +113,7 @@ test("a Vault whose database doesn't answer tells the bot it couldn't be read no
 // don't send it back for a card it didn't show.
 test("a Vault card a reply shows is the card below it", async () => {
   const seat = { id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "15", chat: { id: "14", kind: "public" } };
-  const account = { openLogins: async () => [], openSecrets: async () => [], vaultItem: async (id) => ITEMS.find((item) => item.id === id) ?? null };
+  const account = { openLogins: async () => [], vaultBlanker: vaultHolding([]), vaultItem: async (id) => ITEMS.find((item) => item.id === id) ?? null };
   const run = buildTools(turnDoubles({ computer: null, account, seat }));
   assert.equal(run.showsCard(), false);
   await run.tools.vaultCard.execute({ item: "3" });

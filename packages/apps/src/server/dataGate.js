@@ -140,7 +140,7 @@ async function broughtBack({ beforeSave, checkLinks, checkPeople, guard }, ctx, 
  * it changed is added to `practice.changes` for the call to report.
  * @param {object} dependencies
  * @param {{ auditEvents: import("@jskit-ai/resource-runtime/server/types").ResourceHandle }} dependencies.resources
- * @param {{ nextActor: (afterId: string | null, options: object) => Promise<object | null>,
+ * @param {{ latestActors: (actorIds: string[], options: object) => Promise<object[]>,
  *   recordMaker: (tableId: string, id: string, options: object) => Promise<{ query: object }> }} dependencies.repository
  * @param {import("./types.js").Anyapi} dependencies.anyapi
  * @param {import("./types.js").Registry} dependencies.registry

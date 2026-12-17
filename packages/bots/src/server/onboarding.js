@@ -11,6 +11,7 @@ import { writeFirstQuestion, writeGreeting } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { GENERAL } from "./templates.js";
+import { defaultGreeting } from "../shared/templateBody.js";
 import { MAIN_BOT } from "./mainBot.js";
 import { DEFAULT_TONE, TONES, TONE_LABELS, mayChangeTone } from "@local/homes/tones";
 import { STARTER_APP_BOTS } from "@local/apps/server/starterApps";
@@ -304,7 +305,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
   async function templateGreeting(bot, firstName, options) {
     const template = await templateOf(bot, records.homeTemplates, options);
     if (!template || (template.source === "library" && template.slug === GENERAL.slug)) return "";
-    const words = template.greeting || `Hi {firstName}, I'm ${bot.name}. ${template.description}`;
+    const words = template.greeting || defaultGreeting(bot.name, template.description);
     return greetingWith({ ...template, greeting: words }, bot.name, firstName === "there" ? "" : firstName);
   }
 

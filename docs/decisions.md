@@ -3085,6 +3085,15 @@ review's 3.2.2).
 
 ## D-98 — Every bot is a template plus its own additions; a template's tag replaces the label (2026-11-20)
 
+*Amended 2026-12-16 (the owner): a bot added from a template a link opens is held to a home template's rules, as a
+drafted one is (`checkedDraft`). Adding from a link once kept whatever the link carried, unchecked, as a home template:
+no skills, instructions past 8,000 characters, a greeting without `{firstName}` or notes kept in a file (D-305). Now
+`sharedTemplateProblems` checks it first (its tag and description are made fit, as adding makes them; a link with no
+greeting gets the default one, "Hi {firstName}, I'm <name>. <description>", which its home template keeps): one that
+fails is refused (422 `bots_template_link_invalid`) with each reason in plain words and "Ask the person who shared it
+to update it.", and nothing is added. Whatever keeps such templates may hold them to the same rules, with the same
+sentences, before they are shared.*
+
 *Amended by D-112 (2026-11-22): what a bot learns that lasts is no longer a memory or a home notebook note, which are
 gone, but its skills, its chat's summary, the corrected-twice offer and, for a template, its "<job> notes" document in
 the chat's folder (/files/chat; since D-305, the bot's own notes); a changed template's line and greeting go to the direct chat with the bot of the person who changed it.*
@@ -10979,7 +10988,7 @@ which is blanked again with the turn's other cards; when the values can't be rea
 `turnSecretsWords.test.js`, seen failing first, which also proves that an approval's action and a reply's transcript
 stay as they are and that a message with no words still posts when the Vault can't be read.*
 
-*Amended 2026-12-16 (the owner's decision, the review): **a bot can only repeat a Vault value its chat was given.**
+*Amended 2026-12-16 (the owner's decision, the review; replaced the same day by the second amendment below): **a bot can only repeat a Vault value its chat was given.**
 Every turn opened every login's password and secret's value in the home's Vault to blank them out of what it posts, so
 a turn's cost grew with the Vault however little its bots used it. Now:*
 - ***What a chat was given is recorded**, per chat and item, by the item's id, never its value (`vault_given_items`,
@@ -11022,6 +11031,50 @@ login filled in mid-turn is blanked at once with no second read; the sign-in too
 seen failing first, and `resilience.integration.test.js` (a real turn blanks a login and a secret its chat was given;
 the secure form gives its chat the login it saves). `vaultChanges.integration.test.js`,
 `vaultHomeKeys.integration.test.js` and `vaultLogins.test.js` now name the chat, as the account does.*
+
+*Amended a second time 2026-12-16 (the owner's decision, replacing the amendment above, one mechanism, not two):
+**every Vault value is blanked again, by fingerprint, and none is opened to blank.** The given-items rule gave up any
+value that reached a chat other than as a given item (pasted by a person, on a page or in an email the bot read); the
+cost it fixed came from opening every value each turn, not from blanking them all. Now:*
+- ***What is kept.** Each login's password and secret's value has a row in `vault_fingerprints` (the account's;
+  `20270203120000_vault_fingerprints.cjs`): its length, a rolling tag and a fingerprint, the tag a polynomial hash mod
+  2^31-1 whose base, and the fingerprint an HMAC-SHA256 whose key, are derived from the home's own Vault key (D-264,
+  HKDF, `vaultKeys.js` `fingerprinter`, `vaultFingerprints.js`); never the value or a plain hash of it, so a copy of the
+  database without the keeper lets no one test guesses against them. The home's key, not a server-wide secret, because
+  D-264 keeps a stolen database and server files from revealing any value where the keeper is kept apart, and a
+  fingerprint under a server secret would let them test guesses at short passwords. Written in the item's transaction
+  when it's added, imported, changed or saved from the secure form.*
+- ***How a post is blanked.** A turn reads the home's fingerprints once (`account.vaultBlanker`, `botTurns.js`
+  `turnSecrets`): two reads whatever the Vault holds (its fingerprints, through `ix_vault_fingerprints_home`, and its
+  items with none yet, through the partial index `ix_vault_items_unfingerprinted`, empty once all are done). Each text
+  is slid over by a window of each distinct length the home's values have; a window's tag is rolled on in a few
+  arithmetic steps, and only a window whose tag is one of the home's has its HMAC computed and compared. The work
+  follows the text's length times the distinct lengths, never the Vault's size: a 20 KB reply takes about 2 ms with one
+  length and 15 ms with ten, computing one HMAC (the match), where one HMAC per window took 132 ms and 1,149 ms. What
+  is blanked (every card and line a turn posts, but an approval's action and the transcript), how ("•••", each place,
+  overlapping places as one), from what length (4 characters), exactly as kept (case and all), and that a reply is held
+  back and cards and lines with words aren't posted when the fingerprints can't be read (the keeper down), are as before.*
+- ***A changed or deleted value.** Its row is retired (`retired_at`), never deleted: the model may hold the value (a
+  chat's history and screenshots keep it) and a deleted login's password may still work at its site, so it stays
+  blanked in every chat for as long as the home; the rows go with the home.*
+- ***Values saved before fingerprints.** A migration can't make them (the home's key is with its keeper). An item whose
+  sealed value isn't the one its fingerprint was made from (`vault_items.fingerprinted_iv`: none yet, or changed by the
+  release before) is fingerprinted the first time its home's posts are blanked, its value opened that once and blanked
+  in that turn; until then nothing is unblanked, and from then on nothing is opened. Chosen over the hourly upkeep,
+  whose capped walk could leave a home without fingerprints for hours, which would need today's full opening meanwhile
+  anyway. The upkeep that seals values again under their home's key keeps the fingerprint (the value is the same).*
+- ***What went.** `vault_given_items`, `giveLogin`, `openSecrets(chatId)`, the retired values kept per chat and their
+  re-seal (`20270203120200_drop_vault_given_items.cjs`, which says why it may take away); the values that table kept
+  for items changed or deleted while it was in use are not carried over. Notes and common knowledge are refused again
+  for any of the home's values.*
+
+*Proved by `vaultBlankingTurns.integration.test.js` (a value pasted into a person's message, read on a web page, read
+in an email, each repeated by the bot and blanked from its reply), `vaultBlanking.integration.test.js` (the same two
+queries and one HMAC at 3 items as at 300; nothing opened to blank; a keyed fingerprint, never the value or its plain
+hash; a changed password's old and new values blanked; a deleted login's blanked; a value saved before fingerprints
+opened once, then never), each seen failing first, `vaultFingerprints.test.js` (the matching's rules) and
+`vaultHomeKeys.integration.test.js` (the reads use the two indexes alone, the same at 20 other items as at 2,000; the
+re-seal keeps a fingerprint). `turnSecretsGiven.test.js` went with the mechanism it proved.*
 
 ## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
 *Builds on D-17 and D-263.*
@@ -12314,8 +12367,8 @@ guidance so that mercbot never makes such an horror."
 - **More than 6 choices is a select** (`MOST_CHOICES`, `packages/apps/src/shared/choices.js`): a new platform part
   `{ "type": "select", "label", "bind": "state.x", "rows", "option", "value"?, "multiple"? }`, Material 3's outlined
   exposed dropdown with its ▾ (`AppSelect.vue`), nothing picked reading "All", `multiple` ticking several kept in the
-  text screen value joined by commas (the list keeps them with `field in state.x.split(",")`), showing the first and
-  "+N". Refused at save: chips over a choice field's totals with more than 6 choices, and more than 6 buttons setting
+  text screen value joined by commas (the list keeps them with `field in state.x.split(",")`; a list since 2026-12-16,
+  below), showing the first and "+N". Refused at save: chips over a choice field's totals with more than 6 choices, and more than 6 buttons setting
   one screen value (`check.js`, `checkButtonWalls`), each naming the select to write; chips over anything else are
   counted when the Builder's save loads the draft's data (`builderTools.js` `chipWalls`: "draft saved, but a screen
   breaks the guide"). The platform itself draws any chips part past 6 rows as that select (`AppChips.vue`, named by a
@@ -12366,6 +12419,28 @@ guidance so that mercbot never makes such an horror."
   has its own save check), a field's removal's new versions (D-149) and narrowed visitor access (D-66), which only take
   away from the live version and must never be blocked. Tests: `tests/server/appsPublishRecheck.integration.test.js`;
   `tests/server/appsTemplatesInstallAll.integration.test.js` publishes every ready-made app.
+- **Amended 2026-12-16 (the owner): a multiple select keeps a list, and every app is changed.** Joined by commas, a
+  choice whose value has a comma in it (a name, "Smith, Jo"; a totals query's key) came back split in two, so
+  `field in state.x.split(",")` missed it. Now a `multiple` select binds a list screen value (`"type": "list"`, a list
+  of texts, `"default": []`; `shared/screenState.js`), the menu's ticks as they are, `[]` for none, still reading
+  "All"; a select picking one keeps its text value. A list query keeps the ticked ones with `field in state.x`, and
+  "All" keeps today's meaning, written by the screen: `size(state.x) == 0 || field in state.x` (CEL's `in` on an empty
+  list matches nothing, and the database reads `in []` as false). Shown as words (a text part, app_try's view) it reads
+  "Cats, Dogs"; a `go` step's parameter gets those words. What reads it: `AppSelect.vue` (keeps the list),
+  `appRuntime.js` (its formulas' type, its start, the values a returned-to screen keeps (D-292), what counts as a
+  filter to clear), `AppNode.vue` (its words), the server's `runtime.js` (`pageValues` takes only a list of texts, a
+  `set` step makes a list), `trial.js` (app_try's state, the select's "picked" words), saved app tests (`state` may
+  give a list of texts) and scripts (a query's or button's `input` gets the list). The save check refuses
+  `state.x.split(",")` on a multiple select's value, saying to write `field in state.x`, and a multiple select bound to
+  a text value. Every app version stored (live, drafts, older ones, views) was rewritten by
+  `migrations/20270204120000_multiple_selects_keep_lists.cjs` (`server/listSelects.js`): the value declared a list,
+  `state.x.split(",")` read as `state.x`, `state.x == ""` as `size(state.x) == 0` (and `!=` as `> 0`), its tests'
+  text for it split; a value read any other way (`"Topics: " + state.x`, a step setting it) is left whole and counted,
+  its select still keeping text joined by commas as before, until the Builder's next save asks for the list. No
+  ready-made template has a multiple select. Filter chips picking a few ids (`state.chosen.split(",")`) are not
+  selects and stay as they are: ids have no commas. Tests: `tests/server/appsSelectLists.test.js`,
+  `tests/server/selectListsMigration.integration.test.js`, `tests/server/appsLinkInPickedList.integration.test.js`,
+  `tests/client/appSelect.vitest.js`, `tests/client/appText.vitest.js`.
 
 ## D-284 — What a request leaves behind: no secrets in the log, a 404 that echoes nothing, no PDF on Mercbot's own address, nothing of the person on the device after sign-out (2026-12-07)
 
@@ -12991,7 +13066,7 @@ Decided:
 - **A bot's notes** (`bot_notes`, `botNotes.js`, `records/notesRepository.js`): one fact a note (3 to 500 characters),
   written with `remember` and dropped with `forget`, straight away, with a status line at most ("Noting something…"),
   never a file or a card. At most 100 a bot, counted under the bot's row lock ("You've noted 100 things already: forget
-  one that no longer matters first."); a note holding one of the Vault's passwords is refused (since D-263's amendment of 2026-12-16, one its chat was given). Both tools are a
+  one that no longer matters first."); a note holding one of the Vault's passwords is refused (any of the home's, D-263 as amended a second time on 2026-12-16). Both tools are a
   person's turn's and a routine's run's, never work another bot asked for.
 - **Where a note counts** (`rowPolicies.js` `ofReadableNote`): a note is the chat it was learned in's. A public room's
   notes are known in every chat of the bot; a private chat's in that chat and in other private chats whose people (now)

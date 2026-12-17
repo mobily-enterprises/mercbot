@@ -194,7 +194,7 @@ test("the Activity filter's people and one person's page read by actor, not the 
 
   // Pat was once called something else; Cy, the rare one, changed two things long ago.
   await seed([{ ...pat, name: "Pat Before" }, cy, cy, ...Array.from({ length: 47 }, (_, index) => (index % 2 ? helper : pat))]);
-  // The people list takes a statement per step of its loose index scan (nextActor): its reads are all of them.
+  // The people list takes two statements, its ids (distinctValues) and their latest entries (latestActors): its reads are all of them.
   const together = (plans) => ({
     plan: plans.map((step) => step.plan),
     rowsRead: plans.reduce((sum, step) => sum + step.rowsRead, 0),

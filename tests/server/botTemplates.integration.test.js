@@ -27,6 +27,9 @@ const visitor = requestContextOptions({});
 // person is Test User 1.
 const PANTRY_DOES = "I plan the week's dinners and write the shopping list, grouped by aisle. Tell me what you need, for example \"plan dinners for this week\", \"what can I make with chicken and rice?\" or \"we're vegetarian on Mondays\".";
 
+// A shared bot's Getting started skill, which a home template needs (D-203).
+const GETTING_STARTED = { name: "Getting started", description: "What to know first.", instructions: "There is no interview. Ask what you need." };
+
 /** The person's direct chat with a bot and its messages, oldest first. */
 async function directOf(person, botId) {
   const chat = await knex("conversations").where({ direct_user_id: person, direct_bot_id: botId }).first();
@@ -102,7 +105,7 @@ test("a template a link opens is found through the templates links open, and add
   const asked = [];
   const linked = {
     slug: "a1b2c3", name: "Pantry", color: "#14C16F", shape: "puff", description: "Plans meals.", creator: "The Mercbot Team",
-    greeting: "", instructions: "Plan the evening meals.", skills: [], routines: [], apps: [], updatedAt: "2026-11-12T10:00:00.000Z"
+    greeting: "", instructions: "Plan the evening meals.", skills: [GETTING_STARTED], routines: [], apps: [], updatedAt: "2026-11-12T10:00:00.000Z"
   };
   const templateLinks = { find: async (code, options) => (asked.push([code, Boolean(options.context)]), code === linked.slug ? linked : null) };
   const kit = await startSurfaces(knex, context, { integrations, templateLinks });
@@ -122,6 +125,46 @@ test("a template a link opens is found through the templates links open, and add
   assert.equal(again.template.tag, "pantry2", "a second one gets a free tag of its own");
   const listed = (await kit.templates.homeTemplates(as("anna"))).templates.filter((entry) => ["pantry", "pantry2"].includes(entry.tag));
   assert.deepEqual(listed.map((entry) => [entry.tag, entry.usedBy]), [["pantry", 1], ["pantry2", 1]]);
+});
+
+// A shared bot is held to a home template's rules when it's added (D-98, amended 2026-12-16): one that isn't good enough
+// is refused, saying why in plain words and to ask whoever shared it, and nothing of it is added.
+test("a link whose bot isn't good enough is refused with why, and nothing is added", async (context) => {
+  const linked = {
+    slug: "d4e5f6", name: "Scribe", color: "#14C16F", shape: "puff", description: "Writes things down.", creator: "Pat",
+    greeting: "", instructions: `Keep a Scribe notes document. ${"Write it all down. ".repeat(500)}`.trim(), skills: [],
+    routines: [], apps: [], updatedAt: "2026-11-12T10:00:00.000Z"
+  };
+  const templateLinks = { find: async (code) => (code === linked.slug ? linked : null) };
+  const kit = await startSurfaces(knex, context, { integrations, templateLinks });
+  const { homeId, anna, as } = await seedHome(knex, context);
+  const before = await Promise.all([knex("bots").where({ workspace_id: homeId }).count({ n: "*" }), knex("home_templates").where({ workspace_id: homeId }).count({ n: "*" })]);
+  await assert.rejects(kit.templates.addFromTemplate("d4e5f6", "Anna", as("anna")), {
+    statusCode: 422,
+    code: "bots_template_link_invalid",
+    message: "Scribe can't be added. Its instructions are 9,529 characters; a shared bot can have at most 8,000. It has no skills yet. " +
+      "It tells the bot to keep notes in a file (\"Keep a Scribe notes document\"); bots keep what they learn in their own notes now. " +
+      "Ask the person who shared it to update it."
+  });
+  const after = await Promise.all([knex("bots").where({ workspace_id: homeId }).count({ n: "*" }), knex("home_templates").where({ workspace_id: homeId }).count({ n: "*" })]);
+  assert.deepEqual(after, before, "no bot and no home template");
+  assert.equal((await knex("conversations").where({ direct_user_id: anna }).whereNotNull("direct_bot_id").count({ n: "*" }))[0].n, before[0][0].n, "no direct chat");
+});
+
+// A good link's bot greets the person by name: with its template's greeting, or the default one, which its home template keeps.
+test("a good link adds its bot, which greets the person by name", async (context) => {
+  const linked = {
+    slug: "f6e5d4", name: "Pantry", color: "#14C16F", shape: "puff", description: "Plans meals.", creator: "Pat",
+    greeting: "", instructions: "Plan the evening meals.", skills: [GETTING_STARTED], routines: [], apps: [], updatedAt: "2026-11-12T10:00:00.000Z"
+  };
+  const templateLinks = { find: async (code) => (code === linked.slug ? linked : null) };
+  const kit = await startSurfaces(knex, context, { integrations, templateLinks });
+  const { anna, as } = await seedHome(knex, context);
+  const bot = await kit.templates.addFromTemplate("f6e5d4", "Anna", as("anna"));
+  const { messages } = await directOf(anna, bot.id);
+  assert.equal(messages.at(-1).body.text, "Hi Test, I'm Pantry. Plans meals.");
+  const row = await knex("bots").where({ id: bot.id }).first("home_template_id");
+  assert.equal((await knex("home_templates").where({ id: row.home_template_id }).first("greeting")).greeting, "Hi {firstName}, I'm Pantry. Plans meals.");
 });
 
 test("without the templates links open, a code that's none of Mercbot's own is no template", async (context) => {

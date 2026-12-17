@@ -19,6 +19,18 @@ export const vaultUnavailable = () => new AccountError(503, "The Vault isn't set
 const LABEL_LIMIT = 120;
 
 /**
+ * The value a bot's posts are blanked of, by an item's kind (D-263), exactly as it is sealed: a login's password, a
+ * secret's value; null for a kind whose values aren't blanked.
+ * @param {string} kind
+ * @param {Record<string, unknown>} data the item's data in the clear, or its opened secret
+ */
+export function blankedValue(kind, data) {
+  if (kind === "login") return String(data?.password ?? "").slice(0, 500);
+  if (kind === "secret") return String(data?.value ?? "").slice(0, 4000);
+  return null;
+}
+
+/**
  * The card's brand, from its first digits.
  * @param {string} digits
  */
@@ -50,7 +62,7 @@ export function vaultEntry(input, key) {
       data: {
         website,
         username: text(data.username),
-        secret: seal({ password: String(data.password).slice(0, 500), notes: text(data.notes, 2000) }, key)
+        secret: seal({ password: blankedValue("login", data), notes: text(data.notes, 2000) }, key)
       }
     };
   }
@@ -58,7 +70,7 @@ export function vaultEntry(input, key) {
     const name = text(data.name);
     return {
       label: text(name, LABEL_LIMIT),
-      data: { name, secret: seal({ value: String(data.value).slice(0, 4000), notes: text(data.notes, 2000) }, key) }
+      data: { name, secret: seal({ value: blankedValue("secret", data), notes: text(data.notes, 2000) }, key) }
     };
   }
   const digits = cardDigits(data.number);

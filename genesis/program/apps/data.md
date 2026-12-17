@@ -314,12 +314,17 @@ home, with every change audited and nothing ever deleted (D-35).
   `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id; From and To are whole days in the home's time
   zone, To running to its next midnight there (`homeZone.js` `dayStart`), and one that isn't a day such as 2026-12-01
   is refused 400 `apps_activity_day_invalid` saying so; a change to a person field names the person, "Former member"
-  once gone, with one read of names whatever the page). The person-or-bot filter
-  reads `ix_audit_events_actor` (home, actor id, id desc): its list jumps from one actor id to the
-  next (a loose index scan, one statement a step, as a scoped builder can't say the recursive CTE; the first 1,000
-  actors, `ACTORS_MAX`, with `actorsMore: true` when there are others, and the filter says "Who lists the first 1,000
-  people and bots who changed something.", 2026-12-11), each with their latest entry's type and name, and one
-  actor's page reads only their entries, so neither grows with the home's history.
+  once gone, with one read of names whatever the page). The person-or-bot filter's list is two statements however
+  many actors: the audit_events handle's `distinctValues` over `actor_id` lists the home's actor ids, jumping from one
+  to the next along `ix_audit_events_actor_id` (home, actor id), ownership applied by the handle (the first 1,000
+  actors, `ACTORS_MAX`, the handle's page limit, with `actorsMore: true` when there are others, and the filter says
+  "Who lists the first 1,000 people and bots who changed something.", 2026-12-11); then `appsRepository.js`
+  `latestActors` reads each one's latest entry for its type and name, one step down `ix_audit_events_actor` (home,
+  actor id, id desc) each. One actor's page reads only their entries there too, so neither grows with the home's
+  history. `actor_id` is `actor`'s id, set by the database on every write (a trigger), so writers never set it, the
+  release before during a deploy included; the entries written before it were filled in by its migration
+  (`20270205120000_audit_events_actor_id.cjs`, in id ranges, the index then built CONCURRENTLY) before the servers that
+  read it start.
 
 - **Roll-ups (D-140):** a number or money field with `rollup { from, link, measure: sum|count|min|max, field?,
   where? }` (stored by ids, `rollupByNames` gives names back) is a stored column, so filters, sorts and groups use it.

@@ -233,7 +233,7 @@ Select a template to open its page. It shows who made it, what it's for and its 
 
 Nothing is added until you select **Create bot**. The new bot joins your current home, follows the template with no additions yet, and opens your chat with it, with its own greeting. It doesn't ask setup questions: tell it what you need and it gets to work, learning your details as it goes. It offers its routine once it has done a first piece of work you like, and makes it only when you say yes.
 
-A bot a person shared with a link, rather than a template from the gallery, is added with **Add bot** under its preview, with the name and look they gave it. Its template becomes one of your home's own, tagged from its name, and the new bot follows it.
+A bot a person shared with a link, rather than a template from the gallery, is added with **Add bot** under its preview, with the name and look they gave it. Its template becomes one of your home's own, tagged from its name, and the new bot follows it. It must be as complete as one of your home's templates (a greeting, instructions of at most 8,000 characters, one to six skills including **Getting started**, and nothing telling it to keep notes in a file). If it isn't, **Add bot** says why, adds nothing, and asks you to have the person who shared it update it.
 
 ### Which template a bot follows
 

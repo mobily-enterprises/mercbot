@@ -1,5 +1,5 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
+import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, sameState, showValue as showSharedValue, stateHolds, stateStart, stateType } from "@local/apps/shared";
 import { appGlyph } from "./appGlyph.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { openingDays } from "./partDays.js";
@@ -292,8 +292,7 @@ export function windowedQueries(screen, today = homeDay(new Date().toISOString()
 
 /** A value the screen was left with, when it is still of its declared type (D-292); else null, and it starts afresh. */
 function keptValue(def, value) {
-  const type = def.type === "double" ? "number" : def.type === "bool" ? "boolean" : "string";
-  return typeof value === type && (type !== "number" || Number.isFinite(value)) ? value : null;
+  return stateHolds(def, value) ? value : null;
 }
 
 /**
@@ -318,7 +317,7 @@ export function createScreenRuntime({
   readOnly = false, values: leftWith = null
 }) {
   const state = reactive({});
-  const startOf = (def) => def.default ?? (def.type === "double" ? 0 : def.type === "bool" ? false : "");
+  const startOf = stateStart;
   for (const [name, def] of Object.entries(screen.state || {})) state[name] = keptValue(def, leftWith?.[name]) ?? startOf(def);
   const data = reactive({});
   const attention = reactive({});
@@ -338,7 +337,7 @@ export function createScreenRuntime({
 
   const baseVariables = () => {
     const variables = {
-      state: Object.fromEntries(Object.entries(screen.state || {}).map(([name, def]) => [name, def.type in { string: 1, double: 1, bool: 1 } ? def.type : "string"])),
+      state: Object.fromEntries(Object.entries(screen.state || {}).map(([name, def]) => [name, stateType(def)])),
       params: Object.fromEntries(Object.keys(screen.params || {}).map((name) => [name, "string"])),
       data: {},
       ...(visitor ? { visitor: { signedIn: "bool", email: "string" } } : me ? { me: ME } : {})
@@ -648,7 +647,7 @@ export function createScreenRuntime({
    * no longer what the screen starts with. An empty list then says nothing matches, and offers `clearFilters`.
    */
   const filtering = (name) => (screen.data?.[name]
-    ? Object.entries(screen.state || {}).filter(([key, def]) => state[key] !== startOf(def) && readers(key).includes(name)).map(([key]) => key)
+    ? Object.entries(screen.state || {}).filter(([key, def]) => !sameState(state[key], startOf(def)) && readers(key).includes(name)).map(([key]) => key)
     : []);
   /** The values narrowing query `name` set back to where the screen starts: the list reads again as they change. */
   function clearFilters(name) {

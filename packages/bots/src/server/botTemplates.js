@@ -5,10 +5,11 @@ import { BotsError } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { greetingWith, templateOf } from "./botTemplate.js";
 import { behaviourFingerprint, lastCheck, readResultsFor, testedOn } from "./templateResults.js";
-import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, TEAM, details, forNewBots, freeTag, oneLine, setupNeeds, setupSkillOf, summary } from "./templates.js";
+import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TEAM, details, forNewBots, setupNeeds, setupSkillOf, summary } from "./templates.js";
 import { checkedDraft, manageRefusal, takenTags } from "./templateDrafts.js";
+import { sharedTemplateBody, sharedTemplateProblems } from "./sharedTemplates.js";
 import { managesHome } from "@local/account/manages-home";
-import { templateBody } from "../shared/templateBody.js";
+import { defaultGreeting, templateBody } from "../shared/templateBody.js";
 import { TEAMS, teamSummary } from "./teams.js";
 import { cleanName, isId } from "./botRows.js";
 import { listInWords } from "@local/account/list-in-words";
@@ -118,19 +119,26 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
   }
 
   /**
-   * A home template made from a template a link opens (D-98): its job, skills and greeting, its description in a line,
-   * and its tag, or one from its name, made free of Mercbot's library's and the home's.
+   * A home template made from a template a link opens (D-98): its job, skills and greeting (the default one when it has
+   * none), its description in a line, and its tag, or one from its name, made free of Mercbot's library's and the home's.
+   * The link was checked before (sharedRefusal), so it keeps a home template's rules.
    */
   async function homeTemplateFrom(linked, txOptions) {
     const taken = new Set([...LIBRARY_TAGS, ...(await records.homeTemplates.tagsOf(txOptions))]);
-    return records.homeTemplates.create({
-      tag: freeTag(TAG.test(String(linked.tag || "")) ? linked.tag : linked.name, taken),
-      description: oneLine(linked.description || `${linked.name}, from a shared link.`, 120),
-      instructions: String(linked.instructions || "").trim(),
-      skills: Array.isArray(linked.skills) ? linked.skills : [],
-      greeting: linked.greeting || null,
-      created_by: personOf(txOptions)
-    }, txOptions);
+    return records.homeTemplates.create({ ...sharedTemplateBody(linked, taken), created_by: personOf(txOptions) }, txOptions);
+  }
+
+  /**
+   * A template a link opens that isn't good enough to be a home template (D-98, amended 2026-12-16): refused (422) with
+   * why, in plain words, and that whoever shared it can put it right; null when it's good.
+   */
+  function sharedRefusal(linked) {
+    const problems = sharedTemplateProblems(linked).map(({ text }) => text);
+    if (!problems.length) return null;
+    return new BotsError(422, `${cleanName(linked.name)} can't be added. ${problems.join(" ")} Ask the person who shared it to update it.`, {
+      code: "bots_template_link_invalid",
+      params: { problems }
+    });
   }
 
   /**
@@ -166,8 +174,11 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
    */
   async function addFromTemplate(slug, displayName, options) {
     const template = await findTemplate(slug, options);
+    // Checked before anything is made: a link that isn't good enough adds nothing.
+    const refused = template.linked ? sharedRefusal(template) : null;
+    if (refused) throw refused;
     const name = cleanName(template.name);
-    const words = template.greeting || `Hi {firstName}, I'm ${template.name}. ${template.description}`;
+    const words = template.greeting || defaultGreeting(template.name, template.description);
     const greeting = await greetingFor({ ...template, greeting: words }, name, displayName, options);
     // A lost race (the direct chat, or a link's tag) runs the whole transaction again.
     const made = await retryLostInsertRace(passedOn(options), () => chats.withTransaction(passedOn(options), async (txOptions) => {
@@ -253,7 +264,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
     const columns = { ...pointer, template_since: new Date().toISOString() };
     if (pointer.library_template === GENERAL.slug) return { columns, greeting: "" };
     const template = await templateOf({ name: botName, ...pointer }, records.homeTemplates, options);
-    const words = template.greeting || `Hi {firstName}, I'm ${botName}. ${template.description}`;
+    const words = template.greeting || defaultGreeting(botName, template.description);
     const first = firstName ?? (await firstNameFor("", options));
     return { columns, greeting: greetingWith({ ...template, greeting: words }, botName, first) };
   }

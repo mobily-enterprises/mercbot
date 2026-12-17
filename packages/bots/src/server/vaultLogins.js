@@ -22,12 +22,12 @@ const sameSite = (a, b) => {
   return a === b || (Boolean(site) && site === registered(b));
 };
 
-/** What the account opened (D-264), or nothing while this server keeps no Vault. */
-async function unlessNoVault(opening) {
+/** What the account opened (D-264), or `none` while this server keeps no Vault. */
+async function unlessNoVault(opening, none = []) {
   try {
     return await opening;
   } catch (error) {
-    if (error?.code === "account_vault_unavailable") return [];
+    if (error?.code === "account_vault_unavailable") return none;
     throw error;
   }
 }
@@ -55,48 +55,30 @@ export async function savedLogin(account, site, options) {
 }
 
 /**
- * The person's saved login for a site, given to the chat whose computer it's filled into (D-263): the account records
- * that the chat was given it, so the chat's posts are blanked of its password, and answers it as it is then. Null when
- * there's none (or it was deleted meanwhile).
- * @param {{ openLogins: Function, giveLogin: (chatId: string, itemId: string, options: object) => Promise<{ id: string, label: string, username: string, password: string } | null> }} account
- * @param {string} site
- * @param {string} chatId
- * @param {object} options the call's options
- */
-export async function giveSavedLogin(account, site, chatId, options) {
-  const login = await savedLogin(account, site, options);
-  if (!login) return null;
-  const given = await account.giveLogin(String(chatId), login.id, options);
-  return given ? { id: given.id, label: given.label, username: given.username, password: given.password } : null;
-}
-
-/**
  * A login given through the secure form, saved in the home's vault for next time when they ticked the box, which only
  * the home's owners and admins have (D-263): the account refuses anyone else, and seals it under the home's key (D-264).
- * The form's chat (`chatId`), whose page it was typed into, is given it.
- * @param {{ saveLogin: (login: { website: string, username: string, password: string, chatId?: string }, options: object) => Promise<{ id: string, label: string }> }} account
+ * @param {{ saveLogin: (login: { website: string, username: string, password: string }, options: object) => Promise<{ id: string, label: string }> }} account
  * @param {string} site
  * @param {string} username
  * @param {string} password
  * @param {object} options the call's options
- * @param {string} [chatId] the form's chat
  */
-export async function saveLogin(account, site, username, password, options, chatId) {
+export async function saveLogin(account, site, username, password, options) {
   const saved = await account.saveLogin({
     website: siteOf(site),
     username: String(username || "").slice(0, 200),
-    password: String(password).slice(0, 500),
-    ...(chatId ? { chatId: String(chatId) } : {})
+    password: String(password).slice(0, 500)
   }, options);
   return { id: String(saved.id), label: saved.label };
 }
 
 /**
- * The saved passwords and secrets' values a chat was given (D-263), for keeping them out of what a bot writes there.
- * @param {{ openSecrets: (chatId: string, options: object) => Promise<string[]> }} account
- * @param {string} chatId
+ * What blanks every saved password and secret's value of the home's Vault out of what a bot writes (D-263), found by
+ * fingerprint without opening them; while this server keeps no Vault, nothing is blanked.
+ * @param {{ vaultBlanker: (options: object) => Promise<(text: string) => string> }} account
  * @param {object} options the call's options
+ * @returns {Promise<(text: string) => string>}
  */
-export async function vaultPasswords(account, chatId, options) {
-  return unlessNoVault(account.openSecrets(chatId == null ? "" : String(chatId), options));
+export async function vaultBlanking(account, options) {
+  return unlessNoVault(account.vaultBlanker(options), (text) => text);
 }

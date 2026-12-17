@@ -6,8 +6,9 @@ import { readProblem } from "./appRuntime.js";
 // A select (D-283, Material 3's exposed dropdown menu): one line opening a menu of a query's rows, for choosing among more
 // than chips hold, so the screen's main task stays in a phone's first screen. It is always the platform's outlined field
 // with its ▾, which an app's style can't take away, so it looks like something to tap. What's picked is a text screen
-// value ("" for nothing, which reads "All"); with `multiple` the menu ticks several, kept joined by commas, and the field
-// shows the first and how many more, staying one line.
+// value ("" for nothing, which reads "All"); with `multiple` the menu ticks several, kept as a list screen value (D-283,
+// amended 2026-12-16: [] for nothing, which reads "All"), so a choice with a comma in its value stays one choice, and
+// the field shows the first and how many more, staying one line.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true }
@@ -24,30 +25,20 @@ const valueOf = (record) => {
   return value === null || value === undefined ? "" : String(value);
 };
 const items = computed(() => rows.value.map((record) => ({ title: String(runtime.evaluate(props.node.option, rowScope(record)) ?? ""), value: valueOf(record) })));
-/**
- * The values ticked in `text`, split at its commas, a choice whose own value has commas kept whole where it stands
- * (a totals query's key, a name), so it shows ticked and unticks.
- */
-function tickedIn(text) {
-  const parts = text ? text.split(",") : [];
-  const whole = items.value.map((item) => item.value).filter((value) => value.includes(","));
-  const ticked = [];
-  for (let at = 0; at < parts.length; at += 1) {
-    const value = whole.find((choice) => parts.slice(at, at + choice.split(",").length).join(",") === choice);
-    ticked.push(value ?? parts[at]);
-    if (value) at += value.split(",").length - 1;
-  }
-  return ticked;
-}
+// A multiple select saved before lists, whose screen value is still text, keeps its ticks joined by commas, as it did.
 const picked = computed({
   get: () => {
-    const text = String(runtime.state?.[stateName.value] ?? "");
+    const kept = runtime.state?.[stateName.value];
+    if (Array.isArray(kept)) return kept.map(String);
+    const text = String(kept ?? "");
     if (!props.node.multiple) return text || null;
-    return tickedIn(text);
+    return text ? text.split(",") : [];
   },
   set: (next) => {
     if (!runtime.state) return;
-    runtime.state[stateName.value] = Array.isArray(next) ? next.filter(Boolean).join(",") : String(next ?? "");
+    const ticked = Array.isArray(next) ? next.filter(Boolean).map(String) : null;
+    if (Array.isArray(runtime.state[stateName.value])) runtime.state[stateName.value] = ticked ?? [];
+    else runtime.state[stateName.value] = ticked ? ticked.join(",") : String(next ?? "");
   }
 });
 const more = computed(() => (Array.isArray(picked.value) ? picked.value.length - 1 : 0));

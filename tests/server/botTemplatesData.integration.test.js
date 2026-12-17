@@ -27,7 +27,7 @@ const wordsOf = (slug) => {
 const LOW_STOCK = "where quantity <= reorder_at";
 const NO_REORDER_POINT = "where !(reorder_at > 0)";
 const SUGGESTED = 'where status == "Suggested"';
-const NEXT_QUOTE = "sort -number, limit 1";
+const NEWEST_QUOTES = "sort -issued, limit 50";
 const OPEN_LEADS = 'where stage != "Lost"';
 const OPEN_DEALS = 'where stage in ["New", "Proposal"]';
 
@@ -78,8 +78,10 @@ test("Gauge reads the weeks its charts show, and past a page of them with data_e
   assert.ok(words.includes("data_export"));
 });
 
-test("Tender takes the next quote number from the highest one, read alone", () => {
-  assert.ok(wordsOf("quote-writer").includes(`highest number in the Quotes table (data_query ${NEXT_QUOTE})`));
+test("Tender takes the next quote number from the highest of the newest quotes, compared as a number", () => {
+  const words = wordsOf("quote-writer");
+  assert.ok(words.includes(`highest number among the newest quotes (data_query ${NEWEST_QUOTES}), its digits compared as a number, never as text`));
+  assert.equal(words.includes("sort -number"), false);
 });
 
 test("the templates' wheres find every matching record among more than a page of them", async (context) => {
@@ -128,10 +130,11 @@ test("the templates' wheres find every matching record among more than a page of
   await importRows("reorders", Array.from({ length: 60 }, (_, index) => ({ item: someItem.id, quantity: 1, status: index % 20 === 0 ? "Suggested" : "Ordered" })));
   assert.equal((await query({ table: "reorders", where: SUGGESTED.replace("where ", ""), limit: 50 })).total, 3);
 
-  // 60 quotes: the highest number, read alone.
-  await importRows("quotes", Array.from({ length: 60 }, (_, index) => ({ number: `Q-${String(index + 1).padStart(4, "0")}`, title: "Work" })));
-  const [sort, limit] = NEXT_QUOTE.split(", ");
-  assert.deepEqual((await query({ table: "quotes", sort: sort.replace("sort ", ""), limit: Number(limit.replace("limit ", "")) })).records.map((row) => row.number), ["Q-0060"]);
+  // 60 quotes, the newest issued last: the newest 50 hold the newest quote, whose number is the highest.
+  await importRows("quotes", Array.from({ length: 60 }, (_, index) => ({ number: `Q-${String(index + 1).padStart(4, "0")}`, title: "Work", issued: `2026-10-${String((index % 30) + 1).padStart(2, "0")}` })).map((row, index) => (index >= 30 ? { ...row, issued: row.issued.replace("2026-10", "2026-11") } : row)));
+  const [sort, limit] = NEWEST_QUOTES.split(", ");
+  const newest = (await query({ table: "quotes", sort: sort.replace("sort ", ""), limit: Number(limit.replace("limit ", "")) })).records.map((row) => row.number);
+  assert.deepEqual([newest.length, newest[0]], [50, "Q-0060"]);
 
   // 70 contacts, 45 of them leads and 10 of those lost: the open ones, past the 20 a plain read gives.
   await importRows("contacts", Array.from({ length: 70 }, (_, index) => ({ name: `Lead ${String(index).padStart(2, "0")}` })));

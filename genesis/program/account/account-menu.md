@@ -51,6 +51,10 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20270117120000_usage_events_start_key.cjs`
 - `migrations/20270120120000_bot_requests_turn.cjs`
 - `migrations/20270202120000_vault_given_items.cjs`
+- `migrations/20270203120000_vault_fingerprints.cjs`
+- `migrations/20270203120100_vault_items_unfingerprinted_index.cjs`
+- `migrations/20270203120200_drop_vault_given_items.cjs`
+- `packages/account/src/server/vaultFingerprints.js`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -487,16 +491,22 @@ Try again. Its rules and
   password and notes, a secret's value and notes, or a card's number, code and billing address (contact info: 400
   `account_vault_nothing_hidden`), with `Cache-Control: no-store`; one item shows at a time, each value with Copy, and
   is forgotten on Hide, another Show, leaving the screen or after a minute. An item not in the home is 404
-  `account_vault_item_missing`. **What each chat was given** (D-263, amended 2026-12-16): a bot can only repeat a
-  value its chat was given, so `vault_given_items` (one row per chat and item: the item's id, never its value, with
-  `first_given_at`; gone with the chat) records each item whose value reached a chat: a saved login filled into its
-  computer's page (`giveLogin`, which locks the item while it writes the row, then opens the value) and a login saved
-  from its secure form (`saveLogin` given `chatId`). `openSecrets(chatId)` answers the values a bot's posts there are
-  blanked of, opening only those items, whatever the Vault holds: a login's password or a secret's value as it is now
-  (`sees_current`), and every value the chat saw before its item was changed or deleted (`retired`, sealed as the
-  Vault seals it: `updateVaultItem` and `deleteVaultItem` move it there, under the item's lock, when the value changes
-  or the item goes; the chat sees the new value only once given it again; the upkeep that seals values made before home
-  keys again under their home's key moves retired ones too, `vaultKeys.js` `resealRetired`). What makes an item complete is one set of rules,
+  `account_vault_item_missing`. **Fingerprints** (D-263, second amendment of 2026-12-16): a bot's posts are blanked
+  of every login's password and secret's value in the home's Vault without opening any. Each value is kept, beside
+  its sealed copy, in `vault_fingerprints` (`vaultFingerprints.js`): its length, a keyed rolling tag and a keyed
+  fingerprint (HMAC-SHA256), both under keys derived from the home's own Vault key (`vaultKeys.js` `fingerprinter`,
+  D-264), never the value or a plain hash of it. Adding, importing, changing and the secure form's `saveLogin` write it
+  in the item's transaction; a change of value or a deletion retires the old row (`retired_at`), never deletes it, so
+  the old value, which a chat may hold or its site still take, stays blanked for as long as the home (the rows go with
+  the home). `vault_items.fingerprinted_iv` names the sealed value a fingerprint was made from: an item saved before
+  fingerprints (or changed by the release before) is fingerprinted, its value opened that once, the first time its
+  home's posts are blanked (`fingerprintLeft`, found through the partial index `ix_vault_items_unfingerprinted`, empty
+  once all are done); the upkeep that seals values again under their home's key keeps the fingerprint, as the value is
+  the same. `vaultBlanker` answers the blanker for a turn in two reads whatever the Vault holds (the home's fingerprints,
+  through `ix_vault_fingerprints_home`, and its items with none): a text's windows of each distinct length are rolled
+  over once, and only a window whose tag is one of the home's has its HMAC computed and matched, so the cost follows the
+  text's length times the distinct lengths, never the Vault's size (about 2 ms for a 20 KB reply with one length, 15 ms
+  with ten, one HMAC each). Values shorter than 4 characters aren't blanked; a value is matched exactly, case and all. What makes an item complete is one set of rules,
   `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the CSV import's preview and the server
   all check. Contact info is plain. A login's password and notes, a secret's value and notes, and a card's number,
   code and billing address, are sealed with AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website
@@ -513,10 +523,9 @@ Try again. Its rules and
   `account_vault_keeper_missing`. Values sealed before (`v: 1`) still open, and the web servers' upkeep seals them again
   and moves keys to the keeper in use, re-locks them under the newest version after the keeper's own key is rotated
   (`currentPrefix`, `relock`), walking forward by id, 2,000 rows a run, each run going on where the last stopped, on whichever web server that ran (kept with the hour's claim, `usage_jobs.details.resumeAfter`, D-15), and leaving (and logging) a row it can't open; each search reads
-  only the rows it moves (partial index `ix_vault_items_sealed_before`, the keeper index). The bots get the home's logins that mention a site's domain opened (`openLogins`, narrowed in the query), the values to blank out of
-  replies (`openSecrets`, bots `vaultLogins.js`, which reads the home's logins and secrets alone through the
-  `(workspace_id, kind)` index `ix_vault_items_home_kind`, built concurrently), and the secure form's login sealed by
-  `saveLogin`.
+  only the rows it moves (partial index `ix_vault_items_sealed_before`, the keeper index). The bots get the home's logins that mention a site's domain opened (`openLogins`, narrowed in the query), what blanks
+  the Vault's values out of replies (`vaultBlanker`, bots `vaultLogins.js` `vaultBlanking`, above), and the secure form's
+  login sealed by `saveLogin`.
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names
     are matched to the chosen kind's fields by the names password managers, browsers
@@ -582,7 +591,8 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/vault.test.js`
 - `tests/server/vault.integration.test.js`
 - `tests/server/vaultChanges.integration.test.js`
-- `tests/server/vaultGiven.integration.test.js`
+- `tests/server/vaultBlanking.integration.test.js`
+- `tests/server/vaultFingerprints.test.js`
 - `tests/server/vaultHomeKeys.integration.test.js`
 - `tests/server/vaultKeys.test.js`
 - `tests/server/mediaCheck.test.js`

@@ -2,7 +2,8 @@ import { resolveActorId, resolveAuditActorId } from "@jskit-ai/kernel/server/act
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { likeLiteral } from "./likeLiteral.js";
 import { AccountError } from "./accountError.js";
-import { vaultEntry, vaultUnavailable } from "./vaultEntry.js";
+import { blankedValue, vaultEntry, vaultUnavailable } from "./vaultEntry.js";
+import { blankerOf, fingerprintOf } from "./vaultFingerprints.js";
 import { readContactPhoto } from "./vaultPhoto.js";
 import { VAULT_FIELDS, VAULT_IMPORT_LIMIT, vaultProblem } from "../shared/vault.js";
 import { managesHome } from "./managesHome.js";
@@ -28,11 +29,11 @@ const REVEALED = Object.freeze({
 /** The answer for an item that isn't in the home's Vault (any more). */
 export const vaultItemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
 
-/** The value a bot's posts are blanked of, by an item's kind (D-263): a login's password, a secret's value. */
-const BLANKED = Object.freeze({ login: "password", secret: "value" });
+/** The kinds whose values a bot's posts are blanked of (D-263): a login's password, a secret's value (blankedValue). */
+const BLANKED_KINDS = Object.freeze(["login", "secret"]);
 
-/** A chat's or an item's id as the record of what chats were given keeps it, or null for one that can't be either. */
-const idOf = (value) => (/^[1-9]\d{0,17}$/u.test(String(value ?? "")) ? String(value) : null);
+/** The seal an item's fingerprint is made from (`fingerprintedIv`, D-263): its sealed value's iv, for a kind blanked. */
+const sealOf = (kind, data) => (BLANKED_KINDS.includes(kind) ? String(data?.secret?.iv ?? "") || null : null);
 
 /** The items a page of the Vault shows (Settings → Vault, Show more for the next), and the most read by their ids at once. */
 const VAULT_PAGE = 50;
@@ -42,13 +43,21 @@ export const VAULT_SEARCH = Object.freeze({
   before: Object.freeze({ type: "id", actualField: "id", filterOperator: "<" }),
   // The items after an id, for the upkeep that walks forward through them (vaultKeys.js reseal).
   idAfter: Object.freeze({ type: "id", actualField: "id", filterOperator: ">" }),
-  // Items of any of these kinds (a bot's reply is kept clear of logins' and secrets' values, D-263).
-  kinds: Object.freeze({ type: "array", actualField: "kind", filterOperator: "in" }),
   // Items whose hidden values were sealed before home keys (`v: 1`, D-264), which the upkeep seals again.
   sealedBefore: Object.freeze({
     type: "boolean",
     applyFilter(query, _input, { column }) {
       query.whereRaw("(?? -> 'secret' ->> 'v') = '1'", [column("data")]);
+    }
+  }),
+  // The logins and secrets whose value has no fingerprint yet (D-263): their sealed value isn't the one their
+  // fingerprint was made from. As ix_vault_items_unfingerprinted holds them, empty once each is done.
+  unfingerprinted: Object.freeze({
+    type: "boolean",
+    applyFilter(query, _input, { column }) {
+      query.whereRaw("?? in ('login', 'secret') and ?? is distinct from (?? -> 'secret' ->> 'iv')", [
+        column("kind"), column("fingerprintedIv"), column("data")
+      ]);
     }
   }),
   // The items whose label or one of their plain fields holds the words, in any case: every field of `data` but the sealed
@@ -96,7 +105,7 @@ function toItem(record) {
  *   (D-264), the ones AccountFeature keeps up
  */
 export function createAccountService({ resources, env, copyRunners, vaultKeys }) {
-  const { vaultItems, vaultGivenItems } = resources;
+  const { vaultItems, vaultFingerprints } = resources;
 
   /**
    * The home's key for sealing an item of `kind` (D-264): none for contact info, which is kept plain. Without any key
@@ -124,6 +133,34 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
     const person = resolveActorId(options?.context) ?? resolveAuditActorId(options?.context);
     if (!person) throw new Error("account: an item goes in the Vault as someone: a signed-in person or a job acting for one.");
     return String(person);
+  }
+
+  /**
+   * What the home keeps of an item's value so a bot's posts are blanked of it (D-263, vaultFingerprints.js), from its
+   * value in the clear, or null for a kind not blanked or a value too short to be.
+   * @param {string} kind
+   * @param {Record<string, unknown>} data the item's data in the clear
+   * @param {object} options
+   */
+  async function printOf(kind, data, options) {
+    const value = blankedValue(kind, data);
+    return value === null ? null : fingerprintOf(value, await vaultKeys.fingerprinter(options));
+  }
+
+  /**
+   * An item's value now fingerprinted as `print` (D-263), in the transaction that holds the item's row: the fingerprint
+   * its value had is retired, never deleted, so the old value, which a chat may hold or its site still take, stays
+   * blanked for as long as the home; a value that didn't change keeps its own.
+   * @param {string} itemId
+   * @param {{ length: number, tag: number, fingerprint: string } | null} print
+   * @param {object} txOptions
+   */
+  async function keepFingerprint(itemId, print, txOptions) {
+    // One current fingerprint an item at most (ux_vault_fingerprints_current).
+    const [current] = await vaultFingerprints.queryAll({ filters: { itemId, retiredAt: null }, fields: ["fingerprint"] }, txOptions);
+    if (current && current.fingerprint === print?.fingerprint) return;
+    if (current) await vaultFingerprints.patch(String(current.id), { retiredAt: new Date().toISOString() }, txOptions);
+    if (print) await vaultFingerprints.create({ itemId, ...print }, { ...txOptions, returning: "id" });
   }
 
   /**
@@ -237,13 +274,13 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
       if (!hidden || String(value ?? "").trim()) data[field] = value;
     }
     const entry = vaultEntry({ kind: record.kind, data }, await keyFor(record.kind, data, options));
-    const field = BLANKED[record.kind];
+    const print = await printOf(record.kind, data, options);
+    // Under the item's lock, so two changes at once each retire the fingerprint before theirs (keepFingerprint).
     const saved = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
-      const locked = await vaultItems.lock(String(record.id), { ...txOptions, fields: ["kind", "data"] });
-      // The value the chats given it saw stays blanked there (retire), when it changes or was changed meanwhile.
-      const changed = field && (String(data[field] ?? "") !== String(kept[field] ?? "") || JSON.stringify(locked.data.secret) !== JSON.stringify(record.data.secret));
-      if (changed) await retire(locked, txOptions);
-      return vaultItems.patch(String(record.id), { label: entry.label, data: entry.data }, txOptions);
+      await vaultItems.lock(String(record.id), { ...txOptions, fields: ["kind"] });
+      if (BLANKED_KINDS.includes(record.kind)) await keepFingerprint(String(record.id), print, txOptions);
+      const change = { label: entry.label, data: entry.data, fingerprintedIv: sealOf(record.kind, entry.data) };
+      return vaultItems.patch(String(record.id), change, txOptions);
     });
     return { item: toItem(saved) };
   }
@@ -251,8 +288,15 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
   async function addVaultItem(input, options) {
     mustManageVault(options?.context);
     const entry = vaultEntry(input, await keyFor(input.kind, input.data, options));
-    const made = { kind: input.kind, label: entry.label, data: entry.data, madeBy: maker(options) };
-    const record = await vaultItems.create(made, inHome(options));
+    const print = await printOf(input.kind, input.data, options);
+    const made = {
+      kind: input.kind, label: entry.label, data: entry.data, madeBy: maker(options), fingerprintedIv: sealOf(input.kind, entry.data)
+    };
+    const record = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const created = await vaultItems.create(made, txOptions);
+      if (print) await keepFingerprint(String(created.id), print, txOptions);
+      return created;
+    });
     return { item: toItem(record) };
   }
 
@@ -282,7 +326,8 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
     const entries = rows.map((item, index) => {
       const row = Number.isSafeInteger(item?.row) ? item.row : index + 1;
       try {
-        return { kind: input.kind, ...vaultEntry({ kind: input.kind, data: item?.data }, key), madeBy };
+        const entry = vaultEntry({ kind: input.kind, data: item?.data }, key);
+        return { kind: input.kind, ...entry, madeBy, fingerprintedIv: sealOf(input.kind, entry.data) };
       } catch (error) {
         if (error instanceof AccountError && error.statusCode === 400) {
           throw new AccountError(400, `Row ${row}: ${error.message}`, { code: error.code, params: { row } });
@@ -290,7 +335,15 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
         throw error;
       }
     });
-    const records = await vaultItems.createMany(entries, { ...inHome(options), returning: "records" });
+    const keyed = BLANKED_KINDS.includes(input.kind) ? await vaultKeys.fingerprinter(options) : null;
+    const prints = keyed ? rows.map((item) => fingerprintOf(blankedValue(input.kind, item?.data), keyed)) : [];
+    const records = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const created = await vaultItems.createMany(entries, { ...txOptions, returning: "records" });
+      // Each item's fingerprint, by its place in the file: the items are made in the file's order.
+      const kept = created.flatMap((record, index) => (prints[index] ? [{ itemId: String(record.id), ...prints[index] }] : []));
+      if (kept.length) await vaultFingerprints.createMany(kept, { ...txOptions, returning: "none" });
+      return created;
+    });
     return { items: records.map(toItem) };
   }
 
@@ -304,47 +357,19 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
   }
 
   /**
-   * An item out of the home's Vault, by one of its owners or admins (D-263); one that isn't there is already gone. The
-   * value the chats given it saw stays blanked there (retire).
+   * An item out of the home's Vault, by one of its owners or admins (D-263); one that isn't there is already gone. Its
+   * value's fingerprint is retired, never deleted: a deleted login's password may still work at its site, and a chat
+   * may hold it, so it stays blanked for as long as the home.
    */
   async function deleteVaultItem(itemId, options) {
     mustManageVault(options?.context);
     const id = String(itemId ?? "");
     if (!/^\d+$/u.test(id)) return { deleted: id };
     await vaultItems.withTransaction(inHome(options), async (txOptions) => {
-      const locked = await vaultItems.lock(id, { ...txOptions, missing: "skip", fields: ["kind", "data"] });
-      if (!locked) return;
-      if (BLANKED[locked.kind]) await retire(locked, txOptions);
       await vaultItems.delete(id, { ...txOptions, missing: "skip" });
+      await vaultFingerprints.patchWhere({ itemId: id, retiredAt: null }, { retiredAt: new Date().toISOString() }, { ...txOptions, returning: "count" });
     });
     return { deleted: id };
-  }
-
-  /**
-   * An item's value as it is now kept for every chat that was given it (D-263): the value it saw, sealed as the Vault
-   * keeps it, joins the chat's retired values, and the chat no longer sees the item's current value until it's given
-   * again. In the transaction that holds the item's row, so a login given meanwhile is given after the change.
-   * @param {{ id: string, kind: string, data: Record<string, any> }} locked the item's row, locked
-   * @param {object} txOptions
-   */
-  async function retire(locked, txOptions) {
-    const was = { kind: locked.kind, secret: locked.data.secret };
-    for await (const rows of vaultGivenItems.lockPages({ itemId: String(locked.id), seesCurrent: true }, { ...txOptions, fields: ["retired"] })) {
-      const changes = rows.map((row) => ({ id: String(row.id), seesCurrent: false, retired: [...(row.retired || []), was] }));
-      await vaultGivenItems.patchMany(changes, { ...txOptions, returning: "none" });
-    }
-  }
-
-  /**
-   * A chat was given an item's current value (D-263): its row says so, made the first time, so the chat's posts are
-   * blanked of it from now on.
-   */
-  async function given(chatId, itemId, txOptions) {
-    await vaultGivenItems.createMany([{ conversationId: chatId, itemId: String(itemId), seesCurrent: true }], {
-      ...txOptions,
-      onConflict: { keys: ["conversationId", "workspaceId", "itemId"], action: "merge", merge: ["seesCurrent"] },
-      returning: "none"
-    });
   }
 
   /**
@@ -369,77 +394,69 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
   }
 
   /**
-   * A saved login of the home, by its id, given to a chat (bots vaultLogins.js, filling it into the chat's computer):
-   * the chat's posts are blanked of its password from now on (D-263). The row is read under a lock while the chat's
-   * record is written, so a change at that moment comes before or after, never between; the value is opened after.
-   * Null for an id that isn't one of the home's logins (any more).
-   * @param {string} chatId
-   * @param {string} itemId
+   * The home's logins and secrets whose value has no fingerprint yet (`left`: saved before fingerprints, or changed by
+   * the release before), each opened once and fingerprinted, so the next blanking opens nothing (D-263). A value is
+   * opened, and the keeper asked, before any row is locked; an item whose sealed value changed meanwhile is left to
+   * whoever changed it, which fingerprinted it. Answers the fingerprints of every value opened, for the blanking at hand.
+   * @param {Array<{ id: string, kind: string, data: Record<string, any> }>} left
+   * @param {ReturnType<typeof import("./vaultFingerprints.js").fingerprintsUnder>} keyed
    * @param {object} options
-   * @returns {Promise<{ id: string, label: string, website: string, username: string, password: string } | null>}
    */
-  async function giveLogin(chatId, itemId, options) {
-    const chat = idOf(chatId);
-    const id = idOf(itemId);
-    if (!chat || !id) return null;
-    const record = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
-      const locked = await vaultItems.lock(id, { ...txOptions, missing: "skip", fields: ["kind", "label", "data"] });
-      if (locked?.kind !== "login") return null;
-      await given(chat, id, txOptions);
-      return locked;
+  async function fingerprintLeft(left, keyed, options) {
+    const made = new Map();
+    for (const record of left) {
+      const open = await vaultKeys.open(record.data.secret, options);
+      made.set(String(record.id), { seal: sealOf(record.kind, record.data), print: fingerprintOf(blankedValue(record.kind, open), keyed) });
+    }
+    await vaultItems.withTransaction(inHome(options), async (txOptions) => {
+      const locked = await vaultItems.lockMany([...made.keys()], { ...txOptions, missing: "skip", fields: ["kind", "data"] });
+      for (const row of locked) {
+        const { seal, print } = made.get(String(row.id));
+        if (sealOf(row.kind, row.data) !== seal) continue;
+        await keepFingerprint(String(row.id), print, txOptions);
+        await vaultItems.patch(String(row.id), { fingerprintedIv: seal }, { ...txOptions, returning: "none" });
+      }
     });
-    if (!record) return null;
-    const open = await vaultKeys.open(record.data.secret, options);
-    return { id, label: record.label, website: record.data.website || "", username: record.data.username || "", password: String(open.password || "") };
+    return [...made.values()].flatMap(({ print }) => (print ? [print] : []));
   }
 
   /**
-   * The values that must never show in what a bot posts in a chat (D-263): those of the items the chat was given, a
-   * login's password or a secret's value, as they are now if the chat was given them since, and as they were before a
-   * change or deletion if it saw them then. Only those are opened, however many items the Vault holds.
-   * @param {string} chatId
+   * What blanks a bot's posts of the home's Vault (D-263): every login's password and secret's value, and every value
+   * one had before it was changed or its item deleted, found by fingerprint (vaultFingerprints.js) without opening any
+   * of them. Two reads, whatever the Vault holds: the home's fingerprints, and its items with none yet (normally none;
+   * those are opened once, fingerprintLeft). The home's key is asked for only when there's something to blank.
    * @param {object} options
-   * @returns {Promise<string[]>}
+   * @returns {Promise<(text: string) => string>}
    */
-  async function openSecrets(chatId, options) {
-    const chat = idOf(chatId);
-    if (!chat) return [];
-    const rows = await vaultGivenItems.queryAll({ filters: { conversationId: chat }, fields: ["itemId", "seesCurrent", "retired"] }, inHome(options));
-    const current = [];
-    const sealed = [];
-    for (const row of rows) {
-      if (row.seesCurrent) current.push(String(row.itemId));
-      sealed.push(...(row.retired || []));
-    }
-    if (current.length) {
-      const records = await vaultItems.queryAll({ filters: { id: current, kinds: Object.keys(BLANKED) }, fields: ["kind", "data"] }, inHome(options));
-      sealed.push(...records.map((record) => ({ kind: record.kind, secret: record.data.secret })));
-    }
-    const values = [];
-    for (const { kind, secret } of sealed) {
-      const open = await vaultKeys.open(secret, options);
-      values.push(String(open[BLANKED[kind]] || ""));
-    }
-    return values;
+  async function vaultBlanker(options) {
+    const [prints, left] = await Promise.all([
+      vaultFingerprints.queryAll({ fields: ["length", "tag", "fingerprint"] }, inHome(options)),
+      vaultItems.queryAll({ filters: { unfingerprinted: true }, fields: ["kind", "data"] }, inHome(options))
+    ]);
+    if (!prints.length && !left.length) return (text) => text;
+    const keyed = await vaultKeys.fingerprinter(options);
+    const caught = left.length ? await fingerprintLeft(left, keyed, options) : [];
+    return blankerOf([...prints, ...caught], keyed);
   }
 
   /**
    * A login the person gave through the secure form, saved in the home's Vault for next time, as theirs (bots
-   * vaultLogins.js): by one of the home's owners or admins (D-263), sealed here under the home's key (D-264). The form's
-   * chat (`chatId`) was given it, since it was typed into that chat's page: its posts are blanked of it.
-   * @param {{ website: string, username?: string, password: string, chatId?: string }} login
+   * vaultLogins.js): by one of the home's owners or admins (D-263), sealed here under the home's key (D-264), and
+   * fingerprinted, so every bot's posts in the home are blanked of it.
+   * @param {{ website: string, username?: string, password: string }} login
    * @param {object} options
    * @returns {Promise<{ id: string, label: string }>}
    */
-  async function saveLogin({ website, username = "", password, chatId }, options) {
+  async function saveLogin({ website, username = "", password }, options) {
     mustManageVault(options?.context);
     const data = { website, username, password };
     const entry = vaultEntry({ kind: "login", data }, await keyFor("login", data, options));
-    const chat = idOf(chatId);
+    const print = await printOf("login", data, options);
+    const made = { kind: "login", label: entry.label, data: entry.data, madeBy: maker(options), fingerprintedIv: sealOf("login", entry.data) };
     const id = await vaultItems.withTransaction(inHome(options), async (txOptions) => {
-      const made = await vaultItems.create({ kind: "login", label: entry.label, data: entry.data, madeBy: maker(options) }, { ...txOptions, returning: "id" });
-      if (chat) await given(chat, made, txOptions);
-      return made;
+      const created = await vaultItems.create(made, { ...txOptions, returning: "id" });
+      if (print) await keepFingerprint(String(created), print, txOptions);
+      return created;
     });
     return { id: String(id), label: entry.label };
   }
@@ -456,8 +473,7 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
     readVaultPhoto,
     deleteVaultItem,
     openLogins,
-    giveLogin,
-    openSecrets,
+    vaultBlanker,
     saveLogin
   });
 }

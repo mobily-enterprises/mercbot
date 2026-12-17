@@ -53,10 +53,11 @@ export function checkAppTests(definition, { report }) {
       report(`${path}.${key}`, `isn't part of ${what}. It has: ${allowed.join(", ")}.`);
     }
   };
-  const plainValues = (path, values) => {
+  const plainValues = (path, values, { lists = false } = {}) => {
     if (!isObject(values)) return report(path, 'is an object of field names and the values they get, such as { "name": "Milk" }.');
     for (const [key, value] of Object.entries(values)) {
-      if (!isPlain(value)) report(`${path}.${key}`, "is a plain value: text, a number, true, false or null.");
+      if (lists && Array.isArray(value) && value.every((item) => typeof item === "string")) continue;
+      if (!isPlain(value)) report(`${path}.${key}`, `is a plain value: text, a number, true, false or null${lists ? ", or a list of texts" : ""}.`);
     }
   };
   const named = (path, value) => {
@@ -96,9 +97,9 @@ export function checkAppTests(definition, { report }) {
     if (!isObject(step)) return report(path, 'is a step: { "press": "<button>", "values"?, "row"?, "typed"?, "expect"? }.');
     unknownKeys(path, step, STEP_KEYS, "a step");
     if (step.screen !== undefined) named(`${path}.screen`, step.screen);
-    for (const key of ["params", "state"]) {
-      if (step[key] !== undefined) plainValues(`${path}.${key}`, step[key]);
-    }
+    if (step.params !== undefined) plainValues(`${path}.params`, step.params);
+    // A multiple select's screen value is a list of texts (D-283, amended 2026-12-16).
+    if (step.state !== undefined) plainValues(`${path}.state`, step.state, { lists: true });
     if (step.values !== undefined) plainValues(`${path}.values`, step.values);
     if (step.typed !== undefined && (typeof step.typed !== "string" || step.typed.length > 500)) report(`${path}.typed`, "is the text typed into a quick-add box, up to 500 characters.");
     if (step.row !== undefined) {

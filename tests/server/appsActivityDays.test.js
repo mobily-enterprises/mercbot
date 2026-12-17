@@ -11,7 +11,7 @@ function readsIn(zone) {
   const auditEvents = { query: async (query) => (asked.push(query.filters), { records: [] }) };
   const reads = createAuditReads({
     auditEvents,
-    repository: { nextActor: async () => null },
+    repository: { latestActors: async () => [] },
     people: { names: async () => new Map(), activeIds: async () => [] },
     registry: { loadTables: async () => [] }
   });

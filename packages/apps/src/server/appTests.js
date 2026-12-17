@@ -3,6 +3,7 @@ import { buttonsOf, onList } from "../shared/presses.js";
 import { expandLines } from "../shared/lines.js";
 import { GateError, isRefusal } from "./validate.js";
 import { onDay } from "./homeZone.js";
+import { withMemo } from "./operationMemo.js";
 
 // An app's own tests, replayed (D-175). A test is the Builder's tryouts (trial.js, D-71) kept: its steps are app_try's
 // own inputs, in order, and it passes while what they save and what the screen then shows is what the test says. Each
@@ -257,8 +258,11 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
    * @param {object} ctx the data gate's ctx of whoever runs them
    * @param {{ slug: string, only?: string | null, tests?: object[] | null }} how
    */
-  async function run(ctx, { slug, only = null, tests: given = null }) {
+  async function run(caller, { slug, only = null, tests: given = null }) {
     const started = now();
+    // Who runs them, the rules a save runs and the scripts a screen runs, read once for the run (operationMemo.js): its
+    // tests change records, never the app or who may do what.
+    const ctx = withMemo(caller);
     const loaded = await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options);
     let tests = given ?? (Array.isArray(loaded.definition?.tests) ? loaded.definition.tests : []);
     if (only !== null) {

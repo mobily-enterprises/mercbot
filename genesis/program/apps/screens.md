@@ -112,8 +112,14 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   leading icon, avatar or checkbox, trailing text, button or menu, `onOpen` with a chevron when it goes to a screen,
   headings, swipe, `empty`), filter `chips` and one `fab` a screen. Chips are for 6 choices at most (D-283,
   `choices.js` `MOST_CHOICES`): more is a `select` (`label`, `bind` a text screen value, `rows`, `option`, `value`,
-  `multiple`, `AppSelect.vue`: Material 3's outlined field with its ▾, "All" when nothing is picked, several joined by
-  commas with "+N" shown), the save check refusing chips over a choice field of more than 6 choices and more than 6
+  `multiple`, `AppSelect.vue`: Material 3's outlined field with its ▾, "All" when nothing is picked, the first and
+  "+N" shown). With `multiple` it keeps a list screen value (D-283, amended 2026-12-16; `"type": "list"`,
+  `screenState.js`): `["Cats", "Dogs"]`, `[]` for nothing ticked, read with `field in state.x` (all while nothing is
+  ticked with `size(state.x) == 0 ||`), shown as words "Cats, Dogs" (a text part, app_try), taken by the server only
+  as a list of texts (`runtime.js` `pageValues`, a `set` step), and given to scripts as a list; the save check refuses
+  `state.x.split(",")` on it in plain words, and the migration `20270204120000_multiple_selects_keep_lists.cjs`
+  (`listSelects.js`) rewrote every app version saved before, leaving (and counting) a value read any other way, whose
+  select still keeps text joined by commas. The save check refusing chips over a choice field of more than 6 choices and more than 6
   buttons setting one screen value; past 6 rows `AppChips.vue` draws any chips as that select itself (`menu` its name,
   a records piece's filter's field), each tick a tap on its chip. Their words wrap and are never cut short (D-279): a
   list item's lines and trailing text (`AppList.vue`, its leading badge and trailing part beside the first line), a

@@ -16,8 +16,7 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
   const browser = { tabs: null, finished: false };
   const built = buildWebTools({
     turns: { messages: async () => [] },
-    // A saved login filled in is given to the chat (D-263): the one the account opened, as it is then.
-    account: { openLogins, giveLogin: async (_chatId, itemId) => (await openLogins("")).find((login) => login.id === itemId) ?? null },
+    account: { openLogins },
     call: {},
     approvals: { decide: async (description) => (decided.push(description), decide) },
     computer: { screenshot: async () => "shot.jpg", status: async () => null, ...computer },
@@ -31,8 +30,7 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
     untrusted: marked,
     inTime: (work) => work,
     browser,
-    asked: createTurnAsks({ names: async () => new Map(), after }),
-    secretGiven: () => {}
+    asked: createTurnAsks({ names: async () => new Map(), after })
   });
   return { ...built, after, screenshots, signIns, decided, browser };
 }

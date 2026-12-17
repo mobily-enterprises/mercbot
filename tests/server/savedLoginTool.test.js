@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
-import { turnDoubles } from "../support/botDoubles.mjs";
+import { turnDoubles, vaultHolding } from "../support/botDoubles.mjs";
 
 // sign_in_with_saved_login types a login from the home's vault into the page open on the chat's computer (D8). What the
 // screenshot under the reply says, and what the bot is told, is what happened: filled in, or no sign-in form found.
@@ -24,7 +24,7 @@ function turnFilling(filled) {
     screenshot: async () => "9-2.jpg",
     status: async () => null
   };
-  const account = { openLogins: async () => [login], giveLogin: async () => login, openSecrets: async () => [], saveLogin: async () => null };
+  const account = { openLogins: async () => [login], vaultBlanker: vaultHolding([]), saveLogin: async () => null };
   return { run: buildTools(turnDoubles({ computer, account, seat: SEAT })), typed };
 }
 
@@ -70,7 +70,7 @@ test("a saved login the Vault can't open now is refused in words the bot passes 
   const typed = [];
   const computer = { fill: async (...args) => typed.push(args), screenshot: async () => null, status: async () => null };
   const answerFor = async (thrown) => {
-    const account = { openLogins: async () => { throw thrown; }, openSecrets: async () => [], saveLogin: async () => null };
+    const account = { openLogins: async () => { throw thrown; }, vaultBlanker: vaultHolding([]), saveLogin: async () => null };
     return buildTools(turnDoubles({ computer, account, seat: SEAT })).tools.signInWithSavedLogin.execute({ site: "example.com" });
   };
   context.mock.method(console, "error", () => {});

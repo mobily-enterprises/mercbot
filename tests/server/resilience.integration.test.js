@@ -382,8 +382,6 @@ test("a secure form fills the bot's page, can save to the vault, and closing it 
   assert.deepEqual(await parts.account.openLogins("practice.example", as(userId)), [
     { id: String(saved.id), label: "practice.example", website: "practice.example", username: "tester", password: "s3cret!" }
   ]);
-  // Typed into this chat's page, so the chat was given it (D-263): its bots' posts are blanked of it.
-  assert.deepEqual(await parts.account.openSecrets(bot.conversation_id, as(userId)), ["s3cret!"]);
   await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "x", password: "y" }, as(userId)), FORM_CLOSED);
   await knex("vault_items").where({ id: saved.id }).del();
 
@@ -649,11 +647,9 @@ test("a Vault card whose add fails is left asking, and the next press adds the i
   await knex("vault_items").where({ id: added.item.id }).del();
 });
 
-// A bot can only repeat a Vault value its chat was given (D-263): a login saved from the chat's secure form was typed
-// into its page, so the chat was given it.
-test("a vault password the chat was given never shows in a bot's reply", async (context) => {
+test("a vault password never shows in a bot's reply", async (context) => {
   const { knex, parts, as, userId, bot, start } = await setup(context);
-  const saved = await saveLogin(parts.account, "secret-test.example", "tester", "Zebra-Quartz-77", managing(userId, bot.workspace_id), bot.conversation_id);
+  const saved = await saveLogin(parts.account, "secret-test.example", "tester", "Zebra-Quartz-77", managing(userId, bot.workspace_id));
   const bots = start({ reply: async () => ({ text: "Signed in as tester with Zebra-Quartz-77.", transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Sign me in", clientId: "pending-secret" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
@@ -661,10 +657,9 @@ test("a vault password the chat was given never shows in a bot's reply", async (
   await knex("vault_items").where({ id: saved.id }).del();
 });
 
-test("a vault secret's value the chat was given never shows in a bot's reply", async (context) => {
+test("a vault secret's value never shows in a bot's reply", async (context) => {
   const { knex, parts, as, userId, bot, start } = await setup(context);
   const { item } = await parts.account.addVaultItem({ kind: "secret", data: { name: "Office Wi-Fi", value: "Purple-Llama-9" } }, managing(userId, bot.workspace_id));
-  await knex("vault_given_items").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, item_id: item.id });
   const bots = start({ reply: async () => ({ text: "The Wi-Fi password is Purple-Llama-9.", transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "What's the Wi-Fi?", clientId: "pending-wifi" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));

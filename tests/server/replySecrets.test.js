@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
-import { turnDoubles } from "../support/botDoubles.mjs";
+import { turnDoubles, vaultHolding } from "../support/botDoubles.mjs";
 
 // D-263: a login's or secret's value a bot reads is blanked out of its reply (botTurns.js withoutSecrets, which
-// botReplies.js applies to every reply's text before it's posted). The account opens the values (openSecrets, D-264);
+// botReplies.js applies to every reply's text before it's posted). The account finds the values by fingerprint (vaultBlanker, D-263);
 // a server that keeps no Vault has none to blank. When they can't be opened (the key keeper down), the reply is held
 // back with a sorry and one log line, never posted with a value in it unblanked.
 
@@ -20,13 +20,13 @@ const refusing = (code, message) => async () => {
 };
 
 test("a Vault value in a bot's reply is blanked out", async () => {
-  const turns = turnsWith({ openSecrets: async () => ["Zebra-Quartz-77", "abc"] });
+  const turns = turnsWith({ vaultBlanker: vaultHolding(["Zebra-Quartz-77", "abc"]) });
   assert.equal(await turns.withoutSecrets("Signed in with Zebra-Quartz-77 (abc).", {}), "Signed in with ••• (abc).");
 });
 
 test("a reply whose Vault values can't be read is held back with a sorry, and the failure is logged", async (context) => {
   const warned = context.mock.method(console, "warn", () => {});
-  const turns = turnsWith({ openSecrets: refusing("account_vault_keeper_missing", "The Vault's key keeper isn't answering.") });
+  const turns = turnsWith({ vaultBlanker: refusing("account_vault_keeper_missing", "The Vault's key keeper isn't answering.") });
   assert.equal(
     await turns.withoutSecrets("Signed in with Zebra-Quartz-77.", {}),
     "I can't show my reply just now: the home's Vault didn't answer, so I couldn't make sure no saved password is in it. Ask me again in a moment."
@@ -38,7 +38,7 @@ test("a reply whose Vault values can't be read is held back with a sorry, and th
 
 test("a server that keeps no Vault holds no reply back: there's nothing to blank", async (context) => {
   const warned = context.mock.method(console, "warn", () => {});
-  const turns = turnsWith({ openSecrets: refusing("account_vault_unavailable", "The Vault isn't set up on this server.") });
+  const turns = turnsWith({ vaultBlanker: refusing("account_vault_unavailable", "The Vault isn't set up on this server.") });
   assert.equal(await turns.withoutSecrets("All done.", {}), "All done.");
   assert.deepEqual(warned.mock.calls, []);
 });
@@ -80,7 +80,7 @@ const NO_DRIVE = Object.freeze({
 const ROUTINE = { name: "Router check", schedule: "Every day at 8", instructions: "Check the router.", cron: "0 8 * * *", timezone: "UTC" };
 
 test("a status line or routine acknowledgement a bot writes has the Vault's values blanked out", async () => {
-  const { run, posted } = await statusTools({ openSecrets: async () => ["Zebra-Quartz-77"] });
+  const { run, posted } = await statusTools({ vaultBlanker: vaultHolding(["Zebra-Quartz-77"]) });
   assert.deepEqual(await outcomeOf(run.tools.listDriveFiles.execute({ acknowledgement: "Checking the drive for Zebra-Quartz-77." })), NO_DRIVE);
   assert.deepEqual(posted.map((message) => message.body.text), ["Checking the drive for •••."]);
   await run.tools.createRoutine.execute({ ...ROUTINE, acknowledgement: "Setting up the check with Zebra-Quartz-77." });
@@ -89,7 +89,7 @@ test("a status line or routine acknowledgement a bot writes has the Vault's valu
 
 test("a status line whose Vault values can't be read isn't posted", async (context) => {
   context.mock.method(console, "warn", () => {});
-  const { run, posted } = await statusTools({ openSecrets: refusing("account_vault_keeper_missing", "The Vault's key keeper isn't answering.") });
+  const { run, posted } = await statusTools({ vaultBlanker: refusing("account_vault_keeper_missing", "The Vault's key keeper isn't answering.") });
   assert.deepEqual(await outcomeOf(run.tools.listDriveFiles.execute({ acknowledgement: "Checking the drive for Zebra-Quartz-77." })), NO_DRIVE);
   await run.tools.createRoutine.execute({ ...ROUTINE, acknowledgement: "Setting up the check with Zebra-Quartz-77." });
   assert.deepEqual([posted, run.before.filter((message) => message.body.lead)], [[], []]);

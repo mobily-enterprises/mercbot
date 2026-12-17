@@ -109,10 +109,13 @@ export const templateVersionOf = (template) => {
  */
 async function saveScripts(scripts, actor, slug, template, options) {
   const errors = [];
-  for (const script of template.scripts || []) {
-    const saved = await scripts.save(actor, slug, script, options, { fromTemplate: true });
-    errors.push(...saved.errors.map((error) => ({ ...error, path: `scripts.${script.key}${error.path ? `.${error.path}` : ""}` })));
-  }
+  const list = template.scripts || [];
+  if (!list.length) return errors;
+  // Saved together: the app, its home and its draft read once for them all, however many the template has.
+  const answers = await scripts.saveAll(actor, slug, list, options, { fromTemplate: true });
+  list.forEach((script, index) => {
+    errors.push(...answers[index].errors.map((error) => ({ ...error, path: `scripts.${script.key}${error.path ? `.${error.path}` : ""}` })));
+  });
   return errors;
 }
 

@@ -5,6 +5,7 @@
 import { estimateAtProvider } from "../../packages/account/src/server/cost.js";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
 import { createMeter } from "../../packages/account/src/server/meter.js";
+import { blankerOf, fingerprintOf, fingerprintsUnder } from "../../packages/account/src/server/vaultFingerprints.js";
 import { createBackgroundWork } from "../../packages/bots/src/server/backgroundWork.js";
 import { createBotNotes } from "../../packages/bots/src/server/botNotes.js";
 import { createCommonKnowledge } from "../../packages/bots/src/server/commonKnowledge.js";
@@ -175,14 +176,27 @@ const turnNeutral = {
   // A Vault with nothing saved in it (D-263): no logins or secrets, and nothing to list or show.
   account: () => ({
     openLogins: async () => [],
-    giveLogin: async () => null,
-    openSecrets: async () => [],
+    vaultBlanker: async () => (text) => text,
     vault: async () => ({ items: [], next: null, counts: { all: 0, login: 0, card: 0, secret: 0, contact: 0 } }),
     vaultItem: async () => null,
     saveLogin: missing("Vault")
   }),
   // A call with no one in it: the neutral members read nothing with it, and a test that reads the database passes its own.
   call: () => ({ context: {} })
+};
+
+/** The keys a test's Vault fingerprints its values under (D-263), as a home's own key would. */
+const TEST_PRINTS = fingerprintsUnder(Buffer.alloc(32, 3));
+
+/**
+ * The account's `vaultBlanker` over a Vault holding `values` (D-263): each found by fingerprint, as the account finds
+ * them. `values` may be a function of the call's options answering them, or throwing as the account does when the Vault
+ * can't be read.
+ * @param {string[] | ((options: object) => Promise<string[]>)} values
+ */
+export const vaultHolding = (values) => async (options) => {
+  const held = typeof values === "function" ? await values(options) : values;
+  return blankerOf(held.map((value) => fingerprintOf(value, TEST_PRINTS)).filter(Boolean), TEST_PRINTS);
 };
 
 // The bots service's other owners, as BotsFeature is given them, with no one and nothing in them.
@@ -207,8 +221,6 @@ const TURN = {
   requestTools: () => ({ ask: async () => ({ error: "There's no other bot to ask in this test." }), answer: null, askBack: null, answerBot: null }),
   settleDraft: () => missing("draft"),
   post: () => async () => {},
-  // A Vault value given to the chat during the turn (D-263): nothing blanks it in a tools test.
-  secretGiven: () => () => {},
   botSkills: () => [],
   goalOperations: () => null,
   inbox: () => null,

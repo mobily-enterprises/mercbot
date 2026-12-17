@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
-import { turnDoubles } from "../support/botDoubles.mjs";
+import { turnDoubles, vaultHolding } from "../support/botDoubles.mjs";
 
 // D-263: a Vault value a bot read never shows in what it writes. A Vault card asking for an item shows the name and site
 // the bot gave it to everyone in the chat, in the chat list's preview and in later turns' history, so they're blanked as
@@ -33,7 +33,7 @@ async function vaultTools(account) {
 const cards = (run) => run.after.filter((message) => message.kind === "vault_item").map((message) => message.body);
 
 test("a Vault card asking for an item has the Vault's values blanked out of its name and site", async () => {
-  const run = await vaultTools({ openSecrets: async () => ["Zebra-Quartz-77"] });
+  const run = await vaultTools({ vaultBlanker: vaultHolding(["Zebra-Quartz-77"]) });
   await run.tools.vaultCard.execute({ add: { kind: "login", label: "Bank Zebra-Quartz-77", site: "bank.example/Zebra-Quartz-77" } });
   assert.deepEqual(cards(run), [{ kind: "login", label: "Bank •••", site: "bank.example/•••", status: "asking" }]);
 });
@@ -41,7 +41,7 @@ test("a Vault card asking for an item has the Vault's values blanked out of its 
 test("a Vault card whose Vault values can't be read isn't posted, and the bot is told why", async (context) => {
   context.mock.method(console, "warn", () => {});
   const keeperDown = Object.assign(new Error("The Vault's key keeper isn't answering."), { code: "account_vault_keeper_missing" });
-  const run = await vaultTools({ openSecrets: async () => { throw keeperDown; } });
+  const run = await vaultTools({ vaultBlanker: async () => { throw keeperDown; } });
   const answer = await run.tools.vaultCard.execute({ add: { kind: "secret", label: "Office Wi-Fi" } });
   assert.deepEqual([answer, cards(run)], [
     { error: "The home's Vault didn't answer, so the card wasn't shown. Say so, and try again in a moment." },

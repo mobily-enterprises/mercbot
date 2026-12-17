@@ -11,7 +11,7 @@ import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import { isCalculated, progressPercent } from "@local/apps/shared";
+import { isCalculated, progressPercent, wordsOf } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, cappedText, dayText, emptyOf, groupLabel, isDay, listProblem, readProblem, recordSource, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
@@ -85,14 +85,15 @@ const gridChildren = computed(() => (props.node.content || []).map((child, index
 const queryName = computed(() => runtime.referenced(props.node.rows));
 const isLoading = (name) => Boolean(name) && runtime.loading.has(name);
 
-// A plain field reference is shown by the field's type (dates, money, links, yes/no).
+// A plain field reference is shown by the field's type (dates, money, links, yes/no); a list as its words.
 function shown(setting, scope = props.scope, record = null, table = null) {
   const match = FIELD_REFERENCE.exec(String(setting || ""));
   if (match && record && table) {
     const field = table.fields.find((entry) => entry.key === match[1]);
     if (field) return showValue(field, record[field.key]);
   }
-  const result = value(setting, scope);
+  // A list (a multiple select's screen value) reads as its words: "Cats, Dogs".
+  const result = wordsOf(value(setting, scope));
   if (result === undefined || result === null || result === "") return "—";
   return isDay(result) ? dayText(result) : String(result);
 }

@@ -14,6 +14,7 @@ import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
 import { CHIP_TONES, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe, fromScript } from "./listParts.js";
 import { MOST_CHOICES, checkButtonWalls, knownChipCount, tooManyChips } from "./choices.js";
+import { STATE_TYPES, multipleSelectBinds, splitMultiple } from "./screenState.js";
 import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
@@ -38,7 +39,7 @@ const CATALOG = {
   // `menu`, a records piece's filter's (library.js): past MOST_CHOICES rows the platform draws them as a select so named.
   chips: ["rows", "label", "selected", "do", "menu"],
   // A select (D-283, choices.js): one line opening a menu of its rows, what's picked kept in a text screen value, several
-  // joined by commas with `multiple`; for choosing among more than chips hold.
+  // in a list one with `multiple`; for choosing among more than chips hold.
   select: ["rows", "label", "bind", "option", "value", "multiple"],
   fab: ["label", "icon", "do"],
   field: ["label", "value", "icon", "hideEmpty"],
@@ -86,7 +87,6 @@ const CHOICES = {
   kind: ["bar", "line", "pie"],
   measure: ["count", "total"]
 };
-const STATE_TYPES = { string: "string", double: "double", bool: "bool" };
 const BOOLEAN_SETTINGS = new Set(["showIf", "disabled", "required"]);
 // The name of a list in a script's answer that a query picks (`{ of, pick }`).
 const PICKED_LIST = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/u;
@@ -339,9 +339,16 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   const screenParams = isObject(screen.params) ? screen.params : {};
   const screenData = isObject(screen.data) ? screen.data : {};
   const state = Object.fromEntries(Object.entries(screenState).map(([name, def]) => {
-    if (!STATE_TYPES[def?.type]) report(`${base}.state.${name}`, "type must be string, double or bool.");
+    const texts = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
+    if (!STATE_TYPES[def?.type]) {
+      report(`${base}.state.${name}`, "type must be string, double, bool or list.");
+    } else if (def.type === "list" && def.default !== undefined && !texts(def.default)) {
+      report(`${base}.state.${name}.default`, "is a list of texts, such as [] for nothing ticked.");
+    }
     return [name, STATE_TYPES[def?.type] || "string"];
   }));
+  // A multiple select's value is a list (D-283, amended 2026-12-16): split at commas, a choice with a comma in it broke.
+  const ticked = multipleSelectBinds(screen);
   const params = Object.fromEntries(Object.keys(screenParams).map((name) => [name, "string"]));
   const queries = Object.entries(screenData).filter(([name, query]) => {
     if (!isObject(query)) report(`${base}.data.${name}`, 'must be a query, such as { "from": "<table>" }.');
@@ -359,6 +366,15 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
 
   const formula = (path, value, variables, expected, { noFunctions = false } = {}) => {
     if (!isFormula(value) || named.has(path)) return;
+    const split = splitMultiple(value, ticked);
+    if (split) {
+      report(
+        path,
+        `state.${split.name} is the list its multiple select keeps, so a choice with a comma in it stays one choice: write "${split.field} in state.${split.name}" ` +
+          `(with "size(state.${split.name}) == 0 ||" before it, for all while nothing is ticked), never state.${split.name}.split(",").`
+      );
+      return;
+    }
     const result = checkFormula(variables, value, noFunctions ? null : functions);
     if (result.error) {
       // An unknown name or the wrong number of values, said plainly (CEL says "no matching overload").

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { saveLogin, savedLogin, vaultPasswords } from "../../packages/bots/src/server/vaultLogins.js";
+import { saveLogin, savedLogin, vaultBlanking } from "../../packages/bots/src/server/vaultLogins.js";
 
 // sign_in_with_saved_login's login from the home's Vault (D8, D-17): the one saved for the site the bot names, matched
 // as the site is registered (the Public Suffix List, as sign-in codes are, signInCodes.js), so a name that is only a
@@ -37,11 +37,11 @@ test("a server that keeps no Vault gives bots no saved login and no secrets to b
   const refusing = (code) => async () => {
     throw Object.assign(new Error("refused"), { code });
   };
-  const noVault = { openLogins: refusing("account_vault_unavailable"), openSecrets: refusing("account_vault_unavailable") };
-  assert.deepEqual([await savedLogin(noVault, "bank.com", {}), await vaultPasswords(noVault, "3", {})], [null, []]);
-  const keeperDown = { openLogins: refusing("account_vault_keeper_missing"), openSecrets: refusing("account_vault_keeper_missing") };
+  const noVault = { openLogins: refusing("account_vault_unavailable"), vaultBlanker: refusing("account_vault_unavailable") };
+  assert.deepEqual([await savedLogin(noVault, "bank.com", {}), (await vaultBlanking(noVault, {}))("Signed in with Bank-pass-1.")], [null, "Signed in with Bank-pass-1."]);
+  const keeperDown = { openLogins: refusing("account_vault_keeper_missing"), vaultBlanker: refusing("account_vault_keeper_missing") };
   await assert.rejects(savedLogin(keeperDown, "bank.com", {}), { code: "account_vault_keeper_missing" });
-  await assert.rejects(vaultPasswords(keeperDown, "3", {}), { code: "account_vault_keeper_missing" });
+  await assert.rejects(vaultBlanking(keeperDown, {}), { code: "account_vault_keeper_missing" });
 });
 
 // The secure form's "save for next time" (D-263): the account seals and keeps what it's given, so the login is kept under

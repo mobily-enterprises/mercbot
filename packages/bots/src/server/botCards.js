@@ -380,7 +380,7 @@ export function createBotCards({
       // still typed in. A save that fails otherwise (no Vault on this server, its database down) is logged, without the
       // login, and the login is typed in all the same.
       const saved = input.save && message.body.form === "login"
-        ? await saveLogin(account, message.body.site, values.username, values.password, options, seat.chat_id).catch((error) => {
+        ? await saveLogin(account, message.body.site, values.username, values.password, options).catch((error) => {
           if (error?.code !== "account_vault_manage_forbidden") {
             console.warn(`The login typed in on ${message.body.site} wasn't saved to the Vault: ${error?.message || error}`);
           }

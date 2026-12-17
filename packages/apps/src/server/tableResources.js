@@ -283,6 +283,9 @@ export const auditEventResource = defineTableResource({
   schema: {
     action: { type: "string", maxLength: 16, noTrim: true, required: true },
     actor: { type: "object", required: true, additionalProperties: true },
+    // The actor's id, set from `actor` by the database on every write (20270205120000_audit_events_actor_id.cjs): the
+    // Activity filter lists its distinct values (auditReads.js actorsListed).
+    actorId: { type: "string", noTrim: true, nullable: true },
     at: { type: "dateTime" },
     changes: { type: "object", additionalProperties: true },
     recordId: { type: "string", maxLength: 64, noTrim: true, nullable: true },

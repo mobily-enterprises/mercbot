@@ -161,17 +161,28 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     return rows.map((row) => String(row.id));
   }
 
-  // Knex: report - one step of a loose index scan over ix_audit_events_actor (workspace_id, actor id, id desc): the
-  // first entry past `afterId` in the index's own order, which is the next actor's latest entry, so the Activity
-  // filter costs a step per actor, never the home's whole history. A scoped builder cannot express the recursive CTE
-  // that took every step in one statement (a JSKIT engine gap)
-  async function nextActor(afterId, options) {
+  // Knex: newest-per-group - the latest entry's actor of each actor id given (the Activity filter's, which the handle's
+  // distinctValues lists), for their type and name: one statement whatever their number. Each actor's latest is the id
+  // of its own scoped subquery, the first entry at or past the actor in ix_audit_events_actor's own order (workspace_id,
+  // actor id, id desc), one step down that index. Asked as "the newest entry of actor X" instead, the planner may walk
+  // the home's entries newest first until it meets X, which for one who changed something long ago is the whole
+  // history. A scoped builder can't join laterally, which would say it once for every id.
+  async function latestActors(actorIds, options) {
+    if (!actorIds.length) return [];
+    const newest = await Promise.all(actorIds.map(async (actorId) => {
+      const { query: latest } = await auditEvents.scopedQuery({ alias: "l" }, options);
+      const latestActorId = auditEvents.raw("??->>'id'", [auditEvents.column("actor", "l")]);
+      latest
+        .select(auditEvents.column("id", "l"))
+        .where(latestActorId, ">=", String(actorId))
+        .orderBy(latestActorId)
+        .orderBy(auditEvents.column("id", "l"), "desc")
+        .limit(1);
+      return { latest };
+    }));
     const { query } = await auditEvents.scopedQuery({ alias: "e" }, options);
-    const actorId = auditEvents.raw("??->>'id'", [audit("actor")]);
-    query.select({ actor: audit("actor") }).whereNotNull(actorId);
-    if (afterId !== null) query.where(actorId, ">", afterId);
-    const row = await query.orderBy(actorId).orderBy(audit("id"), "desc").first();
-    return row?.actor ?? null;
+    const rows = await query.select({ actor: audit("actor") }).whereIn(audit("id"), newest.map(({ latest }) => latest));
+    return rows.map((row) => row.actor);
   }
 
   // Knex: report - the apps a person made, in every home the call's options reach, newest first, with their homes and
@@ -239,7 +250,7 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     latestRounds,
     runsPastNewest,
     roundsPastNewest,
-    nextActor,
+    latestActors,
     appsMadeBy,
     publicAppsByHome
   });

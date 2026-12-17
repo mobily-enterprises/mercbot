@@ -2,7 +2,8 @@ import { dayStart, zoneInUse } from "./homeZone.js";
 import { GateError, pageBefore } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 
-// The Activity filter's actors: every person, bot and script of a home that changed something.
+// The Activity filter's actors: every person, bot and script of a home that changed something, the first 1,000 of them
+// (the audit_events handle's page limit, tableResources.js queryMaxLimit).
 const ACTORS_MAX = 1000;
 
 /**
@@ -10,7 +11,7 @@ const ACTORS_MAX = 1000;
  * changed something. A visitor's ctx is refused, as for every read of the trail.
  * @param {object} dependencies
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.auditEvents
- * @param {{ nextActor: (afterId: string | null, options: object) => Promise<object | null> }} dependencies.repository
+ * @param {{ latestActors: (actorIds: string[], options: object) => Promise<object[]> }} dependencies.repository
  * @param {(ctx: object, entries: object[]) => Promise<object[]>} [dependencies.masked] the entries as the reader may see them
  * @param {{ activeIds: Function, names: Function }} dependencies.people the home's members and their names, as a page's
  *   person fields read back (recordChecks.js labelPeople)
@@ -98,31 +99,25 @@ export function createAuditReads({
   }
 
   /**
-   * Everyone and every bot that has changed something in this home, for the Activity filter: one
-   * entry per actor id, with the type and name of their latest entry. A loose index scan over
-   * ix_audit_events_actor (workspace_id, actor id, id desc): each step reads the first entry past the
-   * previous actor in the index's own order, which is the next actor's latest, so the cost grows with
-   * the number of actors, not with the home's history. Asking for "the latest entry of actor X" apart
-   * instead lets the planner walk the home's entries newest first until it meets X, which for someone
-   * who changed something long ago is the whole history.
+   * Everyone and every bot that has changed something in this home, for the Activity filter: one entry per actor id,
+   * with the type and name of their latest entry.
    */
   async function actors(ctx) {
     return (await actorsListed(ctx)).actors;
   }
 
   /**
-   * As actors() reads them, with `more` when there were more than ACTORS_MAX: the filter lists the first ones and says so
-   * (its step past the last one listed finds another).
+   * As actors() reads them, with `more` when there were more than ACTORS_MAX: the filter lists the first ones and says
+   * so. Two statements however many actors: the handle's distinctValues lists the home's actor ids, ascending, in one
+   * (each step a jump along ix_audit_events_actor_id), and their latest entries are read for their type and name in
+   * another (repository.latestActors), each one step down ix_audit_events_actor, so neither grows with the home's history.
    */
   async function actorsListed(ctx) {
     refuse(ctx);
-    const found = [];
-    // One statement per actor, the loose index scan's steps (nextActor).
-    let actor = await repository.nextActor(null, ctx.options);
-    for (; actor && found.length < ACTORS_MAX; actor = await repository.nextActor(String(actor.id), ctx.options)) {
-      found.push({ id: String(actor.id), type: actor.type ?? null, name: actor.name ?? null });
-    }
-    return { actors: found, more: Boolean(actor) };
+    const { values, more } = await auditEvents.distinctValues({ field: "actorId", limit: ACTORS_MAX }, ctx.options);
+    const latest = new Map((await repository.latestActors(values, ctx.options)).map((actor) => [String(actor.id), actor]));
+    const found = values.map((id) => ({ id, type: latest.get(id)?.type ?? null, name: latest.get(id)?.name ?? null }));
+    return { actors: found, more };
   }
 
   return Object.freeze({

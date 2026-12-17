@@ -61,6 +61,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - `packages/bots/src/server/botsService.js`
 - `packages/bots/src/server/registerRoutes.js`
 - `packages/bots/src/server/botTemplates.js`
+- `packages/bots/src/server/sharedTemplates.js`
 - `packages/bots/src/server/botTemplate.js`
 - `packages/bots/src/server/records/homeTemplateRepository.js`
 - `packages/bots/src/server/templateDrafts.js`
@@ -213,10 +214,16 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   install the paired app as a draft, offered only while the home has no app from its template (`teamChoice.js`
   `appOf`: a template makes one app in a home); when the home's apps couldn't be read, there and on Suggested bots, the
   offer's place says why (the server's words, else "The app it works with couldn't be checked.") with Try again.
+  A template a link opens is held to a home template's rules first (`sharedTemplates.js` `sharedTemplateProblems`:
+  `templateProblems` with its tag and description made fit, and `notesFileProblems`, D-98 as amended 2026-12-16): one
+  that fails is refused, 422 `bots_template_link_invalid`, "<Name> can't be added." with each reason in plain words
+  ("Its instructions are 9,529 characters; a shared bot can have at most 8,000.", "It has no skills yet.") and "Ask the
+  person who shared it to update it." (`params.problems`), which Add bots shows in place, and nothing is added.
   `POST …/bots/from-template {slug}` makes the
   bot with the template's name and look, pointing at it (`library_template`; for a template a link
   opens, a new home template made from it, `home_template_id`, its tag from its own or its name made
-  free with `freeTag`), with no additions, and greets the person in their direct chat with it with the
+  free with `freeTag`, its greeting the default one, "Hi {firstName}, I'm <name>. <description>" (`defaultGreeting`),
+  when it has none), with no additions, and greets the person in their direct chat with it with the
   template's greeting and the person's real first name (none rather than an account handle).
   Routines aren't copied: the bot offers them once, after a first piece of work the person is happy with, and makes
   them only on a yes, running (D-203).

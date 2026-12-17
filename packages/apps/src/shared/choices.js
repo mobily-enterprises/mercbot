@@ -2,7 +2,7 @@ import { DATA_REFERENCE, isObject } from "./definitions.js";
 
 // A screen's main task comes first (D-283; the owner, 7 Dec 2026, on a Builder's "Vet Nursing Practice" whose 23 topic
 // chips pushed the question and its answers a whole phone screen down): choosing among more than a few things is a
-// select, one line that opens a menu of them (several ticked with "multiple"), never a wall of chips or buttons above
+// select, one line that opens a menu of them (several ticked with "multiple", kept as a list), never a wall of chips or buttons above
 // the screen's main content. The save check refuses chips that can offer more than MOST_CHOICES (a choice field's
 // totals here; any other rows when the Builder's save loads them, builderTools.js) and more buttons than that setting
 // one screen value, each refusal naming the select to write instead.
@@ -18,7 +18,7 @@ const SELECT_HINT = '("multiple" ticks several; nothing ticked means all), above
  */
 export const tooManyChips = ({ count, source, rows, option }) =>
   `chips are for ${MOST_CHOICES} choices at most; ${source} ${count}, a wall that pushes the screen's main content below a phone's first screen. ` +
-  `Use a select, one line opening a menu of them: { "type": "select", "label": "<what it picks>", "bind": "state.<a text screen value>", "rows": "${rows}", "option": "${option}", "multiple": true } ${SELECT_HINT}`;
+  `Use a select, one line opening a menu of them: { "type": "select", "label": "<what it picks>", "bind": "state.<a list screen value>", "rows": "${rows}", "option": "${option}", "multiple": true } ${SELECT_HINT}`;
 
 /** Each chips part of a screen's content, as [its place ("content[0].content[2]"), the part]. */
 export function chipsIn(content, path = "content") {
@@ -80,14 +80,20 @@ export function checkButtonWalls(base, content, report) {
 }
 
 /**
- * The save check of a select (D-283): its name, the text screen value it keeps what's picked in (several joined by
- * commas with `multiple`), each choice's words and value as formulas of its row.
+ * The save check of a select (D-283): its name, the screen value it keeps what's picked in (a text one; a list one with
+ * `multiple`, D-283 amended 2026-12-16), each choice's words and value as formulas of its row.
  */
 export function checkSelect(path, node, { report, formula, rowVariables, screenState }) {
   if (typeof node.label !== "string" || !/^[^=\s].{0,39}$/su.test(node.label)) report(`${path}.label`, 'is the menu\'s name in one to three words, such as "Topics".');
   const [scope, name] = String(node.bind || "").split(".");
-  if (scope !== "state" || !Object.hasOwn(screenState, name) || screenState[name]?.type !== "string") {
-    report(`${path}.bind`, 'must be state.<name> of a declared text screen value: what\'s picked, several joined by commas with "multiple".');
+  const several = node.multiple === true;
+  if (scope !== "state" || !Object.hasOwn(screenState, name) || screenState[name]?.type !== (several ? "list" : "string")) {
+    report(
+      `${path}.bind`,
+      several
+        ? 'must be state.<name> of a declared list screen value ("type": "list", "default": []): what\'s ticked, a list of their values.'
+        : "must be state.<name> of a declared text screen value: what's picked."
+    );
   }
   if (typeof node.option !== "string" || !node.option.trim()) report(`${path}.option`, 'is each choice\'s words: a formula of the row such as "=row.name".');
   else formula(`${path}.option`, node.option, rowVariables);
@@ -95,7 +101,7 @@ export function checkSelect(path, node, { report, formula, rowVariables, screenS
     if (typeof node.value !== "string" || !node.value.startsWith("=")) report(`${path}.value`, 'is what a choice puts in the screen value: a formula of the row such as "=row.id" (its id when left out; a totals query\'s key).');
     else formula(`${path}.value`, node.value, rowVariables);
   }
-  if (node.multiple !== undefined && typeof node.multiple !== "boolean") report(`${path}.multiple`, "is true to tick several (kept joined by commas), or false for one.");
+  if (node.multiple !== undefined && typeof node.multiple !== "boolean") report(`${path}.multiple`, "is true to tick several (kept as a list), or false for one.");
 }
 
 // Every control looks tappable (D-283; the Builder's live rebuild drew a topic picker as small grey text with no border

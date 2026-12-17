@@ -56,7 +56,7 @@ test("a draft whose chips offer more than 6 of its data's records comes back to 
     status: "draft saved, but a screen breaks the guide",
     problems: [
       "Screen practice, content[0]: chips are for 6 choices at most; on the draft's data they offer 23, a wall that pushes the screen's main content below a phone's first screen. " +
-        'Use a select, one line opening a menu of them: { "type": "select", "label": "<what it picks>", "bind": "state.<a text screen value>", "rows": "=data.topics", "option": "=row.name", "multiple": true } ' +
+        'Use a select, one line opening a menu of them: { "type": "select", "label": "<what it picks>", "bind": "state.<a list screen value>", "rows": "=data.topics", "option": "=row.name", "multiple": true } ' +
         '("multiple" ticks several; nothing ticked means all), above the screen\'s main content.'
     ],
     note: "Fix these and save the draft again before telling the person it's ready."

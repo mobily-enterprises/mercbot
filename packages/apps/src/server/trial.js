@@ -9,6 +9,7 @@ import { barPlaces } from "../shared/screenShape.js";
 import { sameValue, setsOf } from "../shared/appTests.js";
 import { GateError } from "./validate.js";
 import { phoneView } from "./phoneView.js";
+import { stateHolds, stateStart, stateType, wordsOf } from "../shared/screenState.js";
 
 // Trying a draft (D-71). The Builder can't see a screen, so it runs one as a person's preview runs
 // it, on the draft's practice copy: every query of the screen, then each part as a person would see
@@ -18,7 +19,6 @@ import { phoneView } from "./phoneView.js";
 // practice copy; Reset there clears what was tried.
 const ROWS_SHOWN = 5;
 const GROUPS_SHOWN = 8;
-const STATE_TYPES = new Set(["string", "double", "bool"]);
 /** Whether a part's value has nothing in it, as a screen's grid reads it to leave out an optional row (AppNode.vue). */
 const emptyValue = (raw) => raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) ||
   (typeof raw === "object" && !Array.isArray(raw) && !raw.name && !raw.path && !Object.keys(raw).length);
@@ -116,11 +116,11 @@ export function createTrial({ apps, runtime, scripts }) {
     const tableNamed = (name) => tables.find((table) => table.key === name);
     const queryTable = (name) => tableNamed(screen.data?.[name]?.record || screen.data?.[name]?.from);
     const { functions } = loaded;
-    const stateTypes = Object.fromEntries(Object.entries(screen.state || {}).map(([name, def]) => [name, STATE_TYPES.has(def.type) ? def.type : "string"]));
-    const stateValues = Object.fromEntries(Object.entries(stateTypes).map(([name, type]) => [
-      name,
-      state?.[name] ?? screen.state[name].default ?? (type === "double" ? 0 : type === "bool" ? false : "")
-    ]));
+    const stateTypes = Object.fromEntries(Object.entries(screen.state || {}).map(([name, def]) => [name, stateType(def)]));
+    // As the runtime takes them from the browser: a value of another type (text for a list) starts afresh.
+    const stateValues = Object.fromEntries(
+      Object.entries(screen.state || {}).map(([name, def]) => [name, stateHolds(def, state?.[name]) ? state[name] : stateStart(def)])
+    );
     const paramValues = Object.fromEntries(Object.keys(screen.params || {}).map((name) => [name, String(params?.[name] ?? "")]));
 
     const data = {};
@@ -181,6 +181,7 @@ export function createTrial({ apps, runtime, scripts }) {
       const field = match && record && table ? table.fields.find((entry) => entry.key === match[1]) : null;
       if (field) return showValue(field, record[field.key]);
       const result = evaluate(setting, at, scope);
+      if (Array.isArray(result) && result.every((item) => typeof item === "string")) return result.length ? wordsOf(result) : "—"; // a list screen value, as words
       return result === undefined || result === null || result === "" ? "—" : typeof result === "object" ? JSON.stringify(result) : String(result);
     };
     /** The record and table a "=data.<query>.<field>" value reads from: none for any other value. */
@@ -319,8 +320,11 @@ export function createTrial({ apps, runtime, scripts }) {
           const table = queryTable(name);
           const result = data[name] || {};
           const records = Array.isArray(result.totals) ? result.totals : Array.isArray(result.records) ? result.records : [];
-          const kept = String(evaluate(`=${node.bind}`, `${path}/bind`, scope) ?? "");
-          const picked = new Set(kept ? kept.split(",") : []);
+          // A multiple select's list (D-283, amended 2026-12-16), or the one value picked, whole; a multiple select saved
+          // before lists, its text screen value split at its commas as the screen still keeps it.
+          const kept = evaluate(`=${node.bind}`, `${path}/bind`, scope);
+          const text = kept === undefined || kept === null ? "" : String(kept);
+          const picked = new Set(Array.isArray(kept) ? kept.map(String) : !text ? [] : node.multiple ? text.split(",") : [text]);
           const keeps = (record) => String((node.value === undefined ? (record?.id ?? record?.key) : evaluate(node.value, `${path}/value`, rowScope(table, record))) ?? "");
           const words = records.filter((record) => picked.has(keeps(record))).map((record) => shown(node.option, `${path}/option`, rowScope(table, record), record, table));
           return { select: name, label: shown(node.label, `${path}/label`, scope), picked: words.length ? words.join(", ") : "All", bind: node.bind, options: records.length, ...(node.multiple ? { multiple: true } : {}) };

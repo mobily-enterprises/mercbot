@@ -12,6 +12,7 @@ export const vaultItemResource = defineTableResource({
   schema: {
     createdAt: { type: "dateTime" },
     data: { type: "object", additionalProperties: true },
+    fingerprintedIv: { type: "string", maxLength: 40, noTrim: true, nullable: true },
     kind: { type: "string", maxLength: 20, noTrim: true, required: true, search: true },
     label: { type: "string", maxLength: 120, noTrim: true },
     madeBy: { type: "id", nullable: true, search: true },
@@ -35,21 +36,22 @@ export const vaultHomeKeyResource = defineTableResource({
   }
 });
 
-/** vault_given_items
- * which of the home's Vault items each chat was given (D-263): by the item's id, never its value, so a bot's posts there
- * are blanked of those items' values alone; `retired` keeps, sealed, a value the chat saw before its item was changed or
- * deleted
+/** vault_fingerprints
+ * what a home keeps of each Vault value so a bot's posts are blanked of it without opening it (D-263): its length, a
+ * keyed rolling tag and a keyed fingerprint, never the value; `retiredAt` once its item's value changed or the item was
+ * deleted, kept so the old value stays blanked
  */
-export const vaultGivenItemResource = defineTableResource({
-  name: "vaultGivenItems",
-  tableName: "vault_given_items",
+export const vaultFingerprintResource = defineTableResource({
+  name: "vaultFingerprints",
+  tableName: "vault_fingerprints",
   ownership: "workspace",
   schema: {
-    conversationId: { type: "id", required: true, search: true },
-    firstGivenAt: { type: "dateTime" },
-    itemId: { type: "id", required: true, search: true },
-    retired: { type: "array" },
-    seesCurrent: { type: "boolean", search: true },
+    createdAt: { type: "dateTime" },
+    fingerprint: { type: "string", maxLength: 44, noTrim: true, required: true },
+    itemId: { type: "id", nullable: true, search: true },
+    length: { type: "integer", required: true },
+    retiredAt: { type: "dateTime", nullable: true, search: true },
+    tag: { type: "integer", required: true },
     workspaceId: { type: "id", hidden: true, search: true }
   }
 });
@@ -224,7 +226,7 @@ export const personTourResource = defineTableResource({
 export const TABLE_RESOURCES = Object.freeze([
   vaultItemResource,
   vaultHomeKeyResource,
-  vaultGivenItemResource,
+  vaultFingerprintResource,
   usageEventResource,
   usageDailyResource,
   usageMonthlyResource,

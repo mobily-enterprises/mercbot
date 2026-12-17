@@ -41,7 +41,7 @@ const chips = (rows, label = "=row.key") => ({ type: "chips", rows, label, selec
 test("chips over a choice field of more than 6 choices are refused, naming the select", () => {
   assert.deepEqual(messages(app([chips("=data.areas"), question], { data: { areas: { from: "questions", groupBy: "area" } } })), [
     'screens.practice.content[0]: chips are for 6 choices at most; "area" has 9, a wall that pushes the screen\'s main content below a phone\'s first screen. ' +
-      'Use a select, one line opening a menu of them: { "type": "select", "label": "<what it picks>", "bind": "state.<a text screen value>", "rows": "=data.areas", "option": "=row.key", "multiple": true } ' +
+      'Use a select, one line opening a menu of them: { "type": "select", "label": "<what it picks>", "bind": "state.<a list screen value>", "rows": "=data.areas", "option": "=row.key", "multiple": true } ' +
       '("multiple" ticks several; nothing ticked means all), above the screen\'s main content.'
   ]);
 });
@@ -59,9 +59,9 @@ test("seven buttons that each set the same screen value are refused, naming the 
   assert.deepEqual(messages(app([{ type: "grid", columns: 2, content: AREAS.slice(0, 6).map(pick) }, question])), [], "six are fine");
 });
 
-test("a select picks one or several of a query's rows into a text screen value, its option a formula of the row", () => {
-  const select = { type: "select", label: "Topics", bind: "state.topic", rows: "=data.topics", option: "=row.name", multiple: true };
-  const definition = app([select, question]);
+test("a select picks one of a query's rows into a text screen value, or several into a list one, its option a formula of the row", () => {
+  const select = { type: "select", label: "Topics", bind: "state.topics", rows: "=data.topics", option: "=row.name", multiple: true };
+  const definition = app([select, question], { state: { topic: { type: "string", default: "" }, topics: { type: "list", default: [] } } });
   assert.deepEqual(messages(definition), []);
   // Stored by ids, shown by names, as every row formula is (D-35).
   const { definition: stored, errors } = toIds(definition, tables);
@@ -78,9 +78,9 @@ test("a select's words, screen value, option and multiple are each checked", () 
   const state = { topic: { type: "string", default: "" }, count: { type: "double", default: 0 } };
   assert.deepEqual(messages(app([select, question], { state })), [
     'screens.practice.content[0].label: is the menu\'s name in one to three words, such as "Topics".',
-    'screens.practice.content[0].bind: must be state.<name> of a declared text screen value: what\'s picked, several joined by commas with "multiple".',
+    "screens.practice.content[0].bind: must be state.<name> of a declared text screen value: what's picked.",
     'screens.practice.content[0].option: is each choice\'s words: a formula of the row such as "=row.name".',
-    "screens.practice.content[0].multiple: is true to tick several (kept joined by commas), or false for one."
+    "screens.practice.content[0].multiple: is true to tick several (kept as a list), or false for one."
   ]);
 });
 

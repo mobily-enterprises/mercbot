@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { remembered } from "./operationMemo.js";
 import { newId } from "./registry.js";
 import { nextSlot } from "./scriptSchedule.js";
 
@@ -46,7 +47,22 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions, hol
    * sets its slot and its watch's start. Answers the row.
    */
   async function save(actor, appId, key, content, txOptions) {
+    return (await saveAll(actor, appId, [{ key, content }], txOptions))[0];
+  }
+
+  /**
+   * Scripts saved to the app's draft as save() saves one (`entries`: `{ key, content }`), in the caller's transaction,
+   * the draft made or found once for them all (a template's install saves its scripts so). Answers their rows, in order.
+   */
+  async function saveAll(actor, appId, entries, txOptions) {
     await ensureDraft(actor, appId, txOptions);
+    const rows = [];
+    for (const { key, content } of entries) rows.push(await saveToDraft(appId, key, content, txOptions));
+    return rows;
+  }
+
+  /** One script's draft row, made or changed, once its app's draft is held (saveAll). */
+  async function saveToDraft(appId, key, content, txOptions) {
     const both = await appScripts.lockWhere({ appId, key }, { ...txOptions, fields: ["id", "version", "draft"] });
     const drafted = both.find((row) => row.draft);
     const version = (drafted?.version ?? both.find((row) => !row.draft)?.version ?? 0) + 1;
@@ -140,9 +156,13 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions, hol
 
   /**
    * The rules matching `filters` a save runs (`ctx`, the data gate's): the live ones; in a draft's preview, its app's
-   * draft's rules in place of that app's live ones. In key order.
+   * draft's rules in place of that app's live ones. In key order. Read once an operation (operationMemo.js).
    */
-  async function rules(ctx, filters) {
+  function rules(ctx, filters) {
+    return remembered(ctx.memo, `rules:${ctx.practice ? ctx.via?.appId ?? "" : ""}:${JSON.stringify(filters)}`, () => rulesNow(ctx, filters));
+  }
+
+  async function rulesNow(ctx, filters) {
     const live = await appScripts.queryAll({ filters: { ...filters, draft: false }, sort: ["key"] }, passedOn(ctx.options));
     const appId = ctx.practice ? ctx.via?.appId : null;
     if (!appId) return live;
@@ -154,6 +174,7 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions, hol
     ensureDraft,
     rules,
     save,
+    saveAll,
     remove,
     publish,
     restore,

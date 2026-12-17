@@ -11,6 +11,7 @@ import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTool
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
 import { asDrafted } from "./scriptDrafts.js";
+import { remembered } from "./operationMemo.js";
 import { createScriptDocs } from "./scriptDocs.js";
 import { createAppSending } from "./appSending.js";
 import { createScriptConnected } from "./scriptConnected.js";
@@ -127,15 +128,16 @@ const reachedBy = (reach) => ({
   ...(reach?.visitor ? { visitor: reach.visitor, access: reach.access } : {}),
   ...(reach?.practice ? { practice: reach.practice } : {}),
   ...(reach?.readOnly ? { readOnly: true } : {}),
-  ...(reach?.chatReaders ? { chatReaders: reach.chatReaders } : {})
+  ...(reach?.chatReaders ? { chatReaders: reach.chatReaders } : {}),
+  ...(reach?.memo ? { memo: reach.memo } : {})
 });
 
 /**
  * A rule's reach from the save it's on: a save in a transaction (a script's run, a template update's tests) runs its
  * rules in it, reading what it wrote; a bot's in a chat, as the chat may (D-112).
  */
-const ruleReach = (ctx) => (ctx.practice || ctx.txOptions || ctx.chatReaders
-  ? { practice: ctx.practice, joins: Boolean(ctx.txOptions), chatReaders: ctx.chatReaders }
+const ruleReach = (ctx) => (ctx.practice || ctx.txOptions || ctx.chatReaders || ctx.memo
+  ? { practice: ctx.practice, joins: Boolean(ctx.txOptions), chatReaders: ctx.chatReaders, memo: ctx.memo }
   : null);
 
 /**
@@ -284,6 +286,33 @@ const manyCall = (gate, ctx, table, name, list) => (name === "markObsoleteMany"
   : gate[name](ctx, table.id, list).then((records) => records.map((record) => scriptRecord(table, record))));
 
 /**
+ * A script checked as save() checks it before saving (scripts.js save): well formed and passing every test of its own,
+ * answering `{ answer, key, content }` with its content to save, or only `{ answer }` with why it can't be.
+ * @param {{ checkScript: Function, runTests: Function }} checks
+ * @param {object} input the script as given
+ * @param {object[]} tables the home's
+ * @param {{ createdBy: object, runsAsUserId: string | null }} by who saves it, and whose job it runs as
+ */
+async function checkedToSave({ checkScript, runTests }, input, tables, { createdBy, runsAsUserId }) {
+  const { errors, settings } = checkScript(input, tables);
+  if (errors.length) return { answer: { errors, results: [] } };
+  const results = await runTests(input, tables);
+  const failed = results.filter((result) => !result.passed).length;
+  if (failed) return { answer: { errors: [{ path: "tests", message: `${failed} of ${results.length} tests failed; nothing was saved.` }], results } };
+  const content = {
+    kind: input.kind,
+    summary: String(input.summary).trim().slice(0, 300),
+    code: input.code,
+    tests: input.tests,
+    settings,
+    enabled: true,
+    createdBy,
+    runsAsUserId
+  };
+  return { answer: { errors: [], results }, key: input.key, content };
+}
+
+/**
  * A home's scripts: rules on saving, buttons' and screens' scripts, formula functions and
  * timetabled or watching jobs, each run in the script pool (see above). Every method takes the
  * call's options last; the jobs run in each home's system context.
@@ -354,38 +383,46 @@ export function createScripts({
 
   /** Saves a script only when it's well formed and every test passes, to the app's draft (D-139). Audited; version + 1. */
   async function save(actor, appSlug, input, options, { fromTemplate = false } = {}) {
+    return (await saveAll(actor, appSlug, [input], options, { fromTemplate }))[0];
+  }
+
+  /**
+   * Scripts saved as save() saves each (a template's install saves its scripts so): each one well formed and passing
+   * every test of its own is saved, the others answer why not. The app, its home's tables and its draft are read once
+   * for them all, and they are saved in one transaction. Answers save()'s answer for each, in order.
+   */
+  async function saveAll(actor, appSlug, inputs, options, { fromTemplate = false } = {}) {
     const app = await apps.find(appSlug, options);
     apps.notAView(app, "have scripts");
     const tables = await registry.loadTables(options);
-    const { errors, settings } = checkScript(input, tables);
-    if (errors.length) return { errors, results: [] };
-    const results = await runTests(input, tables);
-    const failed = results.filter((result) => !result.passed).length;
-    if (failed) return { errors: [{ path: "tests", message: `${failed} of ${results.length} tests failed; nothing was saved.` }], results };
-    const row = await appScripts.withTransaction(options, async (txOptions) => {
+    const answers = [];
+    const saving = [];
+    for (const input of inputs) {
+      const checked = await checkedToSave({ checkScript, runTests }, input, tables, { createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null });
+      answers.push(checked.answer);
+      if (checked.content) saving.push(checked);
+    }
+    if (!saving.length) return answers;
+    const rows = await appScripts.withTransaction(options, async (txOptions) => {
       // The home first, as its delete takes it, before the fork or the draft locks the app (D-130's holdHome).
       await apps.holdHome(txOptions);
       // A script not from the app's template makes it a fork (D-141).
       if (!fromTemplate) await apps.fork(app, txOptions);
-      const saved = await apps.scriptDrafts.save(actor, app.id, input.key, {
-        kind: input.kind,
-        summary: String(input.summary).trim().slice(0, 300),
-        code: input.code,
-        tests: input.tests,
-        settings,
-        enabled: true,
-        createdBy: actor,
-        runsAsUserId: input.kind === "job" ? personOf(options) : null
-      }, txOptions);
-      await audit({
-        actor,
-        via: { kind: "app", appId: app.id },
-        action: "script",
-        changes: { script: { key: saved.key, kind: saved.kind, version: saved.version, summary: saved.summary, draft: true } }
-      }, txOptions);
+      const saved = await apps.scriptDrafts.saveAll(actor, app.id, saving.map(({ key, content }) => ({ key, content })), txOptions);
+      for (const row of saved) {
+        await audit({
+          actor,
+          via: { kind: "app", appId: app.id },
+          action: "script",
+          changes: { script: { key: row.key, kind: row.kind, version: row.version, summary: row.summary, draft: true } }
+        }, txOptions);
+      }
       return saved;
     });
-    return { errors: [], results, script: show(row, tables) };
+    saving.forEach(({ answer }, index) => {
+      answer.script = show(rows[index], tables);
+    });
+    return answers;
   }
 
   /** A script taken away in the draft (D-139; a live one goes when published): a fork unless its template took it (D-141). */
@@ -667,7 +704,7 @@ export function createScripts({
    */
   async function runNamed(kind, appId, key, input, via, reach, options, out = null) {
     // A draft's preview runs the draft's script (D-139); the live app, the live one.
-    const rows = await appScripts.queryAll({ filters: { appId, key: String(key) } }, passedOn(options));
+    const rows = await remembered(reach?.memo, `script:${appId}:${key}`, () => appScripts.queryAll({ filters: { appId, key: String(key) } }, passedOn(options)));
     const [row] = reach?.practice ? asDrafted(rows) : rows.filter((entry) => !entry.draft);
     if (!row || row.kind !== kind) {
       throw new GateError(409, `This app has no ${kind} script "${key}".`, { code: "apps_script_kind_missing", params: { kind, key } });
@@ -869,6 +906,7 @@ export function createScripts({
     runTests,
     test,
     save,
+    saveAll,
     remove,
     // readable-check: allow setter-seam - not a slot: switches a script off or on
     setEnabled,

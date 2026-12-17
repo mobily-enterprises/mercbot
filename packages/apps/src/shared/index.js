@@ -11,6 +11,7 @@ export { KINDS, expandApp, runningScreen } from "./library.js";
 export { topLevelScreens } from "./screenShape.js";
 export { CHECKBOX_LEADS, checkboxUndo, fromScript, pickedAnswer, rowStepPlaces, scriptAnswer } from "./listParts.js";
 export { MOST_CHOICES, chipsIn, controlClasses, tooManyChips } from "./choices.js";
+export { STATE_TYPES, multipleSelectBinds, sameState, splitMultiple, splitPattern, stateHolds, stateStart, stateType, wordsOf } from "./screenState.js";
 export { BRIEF_LIMIT, SUGGESTION_LIMITS, briefOf, suggestionsFor } from "./botBrief.js";
 export { GUIDE_LIMIT, appGuide } from "./appGuide.js";
 export { SAVED_ACTIONS, TEST_LIMITS, checkAppTests, sameValue, setsOf, stepWords, testKey } from "./appTests.js";

@@ -1,6 +1,8 @@
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { calculatedUsing, isRollup } from "../shared/calculated.js";
 import { allows, accessOf, levelWords, ownerFieldOf } from "../shared/tableAccess.js";
+import { homeIdOf } from "./callOptions.js";
+import { remembered } from "./operationMemo.js";
 import { NO_RECORDS, isFenced, linkedRows } from "./visitorAccess.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError } from "./validate.js";
@@ -62,7 +64,8 @@ export function createTableGuard({ tableFor, roleOf, loadTables }) {
     if (ctx.visitor || isFenced(ctx)) return Promise.resolve({ visitor: true });
     if (!known.has(ctx)) {
       const person = actingPerson(ctx);
-      const role = person ? roleOf(person, ctx.options) : Promise.resolve(null);
+      // Asked once an operation (operationMemo.js), however many ctx copies its calls make.
+      const role = person ? remembered(ctx.memo, `role:${homeIdOf(ctx.options)}:${person}`, () => roleOf(person, ctx.options)) : Promise.resolve(null);
       known.set(ctx, role.then((found) => ({ person, role: found })));
     }
     return known.get(ctx);

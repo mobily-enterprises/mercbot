@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
-import { turnDoubles } from "../support/botDoubles.mjs";
+import { turnDoubles, vaultHolding } from "../support/botDoubles.mjs";
 
 // D-263: every card and line a bot's turn posts has the Vault's values blanked out of its words (botTurns.js
 // turnSecrets().messages), and a message with words isn't posted when they can't be read. What a card runs once the
@@ -18,12 +18,12 @@ const failing = async () => {
   throw Object.assign(new Error(KEEPER_DOWN), { code: "account_vault_keeper_missing" });
 };
 
-/** The turns over `files`, with a Vault whose values `openSecrets` answers. */
-function turnsWith(openSecrets, files = undefined) {
+/** The turns over `files`, with a Vault holding the values `values` answers. */
+function turnsWith(values, files = undefined) {
   const doubles = turnDoubles({ files });
   return createBotTurns({
     ...doubles,
-    account: { openSecrets },
+    account: { vaultBlanker: vaultHolding(values) },
     knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
     roomsMemory: { limits: ROOMS_MEMORY_LIMITS },
     commonKnowledge: {},
@@ -79,8 +79,8 @@ const SEAT = Object.freeze({
 });
 const PRESENT = Object.freeze({ people: [{ user_id: "10", name: "Ada" }], bots: [{ bot_id: "7", chat_bot_id: "30", name: "Juno" }] });
 
-/** A person's turn's tools over a Vault answering `openSecrets`, with an office that records the text it speaks. */
-async function speakingTools(openSecrets) {
+/** A person's turn's tools over a Vault holding the values `values` answers, with an office that records the text it speaks. */
+async function speakingTools(values) {
   const spoken = [];
   const files = {
     apps: {
@@ -90,7 +90,7 @@ async function speakingTools(openSecrets) {
       }
     }
   };
-  const turns = turnsWith(openSecrets, files);
+  const turns = turnsWith(values, files);
   const { run } = await turns.turnTools(SEAT, { timeZone: "UTC", turn: {}, present: PRESENT, post: async () => {} }, { context: {} });
   return { run, spoken };
 }
@@ -112,7 +112,7 @@ test("share_common_knowledge whose Vault values can't be read makes no card, and
   context.mock.method(console, "warn", () => {});
   const turns = createBotTurns({
     ...turnDoubles({}),
-    account: { openSecrets: failing },
+    account: { vaultBlanker: failing },
     knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
     roomsMemory: { limits: ROOMS_MEMORY_LIMITS, homeName: async () => "Inkwell" },
     commonKnowledge: {},

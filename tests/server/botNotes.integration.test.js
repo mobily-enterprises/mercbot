@@ -5,7 +5,7 @@ import { BOT_NOTES_LIMITS, createBotNotes } from "../../packages/bots/src/server
 import { askingChat, settle } from "../support/botRequestChats.mjs";
 import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat, seedChats } from "../support/chatFixtures.mjs";
-import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { botsOf, homeOfPeople, startChatTurns, vaultHolding } from "../support/botDoubles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
 // A bot's notes (D-305): remember notes a fact at once and forget drops one, with no card and no file; every turn of the
@@ -26,7 +26,7 @@ async function patAndChef(context, { secrets = async () => [] } = {}) {
   let doing = async () => ({});
   const kit = await startChatTurns(context, {
     checkClaims: null,
-    account: { openSecrets: secrets },
+    account: { vaultBlanker: vaultHolding(secrets) },
     reply: async (_bot, _history, tools, state) => {
       turns.push({ state, results: await doing(tools) });
       return { text: "Noted.", transcript: [] };

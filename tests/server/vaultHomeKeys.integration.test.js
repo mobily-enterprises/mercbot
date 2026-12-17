@@ -8,7 +8,6 @@ import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
 import { memberOptions } from "../support/botRecords.mjs";
-import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
@@ -132,16 +131,6 @@ async function setup(context) {
   return { knex, cleanup, env, homeId, build, owner: memberOptions({ userId: String(owner.id), homeId, role: "owner", permissions: MANAGES }) };
 }
 
-/** A chat of the home given every Vault item the home has now (D-263): what its replies are blanked of. */
-async function chatGivenAll(knex, homeId) {
-  const { id } = await seedChat(knex, { homeId, title: "Given" });
-  await knex.raw(
-    "insert into vault_given_items (workspace_id, conversation_id, item_id) select workspace_id, ?, id from vault_items where workspace_id = ? on conflict do nothing",
-    [id, homeId]
-  );
-  return id;
-}
-
 /** What the code under test warns, kept off the run's output and answered, until the test ends. */
 function caughtWarnings(context) {
   const logged = [];
@@ -203,24 +192,21 @@ test("a value sealed before home keys still opens and changes, and the upkeep se
   assert.deepEqual((await build().account.revealVaultItem(id, owner)).values, { password: "Old-1", notes: "" });
 });
 
-// A value a chat was given stays blanked there after its item is deleted, kept sealed in the chat's record (D-263):
-// one sealed before home keys is sealed again under its home's key by the same upkeep, so it still opens.
-test("a chat's retired value sealed before home keys is sealed again under its home's key once, and still blanked", async (context) => {
+// A value sealed before home keys is fingerprinted the first time its home's posts are blanked (D-263), and the upkeep
+// that seals it again under its home's key keeps that fingerprint: the value is the same, so it isn't opened again.
+test("a value fingerprinted before the upkeep seals it again under its home's key is never opened again to blank", async (context) => {
   const { knex, env, homeId, build, owner } = await setup(context);
   const old = Buffer.from(env.MERCBOT_VAULT_KEY, "base64");
-  const [row] = await knex("vault_items").insert({
+  await knex("vault_items").insert({
     workspace_id: homeId, kind: "login", label: "old.example",
-    data: { website: "old.example", username: "hana", secret: seal({ password: "Old-1", notes: "" }, old) }
-  }).returning("id");
-  const { id: chat } = await seedChat(knex, { homeId, title: "Given" });
+    data: { website: "old.example", username: "hana", secret: seal({ password: "Old-pass-1", notes: "" }, old) }
+  });
   const { account, vaultKeys } = build();
-  await account.giveLogin(chat, String(row.id), owner);
-  await account.deleteVaultItem(String(row.id), owner);
+  assert.equal((await account.vaultBlanker(owner))("It was Old-pass-1."), "It was •••.");
   assert.equal(await vaultKeys.reseal(), 1);
-  const { retired } = await knex("vault_given_items").where({ conversation_id: chat }).first("retired");
-  assert.deepEqual(retired.map((entry) => [entry.kind, entry.secret.v]), [["login", 2]]);
-  assert.equal(await vaultKeys.reseal(), 0, "a second upkeep finds nothing to move");
-  assert.deepEqual(await build().account.openSecrets(chat, owner), ["Old-1"]);
+  const [left] = await knex("vault_items").where({ workspace_id: homeId }).whereRaw("fingerprinted_iv is distinct from (data -> 'secret' ->> 'iv')").count("*");
+  assert.equal(Number(left.count), 0);
+  assert.equal((await build().account.vaultBlanker(owner))("It was Old-pass-1."), "It was •••.");
 });
 
 test("the upkeep moves a home's key from Mercbot's keeper to a copy's, once, and values keep opening", async (context) => {
@@ -247,21 +233,21 @@ test("a keeper that can't be reached answers the Vault's 503 and logs its failur
   assert.deepEqual(logged, ["The vault's key keeper failed to lock a home's key: connection refused"]);
 });
 
-test("opening a home's values asks its keeper once, for 5 items as for 500", async (context) => {
+test("fingerprinting a home's values saved before fingerprints asks its keeper once, for 5 items as for 500", async (context) => {
   const { knex, homeId, build, owner } = await setup(context);
   const keeper = standInKeeper("copy");
   const { vaultKeys } = build(keeper);
   const unlocks = async (count) => {
     const rows = [];
     for (let n = 0; n < count; n += 1) {
-      rows.push({ workspace_id: homeId, kind: "secret", label: `Key ${count}-${n}`, data: { name: `Key ${count}-${n}`, secret: await vaultKeys.seal({ value: `v-${n}`, notes: "" }, owner) } });
+      rows.push({ workspace_id: homeId, kind: "secret", label: `Key ${count}-${n}`, data: { name: `Key ${count}-${n}`, secret: await vaultKeys.seal({ value: `value-${n}`, notes: "" }, owner) } });
     }
     await knex("vault_items").insert(rows);
-    const chat = await chatGivenAll(knex, homeId);
     const fresh = build(keeper).account;
     const before = keeper.calls.unlock;
-    const values = await fresh.openSecrets(chat, owner);
-    return [values.length, keeper.calls.unlock - before];
+    await fresh.vaultBlanker(owner);
+    const [kept] = await knex("vault_fingerprints").where({ workspace_id: homeId }).count("*");
+    return [Number(kept.count), keeper.calls.unlock - before];
   };
   assert.deepEqual(await unlocks(5), [5, 1]);
   assert.deepEqual(await unlocks(500), [505, 1]);
@@ -546,12 +532,11 @@ test("a bot signing in gets only its own home's login for a site, never another 
   assert.equal((await savedLogin(account, "shop.example", otherOwner)).password, "Theirs-1");
 });
 
-test("the values kept out of a bot's reply read its chat's given logins and secrets alone, at 20 other items as at 2,000", async (context) => {
+test("blanking a bot's reply reads the home's fingerprints and its items with none alone, at 20 other items as at 2,000", async (context) => {
   const { knex, homeId, build, owner } = await setup(context);
   const { account } = build();
   await account.addVaultItem(LOGIN(1), owner);
   await account.addVaultItem({ kind: "secret", data: { name: "Wi-Fi", value: "Purple-Llama-9" } }, owner);
-  const chat = await chatGivenAll(knex, homeId);
   const others = (from, count) => knex.raw(
     "insert into vault_items (workspace_id, kind, label, data) select ?, case when g % 2 = 0 then 'contact' else 'card' end, 'Other ' || g, "
       + "jsonb_build_object('fullName', 'Other ' || g) from generate_series(?::int, ?::int) g",
@@ -559,20 +544,24 @@ test("the values kept out of a bot's reply read its chat's given logins and secr
   );
   const reads = async () => {
     await knex.raw("analyze vault_items");
-    let values = null;
+    let blanked = null;
     const plans = await plansDuring(knex, async () => {
-      values = await account.openSecrets(chat, owner);
+      blanked = (await account.vaultBlanker(owner))("Secret-1 and Purple-Llama-9");
     });
-    const vault = plans.filter((plan) => /from "vault_items"/u.test(plan.sql));
-    return { values: values.sort(), statements: vault.length, rows: vault.reduce((sum, plan) => sum + plan.rowsRead, 0) };
+    const vault = plans.filter((plan) => /from "vault_(items|fingerprints)"/u.test(plan.sql));
+    return {
+      blanked,
+      statements: vault.length,
+      indexes: vault.flatMap((plan) => [...plan.indexes]).sort(),
+      rows: vault.reduce((sum, plan) => sum + plan.rowsRead, 0)
+    };
   };
   await others(1, 20);
   const few = await reads();
   await others(21, 1980);
   const many = await reads();
-  assert.deepEqual([few.values, few.statements], [["Purple-Llama-9", "Secret-1"], 1]);
-  assert.deepEqual([many.values, many.statements], [few.values, 1]);
-  assert.ok(many.rows <= few.rows, `${many.rows} rows read at 2,000 others, ${few.rows} at 20`);
+  assert.deepEqual([few.blanked, few.statements, few.indexes], ["••• and •••", 2, ["ix_vault_fingerprints_home", "ix_vault_items_unfingerprinted"]]);
+  assert.deepEqual([many.blanked, many.statements, many.indexes, many.rows], [few.blanked, 2, few.indexes, few.rows]);
 });
 
 /**

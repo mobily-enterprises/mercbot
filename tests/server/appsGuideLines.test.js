@@ -34,7 +34,7 @@ test("a public app's guide says where visitors start and that they reach only it
 });
 
 test("a select that picks several says so, into its screen value, nothing picked being all", () => {
-  assert.ok(lines.includes("- a select Topics of =data.topics, each =row.name, picking several (joined by commas) into state.topics (nothing picked: all)"), lines.join("\n"));
+  assert.ok(lines.includes("- a select Topics of =data.topics, each =row.name, picking several (a list) into state.topics (nothing picked: all)"), lines.join("\n"));
 });
 
 test("a select that picks one says so", () => {

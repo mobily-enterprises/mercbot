@@ -27,6 +27,14 @@ export const TEMPLATE_LIMITS = Object.freeze({
 export const setupSkillOf = (template) =>
   (Array.isArray(template?.skills) ? template.skills : []).find((skill) => /getting started|set ?up|first[- ]run|interview/iu.test(String(skill?.name || "")));
 
+/**
+ * The greeting a template with none of its own greets with (D-98): the bot's name and the template's description, after
+ * "Hi {firstName}".
+ * @param {string} name the bot's
+ * @param {string} description the template's
+ */
+export const defaultGreeting = (name, description) => `Hi {firstName}, I'm ${name}. ${description}`;
+
 const textOf = (value) => (typeof value === "string" ? value : "");
 
 /**
@@ -57,7 +65,8 @@ export function templateBody(value) {
   };
 }
 
-const counted = (number) => number.toLocaleString("en");
+/** A number as people read it: 8,000. */
+export const counted = (number) => number.toLocaleString("en");
 // Text of at most `max` characters, not only spaces.
 const fits = (value, max) => typeof value === "string" && Boolean(value.trim()) && value.length <= max;
 // Nothing written yet: its problem says what to write there, not its limit.

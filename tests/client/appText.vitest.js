@@ -20,3 +20,12 @@ describe("an app's text sizes", () => {
     expect(await render({ type: "text", value: "Notes" })).toContain('class="app-text--body mb-text-14"');
   });
 });
+
+// A list screen value (what a multiple select keeps ticked, D-283 amended 2026-12-16) reads as its words.
+describe("a text part showing a list", () => {
+  it("reads its items joined by commas and spaces", async () => {
+    const listed = { ...runtime, evaluate: (value) => (value === "=state.topics" ? ["Cats", "Smith, Jo"] : value) };
+    const { text } = await rendered(AppNode, { node: { type: "text", value: "=state.topics" }, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: listed } });
+    expect(text).toBe("Cats, Smith, Jo");
+  });
+});

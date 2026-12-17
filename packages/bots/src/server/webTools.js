@@ -2,7 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { APPROVAL_OPTIONS } from "./botActions.js";
 import { pictureTold } from "./pictureTold.js";
-import { giveSavedLogin } from "./vaultLogins.js";
+import { savedLogin } from "./vaultLogins.js";
 import { vaultRefusal } from "./vaultTools.js";
 
 // The most one typing step takes (use_web_page's text, D-187): a long post, or a letter.
@@ -79,8 +79,7 @@ function typeAgain(instruction) {
  * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line (`signedIn`).
  * @param {object} shared
  * @param {import("./types.js").TurnRepository} shared.turns records.turns
- * @param {{ openLogins: Function, giveLogin: Function }} shared.account the account capability (the home's vault): a saved
- *   login filled in is given to the chat (vaultLogins.js giveSavedLogin)
+ * @param {{ openLogins: (site: string, options: object) => Promise<object[]> }} shared.account the account capability (the home's vault)
  * @param {import("./types.js").CallOptions} shared.call the turn's call options
  * @param {import("./types.js").Approvals} shared.approvals
  * @param {import("@local/computer/server/types").Computer} shared.computer
@@ -95,8 +94,6 @@ function typeAgain(instruction) {
  * @param {import("./types.js").InTime} shared.inTime
  * @param {{ tabs: Array<{ tab: number, title: string, url: string, current: boolean }> | null }} shared.browser the tabs
  *   the browser last said it had in this reply (D-186), which the reply's check reads
- * @param {(value: string) => void} shared.secretGiven a value given to the chat in this turn, which the turn's posts
- *   are blanked of from then on (botTurns.js turnSecrets add)
  * @param {(error: unknown) => Promise<object | null>} shared.asked a step refused with an ask, as the turn answers it
  *   (askCards.js createTurnAsks, D-281); null for any other error
  */
@@ -116,8 +113,7 @@ export function buildWebTools({
   untrusted,
   inTime,
   browser = { tabs: null, finished: false },
-  asked,
-  secretGiven
+  asked
 }) {
   const tools = {};
   /**
@@ -307,13 +303,11 @@ export function buildWebTools({
   async function signInWithSavedLogin({ site }) {
     let login;
     try {
-      login = await giveSavedLogin(account, site, chatId, call);
+      login = await savedLogin(account, site, call);
     } catch (error) {
       return vaultRefusal(error);
     }
     if (!login) return { status: "none saved", note: "There's no saved login for this site. Use ask_for_login next." };
-    // The chat was given it (D-263): what the turn posts from now on is blanked of it.
-    secretGiven(login.password);
     try {
       const result = await inTime(
         computer.fill(String(computerId), { site, username: login.username, password: login.password }),

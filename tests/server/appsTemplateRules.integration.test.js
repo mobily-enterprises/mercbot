@@ -21,15 +21,16 @@ async function homeWithApp(owner, key) {
 }
 
 // The apps features, started once for the file, and each app more than one test below uses, installed and published
-// once in a home of its own; all go with the file.
+// once in a home of its own; all go with the file. Each install is a hook of its own, so each is held to its own work
+// (one app's install and publish, 0.6 to 1.8 s), not three together.
 const fileCleanup = cleanupStack({ after });
 let shared = null;
 const homes = {};
 before(async () => {
   shared = await startAppsOnce();
   fileCleanup.after(() => shared.stop());
-  for (const key of ["habits", "room_bookings", "plants"]) homes[key] = await homeWithApp(fileCleanup, key);
 });
+for (const key of ["habits", "room_bookings", "plants"]) before(async () => { homes[key] = await homeWithApp(fileCleanup, key); });
 
 const refusedWith = (message) => ({ status: 400, code: "apps_rule_refused", message });
 
