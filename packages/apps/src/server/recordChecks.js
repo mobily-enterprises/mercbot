@@ -1,20 +1,19 @@
-// readable-check: allow no-transaction-reader - infrastructure: a one-to-one link is checked in the AnyAPI write's own transaction (the audit_events handle's), under a lock taken in it, as the data gate writes
+// readable-check: allow no-transaction-reader - infrastructure: an upgrade's copy reports its taken unique values in the AnyAPI write's own transaction (the audit_events handle's), as the data gate writes
 import { PAGE_MAX } from "../shared/index.js";
 import { CASELESS_TYPES, uniqueKey } from "../shared/fieldChecks.js";
 import { ownerFieldOf } from "../shared/tableAccess.js";
+import { uniqueViolationOf } from "./anyapi.js";
 import { GateError } from "./validate.js";
 
 /**
  * The record checks that need more than the record: a person field holds someone in the home now (read once per
- * call, so an import's rows share it), reads back with their name and is imported by it; a one-to-one link (a link field marked unique)
- * leaves at most one live record linking to each target, and a unique field (D-140) at most one live record with each
- * value (text without case).
+ * call, so an import's rows share it), reads back with their name and is imported by it; a one-to-one link (a link field
+ * marked unique) and a unique field (D-140), which the database keeps, refused in the field's own words.
  * @param {object} dependencies
  * @param {{ activeIds: (options: object) => Promise<Array<string | number>>, names: (ids: string[], options: object) =>
  *   Promise<Map<string, string>> }} dependencies.people the home's members
- * @param {(ctx: object) => string} dependencies.homeOf the home a gate ctx acts in
  */
-export function createRecordChecks({ people, homeOf }) {
+export function createRecordChecks({ people }) {
   // The home's members, read once per call (an import's rows share it).
   const membersOfCall = new WeakMap();
   async function membersOf(ctx) {
@@ -51,12 +50,9 @@ export function createRecordChecks({ people, homeOf }) {
     }
   }
 
-  // One-to-one links and unique fields, each value's lock, and the refusal of a second live record with one.
+  // One-to-one links and unique fields (D-140): the database keeps them (anyapi.js uniqueDeclaration, amended 2026-12-17),
+  // and answers a second live record with a value in the field's own words here.
   const uniqueFields = (table) => table.fields.filter((entry) => entry.options?.unique && !entry.obsolete);
-  // A field's lock (an import takes it alone, a single write shares it) and each target's under it; on a personal table
-  // (D-145), each person's own (`owner`), as its values are unique among each person's records alone.
-  const lockKey = (ctx, table, field, owner, target = "") =>
-    `apps-unique:${homeOf(ctx)}:${ctx.practice?.id ?? ""}:${table.id}:${field.id}:${owner ?? ""}:${target}`;
   /** A personal table's records of one person (`owner`), as a where part; null for a table everyone shares. */
   const ownedBy = (table, owner) => {
     const field = ownerFieldOf(table);
@@ -76,40 +72,52 @@ export function createRecordChecks({ people, homeOf }) {
         code: "apps_value_unique_taken",
         params: { field: field.label }
       });
-  /** The where of a field's records holding `value` (text without case). */
-  const holding = (field, value) => ({ kind: "compare", op: "=", field: { name: field.id, lower: CASELESS_TYPES.has(field.type) }, value: JSON.stringify(value) });
 
   /**
-   * A one-to-one link (a link field marked unique): at most one live record links to each target. Checked in the
-   * write's transaction after a lock on the table, field and target, so two writes at once can't both get in (and a
-   * share of the field's, which an import takes alone). `row` holds the values as they'll be; `selfId` the record
-   * itself, when it exists.
+   * The rows of a change of many records (`data`, each `{ id, ...values }`) that give a unique field a value, with just
+   * those fields emptied: written before the rows themselves, so records swapping their values in one call (one's email
+   * to the other and back) never hold one value at once between the two rows' writes. The database still refuses records
+   * that end holding one value.
+   * @param {{ fields: object[] }} table
+   * @param {Array<Record<string, unknown>>} data
    */
-  async function checkUnique(ctx, api, table, row, selfId, txOptions) {
-    const owner = ownerOf(table, row);
-    for (const field of uniqueFields(table).filter((entry) => row[entry.id] !== null && row[entry.id] !== undefined && row[entry.id] !== "")) {
-      const target = uniqueKey(field, field.type === "link" ? String(row[field.id]) : row[field.id]);
-      await txOptions.trx.raw("select pg_advisory_xact_lock_shared(hashtext(?))", [lockKey(ctx, table, field, owner)]);
-      await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field, owner, String(target))]);
-      // The value as written: the database folds its case on both sides (sqlPlan), as it folds the field's.
-      const same = holding(field, field.type === "link" ? String(row[field.id]) : row[field.id]);
-      const notSelf = selfId ? { kind: "compare", op: "<>", field: { name: "id", lower: false }, value: JSON.stringify(String(selfId)) } : null;
-      const items = [same, notSelf, ownedBy(table, owner)].filter(Boolean);
-      const where = { plan: items.length === 1 ? same : { kind: "and", items }, variables: {}, values: {} };
-      const found = await api.resources[table.id].query({ queryParams: { page: { size: 1 } }, transaction: txOptions.trx }, { where });
-      if (found.data.length) throw taken(field);
-    }
+  function uniqueCleared(table, data) {
+    const fields = uniqueFields(table).map((field) => field.id);
+    const given = (row, id) => Object.hasOwn(row, id) && row[id] !== null && row[id] !== undefined && row[id] !== "";
+    return data
+      .map((row) => fields.filter((id) => given(row, id)))
+      .flatMap((set, index) => (set.length ? [{ id: data[index].id, ...Object.fromEntries(set.map((id) => [id, null])) }] : []));
   }
 
   /**
-   * New records' one-to-one links (an import's rows): each target at most once among them, and none a live record links
-   * to already. Answers each row that can't go in, by its index, with its refusal: one read per one-to-one link field
-   * and PAGE_MAX targets, whatever the rows. Given the write's transaction, under the field's lock, which keeps out every
-   * single write of the field (checkUnique shares it) until the import is in. Rows changing records (a bulk change)
-   * give them as stored in `before`, by index: a record among them isn't another record taking a target, and of two rows
-   * giving one value, the one whose record holds it already keeps it.
+   * The database's refusal of a write to `table` that gave a unique field (or a one-to-one link) a value another live
+   * record holds, as the person reads it (apps_value_unique_taken, apps_link_unique_taken), whatever the tables this
+   * server has cached knew of the field; null for any other error. A key the record store couldn't name (a statement of
+   * the gate's own) is the table's.
+   * @param {{ label: string, fields: object[] }} table
+   * @param {unknown} error
    */
-  async function uniqueTakenIn(ctx, api, table, rows, txOptions = null, { before = [] } = {}) {
+  function uniqueRefusal(table, error) {
+    const violation = uniqueViolationOf(error);
+    if (!violation) return null;
+    const field = table.fields.find((entry) => entry.id === violation.field);
+    if (field) return taken(field);
+    return new GateError(409, `${table.label}: another record already has one of these values, and each record's must be different.`, {
+      code: "apps_value_unique_taken",
+      params: { field: table.label }
+    });
+  }
+
+  /**
+   * Records' unique values and one-to-one links (an import's rows, a file's changes, an upgrade's copy), told row by row
+   * before they are written, as an import reports each row it refuses: each value at most once among them, and none a
+   * live record holds already. Answers each row that can't go in, by its index, with its refusal: one read per unique
+   * field and PAGE_MAX values, whatever the rows, in `txOptions`' transaction when given. Only a report: the database
+   * refuses a record that gets in first meanwhile, as it does every save (uniqueRefusal). Rows changing records (a file's
+   * changes) give them as stored in `before`, by index: a record among them isn't another record taking a value, and of
+   * two rows giving one value, the one whose record holds it already keeps it.
+   */
+  async function uniqueTakenIn(api, table, rows, txOptions = null, { before = [] } = {}) {
     const refused = [];
     const own = new Set(before.map((record) => String(record.id)));
     // On a personal table each person's values are their own (D-145): the rows are checked by their owner, a group each
@@ -136,8 +144,6 @@ export function createRecordChecks({ people, homeOf }) {
           }
         }
         const targets = [...firstRow.keys()];
-        // The field's lock alone: no single write of the field gets in while the import checks and writes.
-        if (txOptions && targets.length) await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field, owner)]);
         for (let start = 0; start < targets.length; start += PAGE_MAX) {
           const batch = targets.slice(start, start + PAGE_MAX);
           // The values as written: the database folds their case as it folds the field's (sqlPlan).
@@ -177,7 +183,8 @@ export function createRecordChecks({ people, homeOf }) {
   return Object.freeze({
     membersByName,
     checkPeople,
-    checkUnique,
+    uniqueCleared,
+    uniqueRefusal,
     uniqueTakenIn,
     labelPeople
   });

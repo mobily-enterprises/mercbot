@@ -561,6 +561,7 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `any_resource_configs`
 - Table `database` `default` `any_field_configs`
 - Table `database` `default` `any_relationship_configs`
+- Table `database` `default` `any_unique_keys`
 
 ### Data used
 

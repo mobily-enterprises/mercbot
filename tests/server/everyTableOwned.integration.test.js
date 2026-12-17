@@ -14,7 +14,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 
 // json-rest-api's AnyAPI storage, where the apps package keeps the tables people define while an app runs, each
 // home's under its own tenant (packages/apps/src/server/anyapi.js); no table resource describes them.
-const ANYAPI_STORAGE_TABLES = Object.freeze(["any_resource_configs", "any_field_configs", "any_relationship_configs", "any_records", "any_links"]);
+const ANYAPI_STORAGE_TABLES = Object.freeze(["any_resource_configs", "any_field_configs", "any_relationship_configs", "any_records", "any_links", "any_unique_keys"]);
 
 // Retired tables, kept but read and written by nothing (D-221): BotApps are read from the repository when an app is
 // opened, so the stored catalogue and the claim of its refresh are gone from the code, and their tables stay in the

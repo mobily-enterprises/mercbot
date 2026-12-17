@@ -5790,6 +5790,25 @@ rule compares with the record as it was, which for a restore is the same record 
 early on an unchanged time). `dataGate.js` `broughtBack`; proved by `tests/server/appsTemplateRules.integration.test.js`
 and `tests/server/appsExpensesTemplate.integration.test.js`.*
 
+*Amended 2026-12-17 (review): a unique field, and a one-to-one link, is kept by the database, through the record store's
+unique fields (json-rest-api 3.5): each is declared unique to AnyAPI (`anyapi.js` `uniqueDeclaration`), compared as
+before (text, email and web address without case; phone, number and a link as stored; an empty value never; a put-away
+record's never; on a personal table each person's own, its owner field the scope), and a trigger fills its key column
+from every row written, whatever the writer knows. A server whose cached tables (up to 5 s old) didn't yet know a field
+was unique could write a second record with its value past the app's own check; now the database refuses it, and the
+gate answers in the field's words (409 `apps_value_unique_taken`, `apps_link_unique_taken`), never retried. The app's
+lock-and-check on every save is gone. Inside a button's or script's run, a value already held is still looked for
+before the write, without a lock: the record store refuses a savepoint, so a database refusal fails the run's whole
+transaction, and a run that catches the refusal (Invoices' "make the invoice") must go on. Making a field unique
+declares it again in its own transaction, which fills every live record's key, or is refused while two share a value
+(409 `apps_field_unique_shared`, naming it and how many); removing unique frees the key. A change of many records
+empties the unique values it gives before writing them, so two records may still swap theirs. A table has at most 5
+unique fields, one-to-one links included (the record store's key columns): a sixth is refused, 400
+`apps_field_unique_too_many`. Migration `20270206120500_unique_field_keys.cjs` adds the keys, their indexes and the
+trigger, and fills every field already unique; one whose live records already share a value stops being unique, with a
+warning naming the home, table, field and value (a practice copy's is left without keys, and mended by resetting it).
+Proved by `tests/server/appsUniqueKeys.integration.test.js` and `tests/server/uniqueFieldKeysMigration.integration.test.js`.*
+
 ## D-141 — A big template catalogue, pictures that fit, and one shared list table (2026-11-28)
 
 *Amended by D-293 (2026-12-12): a template picked from Get BotApps is published at once, no longer a draft.*

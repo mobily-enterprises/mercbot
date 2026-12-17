@@ -100,7 +100,7 @@ A field can check what goes into it, however a record is saved (an app's form, M
 
 - **Smallest and largest**, for numbers, amounts and dates: an age of at least 18, a due date in this year.
 - **A pattern**, for text and phone numbers: a 4-digit postcode, an order number like AB-1234. A pattern can't look ahead or behind, or refer back to what it matched.
-- **Unique**, for text, emails, phone numbers, web addresses and numbers: no two records may share one. Capital letters don't make a difference.
+- **Unique**, for text, emails, phone numbers, web addresses and numbers: no two records may share one. Capital letters don't make a difference, an empty value never counts, and a put-away record's value is free for another. A table can have up to 5 unique fields.
 
 Forms warn as you type. Ask the Builder to add checks, for example "member emails must be unique". If two records already share a value, the Builder tells you which, so you can change one first. Records saved before a check was added keep their values until they're next changed.
 

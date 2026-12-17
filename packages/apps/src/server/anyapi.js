@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { AnyapiRegistry, JsonRestApi, RestApiAnyapiKnexPlugin, RestApiPlugin, RowPolicyPlugin } from "@jskit-ai/resource-runtime/server/anyapi";
 import { PAGE_MAX, isCalculated } from "../shared/index.js";
-import { OWNER_KEY } from "../shared/tableAccess.js";
+import { CASELESS_TYPES } from "../shared/fieldChecks.js";
+import { OWNER_KEY, ownerFieldOf } from "../shared/tableAccess.js";
 import { EVERY_AMOUNT_MAX, EVERY_DAYS_MAX } from "../shared/rhythm.js";
 import { applyPlan, exprSql } from "./sqlPlan.js";
 
@@ -53,18 +54,54 @@ const keyOf = (workspaceId, copyId = null) => (copyId ? `${workspaceId}${PRACTIC
 const shapeOf = (tables) => tables.map((table) => `${table.id}:${table.fields.map((field) => field.id).join(",")}`).join(";");
 
 /**
- * A stored field as AnyAPI declares it, whether its table is made or the field added to it. A link takes one of the
- * indexed slots, so a filter on it (related records, one-to-one checks, a screen's `contact == params.id`) reads only
- * the rows it finds (D-130). AnyAPI chooses a field's slot once, when the field is made, and keeps it: a link made
- * before links were indexed keeps its plain slot for good, and is filtered by reading its table's rows.
+ * A unique field (D-140, amended 2026-12-17) as AnyAPI keeps it, or null: the database refuses a second live record with
+ * its value, through the record store's unique keys, which a trigger fills from the row, so a server whose tables don't
+ * yet know the field is unique, or a write that never asks the app, can't slip one past. Compared as people expect: text,
+ * email and web address without case, a phone, a number and a link (its record's id) as stored; an empty value never
+ * counts, nor a put-away record's (`OBSOLETE`), and on a personal table (D-145) each person's values are their own (its
+ * owner field, the scope). A removed field is unique no more, and frees its key.
+ * @param {{ type: string, options?: object, obsolete?: boolean }} field
+ * @param {{ fields: object[] }} table the field's table, with its fields as they are (its owner field)
  */
-export const fieldStorage = (field) => ({
-  type: STORAGE_TYPES[field.type],
-  nullable: true,
-  // A personal table's owner (D-145) is in every read's filter: the one a table is made with, and a person field keyed
-  // as one, which a template's update adds before its own step makes it the owner (templates.js, registry.js makeOwner).
-  ...(field.type === "link" || field.options?.owner === true || (field.type === "person" && field.key === OWNER_KEY) ? { indexed: true } : {})
-});
+export function uniqueDeclaration(field, table) {
+  if (!field.options?.unique || field.obsolete || isCalculated(field)) return null;
+  const owner = ownerFieldOf(table);
+  return { scope: owner ? [owner.id] : [], ignoreCase: CASELESS_TYPES.has(field.type), liveWhenNull: OBSOLETE };
+}
+
+/**
+ * The database's refusal of a value another live record of a unique field holds: json-rest-api's
+ * REST_API_UNIQUE_VIOLATION, wrapped or not, as `{ field, value }` (the field's id and the value written, as far as the
+ * record store could tell), or `{ field: undefined, value: null }` for a statement of the gate's own that broke a key
+ * (a fill's UPDATE); else null.
+ * @param {unknown} error
+ */
+export function uniqueViolationOf(error) {
+  for (let current = error, depth = 0; current && typeof current === "object" && depth < 10; current = current.cause, depth += 1) {
+    if (current.code === "REST_API_UNIQUE_VIOLATION") return { field: current.details?.field, value: current.details?.value ?? null };
+    if (current.code === "23505" && /^any_records_unique_key_\d+$/u.test(String(current.constraint ?? ""))) return { field: undefined, value: null };
+  }
+  return null;
+}
+
+/**
+ * A stored field as AnyAPI declares it, whether its table is made or the field added to it (`table`, with its fields, for
+ * a unique one's declaration). A link takes one of the indexed slots, so a filter on it (related records, a screen's
+ * `contact == params.id`) reads only the rows it finds (D-130). AnyAPI chooses a field's slot once, when the field is
+ * made, and keeps it: a link made before links were indexed keeps its plain slot for good, and is filtered by reading its
+ * table's rows.
+ */
+export const fieldStorage = (field, table) => {
+  const unique = uniqueDeclaration(field, table);
+  return {
+    type: STORAGE_TYPES[field.type],
+    nullable: true,
+    // A personal table's owner (D-145) is in every read's filter: the one a table is made with, and a person field keyed
+    // as one, which a template's update adds before its own step makes it the owner (templates.js, registry.js makeOwner).
+    ...(field.type === "link" || field.options?.owner === true || (field.type === "person" && field.key === OWNER_KEY) ? { indexed: true } : {}),
+    ...(unique ? { unique } : {})
+  };
+};
 
 /**
  * A table's column for a field id in AnyAPI's canonical storage (`adapter`, the table's storage adapter): "id" is the
@@ -78,9 +115,9 @@ const columnsOf = (adapter, table) => (fieldId) => {
 };
 
 // A calculated field (D-78) has no slot: it is worked out whenever a record is read.
-function resourceSchema(fields) {
+function resourceSchema(table) {
   const schema = { [OBSOLETE]: { type: "dateTime", nullable: true } };
-  for (const field of fields) if (!isCalculated(field)) schema[field.id] = fieldStorage(field);
+  for (const field of table.fields) if (!isCalculated(field)) schema[field.id] = fieldStorage(field, table);
   return schema;
 }
 
@@ -118,7 +155,38 @@ export function createAnyapi({ knex, notices, loadTables }) {
   };
 
   async function declare(api, table) {
-    await api.addResource(table.id, { schema: resourceSchema(table.fields), rowPolicy });
+    await api.addResource(table.id, { schema: resourceSchema(table), rowPolicy });
+  }
+
+  /**
+   * `table` (with its fields as they will be) declared to AnyAPI again, in the transaction of `txOptions`, as the home's
+   * instance declares it: a field made unique gets its keys there, every live record's, and while two live records share
+   * a value AnyAPI refuses it (RestApiUniqueViolationError, naming the field and the value) and changes nothing, so the
+   * transaction goes on to refuse in its own words; a field no longer unique frees its key. On an instance of its own,
+   * whose registration (AnyAPI's register, given the transaction) is the change; each server's instance takes the new
+   * declaration as the registry's change notice drops it (registry.js changed).
+   * @param {string} workspaceId
+   * @param {{ id: string, fields: object[] }} table
+   * @param {{ trx: any }} txOptions
+   */
+  async function redeclare(workspaceId, table, txOptions) {
+    const inTransaction = new Proxy(registry, {
+      get: (target, name) => {
+        if (name === "register") return (definition, given = {}) => target.register(definition, { ...given, transaction: txOptions.trx });
+        // Its methods on the registry itself (they keep private state); its `knex` as it is.
+        return Object.hasOwn(AnyapiRegistry.prototype, name) ? target[name].bind(target) : target[name];
+      }
+    });
+    const api = new JsonRestApi({ name: `apps-${workspaceId}-${table.id}`, logger: quiet });
+    await api.use(RestApiPlugin, { format: "plain", returning: "full", queryMaxLimit: PAGE_MAX });
+    const tenantId = tenantOf(workspaceId);
+    await api.use(RestApiAnyapiKnexPlugin, { knex, tenantId, registry: inTransaction, ensureSchema: false, ownsKnex: false });
+    await api.use(RowPolicyPlugin);
+    try {
+      await declare(api, table);
+    } finally {
+      registry.invalidateDescriptor(tenantId, table.id);
+    }
   }
 
   /**
@@ -427,6 +495,7 @@ export function createAnyapi({ knex, notices, loadTables }) {
     practiceCopies,
     clearPractice,
     declare,
+    redeclare,
     drop,
     registry
   });

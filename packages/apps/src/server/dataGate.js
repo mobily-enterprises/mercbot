@@ -68,6 +68,52 @@ function viaOf(ctx) {
   return person ? { ...via, person } : via;
 }
 
+/**
+ * The data gate's writes the database may refuse for a unique value (D-140, amended 2026-12-17), from its record checks
+ * (recordChecks.js).
+ * @param {object} checks
+ * @param {(table: object, data: object[]) => object[]} checks.uniqueCleared
+ * @param {(table: object, error: unknown) => Error | null} checks.uniqueRefusal
+ * @param {(api: object, table: object, rows: object[], txOptions?: object | null, more?: { before?: object[] }) =>
+ *   Promise<Array<{ index: number, error: Error }>>} checks.uniqueTakenIn
+ */
+function createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn }) {
+  /**
+   * A write of `table`'s records, `write(trx)`, in `txOptions`' transaction: one that gives a unique field a value another
+   * live record holds is refused by the database (D-140, amended 2026-12-17), answered in the field's own words
+   * (uniqueRefusal), never retried. In the transaction of the ctx's caller (a button's or script's run), the `checked`
+   * rows (`{ api, rows, before }`, as uniqueTakenIn takes them) are first looked for among the live records, without a
+   * lock: the record store can't take a refused write back on its own (it allows no savepoint), so the run's transaction
+   * would fail whole, where a run that catches the refusal (Invoices' "make the invoice") goes on. A record that gets in
+   * first meanwhile is still the database's to refuse, failing the run.
+   */
+  async function written(ctx, table, txOptions, write, checked = null) {
+    if (checked && ctx.txOptions === txOptions) {
+      const [taken] = await uniqueTakenIn(checked.api, table, checked.rows, txOptions, { before: checked.before });
+      if (taken) throw taken.error;
+    }
+    try {
+      return await write(txOptions.trx);
+    } catch (error) {
+      throw uniqueRefusal(table, error) ?? error;
+    }
+  }
+  /**
+   * Changes to many of `table`'s records (`data`, each `{ id, ...values }`) in `api`, written as `written` writes: the
+   * unique values they give emptied first (uniqueCleared), so two records may swap theirs in one call.
+   */
+  const patchedMany = (ctx, api, table, txOptions, data, checked = null) => written(ctx, table, txOptions, async (trx) => {
+    const cleared = uniqueCleared(table, data);
+    if (cleared.length) await api.resources[table.id].patchMany({ data: cleared, transaction: trx }, { includeObsolete: true });
+    return api.resources[table.id].patchMany({ data, transaction: trx }, { includeObsolete: true });
+  }, checked);
+
+  return Object.freeze({
+    written,
+    patchedMany
+  });
+}
+
 /** The home a ctx acts in: its call options'. */
 const homeOf = (ctx) => homeIdOf(ctx.options);
 
@@ -174,7 +220,8 @@ export function createDataGate({
   recordFiles
 }) {
   const { auditEvents } = resources;
-  const { membersByName, checkPeople, checkUnique, uniqueTakenIn, labelPeople } = createRecordChecks({ people, homeOf });
+  const { membersByName, checkPeople, uniqueCleared, uniqueRefusal, uniqueTakenIn, labelPeople } = createRecordChecks({ people });
+  const { written, patchedMany } = createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
   const audits = createAuditReads({ auditEvents, repository, masked: guard.maskActivity, people, registry });
   const { newestAudits, activity, actors, actorsListed } = audits;
@@ -431,10 +478,10 @@ export function createDataGate({
     }
     const values = await checkNew(ctx, api, tables, table, input, (cleaned) => beforeSave(ctx, table, "create", cleaned, null, cleanRecord));
     const row = await within(ctx, given, async (txOptions) => {
-      await checkUnique(ctx, api, table, values, null, txOptions);
       // Its sum and count roll-ups start at 0 (rollups.js rollupStarts), written with it and left out of its audit entry.
       const data = { ...values, ...rollupStarts(table) };
-      const created = await api.resources[table.id].post({ data, transaction: txOptions.trx }, { includeObsolete: true });
+      const post = (trx) => api.resources[table.id].post({ data, transaction: trx }, { includeObsolete: true });
+      const created = await written(ctx, table, txOptions, post, { api, rows: [values] });
       await recorded(ctx, table, created.id, "create", createdChanges(values), txOptions);
       await followed(ctx, api, tables, table, [[null, created]], txOptions);
       return created;
@@ -471,10 +518,6 @@ export function createDataGate({
       }
       if (action === "restore" && before[OBSOLETE]) values = await broughtBack(restoring, ctx, { api, tables, table }, values, before);
       if (!access && action !== "restore") await checks.locks.check(ctx, tables, table, [{ id, before, values: action === "obsolete" ? null : values }]); // D-252, rules' values too
-      // A record restored, or a one-to-one link changed, still holds the only live link to its target.
-      if (action !== "obsolete" && !(before[OBSOLETE] && action === "update")) {
-        await checkUnique(ctx, api, table, { ...before, ...values }, id, txOptions);
-      }
       const changes = {};
       // Files the change replaced or cleared, removed from Database files once it's in.
       const replaced = [];
@@ -486,7 +529,11 @@ export function createDataGate({
       }
       filesEnding(ctx, txOptions)?.cleared.push(...replaced);
       if (!Object.keys(changes).length) return before;
-      const after = await api.resources[table.id].patch({ id: String(id), data: values, transaction }, { includeObsolete: true });
+      // A record restored, or a unique value changed, the only live one holding it (the database's, written); a record
+      // put away, or kept away, holds none.
+      const patch = (trx) => api.resources[table.id].patch({ id: String(id), data: values, transaction: trx }, { includeObsolete: true });
+      const live = action !== "obsolete" && !(before[OBSOLETE] && action === "update");
+      const after = await written(ctx, table, txOptions, patch, live ? { api, rows: [{ ...before, ...values }], before: [before] } : null);
       await recorded(ctx, table, id, action, action === "update" ? changes : {}, txOptions);
       await followed(ctx, api, tables, table, [[before, after]], txOptions);
       return after;
@@ -668,22 +715,20 @@ export function createDataGate({
     } finally {
       await rules.flush(); // the rules' runs are recorded together, a failed or dry-run import's too
     }
-    // A one-to-one link's target once among the rows, and not one a live record already links to (D-130).
-    for (const { index, error } of await uniqueTakenIn(ctx, api, table, checked)) {
+    // A unique value or one-to-one link's target once among the rows, and not one a live record already holds (D-130).
+    for (const { index, error } of await uniqueTakenIn(api, table, checked)) {
       errors.push({ row: rowOf[index], message: error.message });
     }
     errors.sort((a, b) => a.row - b.row).splice(20);
     if (dryRun || errors.length || !checked.length) return { imported: 0, errors };
     await withTransaction(ctx, async (txOptions) => {
-      // Checked again under the targets' locks, as a single write is: a record added since gets in first.
-      const raced = await uniqueTakenIn(ctx, api, table, checked, txOptions);
-      if (raced.length) throw raced[0].error;
       // One insert per chunk of rows, answering their ids in the rows' order; each record's sum and count roll-ups start at 0.
+      // A record added since the rows were checked gets in first: the database refuses the import (written).
       const starts = rollupStarts(table);
-      const { data: created } = await api.resources[table.id].postMany(
-        { data: checked.map((values) => ({ ...values, ...starts })), returning: "minimal", transaction: txOptions.trx },
+      const { data: created } = await written(ctx, table, txOptions, (trx) => api.resources[table.id].postMany(
+        { data: checked.map((values) => ({ ...values, ...starts })), returning: "minimal", transaction: trx },
         { includeObsolete: true }
-      );
+      ));
       const audits = checked.map((values, index) => auditRow(ctx, table.id, created[index].id, "create", createdChanges(values)));
       await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most IMPORT_MAX rows, an insert per chunk
       await dataChanged(txOptions, ctx, table);
@@ -694,7 +739,7 @@ export function createDataGate({
 
   const reads = { guard, apiFor, linkTitles, membersByName, rowsById };
   const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach, locks: createLayerLocks({ apiFor, toRecord }) };
-  const writes = { withTransaction, within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
+  const writes = { withTransaction, within, written, patchedMany, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
   const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, filesEnding } });
   return Object.freeze({
     read,

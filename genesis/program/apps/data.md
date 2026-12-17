@@ -103,10 +103,9 @@ home, with every change audited and nothing ever deleted (D-35).
   image (below). A link takes an indexed text slot as it's made (`fieldStorage` in `anyapi.js`, for a new table and an
   added field alike), so filtering by it is indexed. Five to a table, removed ones included; a sixth is refused
   (`apps_table_slots_full`). AnyAPI keeps a stored field's slot, so a link made before links were indexed stays in a
-  plain slot. A link may be `unique`: one live record at most per target, checked in the
-  write's transaction under an advisory lock (`recordChecks.js`, 409 `apps_link_unique_taken`), and
-  for an import's rows once among them and against the table, in one read per such field
-  (`uniqueTakenIn`), which makes its table a one-to-one extension. In filters, `"x" in tags` is one `jsonb_exists`
+  plain slot. A link may be `unique`: one live record at most per target, kept by the database as a unique field is
+  (below; 409 `apps_link_unique_taken`), and reported for an import's rows once among them and against the table, in
+  one read per such field (`uniqueTakenIn`), which makes its table a one-to-one extension. In filters, `"x" in tags` is one `jsonb_exists`
   (only for a list field: `"x" in` a text is no database query), and an empty field, `""` to formulas and null in
   the database, is found by a `== ""` written in the formula (null or empty text; a date and time's, a number's and
   a yes/no's slot is only ever null). An empty yes/no is No, as formulas read it: `== false` and `!= true` find it too
@@ -224,7 +223,7 @@ home, with every change audited and nothing ever deleted (D-35).
   whose values, joined by ":", fill a unique text field where no other live record of the same person shares or holds
   that key, those that do left empty), a copy reading its source's live
   records at once (more than 10,000 refused 409 `apps_upgrade_copy_too_many`, in words), each new record cleaned as a
-  create's (`cleanRecord`, its unique values checked by `uniqueTakenIn`) and made with AnyAPI's `postMany`, its marks
+  create's (`cleanRecord`, its unique values reported by `uniqueTakenIn`, the database keeping them) and made with AnyAPI's `postMany`, its marks
   one UPDATE. Every change is audited (`via { kind: "upgrade", … }`, the entries written together, the table's notice
   once) and roll-ups follow. A step refused (a 4xx) throws `apps_upgrade_step_failed` with its status, naming the step,
   why and what came before; a step that fails for the server's own reason stays a server error, never a refusal's
@@ -337,11 +336,21 @@ home, with every change audited and nothing ever deleted (D-35).
   `patternMessage` (text, phone; `patternProblem` refuses back-references, nested repeats, look-around and over 200
   characters) and
   `unique` (text, email and url without case, phone, number), kept on every save, change and import (400
-  `apps_value_out_of_range`, 409 `apps_value_unique_taken` under the same locks as a unique link). `registry.changeChecks`
-  changes them (`apps_field_check_invalid`, `apps_field_unique_shared` while two live records share a value, compared
-  as a save compares it: without case, each person's own on a personal table, `anyapi.sharedValue`, 2026-12-11, read in
-  the change's own transaction;
-  `apps_field_checks_worked_out` for a calculated field or a roll-up). The
+  `apps_value_out_of_range`, 409 `apps_value_unique_taken`). Unique is the database's (D-140 amended 2026-12-17): a
+  unique field or one-to-one link is declared unique to AnyAPI (`anyapi.js` `uniqueDeclaration`: `ignoreCase` for
+  text, email and url, `liveWhenNull` the record's `obsolete_at`, `scope` a personal table's owner field), whose
+  trigger fills its key column (`unique_key_1` to `_5` of `any_records`, mapped in `any_unique_keys`) on every write, so
+  no server's cached tables and no write past the gate let a second live record hold a value; an empty value never
+  counts. The gate answers the database's refusal in the field's words (`recordChecks.js` `uniqueRefusal`, through
+  `dataGate.js` `written`), never retried; inside a button's or script's run the value is first looked for without a
+  lock (the record store allows no savepoint, so a refusal would fail the run whole), and a change of many records
+  empties the unique values it gives first (`patchedMany`), so two may swap. A table has at most 5 unique fields,
+  one-to-one links included (`apps_field_unique_too_many`). `registry.changeChecks` changes the checks
+  (`apps_field_check_invalid`; making a field unique or no longer unique declares its table again in the change's own
+  transaction, `anyapi.redeclare`, which fills every live record's key, or refuses while two live records share a value,
+  `apps_field_unique_shared` naming it and how many hold it, read by `anyapi.sharedValue`; removing unique frees the key;
+  `apps_field_checks_worked_out` for a calculated field or a roll-up). Migration `20270206120500_unique_field_keys.cjs`
+  gave the fields unique before their keys; one whose live records shared a value stopped being unique, with a warning. The
   server runs people's patterns, and `.matches()` in formulas, on RE2's linear-time engine (re2js, a JavaScript port with no native build; `patterns.js`, loaded by
   `validate.js`; `.matches()` through `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useRegExpEngine`), so no pattern
   holds it up whatever the value: JavaScript's own took 34 s for `\d*\d*\d*\d*x` on 800 characters. A pattern must

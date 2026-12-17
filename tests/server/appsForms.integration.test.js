@@ -90,22 +90,22 @@ test("a field's checks: min, max, pattern and unique", async (context) => {
     assert.deepEqual(await refusal(gate.update(ctx, "members", bo.id, { joined: "2019-12-31" })), outOfRange("Joined: must be at least 2020-01-01."));
   });
 
-  // The values are read on the transaction's own connection, so the change never holds one connection while it waits for
-  // another, and nothing changes the field between its records' check and its write.
-  await context.test("a field made unique has its records' values checked in the transaction that makes it unique", async () => {
+  // The records' keys are filled on the transaction's own connection (AnyAPI's declaration, D-140 amended 2026-12-17), so
+  // the change never holds one connection while it waits for another, and the field is unique once its keys hold.
+  await context.test("a field made unique has its records' keys filled in the transaction that makes it unique", async () => {
     const postcode = members.fields.find((field) => field.key === "postcode");
     const statements = [];
-    const seen = (query) => statements.push({ sql: String(query.sql), tx: query.__knexTxId ?? null });
+    const seen = (query) => statements.push({ sql: String(query.sql), tx: query.__knexTxId ?? null, connection: query.__knexUid });
     home.knex.on("query", seen);
     try {
       await registry.changeChecks(person, postcode.id, { unique: true }, options);
     } finally {
       home.knex.removeListener("query", seen);
     }
-    const [checked] = statements.filter((statement) => /count\(\*\)::int as count/u.test(statement.sql));
+    const [keyed] = statements.filter((statement) => /^insert into "any_unique_keys"/u.test(statement.sql));
     const [written] = statements.filter((statement) => /^update "app_fields"/u.test(statement.sql));
     assert.notEqual(written.tx, null, "the field is changed in a transaction");
-    assert.equal(checked.tx, written.tx);
+    assert.equal(keyed.connection, written.connection);
   });
 
   await context.test("a check that doesn't fit its field is refused", async () => {
@@ -192,7 +192,9 @@ test("a form's buttons: a draft's style, a branch's steps, and the record a crea
   });
 
   await context.test("a create form's button answers the record it made and the file fields it shows", async () => {
-    const [order] = (await home.apps.gate.read(ctx, "orders")).records;
+    // The Piano's: a read with no sort answers the records in no set order.
+    const item = (await registry.loadTables(options)).find((table) => table.key === "orders").fields.find((field) => field.key === "item").id;
+    const order = (await home.apps.gate.read(ctx, "orders")).records.find((record) => record[item] === "Piano");
     assert.deepEqual(big.created, [{ table: "orders", id: order.id, files: ["receipt"] }], "the order it made, and its file fields for the browser");
   });
 });

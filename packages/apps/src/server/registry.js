@@ -4,7 +4,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { CALCULATED_TYPES, ROLLUP_MEASURES, checkCalculated, isCalculated, isRollup } from "../shared/calculated.js";
 import { tableFormulaToIds } from "../shared/definitions.js";
 import { isFileField } from "../shared/formulas.js";
-import { STORAGE_TYPES, fieldStorage } from "./anyapi.js";
+import { STORAGE_TYPES, fieldStorage, uniqueViolationOf } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { fillRollup, rollupWhere } from "./rollups.js";
 import { ACCESS_LEVELS, OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
@@ -121,6 +121,19 @@ function cleanKey(key, what) {
 }
 
 /** The refusal of a required file or picture field: its file goes on once the record exists (D-130). */
+// A table's unique fields, one-to-one links included (D-140, amended 2026-12-17): each takes one of the record store's
+// unique keys, of which a table has 5 (json-rest-api's UNIQUE_KEY_COUNT).
+export const UNIQUE_MAX = 5;
+/** Refuses `fields` (a table's, as they would be) holding more unique ones than a table keeps, in plain words. */
+function roomForUnique(tableKey, fields) {
+  const count = fields.filter((field) => field.options?.unique && !field.obsolete && !field.obsoleteAt).length;
+  if (count <= UNIQUE_MAX) return;
+  throw new RegistryError(400, `A table can have at most ${UNIQUE_MAX} unique fields (one-to-one links included), and ${tableKey} would have ${count}.`, {
+    code: "apps_field_unique_too_many",
+    params: { table: tableKey, max: UNIQUE_MAX, count }
+  });
+}
+
 const fileRequired = (type) =>
   new RegistryError(400, `A ${type === "image" ? "picture" : "file"} field can't be required: its file goes on once the record exists.`, {
     code: "apps_file_required"
@@ -171,6 +184,34 @@ async function relaxRequired({ appFields, audit }, actor, tableId, fieldId, txOp
   await appFields.patch(record.id, { options }, { ...txOptions, returning: "none" });
   await audit(actor, record.tableId, { changedChecks: { id: record.id, key: record.key, from: record.options, to: options } }, txOptions);
   return true;
+}
+
+/** `table` with field `fieldId`'s options as `options`. */
+const withOptions = (table, fieldId, options) => ({
+  ...table,
+  fields: table.fields.map((entry) => (entry.id === fieldId ? { ...entry, options } : entry))
+});
+
+/**
+ * A field made unique or no longer unique (changeChecks): `table` with its fields as they will be, declared to AnyAPI
+ * again in the change's transaction (anyapi.redeclare), which fills every live record's key, or frees the field's. While
+ * two live records share a value the database refuses it, answered naming the value and how many hold it (`api`, the
+ * home's instance, reads them in the transaction, compared as the key compares: text without case, and on a personal
+ * table each person's their own), 409 `apps_field_unique_shared`.
+ */
+async function declareUnique(anyapi, api, table, record, txOptions) {
+  await anyapi.redeclare(homeIdOf(txOptions), table, txOptions).catch(async (error) => {
+    const shared = uniqueViolationOf(error);
+    if (!shared) throw error;
+    const owner = ownerFieldOf(table)?.id ?? null;
+    const top = await anyapi.sharedValue(api, table, record.id, { lower: CASELESS_TYPES.has(record.type), owner, txOptions });
+    const value = String(top?.value ?? shared.value ?? "");
+    const holders = top ? `${top.count} records have` : "more than one record has";
+    throw new RegistryError(409, `${record.key} can't be unique yet: ${holders} "${value}". Change them first.`, {
+      code: "apps_field_unique_shared",
+      params: { field: record.key, value, count: top?.count ?? null }
+    });
+  });
 }
 
 /**
@@ -366,6 +407,8 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     const table = await appTables.lock(tableId, txOptions);
     return { ...table, fields: (await appFields.queryAll({ filters: { tableId }, sort: ["position", "createdAt"] }, txOptions)).map(toField) };
   }
+  /** lockedTable, its home held first (D-130). */
+  const lockedHeld = (tableId, txOptions) => holdHome(txOptions).then(() => lockedTable(tableId, txOptions));
 
   /**
    * The check of a table's calculated fields as they will be (D-78): `fields` holds every field the
@@ -498,6 +541,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
         fields.push({ id: newId("f"), tableId: id, key: OWNER_KEY, label: "Whose", type: "person", options: { owner: true }, position: fields.length });
       }
       checkFormulas({ id, key }, fields, fields.filter(isCalculated));
+      roomForUnique(key, fields);
       // The title is looked for in the database (link pickers, imports), so it is a stored field.
       const titleField = fields.find((field) => field.type === "text" && !isCalculated(field));
       await appTables.create({ id, key, label, titleFieldId: titleField?.id ?? null }, { ...txOptions, returning: "none" });
@@ -565,13 +609,17 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
         position: Number(last ?? -1) + 1
       };
       if (isCalculated(record)) checkFormulas(table, [...(await lockedTable(table.id, txOptions)).fields, record], [record]);
+      // A unique field's declaration is scoped by the table's owner field as it is now, its row held (the home first,
+      // D-130), so two fields made unique at once are counted one after the other.
+      const fields = fieldOptions.unique ? [...(await lockedHeld(table.id, txOptions)).fields, toField(record)] : [];
+      if (fieldOptions.unique) roomForUnique(table.key, fields);
       await appFields.create(record, { ...txOptions, returning: "none" });
       const formula = isCalculated(record) ? { formula: record.options.formula } : {};
       if (isRollup(record)) formula.rollup = record.options.rollup;
       await audit(actor, table.id, { addedField: { id: record.id, key, type, ...formula } }, txOptions);
       // A calculated field has no slot: it is worked out whenever a record is read.
       if (!isCalculated(record)) {
-        await api.resources[table.id].addKnexFields({ fields: { [record.id]: fieldStorage(record) } });
+        await api.resources[table.id].addKnexFields({ fields: { [record.id]: fieldStorage(record, { fields }) } });
       }
       // A roll-up starts worked out for every record there is.
       if (child) await fillRollup(api, [child], { id: table.id }, record, txOptions);
@@ -646,6 +694,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
    * A field's checks changed (D-140): `required`, `min`, `max`, `pattern` (with `patternMessage`) and `unique`, each as
    * given (left out: as it is; null or false: none). Refused for a calculated field or a roll-up (nobody types them),
    * and `unique` while two live records already share a value, naming it. The rest hold from each record's next save.
+   * Unique is the database's (amended 2026-12-17, declareUnique).
    */
   async function changeChecks(actor, fieldId, input, options) {
     const tables = await tablesOf(options);
@@ -666,22 +715,16 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       const kept = Object.fromEntries(Object.entries(record.options).filter(([key]) => !keys.includes(key)));
       const next = { ...kept, ...(asked.required ? { required: true } : {}), ...fieldChecks(record.type, asked) };
       if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
-      keepLayerField(record, await liveTable(record.tableId, txOptions, { ofField: true }), "takes no checks of its own");
-      if (next.unique && !record.options.unique) {
-        const table = tables.find((entry) => entry.id === record.tableId);
-        // Compared as every save checks a unique value: text without case, and on a personal table each person's values
-        // their own (D-145), as two people may hold the same one; in this transaction, on its connection.
-        const owner = ownerFieldOf(table)?.id ?? null;
-        const top = await anyapi.sharedValue(api, table, record.id, { lower: CASELESS_TYPES.has(record.type), owner, txOptions });
-        if (top) {
-          throw new RegistryError(409, `${record.key} can't be unique yet: ${top.count} records have "${top.value}". Change them first.`, {
-            code: "apps_field_unique_shared",
-            params: { field: record.key, value: String(top.value), count: top.count }
-          });
-        }
-      }
+      const liveRow = await liveTable(record.tableId, txOptions, { ofField: true });
+      keepLayerField(record, liveRow, "takes no checks of its own");
+      // The table's fields as they are and will be, its row held (the home first, D-130): no server's cached tables decide
+      // another field's declaration, and two changes to the table's unique fields go one at a time.
+      const uniqueChanged = Boolean(next.unique) !== Boolean(record.options.unique);
+      const changing = uniqueChanged ? withOptions(await lockedHeld(record.tableId, txOptions), record.id, next) : null;
+      if (changing) roomForUnique(liveRow.key, changing.fields);
       await audit(actor, record.tableId, { changedChecks: { id: record.id, key: record.key, from: record.options, to: next } }, txOptions);
       await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
+      if (changing) await declareUnique(anyapi, api, changing, record, txOptions);
       return toField({ ...record, options: next });
     });
     await changed(options);

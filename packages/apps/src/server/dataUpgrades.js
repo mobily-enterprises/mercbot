@@ -653,7 +653,7 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
       const toField = fieldOf(target, key);
       return [toField.id, valueFor(toField, given, row)];
     })), { creating: true }));
-    const taken = await uniqueTakenIn(ctx, targetApi, target, checked, ctx.txOptions);
+    const taken = await uniqueTakenIn(targetApi, target, checked, ctx.txOptions);
     if (taken.length) throw taken[0].error;
     // Each copy's sum and count roll-ups start at 0, as a record made any other way (rollups.js rollupStarts).
     const starts = rollupStarts(target);

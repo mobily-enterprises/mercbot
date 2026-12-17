@@ -3,7 +3,8 @@ import { formatMoney } from "./formulas.js";
 // A field's own checks (D-140), besides its type and `required`: `min` and `max` for a number, an amount (in cents) or
 // a date ("YYYY-MM-DD"); `pattern` for a text or phone field (the whole value must match it, `patternMessage` says
 // what is wanted, e.g. "a postcode like 6000"); `unique` for a text, email, phone, web address or number field (no two
-// live records share a value; text compares without case). The browser warns as people type; the data gate refuses.
+// live records share a value; text compares without case, kept by the database: server/anyapi.js uniqueDeclaration). The
+// browser warns as people type; the data gate, and for unique the database, refuses.
 // The server runs patterns on a linear-time engine (RE2, `server/patterns.js`), so no pattern can hold it up whatever
 // the value; a browser runs them on its own RegExp, which only checks what its own person types.
 export const LIMITED_TYPES = new Set(["number", "money", "date"]);

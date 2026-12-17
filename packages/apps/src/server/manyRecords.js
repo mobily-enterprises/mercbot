@@ -19,16 +19,16 @@ export const MANY_MAX = 100;
  * notes its changes for the call, as single writes do. Not a visitor's, as an import isn't.
  * @param {object} dependencies the gate's own
  * @param {{ guard: object, apiFor: Function, rowsById: Function }} dependencies.reads
- * @param {{ checkNew: Function, checkLinks: Function, checkPeople: Function, uniqueTakenIn: Function,
+ * @param {{ checkNew: Function, checkLinks: Function, checkPeople: Function,
  *   beforeSaveEach: Function, locks: { check: Function } }} dependencies.checks (locks: the layers' locks, layerLocks.js)
- * @param {{ within: Function, auditEvents: object, auditRow: Function, dataChanged: Function, followed: Function,
+ * @param {{ within: Function, written: Function, patchedMany: Function, auditEvents: object, auditRow: Function, dataChanged: Function, followed: Function,
  *   toRecord: Function, createdChanges: Function, filesEnding: Function }} dependencies.writes (filesEnding: the files a
  *   transaction removes as it ends, fileEndings.js)
  */
 export function createManyRecords({ reads, checks, writes }) {
   const { guard, apiFor, rowsById } = reads;
-  const { checkNew, checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach, locks } = checks;
-  const { within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges, filesEnding } = writes;
+  const { checkNew, checkLinks, checkPeople, beforeSaveEach, locks } = checks;
+  const { within, written, patchedMany, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges, filesEnding } = writes;
 
   const tooMany = (count) => {
     if (count > MANY_MAX) {
@@ -78,15 +78,14 @@ export function createManyRecords({ reads, checks, writes }) {
       await rules.flush(); // the rules' runs are recorded together
     }
     const made = await within(ctx, null, async (txOptions) => {
-      const [taken] = await uniqueTakenIn(ctx, api, table, checked, txOptions);
-      if (taken) throw taken.error;
-      // Each new record's sum and count roll-ups start at 0 (rollups.js rollupStarts).
+      // Each new record's sum and count roll-ups start at 0 (rollups.js rollupStarts). A unique value or one-to-one link's
+      // target held by one live record at most, among them too: the database's (written).
       const starts = rollupStarts(table);
       const data = checked.map((values) => ({ ...values, ...starts }));
-      const { data: created } = await api.resources[table.id].postMany(
-        { data, returning: "minimal", transaction: txOptions.trx },
+      const { data: created } = await written(ctx, table, txOptions, (trx) => api.resources[table.id].postMany(
+        { data, returning: "minimal", transaction: trx },
         { includeObsolete: true }
-      );
+      ), { api, rows: checked });
       const rows = data.map((values, index) => ({ ...values, id: created[index].id }));
       await recordedAll(ctx, table, rows.map((row, index) => ({ id: row.id, action: "create", changes: createdChanges(checked[index]) })), txOptions);
       await followed(ctx, api, tables, table, rows.map((row) => [null, row]), txOptions);
@@ -140,14 +139,7 @@ export function createManyRecords({ reads, checks, writes }) {
         await rules.flush(); // the rules' runs are recorded together
       }
       await locks.check(inTx, tables, table, checked); // a linked record's layer fields change only through its layer (D-252)
-      // A one-to-one link or unique value held by one record at most, once the changes are in (an obsolete record isn't
-      // checked, as a single change doesn't check it).
-      const live = checked.filter(({ before }) => !before[OBSOLETE]);
-      const [taken] = await uniqueTakenIn(inTx, api, table, live.map(({ before, values }) => ({ ...before, ...values })), txOptions, {
-        before: live.map(({ before }) => before)
-      });
-      if (taken) throw taken.error;
-      const written = [];
+      const changing = [];
       const isFile = (fieldId) => table.fields.some((field) => field.id === fieldId && isFileField(field));
       // Files the changes replaced or cleared, removed from Database files once they're in.
       const replaced = filesEnding(ctx, txOptions)?.cleared ?? [];
@@ -156,15 +148,17 @@ export function createManyRecords({ reads, checks, writes }) {
         if (!changed.length) continue;
         for (const [fieldId] of changed) if (before[fieldId]?.path && isFile(fieldId)) replaced.push(before[fieldId].path);
         const diff = Object.fromEntries(changed.map(([fieldId, value]) => [fieldId, [before[fieldId] ?? null, value]]));
-        written.push({ id, before, values, diff });
+        changing.push({ id, before, values, diff });
       }
-      if (written.length) {
-        await api.resources[table.id].patchMany(
-          { data: written.map(({ id, values }) => ({ id, ...values })), transaction: txOptions.trx },
-          { includeObsolete: true }
-        );
-        await recordedAll(ctx, table, written.map(({ id, diff }) => ({ id, action: "update", changes: diff })), txOptions);
-        await followed(ctx, api, tables, table, written.map(({ before, values }) => [before, { ...before, ...values }]), txOptions);
+      if (changing.length) {
+        // A one-to-one link or unique value held by one live record at most, once the changes are in: the database's (a
+        // record kept put away holds none).
+        const live = changing.filter(({ before }) => !before[OBSOLETE]);
+        const merged = live.map(({ before, values }) => ({ ...before, ...values }));
+        const checkedLive = { api, rows: merged, before: live.map(({ before }) => before) };
+        await patchedMany(ctx, api, table, txOptions, changing.map(({ id, values }) => ({ id, ...values })), checkedLive);
+        await recordedAll(ctx, table, changing.map(({ id, diff }) => ({ id, action: "update", changes: diff })), txOptions);
+        await followed(ctx, api, tables, table, changing.map(({ before, values }) => [before, { ...before, ...values }]), txOptions);
       }
       return checked.map(({ id, before, values }) => ({ ...before, ...values, id }));
     });
