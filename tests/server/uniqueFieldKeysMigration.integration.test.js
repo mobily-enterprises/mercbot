@@ -45,3 +45,48 @@ test("a field whose live records already share a value gets no keys and stops be
   const mine = warned.mock.calls.map((call) => call.arguments[0]).filter((text) => text.includes("table medals"));
   assert.deepEqual(mine, [`Unique field keys: home ${home.workspaceId}, table medals, field code is no longer unique: "Gold" is on more than one live record; it can be made unique again once they differ.`]);
 });
+
+/**
+ * A home with a personal table whose one-to-one link `lesson` (to its `lessons` table) is unique, as each person's own
+ * progress in a lesson is, its keys taken away as before the migration; `write(person, lesson)` saves one record.
+ */
+async function personalLinkKeysTakenAway(context, key) {
+  const home = await appsHome(context, { shared, slug: "apps-unique-keys" });
+  const person = { type: "person", id: home.userId, name: "Pat" };
+  await home.apps.registry.createTable(person, { key: `${key}_lessons`, fields: [{ key: "title", type: "text" }] }, home.options);
+  const table = await home.apps.registry.createTable(person, {
+    key,
+    personal: true,
+    fields: [{ key: "lesson", type: "link", target: `${key}_lessons`, unique: true }]
+  }, home.options);
+  const lesson = table.fields.find((field) => field.key === "lesson");
+  const whose = table.fields.find((field) => field.options?.owner === true);
+  await home.knex("any_unique_keys").where({ resource: table.id }).del();
+  const api = await home.apps.anyapi.instanceFor(home.workspaceId);
+  const write = (owner, value) => api.resources[table.id].post({ data: { [whose.id]: owner, [lesson.id]: value } }).then(() => null, (error) => error.code);
+  return { home, table, lesson, write };
+}
+
+test("two people's progress in one lesson, on a personal table, is no repeat: the link gets its keys and stays unique to each", async (context) => {
+  const { home, table, lesson, write } = await personalLinkKeysTakenAway(context, "progress");
+  assert.equal(await write("16", "10992"), null);
+  assert.equal(await write("1", "10992"), null);
+  const warned = context.mock.method(console, "warn", () => {});
+  await migration.up(home.knex);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments[0]).filter((text) => text.includes("table progress")), [], "no warning");
+  assert.equal((await home.knex("app_fields").where({ id: lesson.id }).first("options")).options.unique, true, "still unique");
+  assert.equal((await home.knex("any_unique_keys").where({ resource: table.id }).first("field_name")).field_name, lesson.id);
+  assert.equal(await write("16", "10992"), "REST_API_UNIQUE_VIOLATION", "a second record of one person in the lesson is refused");
+});
+
+test("one person's two records in one lesson, on a personal table, are a repeat: the link gets no keys and stops being unique, with the warning", async (context) => {
+  const { home, table, lesson, write } = await personalLinkKeysTakenAway(context, "attempts");
+  assert.equal(await write("16", "10992"), null);
+  assert.equal(await write("16", "10992"), null);
+  const warned = context.mock.method(console, "warn", () => {});
+  await migration.up(home.knex);
+  assert.equal(await home.knex("any_unique_keys").where({ resource: table.id }).first("id"), undefined, "no keys");
+  assert.equal((await home.knex("app_fields").where({ id: lesson.id }).first("options")).options.unique, undefined, "no longer unique");
+  const mine = warned.mock.calls.map((call) => call.arguments[0]).filter((text) => text.includes("table attempts"));
+  assert.deepEqual(mine, [`Unique field keys: home ${home.workspaceId}, table attempts, field lesson is no longer unique: "10992" is on more than one live record; it can be made unique again once they differ.`]);
+});
