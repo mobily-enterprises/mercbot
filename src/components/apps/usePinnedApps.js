@@ -90,10 +90,10 @@ let joining = null;
 
 /**
  * The home's apps read once for every part asking at the same moment (the sidebar's Apps section and its BotApp Center
- * row as it opens, or as the home's apps change): `{ asked, answer }`. Shared only until the moment ends, so a read
- * asked for later, after a change, is never answered by one started before it.
+ * row as it opens, or as the home's apps change; a chat's app draft cards as it opens): `{ asked, answer }`. Shared only
+ * until the moment ends, so a read asked for later, after a change, is never answered by one started before it.
  */
-function readApps() {
+export function readApps() {
   if (!joining) {
     const read = { asked: Date.now(), answer: appsApi.list() };
     joining = read;

@@ -89,7 +89,7 @@ Copying keeps the original; moving takes it away from where it was. If a file wi
 
 You can also drag a file or folder onto a place in the left column: dragging moves it. Hold **Ctrl** (**⌥** on a Mac) while you drag to copy it instead. The place says **Move to…** or **Copy to…** while you hold the file over it.
 
-If the file comes from a private room or chat and the place you chose can be opened by more people, such as **Home files**, a bot's files or a public room, Mercbot asks first, naming the place, for example "Everyone who can open Home files will see this file." Nothing is copied or moved unless you select **Copy** or **Move** there (adding a file to a chat from your files asks the same, with **Continue**).
+If the file comes from a private room or chat and the place you chose can be opened by more people, such as **Home files**, a bot's files or a public room, Mercbot asks first, naming the place, for example "Everyone who can open Home files will see this file." Nothing is copied or moved unless you select **Copy** or **Move** there (adding a file to a chat from your files asks the same, with **Copy**).
 
 ### Database files
 
@@ -225,7 +225,8 @@ When a bot saves a file during its reply, the file arrives as a card under its m
 
 You can also ask a bot for files it made earlier, or any file in its folders, such as "send me the page 2 file again". It attaches each one as a new card. If it can't find a file, it says so and suggests the closest names. Replies name files rather than showing where they're stored; the cards are how you get them.
 
-- **Documents, spreadsheets, presentations and PDFs** show as pictures of their pages, so they look right on any device, phones included. The viewer shows the first 20 pages; download the file to see the rest.
+- **.xlsx and .csv spreadsheets** show as a grid, with a tab for each sheet: at most 10 sheets, 500 rows and 40 columns. Download the file to see the rest.
+- **Other spreadsheets, documents, presentations and PDFs** show as pictures of their pages, so they look right on any device, phones included. The viewer shows the first 20 pages; download the file to see the rest.
 - **Pictures** show as they are.
 - **Text files** show their text.
 - **Download** (the arrow at the top) saves the file to your device.

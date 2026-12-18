@@ -274,7 +274,9 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 **Naming accounts:**
 - When a tool spans several apps (calendar: Google and Outlook), accounts are listed as "App: label · address", in the apps' order, Google first.
 - The bot can name an account by its app ("the Google one"), with or without the address.
-- "My calendar" picks the person's own address, and the first app's account when one address is in two apps.
+- "My calendar" picks the person's own address, and the first app's account when one address is in two apps. With no
+  calendar account connected, or when the person names Calendar, it is the home's Calendar app: the bot adds the event to
+  its events table (`data_create`), and offers to connect Google Calendar or Outlook only when asked for one by name.
 - Calendars set to UTC use and name the person's own zone.
 
 **Apps that host their own connection point** (D-34, the general connector: the app's sign-in and actions in
@@ -410,7 +412,7 @@ the general connector's actions and listings, a credentials kind's reads and the
 **Bots.** Bot tools reach the home's accounts through `integrations.reachableAccounts(options, filters)`
 (only the connected accounts of the tool's apps) and `connections.accessToken(id, options)`, and
 name and draw apps from the catalogue (`integrations.app`, `appName`, `appNamed`) without reading
-any table. The bot's current state names who connected each account ("connected by them", or by <name>,
+any table. The bot's current state names who connected each account ("connected by them", or "the home's, connected by <name>",
 `integrations.namesOf`); a mailbox someone else connected shows its bot no sign-in codes or links (D-111,
 `genesis/program/bots/bot-tools.md`). The bots hear of
 each account that turns connected through `connections.whenConnected(listener)`: a sign-in's callback

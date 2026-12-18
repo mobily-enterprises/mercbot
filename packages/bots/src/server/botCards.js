@@ -8,7 +8,7 @@ import { ConnectedAppError, appBusy, connectedKey, personWords, sendOrSimulate, 
 import { sendSednaMessage } from "./sednaActions.js";
 import { SednaUncertainError } from "./sednaApi.js";
 import { BotsError } from "./botsError.js";
-import { SHARE_YES, shareFile } from "./fileTools.js";
+import { SHARE_YES, sharedOnCard } from "./fileTools.js";
 import { signInLine } from "./signInCodes.js";
 import { GITHUB_ALWAYS, GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 
@@ -276,20 +276,17 @@ export function createBotCards({
             },
             choice.body.action.args
           )
-          : await shareFile(files, place, choice.body.share).then((path) => ({
-            kind: "event",
-            role: "bot",
-            body: { text: "Shared", name: path.split("/").pop(), detail: `${choice.body.for?.name || "The person"} agreed: ${choice.body.share.from} is now also at ${path}.` }
-          }));
+          // A share's Yes says so, and a page made from it comes with its card to open it (sharedOnCard).
+          : { said: await sharedOnCard(files, place, choice.body) };
       } catch (error) {
         // Why, for the bot to tell whoever said yes: a person holding the chat's computer (D16) is named, so they know to
         // wait for them.
         outcome = { kind: "event", role: "system", body: whyItFailed(error, approved ? choice.body.action.id : "") };
       }
       // What the card itself shows once done (start_room's room, to open from it, D-122) goes on the card.
-      const { result: _result, card: done = null, ...message } = outcome;
+      const { result: _result, card: done = null, said = null, ...message } = outcome;
       if (done) answered = await messages.setBody(choice.id, { ...updated.body, done }, options);
-      results.push(...await seats.say(seat, [message], options));
+      results.push(...await seats.say(seat, said ?? [message], options));
     }
     // A web step's approval held the computer awake on its page (D-187): answered, it sleeps when idle again, unless a
     // hand-over still waits on it.

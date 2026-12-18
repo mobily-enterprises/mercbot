@@ -13,6 +13,11 @@ describe("notifications off on a device", () => {
     expect(nudgeFor(off)).toEqual({ ask: true, bar: false, what: "turnOn" });
   });
 
+  it("wait to be asked, with no bar, while a dialog of a part of the shell is open, and are asked once it closes", () => {
+    expect(nudgeFor({ ...off, held: true })).toEqual({ ask: false, bar: false, what: "turnOn" });
+    expect(nudgeFor({ ...off, held: false })).toEqual({ ask: true, bar: false, what: "turnOn" });
+  });
+
   it("once asked, show the bar, and once it's put away, again only an hour later", () => {
     expect(nudgeFor({ ...off, asked: true })).toEqual({ ask: false, bar: true, what: "turnOn" });
     expect(nudgeFor({ ...off, asked: true, dismissedAt: NOW - BAR_AGAIN_MS + 1 }).bar).toBe(false);

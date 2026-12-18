@@ -10,10 +10,12 @@ import { appsChanged } from "./usePinnedApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 
 // What people do with a view (D-55): restore a version, ask its bot, retire it (D-62). Everyone in the
 // home sees every view and may do these (D-66); no bot tool does any of them but asking. `loaded` is
-// the view as its route gives it.
+// the view as its route gives it. A version restored asks first, as an app's do (AppDetailsPanel.vue), and "restored"
+// carries the new version ({ versionId, number }), which the page says ("Restored as version N.").
 const props = defineProps({
   loaded: { type: Object, required: true },
   // In the viewer: Open, which opens the view on its own screen (D-202). Its own screen has no need of one.
@@ -56,13 +58,25 @@ async function olderVersions() {
     showProblem(error, "The versions couldn't load.");
   }
 }
-async function restore(version) {
+// The version Restore was pressed on, while its question is asked; `restoring` while the server restores it.
+const confirmRestore = ref(null);
+const restoring = ref(false);
+const askRestore = (version) => {
+  confirmRestore.value = version;
+};
+async function restore() {
+  restoring.value = true;
   try {
-    await appsApi.restore(app.value.slug, version.id);
+    const result = await appsApi.restore(app.value.slug, confirmRestore.value.id);
+    confirmRestore.value = null;
     versions.value = null;
-    emit("restored");
+    emit("restored", result);
   } catch (error) {
+    // The question closes, so the reason shows rather than behind it; the versions stay open.
+    confirmRestore.value = null;
     showProblem(error, "That version couldn't be restored.");
+  } finally {
+    restoring.value = false;
   }
 }
 
@@ -96,11 +110,19 @@ async function retire() {
       <v-list v-if="versions" density="compact" class="pa-0" bg-color="transparent">
         <v-list-item v-for="version in versions" :key="version.id" :title="`Version ${version.number}${version.live ? ' (showing)' : ''}`" :subtitle="`${version.summary || ''} · ${actorName(version.by)} · ${when(version.publishedAt)}`">
           <template #append>
-            <v-btn v-if="!version.live" variant="text" size="small" @click="restore(version)">Restore</v-btn>
+            <v-btn v-if="!version.live" variant="text" size="small" @click="askRestore(version)">Restore</v-btn>
           </template>
         </v-list-item>
       </v-list>
       <v-btn v-if="moreVersions" variant="text" size="small" @click="olderVersions">Older versions</v-btn>
+    </MercbotDialogFrame>
+
+    <MercbotDialogFrame :open="Boolean(confirmRestore)" :title="`Restore version ${confirmRestore?.number ?? ''}?`" :width="440" @close="confirmRestore = restoring ? confirmRestore : null">
+      <p class="view-actions__confirm">It becomes a new live version; nothing is lost.</p>
+      <template #actions>
+        <MercbotPill @click="confirmRestore = null">Cancel</MercbotPill>
+        <MercbotPill v-pending="restoring" tone="dark" @click="restore">Restore</MercbotPill>
+      </template>
     </MercbotDialogFrame>
 
     <MercbotConfirmDialog
@@ -118,5 +140,10 @@ async function retire() {
 <style scoped>
 .view-actions :deep(.v-btn) {
   font-size: 13px;
+}
+
+.view-actions__confirm {
+  margin: 0;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 </style>

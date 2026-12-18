@@ -446,8 +446,28 @@ export async function connectedAccounts(
     app: appName(account),
     account: titled(account),
     address: account.label,
+    userId: account.userId,
     mine: !script && Boolean(person) && account.userId === person
   }));
+}
+
+/**
+ * Whose each account connectedAccounts picked is, as a bot reads it beside the account (D-111), by its id: `mine` when
+ * the person whose turn it is connected it, else also `connectedBy`, who did, by name, so the bot calls it the home's,
+ * connected by them, never the person's own, and never asks the person about its sign-in alerts (2026-12-18). Nothing
+ * for an app's script, whose code is the home's and speaks to nobody.
+ * @param {{ integrations: object, call: object, script?: boolean }} access
+ * @param {Array<{ id: string, userId: string, mine: boolean }>} entries
+ * @returns {Promise<Map<string, { mine: boolean, connectedBy?: string }>>}
+ */
+export async function whoseAccounts({ integrations, call, script = false }, entries) {
+  if (script) return new Map();
+  const others = [...new Set(entries.filter((entry) => !entry.mine).map((entry) => entry.userId))];
+  const names = others.length ? await integrations.namesOf(others, call) : new Map();
+  return new Map(entries.map((entry) => [
+    entry.id,
+    entry.mine ? { mine: true } : { mine: false, connectedBy: names.get(String(entry.userId)) || "someone else in the home" }
+  ]));
 }
 
 /**

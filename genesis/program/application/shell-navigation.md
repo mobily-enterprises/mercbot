@@ -149,7 +149,9 @@ render across compact, medium, and expanded layouts.
   within a second, lets it go (`useOpenApps` `press`/`letGo`, `tests/client/appOpenEarly.vitest.js`).
 - An address that is no page shows "Page not found", "There's nothing at this address. Check the link, or open Mercbot and find it from there." and Open Mercbot, to the start page (`NotFound.vue`). Failures reach the person through
   JSKIT's error runtime (`src/error.js`): an action's in a snackbar, a recoverable one in a banner, a blocking one in a
-  dialog, and a resource that didn't load silently, for its own place to say. A request refused reads in the server's
+  dialog, and a resource that didn't load silently, for its own place to say. The shell's own notices (its `notify`,
+  `shellChat.js` `createNotices`) replace each other: a newer one dismisses the one still showing or waiting, so two
+  quick changes end on the newest words (`tests/client/shellNoticeReplaces.vitest.js`). A request refused reads in the server's
   own words (a 4xx with a message, or a 5xx Mercbot gave its own code), else the place's own sentence, never the
   transport's or a 5xx's text (`accountApi.js` `saidByServer`, D-220); a sidebar command the server refuses (who may, a
   chat archived meanwhile, the everyone chat, which no one leaves, a bad name) is said that way too, else "That didn't
@@ -277,12 +279,12 @@ render across compact, medium, and expanded layouts.
   previous/next (Alt+Up/Down) and Switch chats follow the visual order of what's shown (pins, the everyone chat, rooms, faded rooms,
   people, bots, then hidden and archived when open); the rail shows the same faces in groups with dividers. A room's
   menu (`chatMenus.js`, on right-click) has Pin, Move to (the sections, Unassigned, Create section) or Move to new
-  section, Mark as read or unread, Rename room (its maker and the home's owners and admins; the name becomes a field in
+  section, Mark as read or unread, Mute or Unmute (on a row or a pin; a muted chat never notifies), Rename room (its maker and the home's owners and admins; the name becomes a field in
   place, on a row or a pin: Enter keeps it, Escape doesn't; a section's Rename likewise keeps Enter's trimmed name, and
   Escape's or an empty name's old one), Copy room ID, Hide from
   sidebar, Leave room (not the everyone chat), Archive (a Public room only) and Delete (its maker and the home's owners
   and admins; not the everyone chat; `chatMenus.js` `chatRights`); a person's or a bot's row, once its chat is made, has
-  Pin, Mark as read or unread, Copy chat ID, Leave chat (a chat between two people only) and Delete. Each change is on the
+  Pin, Mark as read or unread, Mute or Unmute, Copy chat ID, Leave chat (a chat between two people only) and Delete. Each change is on the
   person's own place or the chat (`genesis/program/bots/chats.md`); Archive ("Archive “<title>”?", "It stays readable
   for everyone in it, and no one can write in it until it's unarchived."), Leave (a Public room: "It's public, so it
   stays in Rooms, faded, and opening it again brings you back."; the last person of a private chat: "You're the
@@ -525,6 +527,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/e2e/member-apps.spec.ts`
 - `tests/client/shellParts.vitest.js`
 - `tests/client/shellChat.vitest.js`
+- `tests/client/shellNoticeReplaces.vitest.js`
 - `tests/e2e/shell.spec.ts`
 - `tests/e2e/theme-font.spec.ts`
 - `tests/client/shellUi.vitest.js`

@@ -50,7 +50,7 @@ const seconds = (since) => `${((performance.now() - since) / 1000).toFixed(1)}s`
 
 /**
  * The template gallery's badges (D-79) read the Test Preview's own results: Pantry passing its end-to-end check today
- * and Fernhill failing it, both for how bots behave now, so the browser suite sees "Tested <date>", "Not tested yet"
+ * and Fernhill failing it, both for how bots behave now, so the browser suite sees "Tested <date>", no badge
  * and a failed check's reasons. They say nothing about the real checks (bot-templates/checks/results.json).
  */
 function writeTemplateResults(file) {

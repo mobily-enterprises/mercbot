@@ -15,6 +15,7 @@ import { defaultGreeting } from "../shared/templateBody.js";
 import { MAIN_BOT } from "./mainBot.js";
 import { DEFAULT_TONE, TONES, TONE_LABELS, mayChangeTone } from "@local/homes/tones";
 import { STARTER_APP_BOTS } from "@local/apps/server/starterApps";
+import { connectCard } from "./cardTools.js";
 
 export const DEFAULT_BOT_NAME = MAIN_BOT.name;
 const NAME_IDEAS = ["Juno", "Milo", "Iris", "Otto", "Nova", "Remy", "Ada", "Tansy", "Wren", "Theo"];
@@ -160,20 +161,16 @@ export const ONBOARDING_STEPS = {
       })
     ]
   }),
-  connect: () => ({
-    next: "settle",
-    messages: [
-      {
-        kind: "connect",
-        role: "bot",
-        body: {
-          app: "Gmail",
-          subtitle: "Let your bot read and draft email for you",
-          footnote: "Your bot always checks with you before changing anything, and you can remove the account at any time."
-        }
-      }
-    ]
-  }),
+  // The offer's Gmail card (`gmail`, its catalogue entry), made as a bot's own connect card is: signed in from, it turns
+  // Connected and the bot looks through the mail by itself (connectFollowUps.js). A copy whose catalogue has no Gmail
+  // shows a card that opens Connect apps.
+  connect: ({ gmail = null } = {}) => {
+    const subtitle = "Let your bot read and draft email for you";
+    const card = gmail
+      ? connectCard(gmail, "look through your email for something to take off your plate")
+      : { kind: "connect", role: "bot", body: { app: "Gmail", footnote: "You can remove the account in Connect apps at any time." } };
+    return { next: "settle", messages: [{ ...card, body: { ...card.body, subtitle } }] };
+  },
   settle: () => ({ next: "await-nudge", messages: [] }),
   "await-nudge": () => ({
     next: null,
@@ -253,8 +250,9 @@ const WAITING = new Set(["ask-name", "home-tone", "home-for"]);
  * @param {(reason: string) => object} dependencies.systemContext the bots' system context: whether a person has met a
  *   main bot in another home (D-238) is read across homes
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which an owner's welcome sets (D-276)
+ * @param {{ app: (id: string) => object | null }} dependencies.integrations the catalogue's Gmail, for the welcome's card
  */
-export function createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext, tones }) {
+export function createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext, tones, integrations }) {
   const { bots, chats: store, messages, newBots } = records;
   const { homeOf, personOf } = createCallerReaders();
   const tell = (people, event) => notices.publishEach("bots", people.map(String), event)
@@ -356,6 +354,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
       returning: back,
       homeName: back && step === "start" ? await homeNameOf(options) : "",
       templateGreeting: step === "intro-greet" ? await templateGreeting(bot, firstName, options) : "",
+      gmail: step === "connect" ? integrations.app("gmail") : null,
       bot: { id: String(bot.id), name: bot.name },
       model: paused ? null : model
     }));

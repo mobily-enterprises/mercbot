@@ -232,6 +232,24 @@ test("the home's people join and leave its chats in the same statements for 3 pe
   assert.equal(await rowsFrom(knex, "users", () => kit.records.chats.syncMembers(asHome)), 0, "no profile is read");
 });
 
+test("people joining the home are seated in its everyone chat, each with a line there, in the same statements for 1 as for 25", async (context) => {
+  const { kit, knex, homeId, pat, kim } = await kitchen(context);
+  const everyone = await seedChat(knex, { homeId, title: "Everyone", everyone: true, people: [pat, kim] });
+  const joins = async (people) => {
+    const { answer, queries } = await queriesAndAnswer(knex, () => kit.chats.homeChanged(homeId));
+    assert.deepEqual([...answer.joined].sort(), [...people].sort());
+    const lines = await knex("messages").where({ conversation_id: everyone.id, kind: "event" }).whereIn("author_user_id", people).pluck("body");
+    assert.deepEqual(lines.map((body) => body.text).sort(), people.map((_, index) => `Person ${index} joined.`).sort());
+    return queries;
+  };
+
+  // Seating people the first time reads the table's unique indexes once for the process: not a cost of the rows.
+  await joins(await morePeople(kit, homeId, 1));
+  const few = await joins(await morePeople(kit, homeId, 1));
+  const many = await joins(await morePeople(kit, homeId, 25));
+  assert.equal(many, few, `25 people joining take the statements 1 does (${few})`);
+});
+
 test("someone leaving the home is taken out of 2 of its chats in the statements it takes for 30, everyone in each hearing of it", async (context) => {
   const real = realNotices(context);
   const { kit, knex, homeId, pat } = await kitchen(context, { notices: real.notices });

@@ -195,7 +195,7 @@ test("a turn names the home's connected apps and who connected each, without rea
   await replyTo("What can you do?");
   assert.equal(turn.listed, 0, "a turn never reads the whole Connect apps list");
   // Pat's turn: Pat's mailbox is theirs, Lee's is the home's too, named by who connected it (D-111).
-  assert.match(turn.state, new RegExp(`connected accounts, which you use for the person you're working for: Gmail: 2 accounts, reads-inbox@example\\.com \\(connected by them\\); lee@example\\.com \\(connected by ${leeName}\\)`, "u"));
+  assert.match(turn.state, new RegExp(`connected accounts, which you use for the person you're working for: Gmail: 2 accounts, reads-inbox@example\\.com \\(connected by them\\); lee@example\\.com \\(the home's, connected by ${leeName}\\)`, "u"));
   assert.match(turn.state, /waiting for sign-in in Connect apps: [^\n]*Google Calendar/u);
 });
 

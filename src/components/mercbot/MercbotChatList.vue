@@ -204,6 +204,10 @@ function entryMenu(event, entry) {
   if (entry.chat) chatMenu(event, entry.chat, "direct");
 }
 
+// Apps, folded, keeps the apps that need the person (news in their chat) or are open, as Rooms, People and Bots keep
+// theirs, and its title counts the rest, the home's other apps under "N more" too.
+const appsShown = computed(() => (props.folded.apps ? props.apps.filter((app) => app.unread || app.selected) : props.apps));
+const appsHidden = computed(() => (props.folded.apps ? props.apps.length - appsShown.value.length + props.moreApps : 0));
 // People shows while the home has someone else, or while a copy's + lets the person invite someone: once the home's
 // people and bots have answered (model.members), since until then a home with one person can't be told from one with more.
 const membersReady = computed(() => props.model.members !== "loading" && props.model.members !== "failed");
@@ -386,7 +390,7 @@ const SECTIONS = computed(() => [
       <div class="mb-section__head">
         <button type="button" class="mb-section__title" :aria-expanded="!folded.apps" @click="command('foldSection', { section: 'apps' })">
           <span class="mb-section__label">Apps</span>
-          <span v-if="folded.apps" class="mb-header__count">{{ apps.length + moreApps }}</span>
+          <span v-if="appsHidden" class="mb-header__count">{{ appsHidden }}</span>
         </button>
         <!-- More apps come from BotApp Center's Get BotApps (D-202), for those who may install them. -->
         <MercbotIconButton v-if="canGetApps" icon="$add" label="Get BotApps" tone="bare" size="small" density="comfortable" :icon-size="18" data-testid="get-apps" @click="emit('get-apps')" />
@@ -395,8 +399,8 @@ const SECTIONS = computed(() => [
         {{ appsProblem }}
         <template #append><v-btn variant="text" size="small" @click="emit('retry-apps')">Try again</v-btn></template>
       </v-alert>
-      <ul v-if="!folded.apps" class="mb-rows">
-        <li v-for="app in apps" :key="app.id" v-memo="[app]">
+      <ul v-if="appsShown.length || (moreApps && !folded.apps)" class="mb-rows">
+        <li v-for="app in appsShown" :key="app.id" v-memo="[app]">
           <MercbotSidebarRow
             :label="app.name"
             :data-tour="`app-${app.slug}`"
@@ -411,7 +415,7 @@ const SECTIONS = computed(() => [
           </MercbotSidebarRow>
         </li>
         <!-- The home's other apps, in BotApp Center. -->
-        <li v-if="moreApps">
+        <li v-if="moreApps && !folded.apps">
           <button type="button" class="mb-more" data-testid="more-apps" :aria-label="`${moreApps} more apps, in BotApp Center`" @click="emit('more-apps')">{{ moreApps }} more</button>
         </li>
       </ul>

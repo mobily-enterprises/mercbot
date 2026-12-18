@@ -2207,6 +2207,10 @@ runs again.*
 (`MERCBOT_TEST_TEMPLATE_RESULTS`) that isn't there stops it starting, naming the file (`readResultsFor`); it was read
 as none, so every badge said "Not tested yet" and only the badge specs failed, far from the cause. The committed file
 missing still reads as none.*
+*Amended 2026-12-18 (the owner): a template with no passing check for how it and Mercbot are now
+shows no badge at all, in the gallery and on its page as already in Add bots (D-109); "Not tested yet" is gone. Every
+template showed it while the committed results were recorded on an older behaviour fingerprint, which read as a
+warning on Mercbot's own bots (`TemplateTested.vue`).*
 
 ## D-80 — A home's files in Google Drive: one folder Mercbot makes, mounted like WebDAV (2026-11-12)
 
@@ -3813,7 +3817,7 @@ steps, a plan card in chat and a `propose_bots` tool on every bot.
   **One bot** and **A ready-made team**. File and component names stay (`MercbotNewBotDialog.vue`, `useNewBot.js`).
 - **One bot** is a calmer picker: an **Area** menu in place of the chips (no Mercbot team chip, which equalled All), no
   featured cards and no "by the Mercbot team" byline, "Search bots", and only a passed **Tested** badge on its rows (the
-  preview and the gallery page still say Not tested yet). Change template's picker is the same browser, so the two stay
+  preview and the gallery page still say Not tested yet; *since D-79's amendment of 2026-12-18, nowhere does*). Change template's picker is the same browser, so the two stay
   alike. At its foot, **Nothing fits? Describe the bot you need** takes the search's words to the Describe box.
 - **A ready-made team** lists the teams under **For home and life** and **For work**, by each team's new `for` in
   `bot-templates/teams.json` (`home` or `work`; `checkTeams` refuses anything else), with **Want one made to fit?
@@ -4008,7 +4012,10 @@ accounts into a person's own and the home's, and D-110's switch.
   as every card is (in a person's own chat by them, in a group by the person who asked, D-46; in a Shared bot's shared
   tab by anyone in it).
 - **The bots' view.** Each reply's current state names every connected account with who connected it: "Gmail:
-  pat@example.com (the person's own, connected by them)", or "(connected by Sam)" (`botTurns.js`). "(the home's)" is gone.
+  pat@example.com (the person's own, connected by them)", or "(the home's, connected by Sam)" (`botTurns.js`). Since
+  18 Dec 2026, one someone else connected says "the home's" again: a bot had called such a mailbox "your mailbox" and
+  asked the person to check its sign-in alerts. It names it the home's, with who connected it, and never asks that; the
+  mail tools' `search_email` and `mail_account` say the same beside each mailbox (`mine`, `connectedBy`).
 - **Sign-in codes and links stay with the person who connected the mailbox.** With every mailbox shared, anyone's bot
   could otherwise sign in to someone else's accounts with a code or a magic link from that person's mail. So a bot sees
   them only in mailboxes that the person whose turn it is connected (`signInSecrets.js`). That person is the call's
@@ -5439,6 +5446,10 @@ is gone. While notifications are off on a device, Mercbot asks as soon as it's o
 at the top of the shell that comes back an hour after it's put away, until they're on there or the person turns on
 **Do not remind me about notifications being off** (per device, under this device's switch in Settings). An iPhone or
 iPad not on the Home Screen is told to add it; a browser that refused them is told how to allow them.*
+
+*Amended 2026-12-18 (one window at a time on a first open): the question, and the bar before it, waits while a part of
+the shell holds the page with its dialog (`shellChat.js` `held`, a copy's own first windows), and asks once it closes;
+the apps tour waits for the question (D-278). Proved by `notifyNudge.vitest.js` and `notifyNudgeWaits.vitest.js`.*
 
 *Amended by D-160 (2026-11-29): the service worker keeps only the built files the server marks immutable. Amended by
 D-262 (2026-12-04): web push (`push.js`, its routes and its two tables) moved onto JSKIT's push-core and push-web.
@@ -12173,7 +12184,7 @@ statement), each seen failing first (`.git/genesis/passes/apps-tour/logs/toursta
   new ones); 3. open Calendar (the home's live one from the Calendar template, D-277), from the sidebar or the card's
   **Open Calendar**, the one way an app opens (`useOpenApps`), then the bar at the foot it waits in; 4. **Ask Planner**,
   pressed inside Calendar's frame (same origin, D-185: its button's `aria-expanded`); 5. from an ordinary chat: the
-  tour shows the chats and puts "Add lunch with Sam to my calendar for tomorrow at 1pm" in the open chat's box, the
+  tour shows the chats and puts "Add lunch with Sam to Calendar for tomorrow at 1pm" in the open chat's box, the
   person sends it, its bot adds the event, and the tour shows it in Calendar; 6. closing Calendar from the bar, the bar
   going with the last app. Its words are Mercbot's and short; a step's count says "Step N of 6".
 - **Each step waits for the real thing, with a fallback**: Calendar on show in the bar; Ask Planner's chat open, or
@@ -12212,6 +12223,12 @@ statement), each seen failing first (`.git/genesis/passes/apps-tour/logs/toursta
   trap; Settings, Add bots and a consent dialog have the same risk. Proved by `appsTourModals.vitest.js`,
   `appsTour.vitest.js` and `appsTourShown.vitest.js` ("under another dialog") and two tests of `apps-tour.spec.ts` at
   390 and 1280 px (red with the rule off: `tour-modal-e2e-red2.log`).
+- *Amended 2026-12-18 (one window at a time on a first open):* **the tour comes after a first open's other windows.** It
+  isn't asked of the server while a part of the shell holds the page with its dialog (`shellChat.js` `held`: a copy's
+  own first windows) or the notifications question shows or may still (`notifyNudge.asking`, D-133), nor started when
+  one opened while the server answered; it's asked again once they've gone. Why: on a new home's first open the tour,
+  the notifications question and a copy's own dialogs opened together. Proved by `appsTourModals.vitest.js` ("the apps
+  tour on a first open").
 - **Anchors** are `data-tour` names on the shell's parts (`apps`, `app-<slug>`, `botapp-center`, `app-bar`,
   `app-bar-<slug>`, `app-frame-<slug>`, `composer`) and the app's `app-ask-bot`.
 - **Tests never meet it unasked**: the browser fixtures mark every prepared person's tour seen

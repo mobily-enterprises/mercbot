@@ -1,6 +1,6 @@
 import { HOME, answered, cleanupAfterEach, deleteBot, directChat, expect, homeApi, shell, test, type Page } from "./harness";
 
-// The bot templates' honest badge (D-43, D-79), where people choose a bot: the gallery, a template's page, and the
+// The bot templates' Tested badge (D-43, D-79), where people choose a bot: the gallery, a template's page, and the
 // preview before Add bot. A Test Preview's own results (tests/support/start-test-app.mjs) have Pantry, the weekly meal
 // planner, passing its end-to-end check today, Fernhill failing it, and nothing else; people see only the badge, never
 // the checks themselves (D-79). Run with:
@@ -25,16 +25,16 @@ async function gallery(page: Page) {
   return { templates, tested: await testedOn(page, day) };
 }
 
-test("the gallery shows every template's badge, on a computer and on a phone", async ({ page }) => {
+test("the gallery shows the tested template's badge and no other, on a computer and on a phone", async ({ page }) => {
   await page.goto("/templates");
   const { templates, tested } = await gallery(page);
   // The Mercbot team's chip lists every template, in the API's order.
   await page.getByRole("button", { name: "Mercbot team" }).click();
-  // Each template's row (the link to its page) shows its name and its badge.
+  // Each template's row (the link to its page) shows its name, and only the tested one a badge.
   const rows = page.locator("[data-template-entry]");
   await expect(rows).toHaveCount(templates.length);
   for (const [index, entry] of templates.entries()) await expect(rows.nth(index).getByText(entry.name, { exact: true })).toBeVisible();
-  await expect(rows.locator("[data-tested-badge]")).toHaveText(templates.map((entry) => (entry.slug === TESTED ? tested : "Not tested yet")));
+  await expect(rows.locator("[data-tested-badge]")).toHaveText([tested]);
   // Its title says what the badge means (templatesApi.js testedMeaning).
   await expect(rows.filter({ hasText: "Pantry" }).locator("[data-tested-badge]")).toHaveAttribute("title", "The Mercbot team checked this bot end to end: it gets to work on what you ask, asks only what it needs, and makes no routine and sends nothing without a yes.");
 
@@ -47,11 +47,11 @@ test("the gallery shows every template's badge, on a computer and on a phone", a
   expect(width[0]).toBeLessThanOrEqual(width[1]);
 });
 
-test("a template's page shows its badge", async ({ page }) => {
-  // People see the badge only: no check, no reasons.
+test("a template's page shows its badge once its check passed", async ({ page }) => {
+  // People see the badge only: no check, no reasons, and an untested template shows none.
   await page.goto(`/templates/${UNTESTED}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fernhill");
-  await expect(page.locator("[data-tested-badge]")).toHaveText("Not tested yet");
+  await expect(page.locator("[data-tested-badge]")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("The judge");
 
   await page.goto(`/templates/${TESTED}`);
@@ -80,8 +80,8 @@ test("the preview in Add bots shows the badge, and adding still works", async ({
   await page.goto("/templates");
   const { tested } = await gallery(page);
   const untested = await openPreview(page, UNTESTED);
-  // An untested template shows no badge in Add bots: "Not tested yet" told a person nothing they could act on (UX pass,
-  // D-240); a tested one keeps its badge, below. The templates to choose from wait, hidden, behind its preview.
+  // An untested template shows no badge: "Not tested yet" told a person nothing they could act on (UX pass, D-240,
+  // D-79); a tested one keeps its badge, below. The templates to choose from wait, hidden, behind its preview.
   await expect(untested.locator("[data-tested-badge]:visible")).toHaveCount(0);
   await untested.getByRole("button", { name: "Close" }).click();
   await expect(untested).toBeHidden();

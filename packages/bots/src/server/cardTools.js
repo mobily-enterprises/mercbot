@@ -19,6 +19,36 @@ const ASK_WITH_OPTIONS_INPUT = z.object({
 });
 
 /**
+ * A card to connect `plugin` (its catalogue entry) for `task`, the few words of what the bot does once it's connected:
+ * the bot's suggest_connect card, and the welcome chat's Gmail card.
+ * @param {{ id: string, name: string, logo?: string, logoImage?: string, color?: string, icon?: string, soon?: boolean, oauth?: object, mcp?: object, credentials?: object }} plugin
+ * @param {string} task
+ */
+export function connectCard(plugin, task) {
+  // An app Mercbot can't sign in to yet still gets its card: its button asks for it,
+  // and the bot offers the website meanwhile.
+  const ready = !plugin.soon && Boolean(plugin.oauth || plugin.mcp || plugin.credentials);
+  return {
+    kind: "connect",
+    role: "bot",
+    body: {
+      app: plugin.name,
+      plugin: { id: plugin.id, logo: plugin.logo, logoImage: plugin.logoImage, color: plugin.color, icon: plugin.icon },
+      subtitle: `Let your bot use ${plugin.name} for you`,
+      footnote: ready
+        // What approvals.js decides (a change that can be undone, or one a rule allows, goes ahead), never more.
+        ? "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time."
+        : `Mercbot's connection to ${plugin.name} is on its way. Ask for it here and you'll be among the first to have it.`,
+      button: ready ? "Connect" : "Ask for it",
+      // A card that can connect waits for it: once the person signs in from it, the bot finishes
+      // the task by itself (connectFollowUps.js).
+      ...(ready ? { status: "waiting" } : { soon: true }),
+      task: task.trim()
+    }
+  };
+}
+
+/**
  * Cards under the reply: one to connect an app a task needs, and a question with a few answers to tap. Each is for the
  * person the turn works for (botReplies sets `body.for`).
  * @param {object} shared
@@ -39,27 +69,9 @@ export function buildCardTools({ integrations, after, call }) {
     if (await integrations.hasConnected(plugin.id, call)) {
       return { error: `${plugin.name} is already connected; ${plugin.mcp ? "use it with use_connected_app" : "use its tools"}.` };
     }
-    // An app Mercbot can't sign in to yet still gets its card: its button asks for it,
-    // and the bot offers the website meanwhile.
-    const ready = !plugin.soon && Boolean(plugin.oauth || plugin.mcp || plugin.credentials);
-    after.push({
-      kind: "connect",
-      role: "bot",
-      body: {
-        app: plugin.name,
-        plugin: { id: plugin.id, logo: plugin.logo, logoImage: plugin.logoImage, color: plugin.color, icon: plugin.icon },
-        subtitle: `Let your bot use ${plugin.name} for you`,
-        footnote: ready
-          // What approvals.js decides (a change that can be undone, or one a rule allows, goes ahead), never more.
-          ? "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time."
-          : `Mercbot's connection to ${plugin.name} is on its way. Ask for it here and you'll be among the first to have it.`,
-        button: ready ? "Connect" : "Ask for it",
-        // A card that can connect waits for it: once the person signs in from it, the bot finishes
-        // the task by itself (connectFollowUps.js).
-        ...(ready ? { status: "waiting" } : { soon: true }),
-        task: task.trim()
-      }
-    });
+    const card = connectCard(plugin, task);
+    after.push(card);
+    const ready = card.body.status === "waiting";
     shown = ready
       ? {
           status: "card shown",

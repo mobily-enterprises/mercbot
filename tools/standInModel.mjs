@@ -31,9 +31,9 @@
 // my chat with <bot>: we were on "<what the person said last>"...". Otherwise any other bot says the copy runs on
 // a stand-in model. Asked to make a database or an app, a bot that isn't the home's Builder proposes a private room with
 // the person, itself and the Builder (start_room, D-122); asked for a spreadsheet, it starts one with no room. In the
-// room, the bot the brief is for answers it by itself (D-124). Asked "Add <something> to my calendar for tomorrow at
-// <hour>", as the apps tour suggests (D-278), a bot adds it to Calendar's events at that hour tomorrow in the person's
-// time zone, for an hour, and says so. Asked "Use the web page to <step>", a bot takes that step with use_web_page and
+// room, the bot the brief is for answers it by itself (D-124). Asked "Add <something> to Calendar (or my calendar) for
+// tomorrow at <hour>", as the apps tour suggests (D-278), a bot adds it to Calendar's events at that hour tomorrow in
+// the person's time zone, for an hour, and says so. Asked "Use the web page to <step>", a bot takes that step with use_web_page and
 // says what came of it, word for word when it was refused; told after a card it waited on was answered to try again,
 // it takes it again (D-281).
 // `misbehave` makes a template's bot break a rule on purpose, to prove the check catches it:
@@ -257,7 +257,7 @@ function webStep(request) {
 // Calendar's events (the shared events table, data_create), at that hour tomorrow in the person's time zone, as the
 // state note gives it, for an hour; then says it's there.
 // The person's words may come after their name, as a chat hands them to a bot.
-const ADD_EVENT = /\bAdd (.+?) to my calendar for tomorrow at (\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/iu;
+const ADD_EVENT = /\bAdd (.+?) to (?:my )?calendar for tomorrow at (\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/iu;
 const TIME_ZONE = /^- Their time zone: ([^.\s]+(?:\/[^.\s]+)*)\./mu;
 
 /** The UTC moment that reads `day` (YYYY-MM-DD) at `hour`:`minute` on a clock in `zone`. */

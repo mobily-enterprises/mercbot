@@ -174,7 +174,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   `behaviour` (one recorded under the old generation number) counts for none. Outside staging and
   production, `MERCBOT_TEST_TEMPLATE_RESULTS` names another results file, as Test Previews do; one that isn't there
   stops the copy starting, naming it (`readResultsFor`). `npm test` ends
-  with a warning (never a failure) counting the team's templates Not tested yet for the current
+  with a warning (never a failure) counting the team's templates with no passing check for the current
   fingerprint (`untestedCount`, `tests/support/nodeRun.mjs`), and fails while a path the list names
   is missing.
 - **The checks' results (D-79):** `templateChecks()` answers `{ behaviour, total, untested, templates: [{ slug, name,
@@ -186,7 +186,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   The public gallery and template routes never carry a check. The gallery's lead says "Ready-made bots for one job
   each. Each one says what it does, starts on what you ask, and asks before it sends anything." (D-203,
   `TemplateGallery.vue`), never that a bot starts by asking about you. The gallery,
-  a template's page and the preview show `TemplateTested.vue`: "Tested <date>" or "Not tested yet". A gallery row's
+  a template's page and the preview show `TemplateTested.vue`: "Tested <date>", or nothing (D-79). A gallery row's
   link to the template and its Add link sit side by side, never one inside the other (`TemplateBrowser.vue`). What a
   template gives a bot reads as Instructions, Skills, Routines and Connected apps (`TemplateContents.vue`; Apps are the
   home's own). The share page offers Add to Mercbot and nothing else: a person's own copy has no accounts to create

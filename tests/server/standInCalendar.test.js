@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 
 // The stand-in model plays a bot asked, in an ordinary chat, to add an event to the calendar, as the apps tour suggests
-// (D-278): "Add lunch with Sam to my calendar for tomorrow at 1pm" adds it to Calendar's events through data_create,
+// (D-278): "Add lunch with Sam to Calendar for tomorrow at 1pm" adds it to Calendar's events through data_create,
 // at 1pm tomorrow in the person's time zone (the state note's), for an hour; then the bot says it's there. Through its
 // HTTP API, as the app calls it, on a clock held at the state note's moment, Monday 7 December 2026 at 10:00 GMT, which
 // the stand-in reads in this process: 9pm that day in Sydney, so tomorrow is the 8th in both.
@@ -15,7 +15,7 @@ before(async () => {
 after(() => standIn?.stop());
 
 const TOOLS = ["data_tables", "data_query", "data_create"].map((name) => ({ type: "function", function: { name, parameters: { type: "object" } } }));
-const WORDS = "Add lunch with Sam to my calendar for tomorrow at 1pm";
+const WORDS = "Add lunch with Sam to Calendar for tomorrow at 1pm";
 const state = (zone) => ({ role: "user", content: `Current state, from the system. It is the truth; earlier messages may be out of date:\n- Their time zone: ${zone}. It's now Monday 7 December at 10:00 GMT there.` });
 
 /** One step of the stand-in's reply, with what came after the person's words. */

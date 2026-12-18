@@ -60,6 +60,10 @@ for real and says what to do when it can't happen. Which tour shows, and that it
    (`tourModals.js blockingModal`, followed by a MutationObserver in `useModalOpen` only while the tour runs: dialogs
    added or removed, elements made modal, and each modal dialog's own class, style and hidden, never another element's,
    so a page with no tour, its bot faces glancing, pays nothing for it).
+7. **After a first open's windows**: the server isn't asked while a part of the shell holds the page with its dialog
+   (`shellChat.js` `held`, a copy's own first windows) or the notifications question shows or may still
+   (`notifyNudge.asking`), nor started when one opened while the server answered; it's asked again once they've gone,
+   so a first open shows one window at a time, the tour last (`MercbotAppsTour.vue` `firstWindows`).
 
 ## Data and side effects
 

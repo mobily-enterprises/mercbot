@@ -343,6 +343,15 @@ describe("the Apps section's + and more", () => {
     const html = await list([KITCHEN], { apps: APPS, moreApps: 3, folded: { apps: true } });
     expect(/aria-label="Apps"[\s\S]*?mb-header__count">([^<]*)</u.exec(html)?.[1]).toBe("5");
   });
+
+  // Folded, Apps keeps what needs the person as Rooms, People and Bots do: an app whose chat has news, and the app open.
+  it("keeps the app with news and the app open when folded, and counts the rest on its title", async () => {
+    const apps = [{ ...APPS[0], unread: true }, APPS[1], { ...tile("a3", "Pantry"), selected: true }];
+    const html = await list([KITCHEN], { apps, moreApps: 3, folded: { apps: true } });
+    const order = outline(html);
+    expect([order.slice(order.indexOf("section Apps"), order.indexOf("section People")), /aria-label="Apps"[\s\S]*?mb-header__count">([^<]*)</u.exec(html)?.[1]])
+      .toEqual([["section Apps", "row Budget, unread", "row Pantry"], "4"]);
+  });
 });
 
 describe("the Apps section's app chats", () => {

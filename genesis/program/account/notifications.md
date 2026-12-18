@@ -134,7 +134,9 @@ asks: "Turn on notifications", **Not now** or **Turn on**, whose click is the br
 at the top of the shell (first in its column, pushing the frame down) says they're off, with **Turn on**; put away (its
 close, or **Not now**), it comes back an hour later (localStorage). On an iPhone or iPad not on the Home Screen both say
 to add it there, with **Show me how**; with permission refused, there's no question (the browser won't ask) and the bar
-says to allow it in the site settings. **Do not remind me about notifications being off** (Your account →
+says to allow it in the site settings. The question, and the bar before it, waits while a part of the shell holds the
+page with its dialog (`shellChat.js` `held`: a copy's own first windows), and the apps tour waits for the question
+(`notifyNudge.asking`), so a first open shows one window at a time. **Do not remind me about notifications being off** (Your account →
 Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. Your account → Notifications
 saves one change at a time, each save the whole settings as they are then: a change made while one is out goes once it
 answers, with every change so far, so two quick changes can't land out of order; a change that fails puts back what
@@ -165,6 +167,8 @@ button's three ways), `tests/client/installedApp.vitest.js` (turning notificatio
 device's name, Mercbot's outcomes and words, this device among the listed ones, inside a phone app, this device's
 permission and the phone's own steps to allow it), `tests/client/notificationsInPhoneApp.vitest.js` and
 `tests/client/notifyNudgeInPhoneApp.vitest.js` (no test notification and the phone's blocked words),
+`tests/client/notifyNudgeWaits.vitest.js` (the question waiting for a part of the shell's dialog, and the apps tour
+waiting for the question),
 `tests/client/notificationSettingsSaves.vitest.js` (one save at a time, and a refusal putting back what was kept),
 `tests/server/pushRules.test.js` (the key the same since D-133, push-core's settings made from the secret, who hears of
 what, a notification's words), `tests/server/pushRoutes.integration.test.js` (push-core's routes in Mercbot's server: the

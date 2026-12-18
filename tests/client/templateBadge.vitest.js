@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
+import TemplateTested from "../../src/components/templates/TemplateTested.vue";
 import { testedBadge, testedMeaning } from "../../src/components/templates/templatesApi.js";
+import { elements, rendered } from "./ssrRendered.js";
 
 // A template's tested badge (D-43, D-79), as the gallery, its page and the preview before Add bot write it: the day
-// its end-to-end check passed, in the person's own way of writing dates, or an honest "Not tested yet".
+// its end-to-end check passed, in the person's own way of writing dates (a template with no passing check has none).
 describe("a template's tested badge", () => {
   it("names the day the check passed", () => {
     expect(testedBadge({ tested: "2026-11-12" })).toBe("Tested Nov 12, 2026");
-    expect(testedMeaning({ tested: "2026-11-12" })).toBe(
+    expect(testedMeaning()).toBe(
       "The Mercbot team checked this bot end to end: it gets to work on what you ask, asks only what it needs, and makes no routine and sends nothing without a yes."
     );
   });
@@ -26,10 +28,11 @@ describe("a template's tested badge", () => {
     }
   });
 
-  it("says Not tested yet when there's no passing check for the template as it is", () => {
+  // Without a passing check for how the template and Mercbot are now there is no badge at all, wherever it shows (D-79).
+  it("shows nothing for a template with no passing check", async () => {
     for (const template of [{ tested: null }, {}]) {
-      expect(testedBadge(template)).toBe("Not tested yet");
-      expect(testedMeaning(template)).toBe("The Mercbot team hasn't checked this bot end to end since it or Mercbot last changed.");
+      expect(elements((await rendered(TemplateTested, { template })).html, /data-tested-badge/u)).toEqual([]);
     }
+    expect(elements((await rendered(TemplateTested, { template: { tested: "2026-11-12" } })).html, /data-tested-badge/u)).toHaveLength(1);
   });
 });

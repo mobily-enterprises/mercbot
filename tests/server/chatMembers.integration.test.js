@@ -400,11 +400,15 @@ test("a change of the home's people: who joins is in the everyone chat, pinned f
   const family = await records.chats.makeEveryoneChat({ title: "Rossi", bots: [chef] }, asAnna);
   assert.deepEqual(await chats.homeChanged(homeId), { joined: [], departed: [] }, "nothing to do: everyone is seated");
 
-  // Carla joins the home: she's in the everyone chat, and its people hear.
+  // Carla joins the home: she's in the everyone chat, and its people hear of her and of her line there.
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
   assert.deepEqual(await chats.homeChanged(homeId), { joined: [carla], departed: [] });
   assert.deepEqual(await peopleIn(records, family.id, asAnna), [anna, ben, carla].sort((a, b) => a - b));
-  assert.deepEqual(heard.pop(), { keys: [anna, ben, carla].sort((a, b) => a - b), type: "chat", chatId: family.id, change: "members" });
+  const everyone = [anna, ben, carla].sort((a, b) => a - b);
+  assert.deepEqual(heard.splice(0), [
+    { keys: everyone, type: "chat", chatId: family.id, change: "members" },
+    { keys: everyone, type: "messages", chatId: family.id }
+  ]);
 
   // The everyone chat is pinned for everyone, first in the list (O9): pinning doesn't move it, and no one leaves it.
   await records.messages.append((await chats.create({ title: "Newer" }, asAnna)).chat.id, [{ role: "user", kind: "text", body: { text: "hi" } }], asAnna);
@@ -429,6 +433,46 @@ test("a change of the home's people: who joins is in the everyone chat, pinned f
     { keys: [anna, ben, carla].sort((a, b) => a - b), type: "chat", chatId: family.id, change: "members" }
   ]);
   assert.deepEqual(await chats.homeChanged(homeId), { joined: [], departed: [] }, "and once is enough");
+});
+
+/** A home with an everyone chat, the chat routes' service on its records, and Dora, a person of the test's own, joining it. */
+async function doraJoins(context) {
+  const parts = await startChatRecords(knex, context);
+  const people = await home(context);
+  const asAnna = memberOptions({ userId: people.anna, homeId: people.homeId });
+  const family = await parts.records.chats.makeEveryoneChat({ title: "Rossi", bots: [people.chef] }, asAnna);
+  const [dora] = await newPeople({ knex, cleanup: context }, ["Dora"]);
+  await knex("workspace_memberships").insert({ workspace_id: people.homeId, user_id: dora, role_sid: "member", status: "active" });
+  return { ...people, ...chatService(parts), records: parts.records, family, dora };
+}
+
+/** The everyone chat's event lines, oldest first: who wrote each and what it says. */
+const eventLines = async (chatId) => (await knex("messages").where({ conversation_id: chatId, kind: "event" }).orderBy("id"))
+  .map((row) => ({ role: row.role, authorUserId: row.author_user_id == null ? null : String(row.author_user_id), body: row.body }));
+
+/** Dora's line on joining, hers. */
+const doraJoined = (dora) => ({ role: "user", authorUserId: dora, body: { event: "members_joined", text: "Dora joined.", authorName: "Dora" } });
+
+test("someone joining the home is one line of theirs in the everyone chat, \"Dora joined.\", and a later change of the home's people writes none", async (context) => {
+  const { chats, homeId, family, dora } = await doraJoins(context);
+  assert.deepEqual(await chats.homeChanged(homeId), { joined: [dora], departed: [] });
+  assert.deepEqual(await eventLines(family.id), [doraJoined(dora)]);
+  assert.deepEqual(await chats.homeChanged(homeId), { joined: [], departed: [] });
+  assert.deepEqual(await eventLines(family.id), [doraJoined(dora)], "a seat that's there writes no line");
+});
+
+test("the same change of the home's people heard twice at once seats and announces the person who joined once", async (context) => {
+  const { chats, homeId, family, dora } = await doraJoins(context);
+  const both = await Promise.all([chats.homeChanged(homeId), chats.homeChanged(homeId)]);
+  assert.deepEqual(both.flatMap((answer) => answer.joined), [dora], "one of them seated her");
+  assert.deepEqual(await eventLines(family.id), [doraJoined(dora)]);
+});
+
+test("the line of someone who joined is news to the everyone chat's other people, not to them", async (context) => {
+  const { chats, records, homeId, family, dora, anna, ben } = await doraJoins(context);
+  await chats.homeChanged(homeId);
+  const unread = async (userId) => (await records.chats.place(family.id, memberOptions({ userId, homeId }))).unread;
+  assert.deepEqual({ anna: await unread(anna), ben: await unread(ben), dora: await unread(dora) }, { anna: true, ben: true, dora: false });
 });
 
 test("leaving the home pauses the routines and watches the person made there, with a line; a failure leaves it all to the next change", async (context) => {

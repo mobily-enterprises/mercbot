@@ -3,6 +3,7 @@ import test, { after } from "node:test";
 import { createBotChat } from "../../packages/bots/src/server/botChat.js";
 import { DEFAULT_BOT_NAME, DESCRIBE, NO_BOTS, SHOW_TEAMS, firstNameOf } from "../../packages/bots/src/server/onboarding.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
+import { startChatTurns } from "../support/botDoubles.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
@@ -306,6 +307,57 @@ test("Show me ready-made sets opens Add bots on its ready-made sets, and the scr
   await knex("messages").insert({ workspace_id: homeId, conversation_id: chat.id, role: "bot", author_bot_id: chat.directBotId, kind: "choice", body: { purpose: "home-for", options: [DESCRIBE, SHOW_TEAMS, NO_BOTS], chosen: null } });
   assert.deepEqual(await answer(kit, chat.id, [SHOW_TEAMS], asAnna), { addBots: "teams" });
   assert.equal(await stepOf(chat.id), "about");
+});
+
+/** Gmail as the catalogue has it (plugins/gmail), which the welcome's card is made from. */
+const GMAIL = { id: "gmail", name: "Gmail", color: "#EA4335", icon: "email", oauth: { provider: "google", scopes: ["mail"] } };
+
+/** Anna's welcome chat at its Gmail card, in a home whose catalogue has Gmail: the card's row. */
+async function annaAtGmailCard(context) {
+  const kit = await startSurfaces(knex, context, { integrations: { app: (id) => (id === "gmail" ? GMAIL : null) } });
+  const { as } = await seedHome(knex, context);
+  const asAnna = as("anna");
+  const { chat } = await kit.onboarding.welcome(asAnna);
+  await knex("conversations").where({ id: chat.id }).update({ onboarding_step: "connect" });
+  await kit.onboarding.advance(chat.id, "connect", { displayName: "anna rossi" }, asAnna);
+  const card = await knex("messages").where({ conversation_id: chat.id, kind: "connect" }).first();
+  return { kit, asAnna, chat, card };
+}
+
+// The welcome's Gmail card is made as a bot's own connect card is (cardTools.js), so signing in from it is followed up.
+test("the welcome's Gmail card waits to be connected, for the task the welcome offers", async (context) => {
+  const { chat, card } = await annaAtGmailCard(context);
+  assert.equal(String(card.author_bot_id), chat.directBotId);
+  assert.deepEqual(card.body, {
+    app: "Gmail",
+    plugin: { id: "gmail", color: "#EA4335", icon: "email" },
+    subtitle: "Let your bot read and draft email for you",
+    footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+    button: "Connect",
+    status: "waiting",
+    task: "look through your email for something to take off your plate"
+  });
+});
+
+test("the welcome's Gmail card turns Connected once Gmail is connected from it, and the bot carries on with its task", async (context) => {
+  const { kit, asAnna, chat, card } = await annaAtGmailCard(context);
+  // The chat's turns and connect follow-ups, as botsService wires them, with Gmail connected as the card is pressed.
+  const prompts = [];
+  const { records, profiles, workspaces, account, meter, tones, systemContext } = kit;
+  const server = await startChatTurns(context, {
+    shared: { knex, parts: { records, profiles, workspaces, account, meter, tones, systemContext } },
+    integrations: { hasConnected: async (pluginId) => pluginId === "gmail" },
+    reply: async (_bot, _history, _tools, _state, prompt) => {
+      prompts.push(prompt);
+      return { text: "Found two invoices to pay this week.", transcript: [] };
+    }
+  });
+
+  await server.turns.chat.connectFromCard(chat.id, card.id, {}, asAnna);
+  await server.drain();
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "connected");
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /^\(Gmail is connected now: the person signed in from your card\. Finish what you said you'd do once it was: look through your email for something to take off your plate\./u);
 });
 
 test("a bot on one of the templates greets with its template's greeting the first time someone opens a chat with it", async (context) => {

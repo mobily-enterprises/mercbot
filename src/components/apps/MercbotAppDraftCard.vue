@@ -1,10 +1,12 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { appsApi, errorText } from "./appsApi.js";
+import { readApps } from "./usePinnedApps.js";
 import { useOpenApp } from "./useOpenApps.js";
 
 // The Builder saved an app draft (D-35): the person previews it on practice data (D-71) and
-// decides. Publish acts as the person who clicks it, in any chat; published, the card leads on to the app, live.
+// decides. Publish acts as the person who clicks it, in any chat; published, the card leads on to the app, live. Opened
+// again later, a card whose draft is no longer the app's says it was published or replaced.
 const props = defineProps({ message: { type: Object, required: true } });
 // Preview opens the draft the one way an app opens (D-202): on its own screen, its icon in the bar.
 const openApp = useOpenApp();
@@ -15,6 +17,21 @@ const problem = ref("");
 
 // The app as published: at its own address, never at the draft's preview it may have had open (the draft is no more).
 const openLive = () => openApp({ slug: body.value.slug, name: body.value.name || body.value.slug }, `/apps/${body.value.slug}`);
+
+// The card names the draft it was made for (`versionId`); once the app's draft is another or none, that one was
+// published or replaced. The home's apps are read as the card is shown, once for every card shown at the same moment (a
+// chat can hold many). A template's card names no version, and an app not found or a read that fails leaves the card as
+// it is: Publish then says what the server says.
+async function checkDraft() {
+  if (!body.value.versionId) return;
+  try {
+    const app = (await readApps().answer).apps.find((each) => each.slug === body.value.slug);
+    if (app && state.value === "draft" && String(app.draftVersionId ?? "") !== String(body.value.versionId)) state.value = "gone";
+  } catch {
+    // Left as it is.
+  }
+}
+onMounted(checkDraft);
 
 async function publish() {
   state.value = "publishing";

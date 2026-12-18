@@ -21,6 +21,18 @@ const pageText = (page, untrusted) => {
   return { text: untrusted(text), ...more };
 };
 
+// What a site answers when it refuses a browser outright rather than lacking the page: forbidden, not acceptable, too many
+// requests, unavailable for legal reasons.
+const REFUSALS = Object.freeze([403, 406, 429, 451]);
+/** A page's site, "shop.example.com", or the address as given when it isn't one. */
+const siteOf = (address) => {
+  try {
+    return new URL(address).host || address;
+  } catch {
+    return address;
+  }
+};
+
 /** A step's failure in words for the bot: one still going (inTime) didn't fail, so it isn't said to have. */
 const failed = (prefix, error) => (error?.stillGoing ? error.message : `${prefix}: ${error.message}`);
 
@@ -160,6 +172,18 @@ export function buildWebTools({
       // page is read too, as it may be a wall (a sign-in, a check that the visitor is a person).
       if (page.status === 404 || page.status === 410) {
         return { error: `That page doesn't exist (${page.status}). Use the links on the site's own pages instead of guessing addresses.` };
+      }
+      // A site that refuses the browser most often refuses every computer in a data centre, where the bot's is: the bot
+      // says so plainly and offers the person its screen or their own device, rather than trying again (2026-12-18). Its
+      // page may still be a wall (a 403 sign-in, a check that the visitor is a person), met as any other first.
+      if (REFUSALS.includes(page.status)) {
+        return {
+          error: `${siteOf(page.url || url)} refused your browser (${page.status}). If its page asks you to sign in or to prove you're a person, deal with that as with any wall. ` +
+            "Otherwise many sites refuse computers in data centres, as yours may be: say plainly that the site refused you, then call ask_for_help so the " +
+            "person can try it on your screen, or suggest they open it on their own device.",
+          title: untrusted(page.title || ""),
+          ...pageText(page, untrusted)
+        };
       }
       if (page.status >= 400) {
         return {

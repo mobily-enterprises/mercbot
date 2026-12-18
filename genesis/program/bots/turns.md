@@ -448,7 +448,8 @@ task:
   with no card under it; a reply that says files are attached when no card will show, or claims a change no tool made, or reports actions its tool record
   doesn't support (one short call), or leaves more than `LEFTOVERS_MOST` (3) files in the person's folders (D-184: told
   to keep the results the person asked for and put its in-between files in /work), is sent back once, told what the first
-  pass already did; internal `/files/...` paths are taken out of what people see; a password kept in the home's Vault
+  pass already did; internal `/files/...` paths are taken out of what people see (`withoutPaths`), but a Markdown link's
+  target stays whole, so a page's name linked to its path opens the page; a password kept in the home's Vault
   never shows in the chat.
 - **The job's end (D-184, `jobEnded`):** once a reply is posted, the bot's working folder in the chat (`/work`) is
   emptied through `files.shell.clearWork`, unless its goal is still open (active, or paused until the person answers its card: its next round needs it); the shell keeps it

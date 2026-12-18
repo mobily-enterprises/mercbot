@@ -16,7 +16,7 @@ The tour has six steps:
 2. **One of many**: **BotApp Center** has more apps to add from **Get BotApps**, and the Builder makes a new one whenever you ask it in a chat.
 3. **Open Calendar**: you open Calendar, from your Apps or with the card's **Open Calendar** button. Open apps then wait in a bar at the bottom of the page, so you can switch between them and your chats.
 4. **Ask Planner**: Planner is Calendar's own bot. You press **Ask Planner** inside Calendar to chat with it there.
-5. **Use it from any chat**: the tour puts a message in your chat's message box, "Add lunch with Sam to my calendar for tomorrow at 1pm". **Go to the message** takes you to it. You send it yourself, your bot adds the event, and the tour shows it in Calendar. This is the only message the tour asks you to send.
+5. **Use it from any chat**: the tour puts a message in your chat's message box, "Add lunch with Sam to Calendar for tomorrow at 1pm". **Go to the message** takes you to it. You send it yourself, your bot adds the event, and the tour shows it in Calendar. This is the only message the tour asks you to send.
 6. **Close it when you're done**: you close Calendar from the bar. Open apps stay in the bar until you close the last one, and then the bar goes.
 
 ## Taking it again

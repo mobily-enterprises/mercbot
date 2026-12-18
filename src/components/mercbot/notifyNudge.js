@@ -35,25 +35,30 @@ const write = (storage, key, value) => {
  * the question) and which (`what`): "turnOn" (Turn on asks the browser), "install" (an iPhone or iPad, once on the Home
  * Screen) or "blocked" (the browser was told no: its site settings allow them again). Nothing when the server sends
  * none, this browser can't show any, they're on here, the person said not to remind them, or Mercbot is inside another
- * page's frame (a preview), where browsers report them blocked and never let it turn them on.
+ * page's frame (a preview), where browsers report them blocked and never let it turn them on. The question waits, and
+ * the bar with it, while a dialog a part of the shell holds the page with is open (`held`, shellChat.js), so a first
+ * open shows one window at a time.
  * @param {{ enabled: boolean, supported: boolean, needsInstall: boolean, permission: string, registered: boolean,
- *   noReminders: boolean, asked: boolean, dismissedAt: number | null, now: number, framed?: boolean }} device
+ *   noReminders: boolean, asked: boolean, dismissedAt: number | null, now: number, framed?: boolean, held?: boolean }} device
  */
-export function nudgeFor({ enabled, supported, needsInstall, permission, registered, noReminders, asked, dismissedAt, now, framed = false }) {
+export function nudgeFor({ enabled, supported, needsInstall, permission, registered, noReminders, asked, dismissedAt, now, framed = false, held = false }) {
   const none = { ask: false, bar: false, what: "" };
   if (!enabled || noReminders || registered || framed) return none;
   if (!supported && !needsInstall) return none;
   const what = needsInstall ? "install" : permission === "denied" ? "blocked" : "turnOn";
   const ask = !asked && what !== "blocked";
+  if (ask && held) return { ...none, what };
   const bar = !ask && (!dismissedAt || now - dismissedAt >= BAR_AGAIN_MS);
   return { ask, bar, what };
 }
 
-// readable-check: allow module-state - shared resource: this device's reminder choice and its notifications changing, which Settings writes and the shell's question and bar follow
+// readable-check: allow module-state - shared resource: this device's reminder choice and its notifications changing, which Settings writes and the shell's question and bar follow, and whether the question is showing, which the apps tour waits for
 export const notifyNudge = reactive({
   noReminders: read("localStorage", NO_REMINDERS_KEY) === "1",
   // Bumped whenever this device's notifications are turned on or off, so the question and the bar look again.
-  changes: 0
+  changes: 0,
+  // Whether the question shows, or still may as Mercbot opens (this device not looked at yet): the apps tour waits.
+  asking: false
 });
 
 /** Turns "Do not remind me about notifications being off" on or off for this device. */

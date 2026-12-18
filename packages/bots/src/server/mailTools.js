@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { eventMessage } from "./eventMessage.js";
-import { ConnectedAppError, connectedKey, connectedKeys, sendOrSimulate } from "./connectedApps.js";
+import { ConnectedAppError, connectedKey, connectedKeys, sendOrSimulate, whoseAccounts } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import * as imap from "./imapApps.js";
 import * as microsoft from "./microsoftApps.js";
@@ -273,25 +273,33 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
   if (infoActions.length) {
     /** What arrived in one mailbox since a position (the mail interface, D-256), for a bot or an app's script. */
     async function arrived({ account: wanted, mailbox, position }) {
-      const entry = await connectedKey(appFor("mail_account.arrived"), Object.keys(MAIL), "email", wanted);
+      const access = appFor("mail_account.arrived");
+      const entry = await connectedKey(access, Object.keys(MAIL), "email", wanted);
+      const whose = await whoseAccounts(access, [entry]);
       const read = await MAIL[entry.pluginId].mailArrived(entry.key, { ...(mailbox ? { mailbox } : {}), position: position || "" });
       const messages = read.messages.map((message) => {
         // Sign-in codes and links only from mailboxes the person whose turn it is connected (D-111).
         const shown = entry.mine ? message : hiddenInEmail(message);
         return { ...shown, from: untrustedMail(shown.from), subject: untrustedMail(shown.subject), snippet: untrustedMail(shown.snippet) };
       });
-      return { account: entry.account, ...read, messages };
+      return { account: entry.account, ...whose.get(entry.id), ...read, messages };
     }
     async function mailAccount({ action, account: wanted, mailbox, position }) {
       try {
         if (action === "arrived") return await arrived({ account: wanted, mailbox, position });
         const call = { whoami: "mailAccount", labels: "mailLabels", filters: "mailFilters" }[action];
-        const accounts = await connectedKeys(appFor(`mail_account.${action}`), Object.keys(MAIL), "email", wanted);
+        const access = appFor(`mail_account.${action}`);
+        const accounts = await connectedKeys(access, Object.keys(MAIL), "email", wanted);
+        const whose = await whoseAccounts(access, accounts);
         // Outlook's folders come as `{ labels, more }`, `more` saying when there are more than it lists (microsoftApps.js).
         const answered = (answer) => (action === "labels" && !Array.isArray(answer) ? answer : { [action]: answer });
         return {
           mailboxes: await Promise.all(
-            accounts.map(async (entry) => ({ account: entry.account, ...answered(await MAIL[entry.pluginId][call](entry.key)) }))
+            accounts.map(async (entry) => ({
+              account: entry.account,
+              ...whose.get(entry.id),
+              ...answered(await MAIL[entry.pluginId][call](entry.key))
+            }))
           )
         };
       } catch (error) {

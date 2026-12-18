@@ -277,7 +277,8 @@ chat: you leave it only by leaving the home.", "…so no one is taken out of it 
 everyone chat isn't archived…", "The home's everyone chat can't be deleted…").
 
 **The home's people changing** (R2). JSKIT tells the bots when a home's members change (`BotsFeature`,
-`homeChanged`): whoever joined is seated in the everyone chat; whoever left first has the routines and watches they
+`homeChanged`): whoever joined is seated in the everyone chat, with a line of theirs there, "Kim joined.", written with
+the seat (one each, never again on a later sync, and none for those seated as the everyone chat is made); whoever left first has the routines and watches they
 made paused with a "Paused: its maker left" line in each chat (they ran as them, R4, `workPause.js`), then is taken out
 of every chat (`records.chats.personLeft`), and their Private chats with no one else are deleted with their computers
 and files. Their messages stay, under their name. Everyone in a chat that changed hears, the person who left too; a

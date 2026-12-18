@@ -166,7 +166,14 @@ const STALE_CLAIMS = [
   [/\bread-only to its commands\b/u, "work another bot asked for only reads the chat's and the home's files, by any tool"],
   // A bot's Library lists its newest 400 things and every pinned one, and says when older ones are left out
   // (botLibrary.js MADE_READ, `older`).
-  [/\bEverything a bot made is gathered\b|\beverything (?:that|the) bot made\b/u, "a bot's Library lists its newest things and every pinned one, and says when it leaves older ones out"]
+  [/\bEverything a bot made is gathered\b|\beverything (?:that|the) bot made\b/u, "a bot's Library lists its newest things and every pinned one, and says when it leaves older ones out"],
+  // The deep review of 2026-12-18, each held to the screen that does it.
+  [/\btwo to a line\b/u, "pinned chats are one to a line, with a pin mark, dragged to reorder (MercbotChatList.vue)"],
+  [/\bfirst time you write in a Public room\b/u, "the Public room note shows the first time you open one, until Got it (MercbotChatPanel.vue)"],
+  [/\bwith \*\*Continue\*\*/u, "letting more people see a file is confirmed with Copy or Move (useFileTransfer.js)"],
+  [/\bthree short slides introduce it\. Then you make your home\b/u, "a person makes their first home before the intro slides (MercbotFirstHome.vue, D-295)"],
+  [/\bround \*\*\+\*\* button\b/u, "an app's add button is an extended one, + and its label (AppNode.vue fab)"],
+  [/\bone week as a list\b/u, "on a phone a timeline shows one week and a month calendar the days with something, plus today (AppTimeline.vue, AppCalendar.vue)"]
 ];
 
 test("no help page keeps a claim the app stopped making", () => {

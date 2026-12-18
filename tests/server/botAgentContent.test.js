@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
-import { contentOf, generateReply } from "../../packages/bots/src/server/botAgent.js";
+import { contentOf, generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 
 // A message as the model reads it (botAgent.js contentOf), and what a reply's turn adds and takes away: the line that
 // starts a turn on the bot's own words, and Mercbot's notes stripped from the words the person reads.
@@ -110,4 +110,14 @@ test("a reply's line that is only a bracketed note is dropped, and brackets insi
   assert.equal((await generateReply(BOT, [asked], {}, "", "", { languageModel: noted.model, reasoning: {} })).text, "The page is open.");
   const inline = answering("Pick one (or both) of these.");
   assert.equal((await generateReply(BOT, [asked], {}, "", "", { languageModel: inline.model, reasoning: {} })).text, "Pick one (or both) of these.");
+});
+
+// The apps tour's message names Calendar (D-278), and a home with no calendar account connected still has its own Calendar
+// app: "my calendar" is that app there, never a card to connect Google first (2026-12-18).
+test("a bot is told that with no calendar account connected, or Calendar named, \"my calendar\" is the home's Calendar app", () => {
+  assert.ok(instructionsFor().includes(
+    "When no calendar account is connected, or when they name Calendar or mean the home's calendar, \"my calendar\" is the home's Calendar app: " +
+      "add the event to its events table with data_create (look at data_tables first) and say it's in Calendar; " +
+      "offer suggest_connect only when they ask for Google Calendar or Outlook by name."
+  ));
 });

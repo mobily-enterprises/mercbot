@@ -579,7 +579,9 @@ export function buildFileTools({
     return {
       status: "waiting_for_approval",
       path: draft,
-      note: "This chat is private, so the page isn't saved as a page yet: it's kept as a file here, and the person decides on the card under your reply whether to make it a page. Say so in one line."
+      note:
+        `This chat is private, so it isn't a page yet: it's kept as a file in this chat until the person chooses ${SHARE_OPTIONS[0]} on ` +
+        `the card under your reply, and then it opens as a page. Say exactly that in one line, and don't call it a page before then.`
     };
   }
   return tools;
@@ -652,10 +654,11 @@ const ASKED_ONLY_READS = "files_asked_only_reads";
 /**
  * The person's Yes on a share card (D13): the chat's page draft made a page in the bot's folder (pageOnCard), or, on a
  * card from before transfer_file, the chat's file copied to the wider folder, through the place the store widens for a
- * person's own action. Answers the new path.
+ * person's own action. Answers the new path, and a page's title and summary.
  * @param {import("@local/files/server/types").Files} files
  * @param {import("./types.js").Place} place the chat's place
- * @param {{ from: string, to: string }} share the card's
+ * @param {{ from: string, to: string, page?: { title: string } | null }} share the card's
+ * @returns {Promise<{ path: string, title?: string, summary?: string }>}
  */
 export async function shareFile(files, place, { from, to, page = null }) {
   if (!String(from).startsWith("/files/chat/") || !/^\/files\/(?:bot|shared)\/(?:Pages\/)?[^/]+$/u.test(String(to))) {
@@ -666,14 +669,31 @@ export async function shareFile(files, place, { from, to, page = null }) {
     if (page) {
       const slug = String(to).split("/").pop().replace(/\.html$/u, "");
       const saved = await files.pages.save({ place: files.store.widened(place), title: String(page.title), content: await readFile(real, "utf8"), given: null, slug });
-      return saved.path;
+      return { path: saved.path, title: saved.title, summary: saved.summary };
     }
     await files.store.write(files.store.widened(place), to, createReadStream(real));
     await files.store.settle(place.homeId);
-    return to;
+    return { path: to };
   });
 }
 export const SHARE_YES = SHARE_OPTIONS[0];
+
+/**
+ * What the chat shows once a share card's Yes is done (shareFile): a "Shared" line, then, for a page, its page card, which
+ * opens it as save_page's card does in a chat that isn't private.
+ * @param {import("@local/files/server/types").Files} files
+ * @param {import("./types.js").Place} place the chat's place
+ * @param {{ share: { from: string, to: string, page?: { title: string } | null }, for?: { name: string } }} card the card's body
+ */
+export async function sharedOnCard(files, place, { share, for: person = null }) {
+  const shared = await shareFile(files, place, share);
+  const line = {
+    kind: "event",
+    role: "bot",
+    body: { text: "Shared", name: shared.path.split("/").pop(), detail: `${person?.name || "The person"} agreed: ${share.from} is now also at ${shared.path}.` }
+  };
+  return shared.title ? [line, { kind: "page", role: "bot", body: shared }] : [line];
+}
 
 /** Pure helpers and data the tests reach directly (rule 64). */
 export const __testables = Object.freeze({ closestFiles });

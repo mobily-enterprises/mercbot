@@ -497,18 +497,24 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return records.length > 0;
   }
 
-  /** People rows added to a chat, skipping anyone already in it (chat_people_person_unique). */
-  async function seatPeople(chatId, userIds, addedBy, txOptions) {
+  /**
+   * People rows added to a chat, skipping anyone already in it (chat_people_person_unique): how many, or with `who`
+   * the ids of those this call added, so two calls at once never both count the same person.
+   */
+  async function seatPeople(chatId, userIds, addedBy, txOptions, { who = false } = {}) {
     const rows = [...new Set(userIds.map(String))].map((userId) => ({ conversationId: String(chatId), userId, addedBy }));
     let added = 0;
+    const seated = [];
     for (let start = 0; start < rows.length; start += ADD_LIMIT) {
-      added += await chatPeople.createMany(rows.slice(start, start + ADD_LIMIT), {
+      const made = await chatPeople.createMany(rows.slice(start, start + ADD_LIMIT), {
         ...homeWide(txOptions, systemContext("a chat's people are added by whoever may add them")),
         onConflict: { keys: ["conversationId", "workspaceId", "userId"], action: "ignore" },
-        returning: "count"
+        returning: who ? "records" : "count"
       });
+      if (who) seated.push(...made.map((row) => String(row.userId)));
+      else added += made;
     }
-    return added;
+    return who ? seated : added;
   }
 
   /** Bot rows added to a chat after the ones it has, skipping one already in it, each reading from `readsFrom(botId)` (null: its start). */
@@ -845,8 +851,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
 
   /**
    * What a change of the home's people leaves to do: who has a place in its chats but is no longer an active member
-   * (`departed`), and the active members its everyone chat was missing, now seated in it (`joined`). The members' list
-   * and two reads, bounded by the home's people; in the home's own context.
+   * (`departed`), and the active members its everyone chat was missing that this call seated (`joined`: two at once
+   * seat each once). The members' list and two reads, a third when someone joined; in the home's own context.
    * @param {CallOptions} options
    * @returns {Promise<{ departed: string[], joined: string[], everyoneChatId: string | null }>}
    */
@@ -858,8 +864,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     const everyone = await everyoneChat(home);
     if (!everyone) return { departed, joined: [], everyoneChatId: null };
     const seated = new Set(await shared.peopleIds(everyone.id, home));
-    const joined = active.filter((id) => !seated.has(id));
-    if (joined.length) await seatPeople(everyone.id, joined, null, home);
+    const missing = active.filter((id) => !seated.has(id));
+    const joined = missing.length ? await seatPeople(everyone.id, missing, null, home, { who: true }) : [];
     return { departed, joined, everyoneChatId: String(everyone.id) };
   }
 

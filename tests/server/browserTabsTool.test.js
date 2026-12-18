@@ -8,12 +8,13 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 // D-186: the bot's tabs. open_web_page opens a page in a new tab when asked, browser_tabs lists, switches and closes
 // them, and every answer tells the bot the tabs open afterwards; a reply that says what tabs are open is checked
-// against the tabs the browser listed in that reply, so the bot can't claim tabs that aren't there.
+// against the tabs the browser listed in that reply, so the bot can't claim tabs that aren't there. A site that refuses
+// the browser is said to, with the person's ways round it.
 
 const SEAT = Object.freeze({ id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "9", chat: { id: "14", kind: "private" } });
 
-/** A turn whose computer keeps tabs as addresses, the bot's one of them, as the real one does. */
-function turn() {
+/** A turn whose computer keeps tabs as addresses, the bot's one of them, as the real one does, each page answering `status`. */
+function turn({ status = 200 } = {}) {
   const tabs = ["about:blank"];
   let current = 0;
   const calls = [];
@@ -27,7 +28,7 @@ function turn() {
       } else {
         tabs[current] = url;
       }
-      return { url, status: 200, title: `Title of ${url}`, text: "text", screenshot: `9-${calls.length}.jpg`, tabs: list() };
+      return { url, status, title: `Title of ${url}`, text: "text", screenshot: `9-${calls.length}.jpg`, tabs: list() };
     },
     tabs: async (computerId, { action, tab }) => {
       calls.push(["tabs", computerId, action, tab]);
@@ -54,6 +55,33 @@ test("open_web_page opens a new tab only when asked, and answers every tab open 
   assert.deepEqual(next.tabs.map((tab) => [tab.tab, tab.url, Boolean(tab.current)]), [[1, "https://a.example/", false], [2, "https://b.example/", true]]);
   assert.equal(next.tabsNote, "2 tabs are open now, exactly these.");
   assert.deepEqual(run.tabsSeen().map((tab) => tab.url), ["https://a.example/", "https://b.example/"], "the reply's check reads what the browser said");
+});
+
+// The person, 18 Dec: a site refused the bot's browser and the bot only said it couldn't open the page.
+// A refusal's page may be a sign-in or a check that the visitor is a person, which the bot meets as any wall first.
+const REFUSED = (status) =>
+  `shop.example.com refused your browser (${status}). If its page asks you to sign in or to prove you're a person, deal with that as with any wall. ` +
+  "Otherwise many sites refuse computers in data centres, as yours may be: say plainly that the site refused you, then call ask_for_help so the " +
+  "person can try it on your screen, or suggest they open it on their own device.";
+
+test("a site that refuses the browser is said to, with ask_for_help or the person's own device offered", async () => {
+  const { run } = turn({ status: 406 });
+  const refused = await run.tools.openWebPage.execute({ url: "https://shop.example.com/basket" });
+  assert.equal(refused.error, REFUSED(406));
+});
+
+test("a site's 403, often its sign-in or a check that the visitor is a person, is met as a wall before it's called a refusal", async () => {
+  const { run } = turn({ status: 403 });
+  const refused = await run.tools.openWebPage.execute({ url: "https://shop.example.com/basket" });
+  assert.equal(refused.error, REFUSED(403));
+});
+
+test("a site's other error keeps the generic wording", async () => {
+  const { run } = turn({ status: 500 });
+  const broken = await run.tools.openWebPage.execute({ url: "https://shop.example.com/basket" });
+  assert.equal(broken.error,
+    "The site answered 500 for that page, so it isn't shown. If it asks you to sign in or to prove you're a person, deal with that as with any wall; " +
+    "otherwise use the links on the site's own pages, or try again later.");
 });
 
 test("browser_tabs lists, switches to and closes tabs, each answering the tabs left, and says why it couldn't", async () => {

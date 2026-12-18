@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { MENU_REACTIONS } from "../../src/components/mercbot/messageMenus.js";
 import { bareMount } from "./bareMount.js";
+import { mountedForKeys } from "./keyPresses.js";
 
 // A message's menus in a chat's timeline (MercbotTimeline.vue, D-114): the right-click menu, which leaves a link's,
 // selected words' and a message still sending's to the browser; the React and More buttons, one menu of each for the
@@ -112,6 +113,16 @@ describe("a message's right-click menu", () => {
     const event = rightClick();
     setup.openMessageMenu(event, BENS);
     expect([setup.contextMenu.open, event.preventDefault.mock.calls.length]).toEqual([false, 0]);
+  });
+
+  // A reply that failed is drawn as its own line, not a message bubble: right-clicking that line opens its menu, with the
+  // request ID support may ask for. Its template runs as the browser runs it, so the line's own listener is the one used.
+  it("opens on a reply that failed, with Copy request ID", () => {
+    const failed = { id: "3", kind: "error", role: "assistant", authorUserId: null, authorBotId: "7", body: { text: "Chef couldn't reply." }, createdAt: "2026-11-22T10:01:00.000Z" };
+    const page = mountedForKeys(MercbotTimeline, new URL("../../src/components/mercbot/MercbotTimeline.vue", import.meta.url), { me: "1", chat: CHAT, messages: [BENS, failed] }, { MercbotMenu: { render: () => null } });
+    page.rightClick("mb-timeline__error", rightClick());
+    expect([page.setup.contextMenu.open, titles(page.setup)]).toEqual([true, ["Reply", "Copy", "Copy request ID"]]);
+    page.unmount();
   });
 });
 

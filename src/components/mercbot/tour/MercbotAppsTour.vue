@@ -1,9 +1,11 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, watch } from "vue";
+import { computed, defineAsyncComponent, inject, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi } from "../../apps/appsApi.js";
 import { useOpenApps } from "../../apps/useOpenApps.js";
+import { notifyNudge } from "../notifyNudge.js";
+import { MERCBOT_CHAT_KEY, NO_SHELL_HOLDS } from "../shellChat.js";
 import { appsTourApi, replays } from "./appsTourApi.js";
 import { EVENT_TITLE } from "./appsTourSteps.js";
 import { askOpen, focusMessageBox } from "./tourAnchors.js";
@@ -14,7 +16,9 @@ import { useAppsTour } from "./useAppsTour.js";
 // welcome script runs), and run when it says "welcome" or "whats_new"; replayed from Help, the account menu's Take the
 // apps tour or the help page's link (`?tour=apps`), without asking or telling the server. Its overlay loads only when
 // it runs (Speed pass). While another dialog holds the page (Settings, Add bots, a copy's own) it shows no card and
-// takes no focus, starting or resuming at the same card once that closes (tourModals.js). It reads the home's Calendar and Calendar's events (never an AI call), opens the phone's
+// takes no focus, starting or resuming at the same card once that closes (tourModals.js); and as a home first opens, it
+// isn't asked for until the windows before it have gone, one at a time: a dialog of a part of the shell (shellChat.js
+// held), then the notifications question (notifyNudge.asking). It reads the home's Calendar and Calendar's events (never an AI call), opens the phone's
 // sidebar (`drawer`) and puts the one suggested message in the chat's box (`suggest`) for the person to send.
 const props = defineProps({
   home: { type: String, required: true },
@@ -37,6 +41,10 @@ const welcoming = computed(() => Boolean(props.welcomeStep) && props.welcomeStep
 const route = useRoute();
 const router = useRouter();
 const paths = usePaths();
+/** @type {import("../shellChat.js").ShellChat} */
+const shell = inject(MERCBOT_CHAT_KEY, NO_SHELL_HOLDS);
+// The windows a first open shows before the tour, one of them showing now.
+const firstWindows = computed(() => shell.held() || notifyNudge.asking);
 
 /**
  * The home's Calendar, live (the sample app every home has, D-277), else one at `calendar`, with its bot's name. The name
@@ -81,13 +89,24 @@ const tour = useAppsTour({
 const modalOpen = useModalOpen(() => tour.card.value?.anchors || [], () => tour.running.value);
 
 // Asked as the shell opens, and again each time a welcome chat's script ends (the welcome that makes the tour due may end
-// during this visit), until it has run once this visit, from the server or replayed.
+// during this visit) or the windows that held it back have gone, until it has run once this visit, from the server or
+// replayed.
 let settled = false;
+let heldBack = false;
 async function ask() {
   if (settled || welcoming.value) return;
+  if (firstWindows.value) {
+    heldBack = true;
+    return;
+  }
   try {
     const { show } = await appsTourApi.state();
     if (settled || (show !== "welcome" && show !== "whats_new")) return;
+    // A window that opened while the server answered goes first.
+    if (firstWindows.value) {
+      heldBack = true;
+      return;
+    }
     settled = true;
     await tour.start(show);
   } catch {
@@ -95,6 +114,11 @@ async function ask() {
   }
 }
 watch(welcoming, (now) => (now ? undefined : ask()));
+watch(firstWindows, (now) => {
+  if (now || !heldBack) return;
+  heldBack = false;
+  ask();
+});
 watch(replays, () => tour.start("replay"));
 // Its card shows only while no other dialog holds the page.
 const drawn = computed(() => tour.running.value && Boolean(tour.card.value) && !tour.paused.value);

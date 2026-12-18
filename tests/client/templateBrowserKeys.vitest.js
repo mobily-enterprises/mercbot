@@ -9,7 +9,7 @@ import { nextTurn } from "./settle.js";
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({
   templatesApi: { gallery: async () => ({ categories: [], templates: [] }) },
-  testedBadge: () => "Not tested yet",
+  testedBadge: () => "Tested Nov 30, 2026",
   testedMeaning: () => ""
 }));
 const { default: TemplateBrowser } = await import("../../src/components/templates/TemplateBrowser.vue");

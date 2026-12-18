@@ -228,13 +228,13 @@ test("a chat's menu offers its actions, and Pin pins it until Unpin", async ({ p
   await ottoChat(page);
   await openShell(page, "", HOME_OF());
   await (await sidebarEntry(page, "Bots", "Otto")).click({ button: "right" });
-  await expect(shell.menuItems(page)).toHaveText(["Pin", "Mark as unread", "Copy chat ID", "Delete"]);
+  await expect(shell.menuItems(page)).toHaveText(["Pin", "Mark as unread", "Mute", "Copy chat ID", "Delete"]);
   await shell.menuItems(page).filter({ hasText: /^Pin$/u }).click();
   const pinned = shell.sidebar(page).getByRole("region", { name: "Pinned chats" }).getByRole("button", { name: "Otto", exact: true });
   await expect(pinned).toBeVisible();
   await pinned.click({ button: "right" });
   // A direct chat offers no Hide from sidebar, pinned or not (fc5b8b2).
-  await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Copy chat ID", "Delete"]);
+  await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Mute", "Copy chat ID", "Delete"]);
   await shell.menuItems(page).filter({ hasText: "Unpin" }).click();
   await expect(pinned).toHaveCount(0);
   await expect(shell.chatRow(page, "Otto")).toBeVisible();

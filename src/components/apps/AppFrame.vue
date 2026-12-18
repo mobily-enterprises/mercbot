@@ -606,7 +606,7 @@ async function publish() {
             v-if="isView"
             :loaded="loaded"
             :opens="false"
-            @restored="reopenApp"
+            @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }"
             @retired="router.push(paths.page('/apps'))"
           />
           <template v-else>

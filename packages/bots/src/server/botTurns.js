@@ -242,8 +242,9 @@ export function createBotTurns({
 
   /**
    * The home's signed-in accounts from Connect apps (D-31, D-111), in any chat (R4), each with who connected it, e.g.
-   * "Gmail (pat@example.com, connected by them)": a mailbox someone else connected shows its sign-in codes and links to
-   * no bot but theirs. The account whose address is the asker's own sign-in is theirs: "my calendar" means it.
+   * "Gmail: pat@example.com (connected by them)": a mailbox someone else connected is the home's, "(the home's, connected
+   * by Kim)", never the asker's, and shows its sign-in codes and links to no bot but theirs (2026-12-18). The account
+   * the asker connected whose address is their own sign-in is theirs: "my calendar" means it.
    */
   async function connectedAccounts(seat, call) {
     // The accounts and the asker's own address together; the names of who connected them once the accounts are known.
@@ -256,9 +257,10 @@ export function createBotTurns({
     const byApp = new Map();
     for (const connected of connectedOnes) {
       const app = integrations.appName(connected.pluginId);
-      const by = connected.userId === person ? "them" : names.get(connected.userId) || "someone else in the home";
-      const ownAddress = own && String(connected.label || "").toLowerCase() === own ? "the person's own, " : "";
-      const title = `${accountTitle(connected) || "address unknown"} (${ownAddress}connected by ${by})`;
+      const theirs = connected.userId === person;
+      const by = theirs ? "them" : names.get(connected.userId) || "someone else in the home";
+      const whose = !theirs ? "the home's, " : own && String(connected.label || "").toLowerCase() === own ? "the person's own, " : "";
+      const title = `${accountTitle(connected) || "address unknown"} (${whose}connected by ${by})`;
       byApp.set(app, [...(byApp.get(app) || []), title]);
     }
     const connected = [...byApp]

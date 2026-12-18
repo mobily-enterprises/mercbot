@@ -19,8 +19,7 @@ import { galleryChips, galleryView } from "./galleryView.js";
 // the keyboard first, the arrows move through the templates in reading order (Up from the first goes back to the
 // search), and Enter picks the one focused, or the first found from the search box. A picker's `lead` slot comes first
 // and its `foot` slot last. A picker is calmer (D-109): an area menu in place of the chips, no featured cards, no
-// byline, and only a passed check's badge, since nearly every template is the Mercbot team's and untested; a
-// template's preview still shows its honest badge.
+// byline.
 const props = defineProps({
   picking: { type: Boolean, default: false },
   // The home's own templates (id, tag, description, usedBy), in a picker; null on the page.
@@ -227,7 +226,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
                     <strong>{{ entry.template.name }}</strong>
                     <MercbotTemplateTag v-if="entry.template.tag" :bot="tagOf(entry.template)" :tooltip="false" />
                     <span v-if="!picking" class="mb-tbrowse__by">by {{ entry.template.creator }}</span>
-                    <TemplateTested v-if="!picking || entry.template.tested" :template="entry.template" />
+                    <TemplateTested :template="entry.template" />
                   </span>
                   <span class="mb-tbrowse__description">{{ entry.template.description }}</span>
                 </span>

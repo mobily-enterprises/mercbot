@@ -52,6 +52,39 @@ function departureNews(userId, { left, deleted }, people) {
 }
 
 /**
+ * Whoever joined the home seated in its everyone chat (records.chats.syncMembers), each with a line of theirs there, as
+ * Invite's "Pat added Kim." is the adder's (chatInvites.js): "Kim joined.", by their name as the chats give it, one
+ * statement however many. In one transaction, so a failure leaves both to the home's next change.
+ * @param {import("./types.js").BotRecords} records
+ * @param {object} home the system's options in the home
+ */
+function seatJoined({ chats, messages }, home) {
+  return chats.withTransaction(home, async (txOptions) => {
+    const synced = await chats.syncMembers(txOptions);
+    if (!synced.joined.length) return synced;
+    const names = await chats.names(synced.joined, txOptions);
+    const lines = synced.joined.map((userId) => {
+      const name = names.get(userId) || "Someone";
+      const body = { event: "members_joined", text: `${name} joined.`, authorName: name };
+      return { kind: "event", role: "user", authorUserId: userId, body };
+    });
+    await messages.append(synced.everyoneChatId, lines, txOptions);
+    return synced;
+  });
+}
+
+/**
+ * Everyone in the everyone chat hears of its members and its new lines, in one statement, on any server; a failure
+ * leaves it to their next read.
+ */
+async function joinedNews({ chats, notices }, chatId, home) {
+  const inIt = (await chats.people(chatId, home)).map((person) => person.user_id);
+  const news = [{ type: "chat", chatId, change: "members" }, { type: "messages", chatId }];
+  return notices.publishMany("bots", news.map((event) => ({ keys: inIt, event })))
+    .catch((error) => console.warn("Telling people someone joined the home failed; they see it on their next read.", error));
+}
+
+/**
  * Chats and their members (D-112, R2), as the chat routes answer them: the person's chat list, the public rooms they
  * aren't in, one chat, making a room, joining and leaving, adding and removing people and bots, renaming, archiving and
  * deleting, the person's own place in each (pins, sections, hidden, muted, read), the direct chat a bot's [Message]
@@ -622,18 +655,19 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   }
 
   /**
-   * The home's people changed (someone joined, left or was removed): whoever joined is seated in the everyone chat, and
-   * whoever left is taken out of every chat (records.chats.personLeft), their private chats with no one else deleted
-   * with their computers and files, after what they made is paused (`leaving`). Everyone in a chat that changed hears, the
-   * person who left too. In the bots' system context for the home; the members' list bounds it.
+   * The home's people changed (someone joined, left or was removed): whoever joined is seated in the everyone chat, with
+   * a line of theirs there (seatJoined), and whoever left is taken out of every chat (records.chats.personLeft), their
+   * private chats with no one else deleted with their computers and files, after what they made is paused (`leaving`).
+   * Everyone in a chat that changed hears, the person who left too. In the bots' system context for the home; the
+   * members' list bounds it.
    * @param {string} homeId
    * @param {{ leaving?: (userId: string, home: object) => Promise<unknown> }} [steps] `leaving` runs for each person who
    *   left before they're taken out, so when it fails they're still there to leave at the home's next change
    */
   async function homeChanged(homeId, { leaving = async () => {} } = {}) {
     const home = { context: systemContext("the home's people join and leave its chats").forWorkspace(String(homeId)) };
-    const { departed, joined, everyoneChatId } = await chats.syncMembers(home);
-    if (joined.length) await told(everyoneChatId, "members", home);
+    const { departed, joined, everyoneChatId } = await seatJoined(records, home);
+    if (joined.length) await joinedNews({ chats, notices }, everyoneChatId, home);
     for (const userId of departed) {
       await leaving(userId, home);
       const { left, deleted } = await chats.personLeft(userId, home);

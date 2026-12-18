@@ -111,7 +111,7 @@ test("the everyone chat is the first row under Rooms with a pin mark, and a room
 
     // Its menu has no Pin, Unpin, Move to, Leave, Archive or Delete.
     await everyone.click({ button: "right" });
-    await expect(shell.menuItems(page)).toHaveText(["Mark as unread", "Rename room", "Copy room ID", "Hide from sidebar"]);
+    await expect(shell.menuItems(page)).toHaveText(["Mark as unread", "Mute", "Rename room", "Copy room ID", "Hide from sidebar"]);
     await page.keyboard.press("Escape");
 
     // Another room pinned is the only pinned room, right under the everyone chat, which stays Rooms' first row.
@@ -128,7 +128,7 @@ test("a pinned row has a pinned chat's menu, and dragging it reorders the pins, 
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     await pinnedRow(page, "Kitchen").click({ button: "right" });
-    await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Rename room", "Copy room ID", "Hide from sidebar", "Leave room", "Archive", "Delete"]);
+    await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Mute", "Rename room", "Copy room ID", "Hide from sidebar", "Leave room", "Archive", "Delete"]);
     await page.keyboard.press("Escape");
     await expect(shell.menuItems(page)).toHaveCount(0);
 

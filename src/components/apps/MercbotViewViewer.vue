@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { useEscapeToClose } from "@/components/mercbot/useEscapeToClose.js";
 import { useViewerFocus } from "@/components/mercbot/useViewerFocus.js";
+import { useSnackbar } from "./useSnackbar.js";
 import ViewActions from "./ViewActions.vue";
 import ViewSurface from "./ViewSurface.vue";
 
@@ -20,6 +21,12 @@ useEscapeToClose(() => emit("close"));
 // goes back to what opened it as it closes.
 const root = ref(null);
 useViewerFocus(computed(() => ({ $el: root.value })));
+// A version restored says so, and the view is drawn again as it now is.
+const { snackbar, notify, timeout: snackbarTimeout } = useSnackbar();
+function restored(result) {
+  notify(`Restored as version ${result.number}.`);
+  reloads.value += 1;
+}
 </script>
 
 <template>
@@ -27,7 +34,7 @@ useViewerFocus(computed(() => ({ $el: root.value })));
     <v-theme-provider theme="dark" with-background class="mb-view-viewer__bar">
       <v-icon icon="$dashboard" size="20" />
       <span class="mb-view-viewer__name">{{ loaded?.app.name || title }}</span>
-      <ViewActions v-if="loaded" :loaded="loaded" @restored="reloads += 1" @retired="emit('close')" @opened="emit('close')" />
+      <ViewActions v-if="loaded" :loaded="loaded" @restored="restored" @retired="emit('close')" @opened="emit('close')" />
       <button type="button" class="mb-view-viewer__close" aria-label="Close" @click="emit('close')"><v-icon icon="$close" size="18" /></button>
     </v-theme-provider>
     <div class="mb-view-viewer__body" @click.self="emit('close')">
@@ -36,6 +43,7 @@ useViewerFocus(computed(() => ({ $el: root.value })));
         <ViewSurface v-else :slug="slug" :reloads="reloads" @loaded="loaded = $event" @missing="missing = true" />
       </div>
     </div>
+    <v-snackbar v-model="snackbar.open" :color="snackbar.color" :timeout="snackbarTimeout">{{ snackbar.text }}</v-snackbar>
   </div>
 </template>
 

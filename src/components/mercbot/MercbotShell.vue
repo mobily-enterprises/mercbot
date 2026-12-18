@@ -34,7 +34,7 @@ import { DETAILS_MIN, DOCK_MIN } from "./shellGeometry.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
 import { serverAddress } from "./serverAddress.js";
-import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds } from "./shellChat.js";
+import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds, createNotices } from "./shellChat.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import { useAppDock } from "./useAppDock.js";
 import { useOpenApp } from "../apps/useOpenApps.js";
@@ -148,10 +148,8 @@ const widgetHome = () => ({ slug: homeSlug.value, homeName: homeName.value, chat
 const widgetKey = computed(() => (runsInNativeApp() ? JSON.stringify(widgetSummary(widgetHome())) : ""));
 watch(widgetKey, (key) => key && showWidgetSummary(widgetHome()).catch(() => {}), { immediate: true });
 
-/** Said in the snackbar; `action` ({ label, handler }) is its button, Undo for what can be put back. */
-function notify(message, action) {
-  errorRuntime.report({ source: "mercbot.chat", message, intent: "action-feedback", severity: "success", ...(action?.handler ? { action } : {}) });
-}
+/** Said in the snackbar, in place of the shell's notice before; `action` ({ label, handler }) is its button. */
+const notify = createNotices(errorRuntime);
 
 const team = useTeam({ homeSlug: currentHome, reportFailure });
 team.load();
@@ -533,7 +531,8 @@ provide(MERCBOT_CHAT_KEY, Object.freeze({
   playMood: work.playMood,
   showToast: (text) => chatPanel.value?.showToast(text),
   reportFailure,
-  holdKeys: keyHolds.hold
+  holdKeys: keyHolds.hold,
+  held: keyHolds.held
 }));
 
 // The welcome chat's "what is this home for?" opens Add bots on Describe what you need ("start") or on its teams.

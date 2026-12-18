@@ -206,18 +206,17 @@ The gallery at [/templates](/templates) is public, so you can browse it without 
 
 The gallery is curated: only the Mercbot team adds templates to it. Every template there says what it does, starts on what you ask, and asks before it sends anything.
 
-### Tested or not tested yet
+### Tested
 
-Each template in the gallery and on its page carries a badge (in **Add bots**, its list and its preview, only **Tested** shows):
+A template the Mercbot team has checked end to end carries a **Tested** badge with a date, in the gallery, on its page and in **Add bots**: on that day a new account added it and asked it for something its job covers, and the check made sure it introduced itself without asking anything, got to work on the request instead of asking questions first, asked only what it needed, made no routine without a yes and sent nothing without a yes.
 
-- **Tested** with a date: on that day the Mercbot team checked the bot end to end. A new account added it and asked it for something its job covers, and the check made sure it introduced itself without asking anything, got to work on the request instead of asking questions first, asked only what it needed, made no routine without a yes and sent nothing without a yes.
-- **Not tested yet**: it hasn't been checked that way, or it has changed since. A badge never outlives a change: when a template is edited, or Mercbot changes the way bots behave (the rules every bot follows, the way it works through a task, what it learns as it works, its skills and routines, what needs your yes and how things are sent, or the AI that runs chats), its badge goes back to Not tested yet until the check passes again.
+A template with no badge hasn't been checked that way, or has changed since. A badge never outlives a change: when a template is edited, or Mercbot changes the way bots behave (the rules every bot follows, the way it works through a task, what it learns as it works, its skills and routines, what needs your yes and how things are sent, or the AI that runs chats), its badge goes until the check passes again.
 
 Hover over the badge to see what it means.
 
 ### Look before you add
 
-Select a template to open its page. It shows who made it, what it's for and its badge: **Tested** with the date, or **Not tested yet**. A menu shows everything the bot would be given:
+Select a template to open its page. It shows who made it, what it's for and, once it's checked, its **Tested** badge with the date. A menu shows everything the bot would be given:
 
 - **Instructions**: what it's told to do.
 - **Skills**: the playbooks it can run, with their full steps.

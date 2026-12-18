@@ -5,7 +5,7 @@ import { h } from "vue";
 import { elements, rendered, wordsIn } from "./ssrRendered.js";
 
 // What a team template's page adds (TemplatePage.vue, D-43, D-79): only the Mercbot team's templates show the tested
-// badge, and under it, to someone signed in, the parts a copy built on Mercbot adds (extensions.js templateParts), each
+// badge, and only once their check passed, and under it, to someone signed in, the parts a copy built on Mercbot adds (extensions.js templateParts), each
 // only when its own check says it is for them, a check that fails counting as no. The template's route, the page's
 // address, who is signed in and the copy's parts are stand-ins. Which parts the page keeps is read from the page mounted
 // with its whole life (its watcher asks the checks); how one is drawn, from the page as the server renders it.
@@ -23,7 +23,7 @@ vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default:
 vi.mock("@jskit-ai/auth-web/client", () => ({ useAuthStore: () => ({ authenticated: world.authenticated }) }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({
   templatesApi: { template: async (slug) => ({ ...world.template, slug }) },
-  testedBadge: () => "Not tested yet",
+  testedBadge: () => "Tested Nov 30, 2026",
   testedMeaning: () => ""
 }));
 vi.mock("../../src/components/mercbot/extensions.js", async (importOriginal) => {
@@ -38,7 +38,7 @@ const part = (name, visible) => ({
   component: { props: ["template"], setup: (props) => () => h("aside", { "data-part": "" }, `${name} for ${props.template.slug}`) },
   ...(visible ? { visible } : {})
 });
-const PANTRY = { name: "Pantry", tag: "Meal planner", creator: "the Mercbot team", description: "Plans the week's dinners.", team: true, color: "#2E7D32", shape: "cloud", skills: [], routines: [], apps: [] };
+const PANTRY = { name: "Pantry", tag: "Meal planner", creator: "the Mercbot team", description: "Plans the week's dinners.", team: true, tested: "2026-11-30", color: "#2E7D32", shape: "cloud", skills: [], routines: [], apps: [] };
 
 beforeEach(() => {
   Object.assign(world, {
@@ -81,8 +81,13 @@ describe("a team template's page, to someone signed in", () => {
     expect(wordsIn(html, /data-part/u)).toEqual(["Pricing for weekly-meal-planner"]);
   });
 
-  it("shows the tested badge", async () => {
+  it("shows the tested badge once its check passed", async () => {
     expect(await badges()).toBe(1);
+  });
+
+  it("shows no badge while its check hasn't passed", async () => {
+    world.template = { ...PANTRY, tested: null };
+    expect(await badges()).toBe(0);
   });
 });
 

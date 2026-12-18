@@ -76,8 +76,8 @@ onMounted(load);
           <p class="mb-tpage__description">{{ template.description }}</p>
           <!-- Straight into Mercbot with it chosen, where Add bots shows all of it before anything is added (D-43). -->
           <MercbotPill tone="dark" class="mb-tpage__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</MercbotPill>
-          <!-- Only the Mercbot team's templates are checked end to end (D-43, D-79). -->
-          <p v-if="template.team" class="mb-tpage__tested"><TemplateTested :template="template" /></p>
+          <!-- Only the Mercbot team's templates are checked end to end, and only a passed check shows (D-43, D-79). -->
+          <p v-if="template.team && template.tested" class="mb-tpage__tested"><TemplateTested :template="template" /></p>
           <component :is="part.component" v-for="(part, at) in parts" :key="at" :template="template" />
         </section>
         <TemplateContents :template="template" />

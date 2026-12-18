@@ -49,25 +49,29 @@ function objectRenderer() {
 /** The template of the SFC at `file`, compiled for the browser against its script's bindings: its render function. */
 function browserRender(file) {
   const { descriptor } = parse(readFileSync(file, "utf8"), { filename: String(file) });
-  // Its imported components left out of the bindings, so each is drawn as an element of its name; a capitalised value
-  // the template reads is still read from the component's own setup.
+  // Its imported components (named in PascalCase) left out of the bindings, so each is drawn as an element of its name;
+  // a capitalised value the template reads is still read from the component's own setup, and a constant (in capitals,
+  // SEPARATORS) is one of its bindings.
   const { bindings } = compileScript(descriptor, { id: "key-presses" });
-  const own = Object.fromEntries(Object.entries(bindings).filter(([name]) => !/^[A-Z]/u.test(name)));
+  const own = Object.fromEntries(Object.entries(bindings).filter(([name]) => !/^[A-Z][a-z]/u.test(name)));
   const { code } = compile(descriptor.template.content, { mode: "function", prefixIdentifiers: true, bindingMetadata: own });
   return new Function("Vue", code)(Vue);
 }
 
 /**
  * `component` (as the test imported it) mounted with the template of its SFC at `file` compiled for the browser, with
- * `props`. `press(label, key)` presses a key in the element whose aria-label is `label`, as the browser sends it
+ * `props`, and the app registering `components` (name: component), each drawn as itself in place of an element. `press(label, key)` presses a key in the element whose aria-label is `label`, as the browser sends it
  * (`{ key }`, "Enter", "Escape", "a"), and answers whether its default was prevented; `leave(label)` leaves it (blur);
- * `click(label)` clicks it; `shown(label)` is whether it is on the page; `setup` the component's own refs and functions.
+ * `click(label)` clicks it; `rightClick(className, event)` right-clicks the first element of that class (one with no
+ * label of its own); `shown(label)` is whether it is on the page; `setup` the component's own refs and functions.
  * @param {object} component
  * @param {URL} file the component's .vue file
  * @param {Record<string, unknown>} [props]
+ * @param {Record<string, object>} [components]
  */
-export function mountedForKeys(component, file, props = {}) {
+export function mountedForKeys(component, file, props = {}, components = {}) {
   const app = objectRenderer().createApp({ ...component, ssrRender: undefined, render: browserRender(file) }, props);
+  for (const [name, registered] of Object.entries(components)) app.component(name, registered);
   app.config.warnHandler = () => {};
   // Its server-compiled setup notes itself in the render's context, as bareMount.js says.
   app.provide(Vue.ssrContextKey, {});
@@ -77,6 +81,14 @@ export function mountedForKeys(component, file, props = {}) {
     for (const child of under.children) {
       if (child.props?.["aria-label"] === label) return child;
       const deeper = found(label, child);
+      if (deeper) return deeper;
+    }
+    return null;
+  };
+  const ofClass = (name, under = root) => {
+    for (const child of under.children) {
+      if (String(child.props?.class || "").split(" ").includes(name)) return child;
+      const deeper = ofClass(name, child);
       if (deeper) return deeper;
     }
     return null;
@@ -99,6 +111,11 @@ export function mountedForKeys(component, file, props = {}) {
     },
     leave: (label) => fire(label, "onBlur", {}),
     click: (label) => fire(label, "onClick", {}),
+    rightClick(className, event) {
+      const target = ofClass(className);
+      if (!target) throw new Error(`Nothing of class "${className}" is on the page`);
+      for (const listener of [target.props.onContextmenu].flat()) listener?.(event);
+    },
     unmount: () => app.unmount()
   };
 }

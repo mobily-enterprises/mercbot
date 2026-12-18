@@ -17,7 +17,7 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({
 vi.mock("@jskit-ai/shell-web/client/composables/useShellAppBar", () => ({ useShellAppBar: () => {} }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
 vi.mock("@jskit-ai/auth-web/client", () => ({ useAuthStore: () => ({ authenticated: false }) }));
-vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: {}, testedBadge: () => "Not tested yet", testedMeaning: () => "" }));
+vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: {}, testedBadge: () => "Tested Nov 30, 2026", testedMeaning: () => "" }));
 const { default: TemplatePage } = await import("../../src/components/templates/TemplatePage.vue");
 const { default: TemplateShare } = await import("../../src/components/templates/TemplateShare.vue");
 

@@ -18,8 +18,8 @@ describe("the apps tour's steps", () => {
     expect(TOUR_STEPS.filter((step) => step.needsCalendar).map((step) => step.id)).toEqual(["open", "ask", "chat"]);
   });
 
-  it("suggests one message for the chat, which adds an event", () => {
-    expect(SUGGESTION).toBe("Add lunch with Sam to my calendar for tomorrow at 1pm");
+  it("suggests one message for the chat, which adds an event to the home's Calendar app by name", () => {
+    expect(SUGGESTION).toBe("Add lunch with Sam to Calendar for tomorrow at 1pm");
   });
 
   it("asks first, for what's new, whether to take a 1-minute tour", () => {

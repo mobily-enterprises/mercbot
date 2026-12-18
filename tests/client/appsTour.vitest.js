@@ -185,11 +185,11 @@ describe("the apps tour's walk", () => {
     stop();
   });
 
-  it("puts the suggested message in the chat's box and shows the chats", async () => {
+  it("puts the suggested message, naming the home's Calendar app, in the chat's box and shows the chats", async () => {
     const { tour, openApps, said, to, stop } = walk();
     await tour.start("welcome");
     await to("chat");
-    expect([said.suggested, openApps.state.active]).toEqual([[SUGGESTION], ""]);
+    expect([said.suggested, openApps.state.active]).toEqual([["Add lunch with Sam to Calendar for tomorrow at 1pm"], ""]);
     stop();
   });
 

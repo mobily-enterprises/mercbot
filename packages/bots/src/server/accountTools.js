@@ -14,7 +14,8 @@ import {
   connectedKeys,
   markedForBot,
   personWords,
-  unanswered
+  unanswered,
+  whoseAccounts
 } from "./connectedApps.js";
 import * as github from "./githubApps.js";
 import * as carddav from "./carddavApps.js";
@@ -262,13 +263,16 @@ export function buildAccountTools({
   const SEARCH_STOPPED = "Mercbot read this mailbox's newest 100 matches for the words and stopped there, so there may be more: narrow the search (newer_than:, before:, from:) to reach older ones.";
   async function searchEmail({ query, account: wanted }) {
     try {
-      const accounts = await connectedKeys(appFor("search_email"), Object.keys(MAIL), "email", wanted);
+      const access = appFor("search_email");
+      const accounts = await connectedKeys(access, Object.keys(MAIL), "email", wanted);
+      const whose = await whoseAccounts(access, accounts);
       const mailboxes = await inTime(
         Promise.all(
           accounts.map(async (entry) => {
             const found = await MAIL[entry.pluginId].searchEmail(entry.key, query);
             return {
               account: entry.account,
+              ...whose.get(entry.id),
               address: entry.address,
               emails: found.map((email) => {
                 // Sign-in codes and links only from mailboxes the person whose turn it is connected (D-111).

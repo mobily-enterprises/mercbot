@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
@@ -7,15 +7,19 @@ import MercbotPill from "./MercbotPill.vue";
 import { accountApi } from "./accountApi.js";
 import { notificationsOutcome, useAppInstall } from "./appInstall.js";
 import { runsInNativeApp } from "./nativeApp.js";
+import { MERCBOT_CHAT_KEY, NO_SHELL_HOLDS } from "./shellChat.js";
 import {
   askedThisVisit, dismissedAt, notificationsChanged, notifyNudge, nudgeFor, rememberAsked, rememberDismissed
 } from "./notifyNudge.js";
 
 // While notifications are off on this device (notifyNudge.js): the question as soon as the signed-in person opens
 // Mercbot, then the bar at the top of the shell, back an hour after it's put away, until they're on here or the person
-// says not to remind them (Your account → Notifications).
+// says not to remind them (Your account → Notifications). The question waits while a dialog of a part of the shell is
+// open (shellChat.js held: a copy's own first windows), and the apps tour waits for the question (notifyNudge.asking).
 const emit = defineEmits(["failure"]);
 const app = useAppInstall();
+/** @type {import("./shellChat.js").ShellChat} */
+const shell = inject(MERCBOT_CHAT_KEY, NO_SHELL_HOLDS);
 
 // What the server says (GET /api/push): whether it sends any, its key, and the devices it keeps for this person, and
 // whether one of them is this device.
@@ -26,6 +30,8 @@ const now = ref(Date.now());
 const asked = ref(askedThisVisit());
 const putAwayAt = ref(dismissedAt());
 const busy = ref(false);
+// This device looked at once, whatever the answer: until then the question may still come.
+const looked = ref(false);
 
 async function look() {
   try {
@@ -36,6 +42,7 @@ async function look() {
   } catch {
     // Without the server's answer there's nothing to say yet; the next look tries again.
   }
+  looked.value = true;
   now.value = Date.now();
 }
 
@@ -49,11 +56,13 @@ const nudge = computed(() => nudgeFor({
   asked: asked.value,
   dismissedAt: putAwayAt.value,
   now: now.value,
-  framed: app.state.framed
+  framed: app.state.framed,
+  held: shell.held()
 }));
 
 // The question, in Mercbot's dialog frame (docs/ui-style.md, section 6), which gives the focus back as it closes.
 const asking = computed(() => nudge.value.ask);
+watch(() => asking.value || (!looked.value && !asked.value), (waits) => { notifyNudge.asking = waits; }, { immediate: true, flush: "sync" });
 
 /** Not now: the question goes for this visit, and the bar for an hour. */
 function notNow() {
@@ -114,6 +123,7 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisible);
 });
 onBeforeUnmount(() => {
+  notifyNudge.asking = false;
   window.clearInterval(timer);
   document.removeEventListener("visibilitychange", onVisible);
 });

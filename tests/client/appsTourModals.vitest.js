@@ -1,7 +1,34 @@
-import { describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reactive, ref } from "vue";
+import { notifyNudge } from "../../src/components/mercbot/notifyNudge.js";
+import { MERCBOT_CHAT_KEY } from "../../src/components/mercbot/shellChat.js";
 import { blockingModal, useModalOpen } from "../../src/components/mercbot/tour/tourModals.js";
-import { bareMount } from "./bareMount.js";
+import { bareMount, bareMountChild } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
+
+// The tour in the shell, for the windows a first open shows before it: the tours route says "welcome", the home has no
+// apps, the address is the home's own, and the overlay the tour draws is left out (MercbotTourOverlay's own tests draw it).
+const server = vi.hoisted(() => ({ asks: 0 }));
+vi.mock("../../src/components/mercbot/tour/appsTourApi.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  appsTourApi: {
+    state: async () => {
+      server.asks += 1;
+      return { show: "welcome" };
+    },
+    seen: async () => ({ show: null })
+  }
+}));
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  appsApi: { list: async () => ({ apps: [], pins: [] }), records: async () => ({ records: [], total: 0 }) }
+}));
+vi.mock("../../src/components/mercbot/tour/MercbotTourOverlay.vue", () => ({ default: { render: () => null } }));
+vi.mock("vue-router", () => ({
+  useRoute: () => reactive({ query: {}, params: { workspaceSlug: "you" } }),
+  useRouter: () => ({ replace: () => {}, push: () => {} })
+}));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
+const { default: MercbotAppsTour } = await import("../../src/components/mercbot/tour/MercbotAppsTour.vue");
 
 // Which of the page's dialogs pause the apps tour (D-278): a modal one that shows (an open `aria-modal="true"` dialog:
 // Vuetify's dialogs, and any dialog of a copy built on Mercbot, with no part of the tour's own), unless it is the tour's
@@ -131,6 +158,65 @@ describe("what the apps tour follows of the page", () => {
     running.value = true;
     running.value = false;
     expect([seen.observed, open()]).toEqual([[], false]);
+    unmount();
+  });
+});
+
+// A new home's first open shows one window at a time: a dialog a part of the shell holds the page with (shellChat.js
+// held), then the notifications question (notifyNudge.asking), and the apps tour only once they've gone. The page has no
+// dialog of its own, and its MutationObserver is a stand-in.
+describe("the apps tour on a first open", () => {
+  let homes = 0;
+  beforeEach(() => {
+    server.asks = 0;
+    vi.stubGlobal("document", { body: {}, querySelector: () => null, querySelectorAll: () => [] });
+    vi.stubGlobal("MutationObserver", class {
+      observe() {}
+
+      disconnect() {}
+    });
+  });
+  afterEach(() => {
+    notifyNudge.asking = false;
+    vi.unstubAllGlobals();
+  });
+
+  function mount({ held = false } = {}) {
+    const holding = ref(held);
+    const props = { home: `first-${(homes += 1)}`, phone: false, welcomeStep: "", chat: null, messages: [], me: "u1", bots: [] };
+    const mounted = bareMountChild(MercbotAppsTour, () => props, { [MERCBOT_CHAT_KEY]: { held: () => holding.value } });
+    return { holding, drawn: () => mounted.state().drawn, unmount: mounted.unmount };
+  }
+
+  it("isn't asked for while a part of the shell holds the page with its dialog, and shows once that closes", async () => {
+    const { holding, drawn, unmount } = mount({ held: true });
+    await promiseSteps();
+    expect([server.asks, drawn()]).toEqual([0, false]);
+    holding.value = false;
+    await promiseSteps();
+    expect([server.asks, drawn()]).toEqual([1, true]);
+    unmount();
+  });
+
+  it("isn't asked for while the notifications question shows, and shows once it's answered", async () => {
+    notifyNudge.asking = true;
+    const { drawn, unmount } = mount();
+    await promiseSteps();
+    expect([server.asks, drawn()]).toEqual([0, false]);
+    notifyNudge.asking = false;
+    await promiseSteps();
+    expect([server.asks, drawn()]).toEqual([1, true]);
+    unmount();
+  });
+
+  it("waits for a window that opened while the server answered, and shows once it has gone", async () => {
+    const { holding, drawn, unmount } = mount();
+    holding.value = true;
+    await promiseSteps();
+    expect([server.asks, drawn()]).toEqual([1, false]);
+    holding.value = false;
+    await promiseSteps();
+    expect([server.asks, drawn()]).toEqual([2, true]);
     unmount();
   });
 });

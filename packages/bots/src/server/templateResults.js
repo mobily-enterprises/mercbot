@@ -7,7 +7,7 @@ import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnviro
 
 // The bot templates' end-to-end checks (D-43, D-79): what `npm run check:templates` found for each of Mercbot's own
 // templates, kept in one committed file and read when Mercbot starts, so the gallery and the preview before Add bot
-// can say "Tested <date>" or "Not tested yet" honestly.
+// show "Tested <date>" only when it is true.
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 export const TEMPLATES_DIR = path.join(APP_ROOT, "bot-templates");
 export const RESULTS_FILE = path.join(TEMPLATES_DIR, "checks", "results.json");
@@ -30,7 +30,7 @@ export function parseJsonFile(file, text = readFileSync(file, "utf8")) {
 
 /**
  * The source that defines how bots behave (D-79), in the owner's five parts. A check's result counts only for the
- * fingerprint of these files it ran on (behaviourFingerprint), so any change to them shows "Not tested yet" until
+ * fingerprint of these files it ran on (behaviourFingerprint), so any change to them hides every badge until
  * `npm run check:templates` runs again. Each path is a file or a folder (every file in it), from the app's folder, or
  * from an installed package's own folder when it starts with the package's name. A file that comes to define one of
  * these parts is added here; tests/server/templateChecks.test.js fails while a path named here is missing.
@@ -171,7 +171,7 @@ export function resultProblems(result) {
 
 /**
  * The recorded results, by template slug; none when the file isn't there, unless `missing` says why it must be (a
- * test copy's own, which it was given: read as none, every badge would say "Not tested yet" far from the cause). A file
+ * test copy's own, which it was given: read as none, every badge would vanish far from the cause). A file
  * that isn't well formed stops startup, naming what's wrong, as a broken template does.
  * @param {string} [file]
  * @param {{ missing?: string }} [options] what stops startup when the file isn't there
@@ -216,7 +216,7 @@ export function readResultsFor(env) {
 }
 
 /**
- * The day a template was last tested end to end, or null for "Not tested yet": only a passing result for the template
+ * The day a template was last tested end to end, or null for no badge: only a passing result for the template
  * as it is now (the same fingerprint) and for how bots behave now counts (D-79).
  * @param {{ slug: string, fingerprint: string }} template
  * @param {Record<string, object>} results
@@ -253,7 +253,7 @@ export function lastCheck(template, results, behaviour) {
 }
 
 /**
- * How many of the Mercbot team's templates show "Not tested yet" for how bots behave now, and how many of those failed
+ * How many of the Mercbot team's templates have no passing check for how bots behave now, and how many of those failed
  * their newest check: what `npm test` warns about.
  * @param {{ slug: string, fingerprint: string }[]} templates
  * @param {Record<string, object>} results

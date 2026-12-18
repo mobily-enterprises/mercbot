@@ -143,7 +143,7 @@ this chat: another's run, which the chat's reader may reach by its number, is "T
 **Pages** (D-74, `genesis/program/files/pages.md`): `save_page` writes a page as HTML at `/files/bot/Pages/<slug>.html`
 (the same title, or the path given, updates it) and the reply gets a `page` card; in a Private chat it is kept at
 `/files/chat/Pages/<slug>.html` with a card asking "Share "<title>" as a page in my files?", and becomes a page only
-on the person's Yes. `keep_page_copy` saves a standalone copy in `/files/chat/Copies` as a file card.
+on the person's Yes, which posts "Shared" and the page's `page` card. Until then the bot calls it a file kept in the chat. `keep_page_copy` saves a standalone copy in `/files/chat/Copies` as a file card.
 
 **Pictures, charts and voice memos.** `make_picture` draws pictures on the images kind of AI (D-72,
 `pictureMaker.js`) at the `size` (Gemini's imageSize: 1K, 2K or 4K) and `aspectRatio` (Gemini's 14 shapes) the bot
@@ -176,7 +176,9 @@ form, a page ready to submit) ends with `ask_for_help`, not a plain message, and
 without the card is sent back once (`replyChecks.js`, `turns.md`). A reply that used the web
 ends with one screenshot per page, its last four. A page `open_web_page` opened that answered an HTTP error (the status
 the computer reports) has none: a missing one (404, 410) comes back to the bot as "That page doesn't exist (404). Use the
-links on the site's own pages instead of guessing addresses.", and any other error's says which status the site
+links on the site's own pages instead of guessing addresses."; a refusal (403, 406, 429, 451) says that the site
+refused the browser, as many refuse computers in data centres: unless its page is a wall, the bot says so plainly and
+calls `ask_for_help` or suggests the person's own device (2026-12-18); and any other error's says which status the site
 answered, with the page's text, as it may be a wall (a sign-in, a check that the visitor is a person). `use_web_page` types a password only when the person the turn works for gave it in this chat ("Only type a password
 the person gave you in this chat. …" otherwise): one message of theirs holding it is found by one database lookup
 however far back it is (`records/turnRepository.js` `TURN_MESSAGE_SEARCH.textHas`), so one given 60 messages back is
@@ -282,7 +284,8 @@ answer what came into one mailbox after a position, oldest first, with the posit
 them through the mail interface (`scriptMail.js`), and their snippets are hidden and marked as a search's are.
 
 **The home's connected accounts** (D-31, D-111): every account is the home's, used in any chat as the person who
-asked; the state note names who connected each ("connected by them", or by <name>). Tools: `calendar_events`,
+asked; the state note names who connected each ("connected by them", or "the home's, connected by <name>", never the
+asker's own), as `search_email` and `mail_account` do beside each mailbox (`mine`, `connectedBy`). Tools: `calendar_events`,
 `add_calendar_event`, `change_calendar_event`, `delete_calendar_event`, `answer_invitation` and `calendar_info`
 (Google Calendar, Outlook); `search_email`, `read_email` (with `whole` for a
 conversation; each mail's sender, reply-to, recipients, subject and text, a conversation's too, marked as the

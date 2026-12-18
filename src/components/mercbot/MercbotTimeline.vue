@@ -518,7 +518,7 @@ const fileDate = (iso) => {
         </a>
       </p>
 
-      <p v-else-if="message.kind === 'error'" class="mb-timeline__error" role="alert">
+      <p v-else-if="message.kind === 'error'" class="mb-timeline__error" role="alert" @contextmenu="openMessageMenu($event, message)">
         {{ message.body.text }}
         <button type="button" class="mb-timeline__retry" @click="emit('retry', message)">Try again</button>
       </p>

@@ -6,6 +6,8 @@ import { ADDRESS_TAKEN, homeAddressStart, homeSlugProblem, toHomeSlug } from "./
 import { HOME_NAME_MAX, homeNameProblem, useHomes } from "./homesApi.js";
 import MercbotHomeAddress from "./MercbotHomeAddress.vue";
 import MercbotPill from "./MercbotPill.vue";
+import MercbotYourName from "./MercbotYourName.vue";
+import { namedAfterEmail, personNameProblem } from "./yourName.js";
 
 // A person's first home, made by them (D-295): the first thing Mercbot asks, with no home yet, is the home's address,
 // said to be for good, then its name, which can be renamed later (D-103). Create home makes it at that address and says
@@ -22,18 +24,14 @@ const emit = defineEmits(["made"]);
 const { create, addressTaken } = useHomes();
 const { context, mergeContext } = useWebPlacementContext();
 
-/** The longest name JSKIT keeps for a person. */
-const PERSON_NAME_MAX = 120;
 const user = context.value?.user || {};
 const known = String(user.displayName || "").trim();
-// JSKIT names an account made with an email after the part before its @: not a name to be greeted by.
-const madeFromEmail = known === String(user.email || "").split("@")[0];
 
 const address = ref("");
 const name = ref("");
 const addressProblem = ref("");
 const nameProblem = ref("");
-const person = ref(madeFromEmail ? "" : known);
+const person = ref(namedAfterEmail(user) ? "" : known);
 const personProblem = ref("");
 const problem = ref("");
 const busy = ref(false);
@@ -42,13 +40,6 @@ const moved = shallowRef(null);
 watch(address, () => { addressProblem.value = ""; });
 watch(name, () => { nameProblem.value = ""; });
 watch(person, () => { personProblem.value = ""; });
-
-/** What stops `typed` being the person's name, said in place: "" when it may be saved. */
-function personNameProblem(typed) {
-  const kept = String(typed || "").trim();
-  if (!kept) return "Say what your bots should call you.";
-  return kept.length > PERSON_NAME_MAX ? `Your name can be at most ${PERSON_NAME_MAX} characters.` : "";
-}
 
 async function make() {
   if (busy.value) return;
@@ -103,18 +94,7 @@ async function make() {
         autocomplete="off"
         variant="outlined" density="comfortable"
       />
-      <v-text-field
-        id="mb-first-home-person"
-        v-model="person"
-        label="Your name"
-        :maxlength="PERSON_NAME_MAX"
-        :readonly="Boolean(moved)"
-        :error-messages="personProblem"
-        hint="What your bots call you. You can change it any time in Your account."
-        persistent-hint
-        autocomplete="name"
-        variant="outlined" density="comfortable"
-      />
+      <MercbotYourName id="mb-first-home-person" v-model="person" :problem="personProblem" :readonly="Boolean(moved)" />
       <p v-if="moved" class="mb-first-home__moved" role="status">
         Another home has that web address, so yours is at {{ homeAddressStart() }}{{ moved.slug }}.
       </p>

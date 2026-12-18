@@ -14,7 +14,7 @@ export const TOUR_STEPS = Object.freeze([
 ]);
 
 /** The one message the tour suggests, which the person sends themselves: the only AI call the tour causes. */
-export const SUGGESTION = "Add lunch with Sam to my calendar for tomorrow at 1pm";
+export const SUGGESTION = "Add lunch with Sam to Calendar for tomorrow at 1pm";
 /** The event that message adds, as Calendar shows it. */
 export const EVENT_TITLE = "Lunch with Sam";
 

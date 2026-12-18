@@ -18,7 +18,7 @@ import { answered, connectTestDb, expect, homeApi, keepHome, keepShot, newHome, 
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-const SUGGESTION = "Add lunch with Sam to my calendar for tomorrow at 1pm";
+const SUGGESTION = "Add lunch with Sam to Calendar for tomorrow at 1pm";
 const WIDTHS = [{ name: "a computer", width: 1280, height: 800, phone: false }, { name: "a phone", width: 390, height: 844, phone: true }];
 
 let knex: Knex;

@@ -11,10 +11,10 @@ import { fileReads } from "../support/fileReads.mjs";
 
 // The Current state note's lines that say how things are only when they are so (botTurns.js currentState, D-14): the
 // chat's computer not started or in a person's hands, a hand-over or secure form waiting, a chat with no leader, the
-// everyone chat, a bot alone in its chat, what the home switched off, a private chat's folders, accounts waiting for a
-// sign-in, recent files that can't be listed, and a chat for an app. And the pictures a turn loads for the model
-// (withPictures): one over PICTURE_LIMIT stays a note. Every read is a stand-in answering as the records, the computer,
-// the files and the apps do.
+// everyone chat, a bot alone in its chat, what the home switched off, a private chat's folders, whose each connected
+// account is, accounts waiting for a sign-in, recent files that can't be listed, and a chat for an app. And the pictures
+// a turn loads for the model (withPictures): one over PICTURE_LIMIT stays a note. Every read is a stand-in answering as
+// the records, the computer, the files and the apps do.
 
 // Juno (bot 7) leading the public chat "Trip" (3), its seat there 30, working for Ada (10).
 const SEAT = Object.freeze({
@@ -72,9 +72,9 @@ function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https
   });
 }
 
-/** The state note's lines for `seat`, after `history`, as a turn writes it. */
-async function stateLines(turns, { seat = SEAT, history = [], turnedOff = [] } = {}) {
-  const note = await turns.currentState(seat, history, { timeZone: "UTC", turnedOff }, { context: {} });
+/** The state note's lines for `seat`, after `history`, as a turn writes it, for whoever `call` acts for (nobody by default). */
+async function stateLines(turns, { seat = SEAT, history = [], turnedOff = [], call = { context: {} } } = {}) {
+  const note = await turns.currentState(seat, history, { timeZone: "UTC", turnedOff }, call);
   return note.split("\n");
 }
 
@@ -141,8 +141,29 @@ test("accounts added but not signed in yet are named as waiting for sign-in", as
   ];
   const lines = await stateLines(turnsWith({ reachable: [BEN_GMAIL, ...waiting] }));
   assert.equal(lineOf(lines, "- The home's connected accounts"),
-    "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (connected by Ben). " +
+    "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (the home's, connected by Ben). " +
     "Added but waiting for sign-in in Connect apps: Gmail (kim@example.com); Google Calendar.");
+});
+
+// The person, 18 Dec: a bot called a mailbox someone else connected "your mailbox" and asked them to check its sign-in
+// alerts. Only an account the asker connected is theirs; one someone else connected is the home's, connected by them.
+test("an account the asker connected reads as connected by them, their own address as theirs, and one someone else connected as the home's", async () => {
+  const adas = [
+    { id: "53", pluginId: "gmail", status: "connected", userId: "10", label: "ada@example.com", name: "" },
+    { id: "54", pluginId: "google-calendar", status: "connected", userId: "10", label: "team@example.com", name: "" }
+  ];
+  const lines = await stateLines(turnsWith({ reachable: [BEN_GMAIL, ...adas] }), { call: { context: { actor: { id: "10" } } } });
+  assert.equal(lineOf(lines, "- The home's connected accounts"),
+    "- The home's connected accounts, which you use for the person you're working for: Gmail: 2 accounts, " +
+    "ben@example.com (the home's, connected by Ben); ada@example.com (the person's own, connected by them). " +
+    "Google Calendar: team@example.com (connected by them).");
+});
+
+test("an account at the asker's own address that someone else connected is the home's, never the asker's own", async () => {
+  const bens = [{ id: "55", pluginId: "gmail", status: "connected", userId: "11", label: "ada@example.com", name: "" }];
+  const lines = await stateLines(turnsWith({ reachable: bens }), { call: { context: { actor: { id: "10" } } } });
+  assert.equal(lineOf(lines, "- The home's connected accounts"),
+    "- The home's connected accounts, which you use for the person you're working for: Gmail: ada@example.com (the home's, connected by Ben).");
 });
 
 test("recent files that can't be listed are said to be unavailable right now", async () => {

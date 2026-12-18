@@ -235,7 +235,7 @@ test("Outlook: a mailbox of more than 1,000 folders lists the first 1,000 and sa
   const MORE = "This mailbox has more folders than these 1000: say so, and name the one you want by its name or path.";
   assert.deepEqual(await microsoft.mailLabels(KEY), { labels: listed, more: MORE });
   const answer = await patsMailTurn().mailAccount.execute({ action: "labels", account: "pat@example.net" });
-  assert.deepEqual(answer, { mailboxes: [{ account: "Outlook: pat@example.net", labels: listed, more: MORE }] });
+  assert.deepEqual(answer, { mailboxes: [{ account: "Outlook: pat@example.net", mine: true, labels: listed, more: MORE }] });
 });
 
 test("each mail action is its own switch: one switched off everywhere leaves the tool, all off removes it", () => {

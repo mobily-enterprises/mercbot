@@ -1,3 +1,5 @@
+import { shallowReactive } from "vue";
+
 /**
  * The chat, as MercbotShell provides it to its parts and to the parts a copy built on Mercbot adds (extensions.js:
  * shellParts, botActions and messageCards), under this key:
@@ -6,7 +8,9 @@
  * - setWork(chatId, text) and playMood(chatId, steps) say what a chat's bots are working on and how they look meanwhile;
  * - showToast(text) confirms a step in the chat; reportFailure(text, cause) explains one that failed;
  * - holdKeys(isOpen) keeps Mercbot's keyboard shortcuts away while `isOpen()` says the part's own dialog is open, and
- *   answers the function that stops that, for when the part goes away.
+ *   answers the function that stops that, for when the part goes away; held() says whether any part holds them now,
+ *   which Mercbot's own first windows (the notifications question, then the apps tour) also wait for, so a first open
+ *   shows one window at a time.
  * @typedef {{
  *   appendMessages: (chatId: string, messages: object[]) => void,
  *   replaceMessage: (chatId: string, message: object) => void,
@@ -16,17 +20,21 @@
  *   playMood: (chatId: string, steps: object[]) => void,
  *   showToast: (text: string) => void,
  *   reportFailure: (text: string, cause?: unknown) => void,
- *   holdKeys: (isOpen: () => boolean) => () => void
+ *   holdKeys: (isOpen: () => boolean) => () => void,
+ *   held: () => boolean
  * }} ShellChat
  */
 export const MERCBOT_CHAT_KEY = "mercbotChat";
+/** Outside a shell, what Mercbot's own first windows read in its place: no part holds the page. */
+export const NO_SHELL_HOLDS = Object.freeze({ held: () => false });
 
 /**
  * The parts' holds on the keyboard, behind the chat's holdKeys: `hold(isOpen)` adds one and answers the function that
- * removes it; `held()` says whether any part's dialog is open now, so the shell's shortcuts wait.
+ * removes it; `held()` says whether any part's dialog is open now, so the shell's shortcuts wait. Reactive: what reads
+ * `held()` follows holds added and removed, as well as each one's `isOpen()`.
  */
 export function createKeyHolds() {
-  const holds = new Set();
+  const holds = shallowReactive(new Set());
   function hold(isOpen) {
     holds.add(isOpen);
     return () => holds.delete(isOpen);
@@ -38,6 +46,22 @@ export function createKeyHolds() {
     hold,
     held
   });
+}
+
+/**
+ * The shell's notices, in the snackbar through the app's error runtime: `notify(message, action)` says one, `action`
+ * ({ label, handler }) its button, Undo for what can be put back. A newer notice replaces the shell's one still showing or
+ * waiting, so two quick changes (Tone set twice) end on the newest words, never queued behind the older; failures and
+ * others' notices stay as they are.
+ * @param {{ report: (event: object) => { presentationId?: string } | undefined, dismiss: (id: string) => number }} errorRuntime
+ */
+export function createNotices(errorRuntime) {
+  let last = "";
+  return function notify(message, action) {
+    if (last) errorRuntime.dismiss(last);
+    const shown = errorRuntime.report({ source: "mercbot.chat", message, intent: "action-feedback", severity: "success", ...(action?.handler ? { action } : {}) });
+    last = shown?.presentationId || "";
+  };
 }
 
 /**

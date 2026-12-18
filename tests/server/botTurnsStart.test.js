@@ -172,7 +172,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
     "  - Max: Makes the home's apps.",
     "  - Kit: You post our news to Instagram every Monday.",
     "- This home's Builder: Max.",
-    "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (connected by Ben).",
+    "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (the home's, connected by Ben).",
     "- The person's own skills (use read_skill): Packing (What to pack).",
     "- Your folders here: /files/chat (this chat's), /files/bot (yours, in every chat you're in) and /files/shared (the home's).",
     "- Recent files you can open, kept by Mercbot (not a Google Drive or OneDrive; use list_drive_files for those): /files/chat/plan.pdf.",

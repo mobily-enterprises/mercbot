@@ -4,7 +4,7 @@ import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // The chat panel's composer and what sits over it, as the person sees them: the box's placeholder by what's in it, the +
 // menu's Teach and Discuss by the chat's bots, the find bar's count, the mic's error, the pill that quotes a selection,
-// and the quote and reply tokens taken away. The panel's parts with screens of their own are stand-ins; the + menu is
+// the quote and reply tokens taken away, and an archived chat's banner in its place. The panel's parts with screens of their own are stand-ins; the + menu is
 // drawn in place, as it is once open; the page's selection is a stand-in.
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotTimeline.vue", () => none);
@@ -26,8 +26,8 @@ const room = (bots) => ({
   visiting: false, madeBy: "1", people: [ANNA], bots
 });
 const UP = { id: "a", name: "plan.pdf", size: 4096, type: "application/pdf", path: "/files/chat/Uploads/plan.pdf", uploading: false, progress: 100 };
-const props = ({ chat = room([CHEF]), findOpen = false } = {}) => ({
-  chat, findOpen, draft: "", messages: [], me: "1", columnWidth: 640,
+const props = ({ chat = room([CHEF]), findOpen = false, me = "1" } = {}) => ({
+  chat, findOpen, draft: "", messages: [], me, columnWidth: 640,
   loadOlder: async () => {}, findOlder: async () => ({}), loadThrough: async () => {}
 });
 
@@ -123,5 +123,20 @@ describe("quoting text selected in the chat", () => {
       panel.stopReplying();
     });
     expect([wordsIn(replying, /class="mb-composer__reply"/u), wordsIn(stopped, /class="mb-composer__reply"/u)]).toEqual([["When do the tiles come?"], []]);
+  });
+});
+
+// A private room is never archived now, only hidden (plan 5.1), but one archived before still unarchives: its banner
+// offers Unarchive to whoever may unarchive it, though no one may archive it.
+describe("an archived private room's banner", () => {
+  const archived = { ...room([CHEF]), archivedAt: "2026-11-02T10:00:00Z" };
+  const actions = async (me) => wordsIn(await panelHtml(() => {}, { chat: archived, me }), /class="mb-chat-banner__action"/u);
+
+  it("offers Unarchive to its maker", async () => {
+    expect(await actions("1")).toEqual(["Unarchive"]);
+  });
+
+  it("offers no Unarchive to someone else in it", async () => {
+    expect(await actions("2")).toEqual([]);
   });
 });

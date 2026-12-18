@@ -678,7 +678,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
       <div v-if="blocked === 'archived'" class="mb-chat-banner" role="status">
         <v-icon icon="$archive" size="18" />
         <span class="mb-chat-banner__text">This chat is archived, so it's read-only.</span>
-        <button v-if="may.archive" type="button" class="mb-chat-banner__action" @click="emit('unarchive-chat')">Unarchive</button>
+        <button v-if="may.unarchive" type="button" class="mb-chat-banner__action" @click="emit('unarchive-chat')">Unarchive</button>
       </div>
       <!-- A direct chat with an archived bot is read-only until it's back (D-108). -->
       <MercbotArchivedBotBanner

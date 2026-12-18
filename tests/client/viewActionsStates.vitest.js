@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
-// What people do with a view (D-55, D-62, D-66): its versions, a page at a time, one restored, its bot asked, and the
-// view retired, each saying so when it failed. The views routes are stand-ins: what they answer is set per test, and
+// What people do with a view (D-55, D-62, D-66): its versions, a page at a time, one restored once the person agrees,
+// its bot asked, and the view retired, each saying so when it failed. The views routes are stand-ins: what they answer is set per test, and
 // what they were asked is noted; the chat a bot is asked in is a stand-in noting where it would open.
 const server = vi.hoisted(() => ({ asked: [], pages: null, restore: null, retire: null, chats: [] }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {} }) }));
@@ -40,7 +40,7 @@ const twoPages = (before) => (before ? { versions: [version("v1", 1)], more: fal
 function actions(given = {}) {
   Object.assign(server, { asked: [], pages: twoPages, restore: () => ({}), retire: () => ({}), chats: [] }, given);
   const told = [];
-  const mounted = bareMount(ViewActions, { loaded: LOADED, onRestored: () => told.push("restored"), onRetired: () => told.push("retired") });
+  const mounted = bareMount(ViewActions, { loaded: LOADED, onRestored: (result) => told.push(["restored", result]), onRetired: () => told.push(["retired"]) });
   return { setup: mounted.setup, told, unmount: mounted.unmount };
 }
 
@@ -75,19 +75,31 @@ describe("a view's versions", () => {
 });
 
 describe("a view's version restored", () => {
-  it("closes the versions and tells the page the view was restored", async () => {
+  it("asks first, restoring nothing until the person agrees", async () => {
     const view = actions();
     await view.setup.openVersions();
-    await view.setup.restore(view.setup.versions[1]);
-    expect([server.asked.at(-1), view.setup.versions, view.told]).toEqual([["restore", "weekly", "v2"], null, ["restored"]]);
+    view.setup.askRestore(view.setup.versions[1]);
+    expect([view.setup.confirmRestore.number, server.asked.map(([what]) => what), view.told]).toEqual([2, ["versions"], []]);
+    view.unmount();
+  });
+
+  it("closes the question and the versions once agreed, and tells the page the new version", async () => {
+    const view = actions({ restore: () => ({ versionId: "v4", number: 4 }) });
+    await view.setup.openVersions();
+    view.setup.askRestore(view.setup.versions[1]);
+    await view.setup.restore();
+    expect([server.asked.at(-1), view.setup.confirmRestore, view.setup.versions, view.told])
+      .toEqual([["restore", "weekly", "v2"], null, null, [["restored", { versionId: "v4", number: 4 }]]]);
     view.unmount();
   });
 
   it("says it couldn't be restored when the server failed, the versions still open", async () => {
     const view = actions({ restore: failed });
     await view.setup.openVersions();
-    await view.setup.restore(view.setup.versions[1]);
-    expect([view.setup.problem.text, view.setup.versions.map((each) => each.id), view.told]).toEqual(["That version couldn't be restored.", ["v3", "v2"], []]);
+    view.setup.askRestore(view.setup.versions[1]);
+    await view.setup.restore();
+    expect([view.setup.problem.text, view.setup.confirmRestore, view.setup.versions.map((each) => each.id), view.told])
+      .toEqual(["That version couldn't be restored.", null, ["v3", "v2"], []]);
     view.unmount();
   });
 });

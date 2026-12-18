@@ -76,6 +76,10 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
   const unread = chat.unread
     ? { title: "Mark as read", icon: "$drafts", run: () => command("markRead", { chatId: chat.id }) }
     : { title: "Mark as unread", icon: "$markEmailUnread", run: () => command("markUnread", { chatId: chat.id }) };
+  // Muting is the person's own, kept with the chat's place in their sidebar (PATCH …/chats/:chatId/place).
+  const mute = chat.muted
+    ? { title: "Unmute", icon: "$notifications", run: () => command("unmute", { chatId: chat.id }) }
+    : { title: "Mute", icon: "$notificationsOff", run: () => command("mute", { chatId: chat.id }) };
   const rename = may.rename ? [{ divider: true }, { title: `Rename ${chatWord(chat)}`, icon: "$edit", run: () => startRename(chat) }] : [];
   const copy = { title: `Copy ${chatWord(chat)} ID`, icon: "$contentCopy", run: () => command("copyId", { chatId: chat.id }) };
   // A room is left as the room it is, as its header's Leave room says (D-125); a chat between two people as a chat.
@@ -98,6 +102,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
         ? { title: "Unpin", icon: "$keepOff", run: () => command("unpin", { chatId: chat.id }) }
         : { title: "Pin", icon: "$keepFilled", run: () => command("pin", { chatId: chat.id }) },
       unread,
+      mute,
       { divider: true },
       copy,
       ...dividedFrom([...leave, ...remove])
@@ -107,6 +112,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
     return [
       ...(may.unpin ? [{ title: "Unpin", icon: "$keepOff", run: () => command("unpin", { chatId: chat.id }) }] : []),
       unread,
+      mute,
       ...rename,
       { divider: true },
       copy,
@@ -132,6 +138,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
       ? { title: "Move to", icon: "$driveFileMove", submenu: moveToItems(chat, sections, command) }
       : { title: "Move to new section", icon: "$driveFileMove", run: () => command("createSection", { chatId: chat.id }) },
     unread,
+    mute,
     ...rename,
     { divider: true },
     copy,

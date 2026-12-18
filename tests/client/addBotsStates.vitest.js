@@ -36,7 +36,7 @@ vi.mock("../../src/components/templates/TemplateBrowser.vue", () => none);
 vi.mock("../../src/components/templates/TemplateContents.vue", () => none);
 vi.mock("../../src/components/templates/TemplateTested.vue", async () => {
   const { defineComponent, h } = await import("vue");
-  return { default: defineComponent({ props: { template: { type: Object, required: true } }, setup: (props) => () => h("span", { "data-tested-badge": "" }, props.template.tested ? "Tested" : "Not tested yet") }) };
+  return { default: defineComponent({ props: { template: { type: Object, required: true } }, setup: (props) => () => (props.template.tested ? h("span", { "data-tested-badge": "" }, "Tested") : null) }) };
 });
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotDescribeBox.vue", () => none);
@@ -196,7 +196,7 @@ describe("the inner screens of Add bots", () => {
 });
 
 // A template chosen in Add bots shows Tested once Mercbot's team checked it, and nothing otherwise: "Not tested yet"
-// read as a warning on a bot of Mercbot's own (UX pass); the gallery's page still says it (D-43).
+// read as a warning on a bot of Mercbot's own (UX pass, D-79).
 describe("a library template chosen in Add bots", () => {
   const chosen = async (tested) => (await addBots({}, async (setup) => {
     server.template = async () => ({ tag: "meals", name: "Pantry", description: "Plans the week.", creator: "the Mercbot team", skills: [], team: true, tested });
