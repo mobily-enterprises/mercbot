@@ -102,6 +102,16 @@ test("a person's chat with an app's bot is theirs alone, made once, with the app
   assert.deepEqual(await members(first.id), { people: [pat], bots: [coach, otto] });
 });
 
+// The chats a bot's replies were shown (D-305, conversations.shown_chats) are the bot's own bookkeeping: an app's chat,
+// handed to the page by its chat button and by Ask Builder, never carries them.
+test("an app's chat, as its chat button and Ask Builder hand it to the page, carries no chats its bot was shown", async (context) => {
+  const { kit, pat, coach, as } = await setup(context);
+  const asked = { appId: "a_learn", botId: coach, title: "Learn to program" };
+  const [botChat, builderChat] = [await kit.records.chats.appBotChat(asked, as(pat)), await kit.records.chats.appChat(asked, as(pat))];
+  const shown = (chat) => Object.keys(chat).filter((key) => /^shown_?chats$/iu.test(key));
+  assert.deepEqual([shown(botChat), shown(builderChat)], [[], []]);
+});
+
 // The app's own bot introduces itself as it joins a person's chat (D-148): the chat says whether its bot joined it now,
 // on a chat made now or a chat it joined, and never once it's there.
 test("a person's chat with an app's bot says whether the bot joined it now: made, seated, or already there", async (context) => {

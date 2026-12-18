@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { seedChat, seedChats, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
+import { createBotHistory } from "../../packages/bots/src/server/botHistory.js";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
@@ -110,6 +111,22 @@ test("a chat keeps every other chat its replies were shown, each reply adding it
   const [{ newest }] = await kit.knex("messages").where({ conversation_id: kitchen.id }).max({ newest: "id" });
   await kit.knex("agent_summaries").insert({ conversation_id: kitchen.id, covers_up_to: newest, summary: "Chef noted two things.", messages: 2 });
   assert.deepEqual((await noteSources()).sort(), [garden, porch].sort());
+});
+
+test("a finished command's follow-up, which reads the chat's latest words only, keeps the chats those replies were shown", async () => {
+  const rows = [
+    { id: "8", kind: "text", role: "bot", author_bot_id: "3", created_at: "2026-12-18T10:01:00Z", body: { text: "The cake is in the garden.", transcript: [], shownChats: ["21"] } },
+    { id: "7", kind: "text", role: "user", author_user_id: "5", created_at: "2026-12-18T10:00:00Z", body: { text: "Where is the cake?" } }
+  ];
+  const records = {
+    messages: { recentText: async () => rows },
+    chats: { names: async () => new Map([["5", "Ana"]]) },
+    directory: { botNames: async () => new Map([["3", "Chef"]]) },
+    agent: { createRuns: () => ({}), createSummaries: () => ({}) }
+  };
+  const history = createBotHistory({ records, systemContext: () => ({}), model: null, meter: null, notices: null, background: () => {} });
+  const { history: read } = await history.recentHistory({ chat_id: "1" }, {});
+  assert.deepEqual(read.map((message) => message.body), [{ text: "Where is the cake?" }, { text: "The cake is in the garden.", shownChats: ["21"] }]);
 });
 
 test("a bot's reply keeps the chats it was shown, and the reply as people read it doesn't carry them", async (context) => {

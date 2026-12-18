@@ -9,7 +9,7 @@ import { createSeatWindows } from "./seatWindows.js";
 import { createSectionRecords } from "./sectionRepository.js";
 import { roomsToVisit } from "./publicRoomRepository.js";
 import { PLACE, createSharedChatRepository } from "./sharedChatRepository.js";
-import { appBotChatOf } from "./appBotChats.js";
+import { appBotChatOf, withoutShownChats } from "./appBotChats.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} ResourceHandle */
@@ -641,7 +641,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /** An app's chat with its Builder (D-41), made once per app: Public, the person who asked and the bot its members. */
   async function appChat({ appId, botId, title }, options) {
     const findIt = async (callOptions) => asRow(await firstOf(conversations, { appId: String(appId) }, callOptions), callOptions);
-    return madeOnce(findIt, () => create({ kind: "public", appId: String(appId), title, bots: [String(botId)] }, options), options);
+    return withoutShownChats(await madeOnce(findIt, () => create({ kind: "public", appId: String(appId), title, bots: [String(botId)] }, options), options));
   }
 
   const { appBotChat, appBotChatNews, putAwayAppChats, bringBackAppChats } =

@@ -6,6 +6,9 @@
  * changes (its template brings one, its own is archived), the new one joins it; the old one stays a member until
  * someone removes it, as a new Builder joins the apps' chats (D-41). The chat repository's own parts do the work.
  */
+/** An app's chat as the page gets it: never the chats its bots' replies were shown (D-305, conversations.shown_chats). */
+export const withoutShownChats = ({ shown_chats: _shown, ...chat }) => chat;
+
 export function appBotChatOf(
   { conversations, chatBots, chatPeople },
   { firstOf, asRow, personOf, madeOnce, create, seatBots, get, homeWide, systemContext }
@@ -20,6 +23,7 @@ export function appBotChatOf(
     const place = await firstOf(chatPeople, { conversationId: String(chat.id), userId: personOf(options) }, options);
     return { chatId: String(chat.id), unread: Boolean(place?.unread) };
   }
+  const forPage = (chat, joined) => ({ ...withoutShownChats(chat), joined });
   /**
    * The person's chat with the app's bot, made the first time, with whether that bot joined it now (`joined`): "made"
    * with the chat, "seated" in the chat it had (the app's bot changed), or null when it was there already, so the app's
@@ -35,11 +39,11 @@ export function appBotChatOf(
       return chat;
     };
     const chat = await madeOnce(findIt, make, options);
-    if (made) return { ...chat, joined: "made" };
-    if (await firstOf(chatBots, { conversationId: String(chat.id), botId: String(botId) }, options)) return { ...chat, joined: null };
+    if (made) return forPage(chat, "made");
+    if (await firstOf(chatBots, { conversationId: String(chat.id), botId: String(botId) }, options)) return forPage(chat, null);
     // The seat's insert claims the introduction (ON CONFLICT DO NOTHING): of two opens at once, one seats the bot.
     const seated = await seatBots(chat.id, [String(botId)], personOf(options), options);
-    return { ...(await get(chat.id, options)), joined: seated.length ? "seated" : null };
+    return forPage(await get(chat.id, options), seated.length ? "seated" : null);
   }
   /**
    * An app's chats put away as it's removed (D-149): its Builder's chat and every person's chat with its bot, archived at

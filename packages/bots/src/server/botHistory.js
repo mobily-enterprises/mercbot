@@ -89,10 +89,12 @@ export function createBotHistory({ records, systemContext, model, meter, notices
   }
 
   // What a finished command's follow-up reads (D-60): the chat's last few messages, in words only. They
-  // hold what the person wanted done with the result, without weeks of chat and every old tool call.
+  // hold what the person wanted done with the result, without weeks of chat and every old tool call. A reply keeps the
+  // other chats its turn was shown, as its words may carry them, so a note made from them keeps them (D-305).
   async function recentHistory(seat, reader) {
     const recent = await named((await messages.recentText(seat.chat_id, RECENT_MESSAGES_READ, reader)).reverse(), reader);
-    return { summary: "", history: recent.map((message) => ({ ...message, body: { text: message.body.text } })) };
+    const wordsOf = ({ text, shownChats }) => (shownChats ? { text, shownChats } : { text });
+    return { summary: "", history: recent.map((message) => ({ ...message, body: wordsOf(message.body) })) };
   }
 
   // One reply per bot in a chat at a time, its steps saved as it goes (D-48, @jskit-ai/agent-runtime runs): the
