@@ -116,8 +116,16 @@ test("a reply's line that is only a bracketed note is dropped, and brackets insi
 // app: "my calendar" is that app there, never a card to connect Google first (2026-12-18).
 test("a bot is told that with no calendar account connected, or Calendar named, \"my calendar\" is the home's Calendar app", () => {
   assert.ok(instructionsFor().includes(
-    "When no calendar account is connected, or when they name Calendar or mean the home's calendar, \"my calendar\" is the home's Calendar app: " +
+    "When no calendar account is connected, or when they name the Calendar app or mean the home's calendar, \"my calendar\" is the home's Calendar app: " +
       "add the event to its events table with data_create (look at data_tables first) and say it's in Calendar; " +
       "offer suggest_connect only when they ask for Google Calendar or Outlook by name."
+  ));
+});
+
+// A member whose home's only calendar account is someone else's is offered the home's Calendar app too, as the choice
+// that needs no one's account (2026-12-18).
+test("a bot asked about \"my\" calendar when the only calendar account isn't the person's offers the home's Calendar app among the choices", () => {
+  assert.ok(instructionsFor().includes(
+    "ask with ask_with_options: check that person's anyway, connect my own, or skip, and for a calendar also the home's Calendar app."
   ));
 });

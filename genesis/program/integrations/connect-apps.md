@@ -275,8 +275,9 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 - When a tool spans several apps (calendar: Google and Outlook), accounts are listed as "App: label · address", in the apps' order, Google first.
 - The bot can name an account by its app ("the Google one"), with or without the address.
 - "My calendar" picks the person's own address, and the first app's account when one address is in two apps. With no
-  calendar account connected, or when the person names Calendar, it is the home's Calendar app: the bot adds the event to
-  its events table (`data_create`), and offers to connect Google Calendar or Outlook only when asked for one by name.
+  calendar account connected, or when the person names the Calendar app, it is the home's Calendar app: the bot adds the event to
+  its events table (`data_create`), and offers to connect Google Calendar or Outlook only when asked for one by name. When
+  the only calendar account is someone else's, the choices the bot offers include the home's Calendar app.
 - Calendars set to UTC use and name the person's own zone.
 
 **Apps that host their own connection point** (D-34, the general connector: the app's sign-in and actions in

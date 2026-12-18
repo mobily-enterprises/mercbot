@@ -692,7 +692,7 @@ export async function sharedOnCard(files, place, { share, for: person = null }) 
     role: "bot",
     body: { text: "Shared", name: shared.path.split("/").pop(), detail: `${person?.name || "The person"} agreed: ${share.from} is now also at ${shared.path}.` }
   };
-  return shared.title ? [line, { kind: "page", role: "bot", body: shared }] : [line];
+  return share.page ? [line, { kind: "page", role: "bot", body: shared }] : [line];
 }
 
 /** Pure helpers and data the tests reach directly (rule 64). */

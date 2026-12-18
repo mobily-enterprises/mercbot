@@ -13119,8 +13119,8 @@ The owner, of a new account's welcome, which greeted it as "Nice to meet you pro
 Onboarding MUST ask for name too". JSKIT names an account made with an email after the part before its @, and the
 welcome greets the person by that.
 
-- **Your name, asked last** (`MercbotFirstHome.vue`), after the web address (D-295, still the first thing asked) and
-  the home's name: "What your bots call you. You can change it any time in Settings." It starts with the name the
+- **Your name, asked last** (`MercbotFirstHome.vue`, its field `MercbotYourName.vue`), after the web address (D-295, still
+  the first thing asked) and the home's name: "What your bots call you. You can change it any time in Your account." It starts with the name the
   account has, or empty when that is only the part before its email's @; it can't be left empty (at most 120
   characters, as JSKIT keeps it).
 - **Saved before the home is made** (`accountApi.saveName`, JSKIT's `PATCH /api/settings/profile`), so the home's
