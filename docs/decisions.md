@@ -453,6 +453,18 @@ uses an app whoever runs the copy registers, through Env. Each keeps **b** until
 
 ## D-35 — Apps: mini-apps built by bots on one shared database (2026-10-27)
 
+*Amended 2026-12-18 (the owner): a save's script tests run side by side.* Saving scripts (one script to an app's draft,
+or a template's install or update saving many) ran their tests one after another, each waiting for the last though the
+pool had idle workers: Study's 71 tests took 0.25-0.39 s so, and 0.13-0.18 s side by side. Now a script's tests, and the
+scripts a save checks together (`scripts.saveAll`), all go to the script pool at once (`scriptChecks.js` `runTests`), and
+the pool runs as many as it has workers (4 a server) and queues the rest, as for any run. One save may so take every
+worker of its server for that moment, and other scripts' runs wait their turn behind it: the owner accepted that, as a
+save's tests are short runs on stand-in records. Nothing else changes: each test is as strict, the answers and results
+keep the order the scripts and tests were given, and a script with a failing test is refused with the same words. The
+coding loop's rounds run their tests the same way; the BotApps check runs them on its own pool of one worker, still one
+at a time. Proved by `tests/server/scriptTestsSideBySide.test.js` and
+`tests/server/appsScriptSaveSideBySide.integration.test.js`, each seen failing first.
+
 *Amended by D-293 (2026-12-12): an app installed from BotApp Center is published at once (stage 3's template no longer stays a draft), and offers to be pinned.*
 
 *Amended by D-151 (2026-11-28): pinned apps are a section of the sidebar, above People, not icons beside Apps.*

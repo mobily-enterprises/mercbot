@@ -608,82 +608,79 @@ export function createScriptChecks({ pool, ready }) {
   /**
    * Runs every test; each gets its own fake records. `web` answers web.fetch by URL, `connected` answers
    * connected.run by "app.action" (connected.actions by "actions"), `ai` answers ai.bots, ai.work and ai.picture, `docs`
-   * answers docs.pdf and docs.text, and `computer` answers computer.run.
+   * answers docs.pdf and docs.text, and `computer` answers computer.run. The tests run side by side, the pool running as
+   * many at once as it has workers and queueing the rest (D-35, amended 2026-12-18); their results are in the tests' order.
    */
   async function runTests(input, tables) {
-    const results = [];
-    for (const [index, test] of (input.tests || []).entries()) {
-      const name = String(test?.name || `test ${index + 1}`);
-      try {
-        let value;
-        let logs = [];
-        if (input.kind === "function") {
-          value = runFunction(await ready(), input.code, Array.isArray(test.input) ? test.input : [test.input]);
-        } else {
-          const fake = fakeRecords(tables, test.records || {});
-          const answers = test.web || {};
-          const result = await pool.run({
-            code: input.code,
-            input: test.input ?? null,
-            ...LIMITS.test,
-            today: DAY.test(String(test.today ?? "")) ? test.today : new Date().toISOString().slice(0, 10),
-            host: hostFor(input.kind),
-            call: async (group, operation, args) => {
-              if (group === "web") {
-                const answer = answers[String(args[0])];
-                if (!answer) throw new Error(`no web answer for ${args[0]} in this test`);
-                return {
-                  status: 200,
-                  ok: true,
-                  headers: {},
-                  text: typeof answer === "string" ? answer : JSON.stringify(answer),
-                  json: typeof answer === "string" ? null : answer,
-                  ...(answer.status ? answer : {})
-                };
-              }
-              if (group === "people") return test.me ?? null;
-              if (group === "route") return orderStops(args[0]);
-              if (ANSWERED.has(group)) {
-                if (!Object.hasOwn(test[group] || {}, operation)) throw new Error(`no ${group} answer for ${group}.${operation} in this test`);
-                return test[group][operation];
-              }
-              if (group === "connected") {
-                const key = operation === "actions" ? "actions" : `${args[0]}.${args[1]}`;
-                if (!Object.hasOwn(test.connected || {}, key)) throw new Error(`no connected answer for ${key} in this test`);
-                const answer = test.connected[key];
-                // As the real call answers it (appConnected.js run): an answer with an error is the app's refusal, thrown.
-                if (answer && typeof answer === "object" && !Array.isArray(answer) && "error" in answer) throw new Error(String(answer.error));
-                return answer;
-              }
-              return fake[operation](...args);
+    return Promise.all((input.tests || []).map((test, index) => runTest(input, tables, test, index)));
+  }
+
+  /** One of a script's tests (runTests): `{ name, passed }`, with what it expected and got when it failed. */
+  async function runTest(input, tables, test, index) {
+    const name = String(test?.name || `test ${index + 1}`);
+    try {
+      let value;
+      let logs = [];
+      if (input.kind === "function") {
+        value = runFunction(await ready(), input.code, Array.isArray(test.input) ? test.input : [test.input]);
+      } else {
+        const fake = fakeRecords(tables, test.records || {});
+        const answers = test.web || {};
+        const result = await pool.run({
+          code: input.code,
+          input: test.input ?? null,
+          ...LIMITS.test,
+          today: DAY.test(String(test.today ?? "")) ? test.today : new Date().toISOString().slice(0, 10),
+          host: hostFor(input.kind),
+          call: async (group, operation, args) => {
+            if (group === "web") {
+              const answer = answers[String(args[0])];
+              if (!answer) throw new Error(`no web answer for ${args[0]} in this test`);
+              return {
+                status: 200,
+                ok: true,
+                headers: {},
+                text: typeof answer === "string" ? answer : JSON.stringify(answer),
+                json: typeof answer === "string" ? null : answer,
+                ...(answer.status ? answer : {})
+              };
             }
-          });
-          value = result.value;
-          logs = result.logs;
-        }
-        if (test.expectError !== undefined) {
-          results.push({ name, passed: false, expected: `an error containing "${test.expectError}"`, got: value, logs });
-        } else if (!isDeepStrictEqual(value, test.expect ?? null)) {
-          results.push({ name, passed: false, expected: test.expect ?? null, got: value, logs });
-        } else {
-          results.push({ name, passed: true });
-        }
-      } catch (error) {
-        const message = String(error?.message || error);
-        if (test.expectError !== undefined && message.includes(String(test.expectError))) {
-          results.push({ name, passed: true });
-        } else {
-          results.push({
-            name,
-            passed: false,
-            expected: test.expectError !== undefined ? `an error containing "${test.expectError}"` : (test.expect ?? null),
-            error: message,
-            logs: error.logs || []
-          });
-        }
+            if (group === "people") return test.me ?? null;
+            if (group === "route") return orderStops(args[0]);
+            if (ANSWERED.has(group)) {
+              if (!Object.hasOwn(test[group] || {}, operation)) throw new Error(`no ${group} answer for ${group}.${operation} in this test`);
+              return test[group][operation];
+            }
+            if (group === "connected") {
+              const key = operation === "actions" ? "actions" : `${args[0]}.${args[1]}`;
+              if (!Object.hasOwn(test.connected || {}, key)) throw new Error(`no connected answer for ${key} in this test`);
+              const answer = test.connected[key];
+              // As the real call answers it (appConnected.js run): an answer with an error is the app's refusal, thrown.
+              if (answer && typeof answer === "object" && !Array.isArray(answer) && "error" in answer) throw new Error(String(answer.error));
+              return answer;
+            }
+            return fake[operation](...args);
+          }
+        });
+        value = result.value;
+        logs = result.logs;
       }
+      if (test.expectError !== undefined) {
+        return { name, passed: false, expected: `an error containing "${test.expectError}"`, got: value, logs };
+      }
+      if (!isDeepStrictEqual(value, test.expect ?? null)) return { name, passed: false, expected: test.expect ?? null, got: value, logs };
+      return { name, passed: true };
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (test.expectError !== undefined && message.includes(String(test.expectError))) return { name, passed: true };
+      return {
+        name,
+        passed: false,
+        expected: test.expectError !== undefined ? `an error containing "${test.expectError}"` : (test.expect ?? null),
+        error: message,
+        logs: error.logs || []
+      };
     }
-    return results;
   }
 
   return Object.freeze({

@@ -87,7 +87,7 @@ test("a job's watch names a table of the home and runs on create, update or any"
 test("a job's time is a time of day like 08:30, in a time zone like Europe/Rome", () => {
   assert.deepEqual(refusals(script({ kind: "job", settings: { every: "day", at: "8:30" } })), ["settings.at: a time like 08:30."]);
   assert.deepEqual(refusals(script({ kind: "job", settings: { every: "day", at: "24:00" } })), ["settings.at: a time like 08:30."]);
-  assert.deepEqual(refusals(script({ kind: "job", settings: { every: "day", timeZone: "Mars/Olympus" } })), ["settings.timeZone: a time zone like Europe/Rome."]);
+  assert.deepEqual(refusals(script({ kind: "job", settings: { every: "day", timeZone: "Mars/Olympus" } })), ['settings.timeZone: a time zone like Europe/Rome, or "home" for the home\'s own.']);
   assert.deepEqual(checkScript(script({ kind: "job", settings: { every: "day", at: "23:59", timeZone: "Europe/Rome" } }), [DEALS]).settings, { every: "day", at: "23:59", timeZone: "Europe/Rome" });
 });
 

@@ -423,7 +423,9 @@ test("a bot that comes with an app keeps its records in the app's tables, as the
 // Undo puts back. A bot that moves the same dates on keeps them too, as its words say, or the app's Undo after the bot's
 // change would put back stale dates, or none where one is required (Billfold's bills, 11 Dec review).
 const putBack = (app) => new Set([...JSON.stringify(app.definition).matchAll(/"undo":\[[^\]]*\]/gu)]
-  .flatMap(([undo]) => [...undo.matchAll(/"=row\.([a-z_]+_before)"/gu)].map((match) => match[1])));
+  // A field named anywhere in the Undo's steps, alone ("=row.done_before") or inside an expression
+  // ("=row.due_before != \"\" && … ? row.due_before : row.next_due").
+  .flatMap(([undo]) => [...undo.matchAll(/\brow\.([a-z_]+_before)\b/gu)].map((match) => match[1])));
 
 test("a bot that moves the dates its app's tick moves on keeps the dates the tick's Undo puts back", () => {
   const kept = [];

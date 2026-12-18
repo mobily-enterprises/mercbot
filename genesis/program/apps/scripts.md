@@ -51,7 +51,12 @@ everything they read or write goes through the data gate, audited as the script.
   D-164 amended 2026-12-12); people read scripts in the app's Logic tab and never edit them. `checkScript` refuses a
   `records.totals` call whose options object's own settings say neither `all: true` nor `page` (`TOTALS_UNSAID`, the
   script guide's words): one inside another setting (`params: { page }`) is that setting's, options in a variable are
-  out of sight, and a comment or text naming `records.totals(` is no call (2026-12-12).
+  out of sight, and a comment or text naming `records.totals(` is no call (2026-12-12). A save's tests run side by side
+  (D-35, amended 2026-12-18): a script's tests, and every script a save checks together (`scripts.saveAll`: a template's
+  install or update), go to the script pool at once, which runs as many as it has workers and queues the rest, so one
+  save may hold all of its server's workers for a moment; the answers and results keep the order given, and a script
+  with a failing test is refused as before ("N of M tests failed; nothing was saved.";
+  `tests/server/scriptTestsSideBySide.test.js`, `tests/server/appsScriptSaveSideBySide.integration.test.js`).
 - Kinds: `action` (button step `{ runScript: { script, input } }`, returns notify / go /
   openDialog; not on public screens), `source` (screen query `{ script, input }`: a list for
   tables, `[{ label, value }]` for totals and charts, one object for single values; allowed on
@@ -252,6 +257,8 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsScriptTotals.integration.test.js` (records.totals past 100 groups: `all: true` and `page`, D-164
   amended 2026-12-12)
 - `tests/server/scriptPoolClose.test.js`
+- `tests/server/scriptTestsSideBySide.test.js`
+- `tests/server/appsScriptSaveSideBySide.integration.test.js`
 - `tests/server/appsScripts.integration.test.js`
 - `tests/server/appsJobHomeZone.integration.test.js` (a job on the home's time zone, D-308)
 - `tests/server/appsScriptDrafts.integration.test.js`

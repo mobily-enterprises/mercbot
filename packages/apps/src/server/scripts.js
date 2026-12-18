@@ -411,21 +411,21 @@ export function createScripts({
   /**
    * Scripts saved as save() saves each (a template's install saves its scripts so): each one well formed and passing
    * every test of its own is saved, the others answer why not. The app, its home's tables and its draft are read once
-   * for them all, and they are saved in one transaction. Answers save()'s answer for each, in order (draftedByKey's kept
-   * ones `unchanged`).
+   * for them all, their tests run side by side, and they are saved in one transaction. Answers save()'s answer for
+   * each, in order (draftedByKey's kept ones `unchanged`).
    */
   async function saveAll(actor, appSlug, inputs, options, { fromTemplate = false } = {}) {
     const app = await apps.find(appSlug, options);
     apps.notAView(app, "have scripts");
     const tables = await registry.loadTables(options);
     const drafted = fromTemplate ? await draftedByKey(appScripts, app.id, options) : new Map();
-    const answers = [];
-    const saving = [];
-    for (const input of inputs) {
-      const checked = await checkedToSave({ checkScript, runTests }, input, tables, { createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key)) });
-      answers.push(checked.answer);
-      if (checked.content) saving.push(checked);
-    }
+    // Checked side by side: their tests share the pool, which runs as many as it has workers and queues the rest (D-35,
+    // amended 2026-12-18).
+    const checked = await Promise.all(inputs.map((input) => checkedToSave({ checkScript, runTests }, input, tables, {
+      createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key))
+    })));
+    const answers = checked.map(({ answer }) => answer);
+    const saving = checked.filter(({ content }) => content);
     if (!saving.length) return answers;
     const rows = await appScripts.withTransaction(options, async (txOptions) => {
       // The home first, as its delete takes it, before the fork or the draft locks the app (D-130's holdHome).
