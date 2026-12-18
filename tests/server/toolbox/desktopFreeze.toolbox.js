@@ -63,7 +63,13 @@ async function chromeIn(context, box, screen) {
   const chrome = spawn(box.chrome, args, { stdio: "ignore" });
   context.after(() => chrome.kill("SIGTERM"));
   for (const deadline = Date.now() + 60000; ;) {
-    const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${bridge.address().port}`, defaultViewport: null }).catch(() => null);
+    // Chrome names its remote control as it sees it, ws://127.0.0.1:9222/devtools/..., a port inside the sandbox; the
+    // path is reached here through the test's own port, as the computer's bridge reaches it (cdpBridge.js browserUrl).
+    const endpoint = await fetch(`http://127.0.0.1:${bridge.address().port}/json/version`)
+      .then((answer) => answer.json())
+      .then((version) => `ws://127.0.0.1:${bridge.address().port}${new URL(version.webSocketDebuggerUrl).pathname}`)
+      .catch(() => null);
+    const browser = endpoint && await puppeteer.connect({ browserWSEndpoint: endpoint, defaultViewport: null }).catch(() => null);
     if (browser) return browser;
     if (Date.now() > deadline || chrome.exitCode !== null) throw new Error("Chrome didn't start in the sandbox.");
     await pause(300);
