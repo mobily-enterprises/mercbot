@@ -26,7 +26,7 @@ test("a screen the save check refuses is a problem at its place in the app", asy
   const template = shopping();
   template.definition.home = "nowhere";
   assert.deepEqual(await templateProblems(template, scriptChecks), [
-    { where: "home", message: '"nowhere" must name one of the screens: list, run, kitchen, shop, items, item, shops, shop_page, units.' }
+    { where: "home", message: '"nowhere" must name one of the screens: list, run, kitchen, shop, items, item, shops, shop_page, units, setup.' }
   ]);
 });
 

@@ -3,7 +3,7 @@ import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { pickedAnswer, scriptWrites } from "../../packages/apps/src/shared/listParts.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
-import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
+import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 
 // A screen's list picked from another query's script (`{ of, pick }`, the speed pass): the query it picks from runs the
 // script once for every list picked from its answer, so Shopping's Kitchen runs `kitchen` once for its three lists. The
@@ -12,24 +12,15 @@ import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/table
 
 const shopping = __testables.TEMPLATES.find((template) => template.key === "shopping_list");
 
-/** Shopping's tables (its own and the shared ones it uses), as a home has them. */
-function shoppingTables() {
-  const shared = catalogTablesUsed(shopping);
-  const own = [...[...shared].map((key) => CATALOG.get(key)), ...shopping.tables.filter((table) => !shared.has(table.key))];
-  return own.map((table) => ({
-    id: `t_${table.key}`,
-    key: table.key,
-    label: table.key,
-    obsolete: false,
-    fields: table.fields.map((field) => ({ id: `f_${table.key}_${field.key}`, key: field.key, label: field.key, type: field.type, options: { required: field.required, choices: field.choices, target: field.target && `t_${field.target}` }, obsolete: false }))
-  }));
-}
+/** Shopping's tables (its own and the shared ones it uses, with the fields it adds to them), as a home has them. */
+const shoppingTables = () => templateTables(shopping);
 const scripts = shopping.scripts.map((script) => ({ key: script.key, kind: script.kind, params: script.settings?.params || [], writes: scriptWrites(script.code) }));
 
-/** The save check's problems with Shopping's Kitchen given `data` in place of its own. */
+/** The save check's problems with Shopping's Kitchen given `data` in place of its kitchen script's queries. */
 function kitchenWith(data) {
   const definition = structuredClone(shopping.definition);
-  definition.screens.kitchen.data = data;
+  const { binned, used } = definition.screens.kitchen.data;
+  definition.screens.kitchen.data = { ...data, binned, used };
   return checkApp(definition, shoppingTables(), { scripts });
 }
 

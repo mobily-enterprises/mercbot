@@ -164,7 +164,8 @@ test("an app's design written out as a ready-made app's file", { timeout: 20_000
         }
       ]
     });
-    assert.deepEqual(template.tables, [{ key: "shopping_units", fields: [{ key: "short_name", type: "text", label: "Abbreviation" }] }]);
+    // The new field beside the fields the template already adds to the shared tables (D-308).
+    assert.deepEqual(template.tables, [{ key: "shopping_units", fields: [{ key: "short_name", type: "text", label: "Abbreviation" }] }, ...bundled("shopping_list").tables]);
     assert.deepEqual(template.uses, bundled("shopping_list").uses);
     const text = JSON.stringify(template);
     assert.deepEqual([Object.hasOwn(template, "sample"), Object.hasOwn(template, "sampleDay")], [false, false]);

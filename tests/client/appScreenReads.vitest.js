@@ -36,11 +36,11 @@ const KITCHEN = {
 };
 
 describe("a screen's reads as it opens", () => {
-  it("Kitchen runs its kitchen script once for its three lists", async () => {
+  it("Kitchen runs its kitchen script once for its three lists, beside Binned and Used up lately's own reads", async () => {
     const { asked, api } = server({ kitchen: { record: KITCHEN } });
     const runtime = runtimeOf(shopping.definition.screens.kitchen, api);
     await runtime.loadAll();
-    expect(asked).toEqual(["kitchen"]);
+    expect(asked.toSorted()).toEqual(["binned", "kitchen", "used"]);
     expect([runtime.data.things, runtime.data.first, runtime.data.more]).toEqual([KITCHEN.things, KITCHEN.first, []]);
     expect([...runtime.loading]).toEqual([]);
   });
@@ -50,7 +50,8 @@ describe("a screen's reads as it opens", () => {
     const { asked, api } = server({ buy: { record: { low, more: [{ text: "More is running low than this." }] } } });
     const runtime = runtimeOf(shopping.definition.screens.list, api);
     await runtime.loadAll();
-    expect(asked.toSorted()).toEqual(["buy", "got", "known", "old", "wants"]);
+    // Use first (due), the shop chips and Which shop?'s words (went, D-308) are the List's own reads too.
+    expect(asked.toSorted()).toEqual(["buy", "due", "got", "known", "old", "shops", "wants", "went"]);
     expect([runtime.data.low, runtime.data.more, runtime.data.picked]).toEqual([low, [{ text: "More is running low than this." }], null]);
   });
 
@@ -67,7 +68,7 @@ describe("a screen's reads as it opens", () => {
     const { asked, api } = server({ kitchen: Object.assign(new Error("down"), { status: 500 }) });
     const runtime = runtimeOf(shopping.definition.screens.kitchen, api);
     await runtime.loadAll();
-    expect(asked).toEqual(["kitchen"]);
+    expect(asked.toSorted()).toEqual(["binned", "kitchen", "used"]);
     expect([runtime.attention.things, runtime.attention.first, runtime.data.things, runtime.data.first]).toEqual(["failed", "failed", [], []]);
   });
 

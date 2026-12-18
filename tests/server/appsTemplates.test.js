@@ -238,7 +238,7 @@ test("the courses brief their bot, and the most-used templates suggest questions
   assert.deepEqual(lessons.filter((screen) => !named("learn_to_program").suggestions[screen]), [], "every lesson of Make your own LLM has its questions");
   const firstScreens = Object.fromEntries(["shopping_list", "budget", "subscriptions", "crm", "helpdesk", "recipes", "chores", "workouts"].map((key) => [key, named(key).suggestions?.[named(key).home]]));
   assert.deepEqual(firstScreens, {
-    shopping_list: ["What's running low?", "Plan my shop run", "Add milk and eggs"],
+    shopping_list: ["What needs eating?", "What's running low?", "Plan my shop run", "Add milk and eggs"],
     budget: ["How much is left for groceries?", "Where did most of our money go this month?"],
     subscriptions: ["What's due this month?", "What do we spend a month in all?"],
     crm: ["Who should I follow up with this week?", "What's the pipeline worth?"],
@@ -262,7 +262,7 @@ test("Study tells a book waiting for its file from one whose file is being opene
 
 // Shopping is a whole shopping system (D-166) on Material 3's parts (D-167): a one-line add at the top of its list, the
 // list under headings with a checkbox to tick off (its undo puts it back) and a swipe to take off (with Undo), a tap on a
-// thing only opening its How many, what's running low from its to_buy tool with an Add on each, a shop run picked with
+// thing only opening its How many, what's running low from its to_buy tool, each ticked onto the list, a shop run picked with
 // chips and each shop's way round from its tools, and its Settings screens on the platform's Settings page (D-168), each
 // list opening its thing's page or dialog and adding from a FAB. Its bot's tools are the functions its screens run, so
 // the app and Pantry say the same. Its screens are the platform's layouts (D-170): Running low and Got today in the
@@ -275,21 +275,26 @@ const partsIn = (nodes) => (nodes || []).flatMap((node) => [node, ...partsIn(nod
 const partOf = (screen, found) => partsIn(screen.content).find(found);
 const steps = (list) => JSON.stringify(list || []);
 
+// The List as a home's use improved it (D-308): Use first above it, the shop you're in picked with chips, each thing's
+// shops in its row, a tick with no shop picked asking which, and a running-low thing ticked onto the list.
 test("Shopping's list is one line to add, a checklist with a box to tick, and what's running low", () => {
   const shopping = shoppingTemplate();
   const { definition } = shopping;
   assert.deepEqual(shopping.uses, ["shopping_shops", "shopping_units", "shopping_items", "shopping_item_shops", "shopping_wants", "shopping_purchases", "list_items"]);
   const list = definition.screens[definition.home];
-  const [add, bringIn, wants] = list.content;
+  const [due, add, shop, bringIn, wants] = list.content;
+  assert.deepEqual([due.type, due.tone, due.showIf, list.data.due], ["notice", "warning", "=size(data.due) > 0", { script: "due_first" }]);
   assert.deepEqual([add.type, add.onEnter[0].runScript, add.suggest], ["input", { script: "add", input: { text: "=input.value" } }, "=data.known"]);
+  assert.deepEqual([shop.type, shop.showIf, partOf(shop, (part) => part.type === "chips").selected], ["row", "=size(data.shops) > 0", "=state.shop == row.id"]);
   assert.deepEqual([bringIn.label, bringIn.showIf, bringIn.do[0].runScript.script], ["Bring in your old list", "=size(data.old) > 0", "import_old_list"]);
-  assert.deepEqual([wants.type, wants.groupBy, wants.title, wants.supporting], ["list", "=row.section", "=row.name", "=how_many(row.amount, row.unit)"]);
-  assert.deepEqual([wants.swipe.do[0].update.set, wants.swipe.undo[0].update.set], [{ removed: true }, { removed: false }]);
+  assert.deepEqual([wants.type, list.data.wants, wants.groupBy, wants.title, wants.supporting], ["list", { script: "list_rows" }, "=row.section", "=row.name", '=[how_many(row.amount, row.unit), row.shops].filter(s, s != "").join(" · ")']);
+  assert.deepEqual([wants.swipe.do[0].runScript, wants.swipe.undo[0].runScript], [{ script: "take_off", input: { id: "=row.id" } }, { script: "keep_on_list", input: { id: "=row.id" } }]);
+  assert.deepEqual(wants.leading.checkbox.do[1].if, { when: '=state.shop == ""', then: [{ openDialog: "where" }], else: [{ runScript: { script: "bought", input: { id: "=row.id", shop: "=state.shop" } } }] }, "a tick with no shop picked asks which");
   assert.equal(wants.empty, "Nothing to buy. Type what you need above.");
   const low = partOf(list, (part) => part.rows === "=data.low");
   // Running low and whether there's more come from one run of to_buy, which the screen picks them from by name.
   assert.deepEqual([list.data.buy, list.data.low, list.data.more], [{ script: "to_buy", input: { only: "screen" } }, { of: "buy", pick: "low" }, { of: "buy", pick: "more" }]);
-  assert.deepEqual([low.type, low.trailing.button], ["list", { label: "Add", do: [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }], undo: [{ runScript: { script: "take_off", input: { item: "=row.item" } } }] }]);
+  assert.deepEqual([low.type, low.leading.checkbox.do, low.leading.checkbox.undo], ["list", [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }], [{ runScript: { script: "take_off", input: { item: "=row.item" } } }]]);
 });
 
 // What a tick, its Undo and a tap do is appsShopping.integration's, driven on the screens; here, what a person sees of them.
@@ -308,7 +313,7 @@ test("nowhere in Shopping does a tap on a thing buy it: buying is the checkbox's
 test("Shopping's shop run picks shops with chips, and a shop's way round is ticked off as you go", () => {
   const { definition, scripts } = shoppingTemplate();
   const tools = Object.fromEntries(scripts.filter((script) => script.settings.tool).map((script) => [script.key, [script.kind, script.settings.tool.input, Boolean(script.settings.tool.writes)]]));
-  assert.deepEqual(tools, { to_buy: ["source", {}, false], shop_run: ["source", { shops: "list" }, false], shop_route: ["source", { shop: "string" }, false], add: ["action", { text: "string" }, true], kitchen: ["source", {}, false] });
+  assert.deepEqual(tools, { to_buy: ["source", {}, false], shop_run: ["source", { shops: "list" }, false], shop_route: ["source", { shop: "string" }, false], add: ["action", { text: "string" }, true], kitchen: ["source", {}, false], due_first: ["source", {}, false], unset: ["source", {}, false] });
   // The run's and the way round's rows, a way round's open and its ticks are appsShopping.integration's, driven on the screens.
   const { run, shop } = definition.screens;
   assert.equal(partOf(run, (part) => part.type === "chips").rows, "=data.shops");
@@ -317,8 +322,8 @@ test("Shopping's shop run picks shops with chips, and a shop's way round is tick
   assert.deepEqual([route.groupBy, shop.title, shop.parent], ["=row.area", "=data.shop.name", "run"]);
   assert.equal(route.leading.checkbox.checked, '=row.why == "Got today"', "what's got here stays on the way round, ticked");
   const settings = definition.navigation.items.filter((item) => item.settings).map((item) => item.screen);
-  assert.deepEqual(settings, ["items", "shops", "units"]);
-  for (const key of ["to_buy", "shop_run", "shop_route"]) assert.match(definition.brief, new RegExp(`\\b${key}\\b`, "u"), `the brief names ${key}`);
+  assert.deepEqual(settings, ["items", "shops", "units", "setup"]);
+  for (const key of ["to_buy", "shop_run", "shop_route", "due_first"]) assert.match(definition.brief, new RegExp(`\\b${key}\\b`, "u"), `the brief names ${key}`);
 });
 
 test("Shopping's Settings: a shop adds from a FAB's dialog, and each item and shop page shows its record, its edit in a dialog", () => {
@@ -333,9 +338,10 @@ test("Shopping's Settings: a shop adds from a FAB's dialog, and each item and sh
     assert.deepEqual([running[key].title, running[key].parent], [`=data.${record}.name`, key === "item" ? "items" : "shops"], `${key}: its name in the bar, and the platform's Up`);
     assert.equal(running[key].content.filter((part) => part.type === "form").length, 0, `${key}: shows its record; its edit is in a dialog`);
   }
-  assert.equal(partOf(screens.item, (part) => part.rows === "=data.places").title, "=row.shop");
-  const editPlace = partOf(screens.item, (part) => part.key === "edit_place").content[0];
-  assert.deepEqual(editPlace.buttons.map((button) => [button.label, button.confirm ?? null]), [["Save", null], ["Remove", "Remove this from where to buy it?"]]);
+  assert.equal(partOf(screens.item, (part) => part.rows === "=data.shopping_item_shops_shown").title, "=row.shop");
+  // A shop comes off an item's Where to buy it from its edit dialog, saying Removed. with Undo (D-232, D-308).
+  const editPlace = partOf(screens.item, (part) => part.key === "edit_shopping_item_shops").content[0];
+  assert.deepEqual(editPlace.buttons.map((button) => [button.label, button.confirm ?? null]), [["Save", null], ["Remove", null]]);
 });
 
 test("Shopping's every swipe can be undone, and a Remove asks first unless Undo follows it", () => {
@@ -344,13 +350,13 @@ test("Shopping's every swipe can be undone, and a Remove asks first unless Undo 
   for (const part of parts.filter((node) => node.swipe)) assert.ok(part.swipe.undo?.length, `${part.rows}'s swipe has an Undo`);
   const forms = parts.filter((node) => node.type === "dialog").flatMap((dialog) => dialog.content).filter((node) => node.type === "form");
   const removing = [...forms.flatMap((form) => form.buttons), ...parts.filter((node) => node.type === "button")].filter((button) => steps(button.do).includes("markObsolete"));
-  assert.deepEqual(removing.map((button) => [button.label, button.confirm]), [
-    ["Remove", "Remove this from where to buy it?"],
-    ["Remove", "Remove this from where to buy it?"],
-    ["Remove", undefined],
-    ["Remove", undefined],
-    ["Remove", undefined]
-  ], "where to buy it asks first; a unit's, an item's and a shop's Remove say Removed. with Undo (D-232)");
+  assert.deepEqual(removing.map((button) => [button.label, button.confirm, steps(button.do).includes("Removed.")]), [
+    ["Remove", undefined, true],
+    ["Remove", undefined, true],
+    ["Remove", undefined, true],
+    ["Remove", undefined, true],
+    ["Remove", undefined, true]
+  ], "an item's shop, a shop's item, a unit, an item and a shop each say Removed. with Undo (D-232, D-308)");
 });
 
 test("Shopping's shops are picked by a chip that adds or takes a shop off the run", () => {
@@ -373,7 +379,7 @@ test("Shopping says how many with its unit, plural after more than one", () => {
   const running = partOf(definition.screens.list, (part) => part.rows === "=data.low").supporting;
   const shown = (row) => evaluateFormula({ row: "map" }, running, { row }, functions);
   assert.deepEqual([shown({ amount: null, unit: "", when: "Runs out today" }), shown({ amount: 1, unit: "bag", when: "Runs out tomorrow" })], ["Runs out today", "Runs out tomorrow · get 1 bag"], "a script's empty amount stays empty");
-  const place = partOf(definition.screens.item, (part) => part.rows === "=data.places").supporting;
+  const place = partOf(definition.screens.item, (part) => part.type === "records" && part.from === "shopping_item_shops").supporting;
   const where = (row) => evaluateFormula({ row: { note: "string", area: "string", distance: "double" } }, place, { row });
   assert.deepEqual([where({ note: "Only non-organic", area: "Fridges at the back", distance: 70 }), where({ note: "", area: "At the tills", distance: 0 })], ["Only non-organic · Fridges at the back · 70 m to the tills", "At the tills"]);
 });
@@ -387,7 +393,7 @@ test("Shopping's Running low and Got today are the list's supporting pane", () =
   const inPane = partsIn(panes[0].content);
   for (const rows of ["=data.low", "=data.got", "=data.more"]) assert.ok(inPane.some((part) => part.rows === rows || part.showIf?.includes(rows.slice(1))), `${rows} in the pane`);
   assert.ok(inPane.some((part) => part.label === "Add them all"), "Add them all in the pane");
-  assert.deepEqual(list.content.filter((part) => part.type !== "supporting").map((part) => part.rows ?? part.key ?? part.label), ["Add to the list", "Bring in your old list", "=data.wants", "how_many"], "the screen's own content is the list");
+  assert.deepEqual(list.content.filter((part) => part.type !== "supporting").map((part) => part.rows ?? part.key ?? part.label ?? part.type), ["notice", "Add to the list", "row", "Bring in your old list", "=data.wants", "how_many", "where"], "the screen's own content is the list");
 });
 
 // Material 3's text field (D-170 amended): a label names the field; the example goes in its hint and the unit in its
@@ -414,13 +420,13 @@ test("Shopping's item and shop pages put Edit and Remove in the bar's actions, R
     assert.deepEqual([remove.label, remove.icon, remove.do[0], remove.do.at(-1)], ["Remove", "close", { markObsolete: { record: `=data.${record}` } }, { go: { screen: back } }], `${key}: Remove puts it away`);
     assert.deepEqual([remove.confirm, remove.do[1]], [undefined, { notify: "Removed." }], `${key}: Remove asks nothing and says so, with Undo (D-232)`);
     assert.deepEqual(screens[key].content.filter((part) => part.type === "row" && part.content.some((inner) => ["Edit", "Remove this item", "Remove this shop"].includes(inner.label))), [], `${key}: no Edit or Remove row`);
-    assert.deepEqual(partsIn(screens[key].content).filter((part) => part.type === "field").map((part) => part.label), key === "item" ? ["Unit", "Usually buy", "Notes", "Keeps once open", "Keeps unopened", "Open once bought"] : ["Order", "Notes"], `${key}: its record's fields are field parts`);
+    assert.deepEqual(partsIn(screens[key].content).filter((part) => part.type === "field").map((part) => part.label), key === "item" ? ["Unit", "Usually buy", "Notes", "Keeps once open", "Keeps unopened", "Open once bought", "Any shop"] : ["Order", "Notes"], `${key}: its record's fields are field parts`);
   }
 });
 
 test("Shopping's Settings screens each have their own icon", () => {
   const settings = shoppingTemplate().definition.navigation.items.filter((item) => item.settings);
-  assert.deepEqual(settings.map((item) => [item.screen, item.icon]), [["items", "box"], ["shops", "shop"], ["units", "tag"]]);
+  assert.deepEqual(settings.map((item) => [item.screen, item.icon]), [["items", "box"], ["shops", "shop"], ["units", "tag"], ["setup", "alert"]]);
 });
 
 test("Shopping's Shop run says what to do before a shop is picked, its hint above the chips", () => {
@@ -429,7 +435,7 @@ test("Shopping's Shop run says what to do before a shop is picked, its hint abov
   const hint = content.findIndex((part) => part.class === "hint");
   assert.ok(hint >= 0 && hint < chips, "the hint is above the chips");
   assert.equal(content[hint].showIf, undefined, "the hint always shows");
-  const ways = content.find((part) => part.rows === "=data.going");
+  const ways = content.find((part) => part.type === "records" && part.from === "shopping_shops");
   assert.deepEqual([ways.showIf, ways.empty], [undefined, "Pick the shops you're going to, and what to get at each shows here."]);
 });
 
@@ -964,8 +970,8 @@ test("a ready-made app's empty list that adds says how to add, or what fills it"
   }
   assert.deepEqual(silent, []);
   const empty = (key, screen, found) => everyPart(templateNamed(key).definition.screens[screen].content).find(found).empty;
-  assert.equal(empty("shopping_list", "shop", (part) => part.class === "route"), "Nothing to get here: add it to your List.");
-  assert.equal(empty("shopping_list", "run", (part) => part.class === "run"), "Nothing on the list to get there: add it to your List.");
+  assert.equal(empty("shopping_list", "shop", (part) => part.rows === "=data.route"), "Nothing to get here: add it to your List.");
+  assert.equal(empty("shopping_list", "run", (part) => part.rows === "=data.run"), "Nothing on the list to get there: add it to your List.");
   assert.equal(empty("staff", "person", (part) => part.type === "table"), "No private details yet: add them with Add private details.");
   assert.equal(empty("visitor_log", "here", (part) => part.type === "records" && part.from === "office_visits"), "Nobody's signed in right now: visitors sign in on the Sign-in page.");
 });

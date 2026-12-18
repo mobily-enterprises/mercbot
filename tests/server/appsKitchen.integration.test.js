@@ -17,7 +17,7 @@ const screens = __testables.TEMPLATES.find((template) => template.key === "shopp
 const placeOf = (screen, found) => `content/${screens[screen].content.findIndex(found)}`;
 const THINGS = placeOf("kitchen", (part) => part.rows === "=data.things");
 const ADD = placeOf("list", (part) => part.type === "input");
-const WANTS = placeOf("list", (part) => part.rows === "=data.wants");
+const WHERE = placeOf("list", (part) => part.key === "where");
 
 // One home, its app installed and published once, and its steps in order, each its own test: each step goes on from the
 // kitchen the one before left, as a person's would.
@@ -53,7 +53,9 @@ describe("the Kitchen, from the update that starts it to Pantry's answer", () =>
     ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
   });
 
-  test("an update takes what was bought before the Kitchen as used up, once", async () => {
+  // Its own timeout (JSKIT's rule for a test that needs more than its 10 s): two updates, each saving Shopping's 22 scripts
+  // after running their tests (D-308), 10.3 s alone (2026-12-18), so about three times that.
+  test("an update takes what was bought before the Kitchen as used up, once", { timeout: 30_000 }, async () => {
     const old = [await make("shopping_purchases", { item: milk.id, amount: 1, bought_on: daysFrom(-30) }), await make("shopping_purchases", { item: bread.id, amount: 1, bought_on: daysFrom(-3) })];
     assert.equal((await things()).length, 2, "in the kitchen before the update");
     // An app from the template before the Kitchen came: it hasn't run the Kitchen's upgrade.
@@ -68,7 +70,8 @@ describe("the Kitchen, from the update that starts it to Pantry's answer", () =>
   test("ticking a thing bought on the list puts it in the kitchen at once", async () => {
     await press("list", `${ADD}/onEnter`, { typed: "2 milk" });
     const [want] = (await query("list", "wants")).records;
-    assert.deepEqual((await press("list", `${WANTS}/leading/checkbox/do`, { row: want.id })).effects, [{ notify: "Got Milk." }]);
+    // This home has no shops: its tick asks Which shop?, whose Save keeps it at none (D-308).
+    assert.deepEqual((await press("list", `${WHERE}/content/2/do`, { state: { picked: want.id, where: "" } })).effects, [{ notify: "Got Milk." }, { closeDialog: "where" }]);
     assert.deepEqual((await things()).map(({ id, ...thing }) => thing), [{ item: "Milk", item_id: milk.id, state: "Unopened", used: 0, left: 10, life: "10 days left", detail: "bought today" }]);
   });
 
@@ -83,9 +86,10 @@ describe("the Kitchen, from the update that starts it to Pantry's answer", () =>
 
   test("Used up takes it out of the kitchen, and its Undo puts it back", async () => {
     const [thing] = await things();
-    assert.deepEqual((await press("kitchen", `${THINGS}/swipe/do`, { row: thing })).effects, [{ notify: "Milk marked used up" }]);
+    // Used up is the row's tick (D-308).
+    assert.deepEqual((await press("kitchen", `${THINGS}/leading/checkbox/do`, { row: thing })).effects, [{ notify: "Milk used up." }]);
     assert.deepEqual(await things(), []);
-    await press("kitchen", `${THINGS}/swipe/undo`, { row: thing });
+    await press("kitchen", `${THINGS}/leading/checkbox/undo`, { row: thing });
     assert.deepEqual((await things()).map((row) => row.id), [thing.id]);
   });
 

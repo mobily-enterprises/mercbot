@@ -435,9 +435,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   names are looked for as a read's params, never written into its where, as in `import_old_list` and Meal planner's
   `add_to_list`). Its scripts read the home's day from `today()` (scripts.md). Its screens
   are Material 3's parts (D-167), one purpose each: the list is a quick-add box, the wants as a `list` under section
-  headings, a leading checkbox ticking (`bought`) and its undo putting back (`put_back`), a tap opening How many (a
-  dialog over `state.picked`, never a purchase) and a swipe (`removed`, Undo); Running low from `to_buy` with a
-  trailing Add (`add`), leaving out what's overdue by more than twice its usual gap between purchases (how long what was last bought
+  headings (`list_rows`, each row with its item's shops ranked "①Coles · ②Corner shop", or "Any shop"), a leading
+  checkbox ticking (`bought`, at the shop picked with the List's chips, else asking Which shop?, D-308) and its undo
+  putting back (`put_back`), a tap opening How many (a dialog over `state.picked`, never a purchase) and a swipe
+  (`take_off` by the row's id, its Undo `keep_on_list`); Running low from `to_buy`, each ticked onto the list (`add`,
+  unticked `take_off`), leaving out what's overdue by more than twice its usual gap between purchases (how long what was last bought
   lasts, not one unit of it; taken as stopped); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
   lists Walk round for each shop picked (`id in state.chosen.split(",")`) above the run grouped by "At <shop>"; a
   shop's way round (`shop`, title the shop's name, parent `run`) is `shop_route`'s rows as a checklist, each ticked into
@@ -465,12 +467,28 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   lately), so what it bought today shows there however much older stock of it is in the kitchen, with no line saying
   there's more (a person rarely keeps over 300 of one thing). The
   Kitchen screen (a main one) groups them Open then Unopened, each with its life ring
-  (screens.md), Opened (`opened`, on unopened things) and Used up (`used_up`, a swipe or its button), each with Undo
-  (`not_opened`, `put_in_kitchen`), and a Use first pane (the three with 3 days left or fewer, the soonest first); Pantry reads the
+  (screens.md) in Use first and on an item's page, its words on the Kitchen's own rows (D-308), Opened (`opened`, on
+  unopened things), Used up (`used_up`, the row's tick) and Binned (`binned`, a swipe), each with Undo (`not_opened`,
+  `put_in_kitchen`), and a Use first pane (the three with 3 days left or fewer, the soonest first), then Binned lately
+  and Used up lately (the last 5 by `used_on`, each with Put back, `put_in_kitchen`, and its Undo); Pantry reads the
   same script as its `kitchen()` tool. Its sample keeps each thing's last purchase in the kitchen and its earlier ones
   used up, as a home's are after the upgrade, and its Milk (5 days open, 10 unopened), Yoghurt (3, 14), Bananas (7,
   open once bought) and Bread (4 open) have their lives, so the Kitchen shows its rings and Use first at install (D-171
   amended 2026-12-12).
+  **As a home's use improved it (D-308, 2026-12-18):** the template is the Shopping app one home used and improved
+  through its Builder, as `appAsTemplate` writes it, with Mercbot's own fixes since that home installed it kept. It adds
+  `shopping_items.any_shop` (Any shop: a run puts the thing at its first shop; `list_rows` says "Any shop") and
+  `shopping_purchases.ended` (How it went: Used up or Binned) and `used_on` (Out of the kitchen on: the day it was used
+  up or binned), each added empty by the update (no upgrade: empty reads as not sold anywhere and, for what left the
+  kitchen before, nothing to say); `bought` keeps a purchase at the shop given (an id or a name), else the item's usual
+  shop (its place with the lowest preference, among equals the earliest in the home's order), else none, and
+  `where_went` says which in the Which shop? dialog; `due_first` (a source and Pantry's tool) says in one line what is
+  past its day, on its last day or one day from it, read as the Kitchen reads it (the 100 longest there and, past them,
+  the 100 opened and bought most lately), shown at the top of the List as a warning `notice`; the jobs
+  `due_first_daily` (every day at 07:30) and `running_low_weekly` (Mondays at 07:30, reading only the list's wants still
+  to get) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), once its notices are
+  switched on (its `needs`); `unset` lists, on the To set up screen (Settings), items with no shop, with no keeping days,
+  places with no aisle and items with no section; an item's and a shop's places come off with Remove and Undo (D-232).
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
   meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
   today, unticking to its own `put_back`.
@@ -690,6 +708,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsCalendarTemplate.integration.test.js`
 - `tests/server/appsCalendarToday.integration.test.js`
 - `tests/server/appsShopping.integration.test.js`
+- `tests/server/appsShoppingImproved.test.js` (Shopping as a home's use improved it, D-308)
 - `tests/server/toolbox/appsLearnToProgram.toolbox.js`
 - `tests/server/toolbox/appsLlmCourse.toolbox.js`
 - `tests/server/learnToProgramStates.test.js` (Learn to program's background work when it fails: never waiting for ever)

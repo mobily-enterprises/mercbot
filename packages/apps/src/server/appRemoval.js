@@ -2,6 +2,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { tellAppsChanged } from "./appsNews.js";
 import { homeIdOf } from "./callOptions.js";
 import { RegistryError } from "./registry.js";
+import { createHomeZone } from "./homeZone.js";
 import { jobsRestarter } from "./scripts.js";
 import { freeName } from "./views.js";
 
@@ -21,10 +22,11 @@ const notFound = (key) => new RegistryError(404, `No removed app "${key}".`, { c
  * @param {import("@jskit-ai/resource-runtime/server/types").SystemContext} dependencies.systemContext AppsFeature's
  * @param {{ chats: { putAwayAppChats: Function, bringBackAppChats: Function } }} dependencies.records mercbot.bots.records
  * @param {import("./types.js").AppStore} dependencies.apps
+ * @param {{ zoneOf: Function }} [dependencies.homeZone] the home's time zone, which a job on it is timed in (D-308)
  */
-export function createAppRemoval({ resources, systemContext, records, apps }) {
+export function createAppRemoval({ resources, systemContext, records, apps, homeZone = createHomeZone({ resources }) }) {
   const { apps: appRows, appJobs, appScripts, auditEvents } = resources;
-  const startAgain = jobsRestarter(appScripts);
+  const startAgain = jobsRestarter(appScripts, homeZone);
   const audit = (entry, txOptions) => auditEvents.create(entry, { ...txOptions, returning: "none" });
 
   /**

@@ -1,7 +1,7 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { remembered } from "./operationMemo.js";
 import { newId } from "./registry.js";
-import { nextSlot } from "./scriptSchedule.js";
+import { nextSlotOf } from "./scriptSchedule.js";
 
 // Scripts belong to an app's draft (D-139). A script saved goes to the draft (a row with `draft`), which the draft's
 // preview runs in place of the live one; taking a script away in the draft leaves a `removed` row there. Publishing
@@ -21,10 +21,10 @@ export function asDrafted(rows) {
 
 /**
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle> & {
- *   holdHome: (txOptions: object) => Promise<unknown> }} handles the apps feature's: appScripts, apps and appVersions, and
- *   createApps' holdHome
+ *   holdHome: (txOptions: object) => Promise<unknown>, homeZone: { zoneOf: Function } }} handles the apps feature's:
+ *   appScripts, apps and appVersions, createApps' holdHome, and the home's time zone, which a job on it runs in (D-308)
  */
-export function createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome }) {
+export function createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome, homeZone }) {
   /**
    * The app's draft, in the caller's transaction (a script saved goes to it): the one it has, or a new one copying its
    * live version (an empty app when it has none). The home is held before the app is locked (holdHome, D-130), as its
@@ -96,12 +96,14 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions, hol
     const horizon = scripts.some(({ key, content }) => watchingAnew(key, content)) ? await appScripts.changeHorizon(txOptions) : null;
     const patches = [];
     const made = [];
+    // A job on the home's time zone is timed in it (D-308).
+    const homeZoneOf = () => homeZone.zoneOf(txOptions);
     for (const { key, content, id = null } of scripts) {
       const before = live.get(key);
       const watching = job(content) && content.settings?.watch;
       const fields = {
         ...content,
-        nextRunAt: job(content) && content.settings?.every ? nextSlot(content.settings).toISOString() : null,
+        nextRunAt: job(content) && content.settings?.every ? (await nextSlotOf(content.settings, homeZoneOf)).toISOString() : null,
         cursor: watching ? (watchingAnew(key, content) ? horizon : before.cursor) : null,
         // A draft's version is the one it was saved as; a restored script's, the live one's next.
         version: content.version ?? (before ? before.version + 1 : 1)

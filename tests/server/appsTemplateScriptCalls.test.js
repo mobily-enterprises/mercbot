@@ -441,12 +441,15 @@ test("Shopping's and Meal planner's buttons read the same for a few items and pu
   for (const [app, script, input, reads] of [
     ["shopping_list", "add", { text: "2 milk" }, 3],
     ["shopping_list", "add", { text: "mangoes" }, 2],
-    ["shopping_list", "bought", { id: "1" }, 3],
-    // Ticked on a shop's way round: the item, then whether it was got there today already.
-    ["shopping_list", "bought", { item: "1", shop: "1" }, 2],
+    // Ticked on the List with no shop picked: the want, its item, the shops and the item's places, for its usual shop (D-308).
+    ["shopping_list", "bought", { id: "1" }, 4],
+    // Ticked on a shop's way round: the item, the shops (a shop is given by its id or its name), then whether it was got
+    // there today already.
+    ["shopping_list", "bought", { item: "1", shop: "1" }, 3],
     ["shopping_list", "import_old_list", {}, 3],
     ["shopping_list", "opened", { id: "1" }, 1],
-    ["shopping_list", "used_up", { id: "1" }, 1],
+    // The purchase, then its item, to name it in the notice.
+    ["shopping_list", "used_up", { id: "1" }, 2],
     ["meal_planner", "add_to_list", { text: "2 milk" }, 3],
     ["meal_planner", "bought", { id: "1" }, 1]
   ]) {

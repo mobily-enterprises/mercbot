@@ -61,7 +61,9 @@ everything they read or write goes through the data gate, audited as the script.
   "“<summary>” refused this save."), `{ set }` fills fields; a failing rule stops the save; rules only read; a save in a transaction runs its rules in it, seeing what
   the transaction wrote, D-200), `function` (settings `{ params }`; pure
   and synchronous; formulas call it by key on the server and in the browser, never in filters),
-  `job` (settings `{ every, at, day, days, dayOfMonth, timeZone }`, `every` 15min, hour, day, week or month
+  `job` (settings `{ every, at, day, days, dayOfMonth, timeZone }`, `timeZone` a zone such as Europe/Rome or `"home"`, the
+  home's own as it is when its next slot is worked out (published, run, switched on, brought back: `nextSlotOf`, D-308),
+  so a ready-made app's morning job runs at its hour wherever the home is; `every` 15min, hour, day, week or month
   (`scriptSchedule.js`, described in words by `shared/schedules.js` `jobSchedule`; an hourly job runs at `at`'s
   minutes on the local clock, so a zone half an hour off UTC runs its :00 job at its own :00), or `{ watch: { table, on, condition } }`,
   given up to 100 changes a run with how many more; claimed
@@ -251,6 +253,7 @@ everything they read or write goes through the data gate, audited as the script.
   amended 2026-12-12)
 - `tests/server/scriptPoolClose.test.js`
 - `tests/server/appsScripts.integration.test.js`
+- `tests/server/appsJobHomeZone.integration.test.js` (a job on the home's time zone, D-308)
 - `tests/server/appsScriptDrafts.integration.test.js`
 - `tests/server/appsWholeRuns.integration.test.js`
 - `tests/server/appsWhoActed.integration.test.js`

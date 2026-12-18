@@ -114,7 +114,7 @@ export function createAppsRuntime({
   // gate, past the write-through they are, but in the home's time zone as every other call: a formula they work out (a
   // roll-up's filter on today()) reads the home's day.
   const layerGate = zoned(rawGate, ZONED);
-  const apps = createApps({ resources, records, registry, anyapi, practices, notices, homes });
+  const apps = createApps({ resources, records, registry, anyapi, practices, notices, homes, homeZone });
   const icons = createAppIcon({ resources, apps, files: () => recordFiles });
   // Every app's bot to talk to (D-147): who it is, each person's chat with it, and what its turn is told of the app.
   const appBots = createAppBots({ resources, records, registry, apps, systemContext });
@@ -152,7 +152,7 @@ export function createAppsRuntime({
   const appTests = createAppTests({ apps, trial, gate, practices });
   const views = createViews({ resources, records, systemContext, registry, apps, runtime });
   // Removing an app and bringing it back (D-149), as views are retired.
-  const appRemoval = createAppRemoval({ resources, systemContext, records, apps });
+  const appRemoval = createAppRemoval({ resources, systemContext, records, apps, homeZone });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
   // The home's layers as bots reach them (D-255): the linked calendars and address books, and a calendar linked from a chat.

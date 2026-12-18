@@ -17,6 +17,7 @@ import { internalOnly } from "./appConnectedAccess.js";
 import { RegistryError, frozen, holdHomeOf, keepLayerField, keepOwnerField, newId } from "./registry.js";
 import { pageBefore } from "./validate.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
+import { createHomeZone } from "./homeZone.js";
 import { versionGuide } from "./appBots.js";
 import { createBuilderOf } from "./appBuilder.js";
 
@@ -243,11 +244,12 @@ function usedWithScreens({ app, slug, version, definition, changes, widened }) {
  * @param {import("./types.js").Practices} dependencies.practices drafts' practice copies (D-71), cleared on publishing
  * @param {{ lock: (homeId: string, options: object) => Promise<{ id: string } | null> }} dependencies.homes JSKIT's
  *   workspaces repository, whose row lock holds a home's row
+ * @param {{ zoneOf: Function }} [dependencies.homeZone] the home's time zone, which a job on it is timed in (D-308)
  */
-export function createApps({ resources, records, registry, anyapi, practices, notices, homes }) {
+export function createApps({ resources, records, registry, anyapi, practices, notices, homes, homeZone = createHomeZone({ resources }) }) {
   const { apps: appRows, appVersions, appScripts, appSettings, appThemes, appFields, appTables, auditEvents, appJobs } = resources;
   const holdHome = holdHomeOf(homes);
-  const scriptDrafts = createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome });
+  const scriptDrafts = createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome, homeZone });
   const templateApps = templateAppsOf(appRows);
   const fork = forkOf(appRows);
   const nextNumber = nextNumberOf(appVersions);

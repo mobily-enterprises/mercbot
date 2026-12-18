@@ -39,14 +39,15 @@ const LIST_HOW_MANY = contentAt("shopping_list", "list", (part) => part.key === 
 const LIST_LOW = contentAt("shopping_list", "list", (part) => part.rows === "=data.low");
 const LIST_GOT = contentAt("shopping_list", "list", (part) => part.rows === "=data.got");
 const LIST_BRING = contentAt("shopping_list", "list", (part) => part.label === "Bring in your old list");
-const RUN_WAYS = contentAt("shopping_list", "run", (part) => part.rows === "=data.going");
+const LIST_WHERE = contentAt("shopping_list", "list", (part) => part.key === "where");
+const RUN_WAYS = contentAt("shopping_list", "run", (part) => part.rows === "=data.shopping_shops_shown");
 const ROUTE = contentAt("shopping_list", "shop", (part) => part.rows === "=data.route");
 const ITEMS_LIST = contentAt("shopping_list", "items", (part) => part.type === "list");
 const ITEMS_FAB = contentAt("shopping_list", "items", (part) => part.type === "fab");
 const ITEMS_ADD = contentAt("shopping_list", "items", (part) => part.key === "add_shopping_items");
-const ITEM_PLACES = contentAt("shopping_list", "item", (part) => part.rows === "=data.places");
+const ITEM_PLACES = contentAt("shopping_list", "item", (part) => part.rows === "=data.shopping_item_shops_shown");
 const ITEM_ADD_PLACE = contentAt("shopping_list", "item", (part) => part.key === "add_place");
-const ITEM_EDIT_PLACE = contentAt("shopping_list", "item", (part) => part.key === "edit_place");
+const ITEM_EDIT_PLACE = contentAt("shopping_list", "item", (part) => part.key === "edit_shopping_item_shops");
 const ITEM_BAR = contentAt("shopping_list", "item", (part) => part.type === "actions");
 const SHOPS_LIST = contentAt("shopping_list", "shops", (part) => part.type === "list");
 const SHOP_BAR = contentAt("shopping_list", "shop_page", (part) => part.type === "actions");
@@ -69,7 +70,9 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
   const press = (screen, path, extra = {}) => runtime.action(ctx, { slug, version: "live", screen, path, ...extra });
   const typed = (text) => press("list", `${LIST_ADD}/onEnter`, { typed: text });
   const query = (screen, name, extra = {}) => runtime.query(ctx, { slug, version: "live", screen, query: name, ...extra });
-  const wants = async () => (await query("list", "wants")).records.map((row) => [row.name, row.amount, row.unit ?? null]);
+  // The List's rows (list_rows, D-308) say no amount as 0 and no unit as "": here both as none.
+  const wants = async () => (await query("list", "wants")).records.map((row) => [row.name, row.amount || null, row.unit || null]);
+  const wantRow = async (name) => (await query("list", "wants")).records.find((row) => row.name === name);
   const purchases = async (of) => (await gate.read(ctx, "shopping_purchases", { sort: [{ field: ids["shopping_purchases.bought_on"], desc: true }], page: { size: 100 } })).records.filter((record) => record[ids["shopping_purchases.item"]]?.id === of.id);
 
   before(async () => {
@@ -117,8 +120,8 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
   });
 
   test("a tap on a thing opens its How many, buying nothing, and Save there changes how many", async () => {
-    const rice = (await query("list", "wants")).records.find((row) => row.name === "Rice");
-    assert.deepEqual((await press("list", `${LIST_WANTS}/onOpen`, { row: rice.id })).effects, [{ set: { state: "picked", value: rice.id } }, { openDialog: "how_many" }]);
+    const rice = await wantRow("Rice");
+    assert.deepEqual((await press("list", `${LIST_WANTS}/onOpen`, { row: rice })).effects, [{ set: { state: "picked", value: rice.id } }, { openDialog: "how_many" }]);
     assert.deepEqual(await wants(), [["Milk", 2, "carton"], ["Fish", null, null], ["Batteries", null, null], ["Rice", 3, null]], "still on the list, unticked");
     assert.equal((await gate.read(ctx, "shopping_purchases", {})).total, 5, "no purchase kept");
     const save = await press("list", `${LIST_HOW_MANY}/content/0/buttons/0/do`, { values: { amount: 5 }, state: { picked: rice.id } });
@@ -127,20 +130,31 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
   });
 
   test("a swipe takes a thing off the list, and Undo puts it back", async () => {
-    const rice = (await query("list", "wants")).records.find((row) => row.name === "Rice");
-    assert.deepEqual((await press("list", `${LIST_WANTS}/swipe/do`, { row: rice.id })).effects, [], "the swipe's own snackbar says it, with Undo");
+    const rice = await wantRow("Rice");
+    assert.deepEqual((await press("list", `${LIST_WANTS}/swipe/do`, { row: rice })).effects, [{ notify: "Taken off the list: Rice." }], "with Undo in its snackbar");
     assert.equal((await wants()).some(([name]) => name === "Rice"), false);
-    await press("list", `${LIST_WANTS}/swipe/undo`, { row: rice.id });
+    await press("list", `${LIST_WANTS}/swipe/undo`, { row: rice });
     assert.equal((await wants()).some(([name]) => name === "Rice"), true);
-    await press("list", `${LIST_WANTS}/swipe/do`, { row: rice.id });
+    await press("list", `${LIST_WANTS}/swipe/do`, { row: rice });
   });
 
-  const tickBatteries = async () => {
-    const row = (await query("list", "wants")).records.find((record) => record.name === "Batteries");
-    return press("list", `${LIST_WANTS}/leading/checkbox/do`, { row: row.id });
-  };
-  test("a checkbox ticks a thing off as bought today, keeping its purchase at the one shop that sells it", async () => {
-    assert.deepEqual((await tickBatteries()).effects, [{ notify: "Got Batteries." }]);
+  // Ticked with the shop it's got at picked above the list (D-308).
+  const tickBatteries = async () => press("list", `${LIST_WANTS}/leading/checkbox/do`, { row: await wantRow("Batteries"), state: { shop: coles.id } });
+  test("a tick with no shop picked asks Which shop?, saying where it goes, and Save keeps it at the thing's usual shop", async () => {
+    const row = await wantRow("Batteries");
+    assert.deepEqual((await press("list", `${LIST_WANTS}/leading/checkbox/do`, { row, state: { shop: "" } })).effects, [{ set: { state: "picked", value: row.id } }, { openDialog: "where" }]);
+    assert.deepEqual(await purchases(batteries), [], "nothing bought until Save");
+    assert.equal((await query("list", "went", { state: { picked: row.id } })).record.sentence, "You're not set in a shop, so Batteries goes in at Coles — where you usually buy it.");
+    assert.deepEqual((await press("list", `${LIST_WHERE}/content/2/do`, { state: { picked: row.id, where: "" } })).effects, [{ notify: "Got Batteries." }, { closeDialog: "where" }]);
+    const [bought] = await purchases(batteries);
+    assert.deepEqual([bought[ids["shopping_purchases.shop"]]?.id, bought[ids["shopping_purchases.bought_on"]]], [coles.id, TODAY]);
+    const got = (await query("list", "got")).records.find((record) => record.name === "Batteries");
+    await press("list", `${LIST_GOT}/leading/checkbox/undo`, { row: got.id });
+    assert.deepEqual(await purchases(batteries), [], "put back, for the next test");
+  });
+
+  test("a checkbox ticks a thing off as bought today, at the shop picked above the list", async () => {
+    assert.deepEqual((await tickBatteries()).effects.at(-1), { notify: "Got Batteries." });
     const [bought] = await purchases(batteries);
     assert.deepEqual([bought[ids["shopping_purchases.shop"]]?.id, bought[ids["shopping_purchases.amount"]], bought[ids["shopping_purchases.bought_on"]]], [coles.id, 1, TODAY]);
     assert.deepEqual((await query("list", "got")).records.map((record) => record.name), ["Batteries"], "got today");
@@ -148,10 +162,10 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
 
   test("a tick's Undo on the list puts the thing back on it and its purchase away", async () => {
     const row = (await query("list", "got")).records.find((record) => record.name === "Batteries");
-    assert.deepEqual((await press("list", `${LIST_WANTS}/leading/checkbox/undo`, { row: row.id })).effects, [{ notify: "Back on the list: Batteries." }]);
+    assert.deepEqual((await press("list", `${LIST_WANTS}/leading/checkbox/undo`, { row })).effects, [{ notify: "Back on the list: Batteries." }]);
     assert.deepEqual([(await query("list", "got")).records, await purchases(batteries)], [[], []]);
     assert.equal((await wants()).some(([name]) => name === "Batteries"), true);
-    assert.deepEqual((await tickBatteries()).effects, [{ notify: "Got Batteries." }], "ticked again, as the rest of the walk-through expects");
+    assert.deepEqual((await tickBatteries()).effects.at(-1), { notify: "Got Batteries." }, "ticked again, as the rest of the walk-through expects");
   });
 
   test("unticking a thing in Got today puts it back on the list and its purchase away", async () => {
@@ -159,7 +173,7 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
     assert.deepEqual((await press("list", `${LIST_GOT}/leading/checkbox/undo`, { row: got.id })).effects, [{ notify: "Back on the list: Batteries." }]);
     assert.deepEqual([(await query("list", "got")).records, await purchases(batteries)], [[], []]);
     assert.equal((await wants()).some(([name]) => name === "Batteries"), true);
-    assert.deepEqual((await tickBatteries()).effects, [{ notify: "Got Batteries." }], "ticked again, as the rest of the walk-through expects");
+    assert.deepEqual((await tickBatteries()).effects.at(-1), { notify: "Got Batteries." }, "ticked again, as the rest of the walk-through expects");
     assert.equal((await purchases(batteries)).length, 1);
   });
 
@@ -275,7 +289,7 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
   test("a running-low thing's Add puts it on the list with as many as last time", async () => {
     const [bananasRow] = (await query("list", "low")).records;
     assert.equal(bananasRow.item, "Bananas");
-    assert.deepEqual((await press("list", `${LIST_LOW}/trailing/button/do`, { row: bananasRow })).effects, [{ notify: "Added Bananas (1)." }]);
+    assert.deepEqual((await press("list", `${LIST_LOW}/leading/checkbox/do`, { row: bananasRow })).effects, [{ notify: "Added Bananas (1)." }]);
     assert.deepEqual((await wants()).find(([name]) => name === "Bananas"), ["Bananas", 1, null]);
     assert.deepEqual((await query("list", "low")).records, [], "on the list, it's not suggested");
   });
@@ -346,9 +360,10 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
     const places = async () => (await query("item", "places", { params: { id: oat.id } })).records.map((row) => [row.shop?.id, row.preference, row.note, row.area, row.distance]);
     assert.deepEqual(await places(), [[aldi.id, 1, "The barista one", "Fridges", 30]]);
     const [place] = (await query("item", "places", { params: { id: oat.id } })).records;
-    assert.deepEqual((await press("item", `${ITEM_PLACES}/onOpen`, { row: place.id, params: { id: oat.id } })).effects, [{ set: { state: "place", value: place.id } }, { openDialog: "edit_place" }]);
-    const removed = await press("item", `${ITEM_EDIT_PLACE}/content/0/buttons/1/do`, { params: { id: oat.id }, state: { place: place.id } });
-    assert.deepEqual([removed.effects, await places()], [[{ closeDialog: "edit_place" }, { notify: "Removed." }], []]);
+    assert.deepEqual((await press("item", `${ITEM_PLACES}/onOpen`, { row: place.id, params: { id: oat.id } })).effects, [{ set: { state: "shopping_item_shops_open", value: place.id } }, { openDialog: "edit_shopping_item_shops" }]);
+    // Remove, with Undo in its snackbar (D-232, D-308).
+    const removed = await press("item", `${ITEM_EDIT_PLACE}/content/0/buttons/1/do`, { params: { id: oat.id }, state: { shopping_item_shops_open: place.id } });
+    assert.deepEqual([removed.effects, await places()], [[{ closeDialog: "edit_shopping_item_shops" }, { notify: "Removed." }], []]);
   });
 
   test("a unit is added from the FAB's dialog, renamed and removed in its own", async () => {

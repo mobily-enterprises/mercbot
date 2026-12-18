@@ -13173,3 +13173,55 @@ Decided:
 Proved by `tests/server/appsListParts.test.js` (a swipe and a navigation item may show app icons, such as a bin and a
 plate) and `tests/client/appIcons.vitest.js` (a bin and a plate are icons a part may give, each drawn as its app icon;
 every icon the save check accepts is drawn).
+
+## D-308 — Shopping is the Shopping app a home improved through use (the owner, 2026-12-18)
+
+*Amends D-166 and D-171 (Shopping's screens and its Kitchen), D-162 (how an app from the old template moves on) and
+D-35's jobs (a job's time zone).*
+
+The owner: "I want the current shopping app in home X to become THE default app. It should replace the current shopping
+app. X's version is VASTLY improved." A home had used Shopping daily and improved it through its Builder, change by
+change, for weeks; its published version is now the template.
+
+Decided:
+- **The source is the app's published version, as `appAsTemplate` writes it (D-300).** An improvement of
+  `shopping_list` keeps its key, look, bot (Pantry), upgrades and name; nothing of the home's goes in (no records,
+  people, shop names or sample). Mercbot's own fixes made to the template since that home installed it (names looked for
+  as params, whole characters, a way-round tick once, the stopped things left out of the running-low reads, and the
+  rest) are kept in the scripts the home didn't change, and merged into those it did.
+- **What the home's use added:** each List row says the shops that sell it, ranked ("①Coles · ②Corner shop"), or
+  "Any shop" for a thing every shop sells (`any_shop`), which a shop run puts at the first shop it goes to; the shop
+  you're in is picked with chips above the list, and a tick with none asks Which shop?, saying where it goes by
+  default (the item's usual shop, else none: a purchase never records a shop it isn't known to come from); a warning
+  above the list says what needs eating today (`due_first`, also Pantry's tool); the Kitchen's rows are ticked when
+  used up and swiped when binned, how it went kept (`ended`: Used up or Binned) with the day (`used_on`), and Use first
+  is followed by Binned lately and Used up lately, each with Put back; an item's Bought says how each went; a To set up
+  screen in Settings lists items with no shop, no keeping days or no section, and shops' entries with no aisle; two
+  jobs tell the home's owners and admins what needs eating each morning at 07:30 and what's running low each Monday at
+  07:30, once its notices are switched on (its `needs` says so).
+- **What was fixed on the way** (each seen failing first): the jobs ran at 07:30 in the home's city, written into them,
+  so a job may now say `"timeZone": "home"`, the home's own zone as it is when its next slot is worked out (published,
+  run, switched on, brought back); Use first read at most 300 things in no order, so milk opened yesterday could be
+  missed in a full kitchen, and now reads as the Kitchen does; the Monday note read the whole list's history to find
+  what's on it, and now reads only what's still to get; Binned lately listed by the day a thing was bought, so it now
+  keeps the day it was binned and lists by it; the List's swipe took off a thing by its name, so of two of one name
+  (Meal planner adds one a meal) it could take off the other while its Undo put back the one swiped, and now takes off
+  the one swiped, by its id; an item's Where to buy it and a shop's Sold here had lost Remove, and have it again, with
+  Undo (D-232); Binned and Used up wear a bin and a plate (D-307) rather than Close and Done; the warning above the list
+  is the platform's warning notice rather than a style of its own.
+- **Kept as the home chose it:** the Kitchen's own rows lead with the Used up tick, so their life ring (D-171) is in Use
+  first and on an item's page, the rows saying their life in words; Put back on Binned and Used up lately asks nothing,
+  as its Undo takes it back.
+- **How homes get it:** as any template's new version (D-141, D-162): its version changes, so every app made from it
+  that isn't a fork shows **Has updates!** to owners and admins, and Update (`takeTemplateUpdate`) adds the new fields
+  to the shared tables, empty, saves the new screens and scripts and takes away none of the home's records. No upgrade
+  runs: an empty Any shop is a thing not sold everywhere, and a purchase used up before has no How it went, so it stays
+  out of Used up lately. A fork is offered Explore the differences, as ever. The update's jobs start at the home's own
+  07:30; their notices wait until an owner or admin switches them on.
+
+Proved by `tests/server/appsShoppingImproved.test.js` (the jobs on the home's time zone, Use first past 300 things, the
+Monday note's one read of the list, Binned's day, the swipe by id), `tests/server/appsJobHomeZone.integration.test.js`
+and `tests/server/appsSandbox.test.js` (a job on `"home"` published, run, switched on and brought back at its hour in
+the home's zone), `tests/server/appsTemplates.test.js` (the List, the places' Remove with Undo),
+`tests/server/appsKitchen.test.js` (the Kitchen's rows and pane), the template's own script tests (the server's
+`catalogueProblems`), and the Shopping, Kitchen and template integration tests on an installed copy.

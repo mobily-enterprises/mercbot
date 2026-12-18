@@ -18,7 +18,7 @@ import { createScriptConnected } from "./scriptConnected.js";
 import { createScriptPeople } from "./scriptPeople.js";
 import { createHomeZone } from "./homeZone.js";
 import { createScriptPool } from "./scriptPool.js";
-import { nextSlot } from "./scriptSchedule.js";
+import { nextSlot, nextSlotOf, zonedSettings } from "./scriptSchedule.js";
 import { GateError } from "./validate.js";
 import { createWebAccess } from "./webAccess.js";
 import { createAppWebhooks } from "./appWebhooks.js";
@@ -37,6 +37,8 @@ const NO_OWNERS = Object.freeze({ findById: async () => null });
 const RUNS_KEPT = 200;
 // The coding loop's rounds the Logic tab shows of each script, newest first.
 const ROUNDS_SHOWN = 5;
+/** A timetable job whose slot has come, of a live app, switched on: the soonest, one at a time. */
+const DUE_TIMETABLE = Object.freeze({ filters: { kind: "job", enabled: true, due: true, appLive: true }, sort: ["nextRunAt"], take: 1 });
 // What a claimed job's run reads of its script, with the home it runs in.
 const SCRIPT_FIELDS = [
   "id",
@@ -142,11 +144,12 @@ const ruleReach = (ctx) => (ctx.practice || ctx.txOptions || ctx.chatReaders || 
 
 /**
  * A removed app's jobs start again as it's brought back (D-149), from then on: each timetable's next slot from now, and
- * each watch from the change horizon, so neither catches up on what it missed. In the caller's transaction.
+ * each watch from the change horizon, so neither catches up on what it missed. In the caller's transaction. A job on
+ * the home's time zone is in its zone (D-308), read from `homeZone`.
  * @param {string} appId
  * @param {object} txOptions
  */
-export const jobsRestarter = (appScripts) => async function startAgain(appId, txOptions) {
+export const jobsRestarter = (appScripts, homeZone) => async function startAgain(appId, txOptions) {
   const filters = { appId: String(appId), kind: "job", draft: false };
   const jobs = await appScripts.queryAll({ filters, fields: ["settings"] }, passedOn(txOptions));
   const horizon = jobs.some((job) => job.settings?.watch) ? await appScripts.changeHorizon(txOptions) : null;
@@ -154,7 +157,7 @@ export const jobsRestarter = (appScripts) => async function startAgain(appId, tx
   for (const job of jobs) {
     const changes = job.settings?.watch
       ? { cursor: horizon }
-      : job.settings?.every ? { nextRunAt: nextSlot(job.settings).toISOString() } : null;
+      : job.settings?.every ? { nextRunAt: (await nextSlotOf(job.settings, () => homeZone.zoneOf(txOptions))).toISOString() } : null;
     if (changes) await appScripts.patch(String(job.id), changes, { ...passedOn(txOptions), returning: "none" });
   }
 };
@@ -454,7 +457,7 @@ export function createScripts({
       await appScripts.patch(row.id, {
         enabled,
         ...(row.kind === "job" && enabled ? { runsAsUserId: personOf(options) } : {}),
-        ...(!row.draft && row.kind === "job" && row.settings.every && enabled ? { nextRunAt: nextSlot(row.settings).toISOString() } : {}),
+        ...(!row.draft && row.kind === "job" && row.settings.every && enabled ? { nextRunAt: (await nextSlotOf(row.settings, () => homeZone.zoneOf(txOptions))).toISOString() } : {}),
         // A watching job switched on starts again at the snapshot horizon.
         ...(!row.draft && row.kind === "job" && row.settings.watch && enabled ? { cursor: await appScripts.changeHorizon(txOptions) } : {})
       }, { ...txOptions, returning: "none" });
@@ -830,16 +833,14 @@ export function createScripts({
   // ---- Jobs: timetables and watches, claimed once across servers; a run's call options are its script's home's ----
   const homeOf = (row) => ({ context: systemContext("due scripts").forWorkspace(row.workspaceId) });
 
-  /** The next job whose timetable slot has come, taken with SKIP LOCKED and moved to its next slot. */
+  /** The next job whose timetable slot has come, taken with SKIP LOCKED and moved to its next slot (D-308: "home" its home's zone). */
   async function claimTimetable() {
     return appScripts.withTransaction({ context: systemContext("due scripts") }, async (txOptions) => {
-      const [row] = await appScripts.claim(
-        { filters: { kind: "job", enabled: true, due: true, appLive: true }, sort: ["nextRunAt"], take: 1 },
-        { ...txOptions, fields: SCRIPT_FIELDS }
-      );
+      const [row] = await appScripts.claim(DUE_TIMETABLE, { ...txOptions, fields: SCRIPT_FIELDS });
       if (!row) return null;
-      await appScripts.patch(row.id, { nextRunAt: nextSlot(row.settings).toISOString() }, { ...txOptions, returning: "none" });
-      return { row, input: { at: new Date().toISOString(), every: row.settings.every, timeZone: row.settings.timeZone || "UTC" } };
+      const settings = await zonedSettings(row.settings, () => homeZone.zoneOf(homeOf(row)));
+      await appScripts.patch(row.id, { nextRunAt: nextSlot(settings).toISOString() }, { ...txOptions, returning: "none" });
+      return { row, input: { at: new Date().toISOString(), every: settings.every, timeZone: settings.timeZone || "UTC" } };
     });
   }
 

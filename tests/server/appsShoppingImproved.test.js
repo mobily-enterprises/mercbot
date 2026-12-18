@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+import { runTemplateScript } from "../support/templateScripts.mjs";
+
+// Shopping as a home's use improved it (D-308), and what was fixed in it on the way: its morning Use first and Monday
+// running-low notes on the home's own clock, what needs eating found however full the kitchen is, the Monday note reading
+// only what's still on the list, Binned lately by the day a thing was binned, and the List's swipe taking off the very
+// thing swiped. A run's record calls are counted as the script makes them, on the script checks' own records.
+const pool = createScriptPool({ warm: 1, size: 1 });
+test.after(() => pool.close());
+
+const shopping = () => __testables.TEMPLATES.find((template) => template.key === "shopping_list");
+const scriptOf = (key) => shopping().scripts.find((script) => script.key === key);
+const range = (count, make) => Array.from({ length: count }, (_, index) => make(index));
+const TODAY = "2026-11-29";
+
+test("Shopping's morning Use first and Monday running-low notes run at their hour in the home's own time zone", () => {
+  const timetables = ["due_first_daily", "running_low_weekly"].map((key) => [key, scriptOf(key).settings]);
+  assert.deepEqual(timetables, [
+    ["due_first_daily", { at: "07:30", every: "day", timeZone: "home" }],
+    ["running_low_weekly", { at: "07:30", day: 1, every: "week", timeZone: "home" }]
+  ]);
+});
+
+/** A kitchen of `old` long-life things bought long ago, then milk opened four days ago that keeps five once open. */
+function fullKitchen(old) {
+  return {
+    shopping_items: [{ name: "Long-life milk", section: "Pantry" }, { name: "Milk", section: "Dairy", open_days: 5, closed_days: 10 }],
+    shopping_purchases: [
+      ...range(old, () => ({ item: "1", amount: 1, used_up: false, bought_on: "2026-01-10" })),
+      { item: "2", amount: 1, used_up: false, bought_on: "2026-11-24", opened_on: "2026-11-25" }
+    ]
+  };
+}
+
+test("Use first finds the milk to use today past 300 things long in the kitchen, on the List and in the morning note", async () => {
+  for (const key of ["due_first", "due_first_daily"]) {
+    const { value } = await runTemplateScript(pool, "shopping_list", key, { today: TODAY, input: {}, records: fullKitchen(320), notify: { member: { ok: true } } });
+    const said = key === "due_first" ? value[0]?.text : value.text;
+    assert.equal(said, "Use first: Milk 1 day left", key);
+  }
+});
+
+test("the Monday running-low note reads only what's still on the list, however long the list's history", async () => {
+  const records = {
+    shopping_items: [{ name: "Milk", section: "Dairy" }, { name: "Bread", section: "Bakery" }],
+    shopping_wants: [
+      ...range(250, () => ({ name: "Milk", item: "1", amount: 1, added: "2026-06-01", done: true, removed: false, bought_on: "2026-06-01" })),
+      { name: "Bread", item: "2", amount: 1, added: TODAY, done: false, removed: false }
+    ],
+    shopping_purchases: [{ item: "1", amount: 1, bought_on: "2026-11-15" }, { item: "1", amount: 1, bought_on: "2026-11-22" }]
+  };
+  const { value, calls } = await runTemplateScript(pool, "shopping_list", "running_low_weekly", { today: TODAY, input: {}, records, notify: { member: { ok: true } } });
+  assert.deepEqual(value, { text: "Running low: Milk runs out today" });
+  assert.equal(calls.filter((call) => call.operation === "list" && call.args[0] === "shopping_wants").length, 1, "one read of the list, never the ticked-off pages");
+});
+
+test("Binned keeps the day it was binned, and Binned lately lists the latest binned first, with that day", async () => {
+  const records = { shopping_items: [{ name: "Cauliflower", section: "Fruit and veg" }], shopping_purchases: [{ item: "1", amount: 1, used_up: false, bought_on: "2026-11-01" }] };
+  const { value, calls } = await runTemplateScript(pool, "shopping_list", "binned", { today: TODAY, input: { id: "1" }, records });
+  assert.deepEqual(value, { notify: "Binned Cauliflower." });
+  assert.deepEqual(calls.filter((call) => call.operation === "update").map((call) => call.args[2]), [{ used_up: true, ended: "Binned", used_on: TODAY }]);
+  const binned = shopping().definition.screens.kitchen.data.binned;
+  assert.deepEqual([binned.sort, binned.where], ["-used_on", '=ended == "Binned"']);
+});
+
+test("the List's Remove takes off the very thing swiped, of two of one name, and its Undo puts that one back", async () => {
+  const wants = shopping().definition.screens.list.content.find((part) => part.rows === "=data.wants");
+  assert.deepEqual([wants.swipe.do[0].runScript, wants.swipe.undo[0].runScript], [{ script: "take_off", input: { id: "=row.id" } }, { script: "keep_on_list", input: { id: "=row.id" } }]);
+  const records = {
+    shopping_items: [{ name: "Milk", section: "Dairy" }],
+    shopping_wants: [
+      { name: "Milk", item: "1", amount: 1, added: TODAY, done: false, removed: false },
+      { name: "Milk", item: "1", amount: 2, added: TODAY, done: false, removed: false }
+    ]
+  };
+  const { value, calls } = await runTemplateScript(pool, "shopping_list", "take_off", { today: TODAY, input: { id: "1" }, records });
+  assert.deepEqual(value, { notify: "Taken off the list: Milk." });
+  assert.deepEqual(calls.filter((call) => call.operation === "update").map((call) => [call.args[1], call.args[2]]), [["1", { removed: true }]]);
+});

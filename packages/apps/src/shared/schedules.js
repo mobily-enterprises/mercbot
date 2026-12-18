@@ -9,7 +9,7 @@ export function jobSchedule(settings = {}) {
   const watch = settings.watch;
   if (watch) return `When ${watch.tableLabel || watch.table || "a table"} records ${changesOn(watch.on)}`;
   const at = /^\d{2}:\d{2}$/u.test(String(settings.at || "")) ? settings.at : "00:00";
-  const zone = settings.timeZone && settings.timeZone !== "UTC" ? ` (${settings.timeZone})` : " (UTC)";
+  const zone = settings.timeZone === "home" ? " (the home's time zone)" : settings.timeZone && settings.timeZone !== "UTC" ? ` (${settings.timeZone})` : " (UTC)";
   if (settings.every === "15min") return "Every 15 minutes";
   if (settings.every === "hour") return `Every hour at :${at.slice(3)}`;
   if (settings.every === "day") {

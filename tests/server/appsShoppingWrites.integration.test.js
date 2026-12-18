@@ -28,6 +28,7 @@ const ADD = placeOf("list", (part) => part.type === "input");
 const WANTS = placeOf("list", (part) => part.rows === "=data.wants");
 const GOT = placeOf("list", (part) => part.rows === "=data.got");
 const BRING = placeOf("list", (part) => part.label === "Bring in your old list");
+const WHERE = placeOf("list", (part) => part.key === "where");
 const ADD_ALL = placeOf("list", (part) => part.label === "Add them all");
 const THINGS = placeOf("kitchen", (part) => part.rows === "=data.things");
 
@@ -76,23 +77,26 @@ test("Shopping's buttons write what they say", async (context) => {
     assert.deepEqual((await wants()).at(-1), ["Milk", 2, "carton", "Dairy", TODAY]);
   });
 
-  await context.test("a thing sold at two shops, ticked on the list, is kept as bought at neither", async () => {
+  // A tick with no shop picked asks Which shop?, whose Save with none chosen keeps it at the thing's usual shop (D-308).
+  const saveWhere = (id) => press("list", `${WHERE}/content/2/do`, { state: { picked: id, where: "" } });
+  await context.test("a thing sold at two shops as first choice, ticked with no shop picked, is kept at the first of them in the home's order", async () => {
     const want = await wantOf("Milk");
-    assert.deepEqual((await press("list", `${WANTS}/leading/checkbox/do`, { row: want.id })).effects, [{ notify: "Got Milk." }]);
-    assert.deepEqual(await purchases(milk), [[null, 2, TODAY]]);
+    assert.deepEqual((await press("list", `${WANTS}/leading/checkbox/do`, { row: want, state: { shop: "" } })).effects, [{ set: { state: "picked", value: want.id } }, { openDialog: "where" }]);
+    assert.deepEqual((await saveWhere(want.id)).effects, [{ notify: "Got Milk." }, { closeDialog: "where" }]);
+    assert.deepEqual(await purchases(milk), [[coles.id, 2, TODAY]]);
   });
 
   await context.test("a thing ticked again once got is not bought a second time", async () => {
     const [got] = (await query("list", "got")).records;
     assert.equal(got.name, "Milk");
-    assert.deepEqual((await press("list", `${WANTS}/leading/checkbox/do`, { row: got.id })).effects, []);
-    assert.deepEqual(await purchases(milk), [[null, 2, TODAY]]);
+    assert.deepEqual((await saveWhere(got.id)).effects, [{ closeDialog: "where" }]);
+    assert.deepEqual(await purchases(milk), [[coles.id, 2, TODAY]]);
   });
 
   await context.test("unticking a thing twice puts away one purchase, keeping its other one that day", async () => {
     await press("list", `${ADD}/onEnter`, { typed: "batteries" });
     const want = await wantOf("Batteries");
-    assert.deepEqual((await press("list", `${WANTS}/leading/checkbox/do`, { row: want.id })).effects, [{ notify: "Got Batteries." }]);
+    assert.deepEqual((await saveWhere(want.id)).effects, [{ notify: "Got Batteries." }, { closeDialog: "where" }]);
     // Batteries bought at Aldi today too, apart from the list.
     await make("shopping_purchases", { item: batteries.id, shop: aldi.id, amount: 1, bought_on: TODAY });
     assert.deepEqual((await press("list", `${GOT}/leading/checkbox/undo`, { row: want.id })).effects, [{ notify: "Back on the list: Batteries." }]);

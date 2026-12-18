@@ -6,6 +6,7 @@ import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFileFie
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { EVERY_GROUPS, everyOf, everyProblem } from "../shared/rhythm.js";
 import { orderStops } from "../shared/route.js";
+import { HOME_ZONE } from "./scriptSchedule.js";
 import { compileWhere, idsOnlyMatched, planToIds } from "../shared/where.js";
 import { TOTALS_GROUPS, largestFirst } from "../shared/index.js";
 
@@ -426,8 +427,9 @@ export function createScriptChecks({ pool, ready }) {
         if (settings.every === "week" && !(Number.isInteger(settings.day) && settings.day >= 0 && settings.day <= 6)) {
           fail("settings.day", "the weekday, 0 (Sunday) to 6 (Saturday).");
         }
+        // "home" is the home's own time zone, whatever it is now (D-308): a ready-made app's job.
         const timeZone = settings.timeZone || "UTC";
-        if (!isTimeZone(timeZone)) fail("settings.timeZone", "a time zone like Europe/Rome.");
+        if (timeZone !== HOME_ZONE && !isTimeZone(timeZone)) fail("settings.timeZone", 'a time zone like Europe/Rome, or "home" for the home\'s own.');
         clean = {
           every: settings.every,
           at: settings.at || "00:00",

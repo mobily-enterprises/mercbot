@@ -42,29 +42,37 @@ test("Pantry's kitchen() is the Kitchen's own script, a tool that only reads", (
   assert.match(shopping().definition.brief, /kitchen says what's in the kitchen, open or not, and how long each thing has left: when someone asks what to cook, eat or use, suggest what's going off first/u);
 });
 
-test("the Kitchen is a main screen: its things by Open and Unopened with their life, Opened and Used up with icons of their own, and Use first beside it on a wide window", () => {
+// The Kitchen as a home's use improved it (D-308): a thing used up is ticked off as on the List, so its row leads with the
+// tick and says its life in words; its ring is in Use first and on its item's page.
+test("the Kitchen is a main screen: its things by Open and Unopened, Used up ticked, Opened and Binned with icons of their own, and Use first, Binned and Used up lately beside it", () => {
   const { navigation, screens } = shopping().definition;
   assert.deepEqual(navigation.items.filter((entry) => !entry.settings).map((entry) => [entry.screen, entry.label, entry.icon]), [["list", "List", "check"], ["run", "Shop run", "cart"], ["kitchen", "Kitchen", "kitchen"]]);
   const kitchen = screens.kitchen;
   const [things] = kitchen.content;
-  // Its colour follows its days left, as its words do; its arc the share of its life left (D-171 amended).
   const life = { used: "=row.used", days: "=row.left", label: "=row.life" };
-  assert.deepEqual([things.rows, things.title, things.life, things.groupBy], ["=data.things", "=row.item", life, "=row.state"]);
-  // Its actions wear icons of their own, never the List's tick; Open only on what's unopened.
+  assert.deepEqual([things.rows, things.title, things.supporting, things.groupBy], ["=data.things", "=row.item", '=row.life + " · " + row.detail', "=row.state"]);
+  const { checkbox } = things.leading;
+  assert.deepEqual([checkbox.do, checkbox.undo], [[{ runScript: { script: "used_up", input: { id: "=row.id" } } }], [{ runScript: { script: "put_in_kitchen", input: { id: "=row.id" } } }]]);
+  // Opened only on what's unopened; Binned a swipe, with the bin (D-308), each with Undo.
   const { do: _open, undo: _close, ...open } = things.trailing.button;
-  assert.deepEqual(open, { label: "Open", icon: "unlock", showIf: '=row.state == "Unopened"' });
-  const { do: _use, undo: _keep, ...usedUp } = things.swipe;
-  assert.deepEqual(usedUp, { label: "Used up", icon: "done" });
+  assert.deepEqual(open, { label: "Opened", icon: "unlock", showIf: '=row.state != "Open"' });
+  const { do: _bin, undo: _keep, ...binned } = things.swipe;
+  assert.deepEqual([binned, things.swipe.undo], [{ label: "Binned", icon: "delete" }, [{ runScript: { script: "put_in_kitchen", input: { id: "=row.id" } } }]]);
   // A row opens its item, where its kitchen settings are.
   assert.deepEqual(things.onOpen, [{ go: { screen: "item", params: { id: "=row.item_id" } } }]);
   assert.equal(things.empty, "Nothing in the kitchen yet: tick things off your list as you buy them and they show up here.");
   const pane = kitchen.content.find((part) => part.type === "supporting");
-  assert.equal(pane.label, "Use first");
-  // It repeats some of the list, so it shows only beside it (no "narrow"); the List's own pane goes below.
-  assert.equal(pane.narrow, undefined);
+  assert.deepEqual([pane.label, pane.narrow], ["Use first", "below"]);
   assert.equal(screens.list.content.find((part) => part.type === "supporting").narrow, "below");
   assert.deepEqual(pane.content.find((part) => part.type === "list").rows, "=data.first");
   assert.deepEqual(pane.content.find((part) => part.type === "list").life, life);
+  // Binned lately and Used up lately, under a bin and a plate, each thing with Put back (and its Undo).
+  const headings = pane.content.filter((part) => part.type === "text" && part.icon).map((part) => [part.value, part.icon]);
+  assert.deepEqual(headings, [["Use first", "alert"], ["Binned lately", "delete"], ["Used up lately", "dinnerDining"]]);
+  for (const [rows, undone] of [["=data.binned", "binned"], ["=data.used", "used_up"]]) {
+    const { button } = pane.content.find((part) => part.rows === rows).trailing;
+    assert.deepEqual([button.label, button.do, button.undo], ["Put back", [{ runScript: { script: "put_in_kitchen", input: { id: "=row.id" } } }], [{ runScript: { script: undone, input: { id: "=row.id" } } }]], rows);
+  }
 });
 
 test("past what the Kitchen reads, its list and Use first each say so, in the words the script uses", () => {
@@ -95,7 +103,7 @@ test("an item's page shows its three kitchen settings, and its Edit sets them wi
   // The page is a record piece (D-177), read as the parts it stands for.
   const item = expandApp(shopping().definition, [...CATALOG.values()]).screens.item;
   const fields = partsIn(item.content).filter((part) => part.type === "field").map((part) => part.label);
-  assert.deepEqual(fields.slice(-3), ["Keeps once open", "Keeps unopened", "Open once bought"]);
+  assert.deepEqual(fields.slice(-4), ["Keeps once open", "Keeps unopened", "Open once bought", "Any shop"]);
   const edit = item.content.find((part) => part.key === "edit_shopping_items_record").content[0];
   assert.deepEqual(edit.fields.slice(-3), [
     { field: "open_days", label: "Keeps once open", hint: "How long it's good for once it's opened", suffix: "days" },

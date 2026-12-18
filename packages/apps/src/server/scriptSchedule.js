@@ -1,4 +1,24 @@
-// When a timetable job runs next (scripts.js claims it then), in its own time zone (D-35, D-140).
+// When a timetable job runs next (scripts.js claims it then), in its own time zone (D-35, D-140), or in the home's
+// (`timeZone: "home"`, D-308).
+
+/** A job's `timeZone` that stands for the home's own (D-308): a ready-made app's job runs at its hour where the home is. */
+export const HOME_ZONE = "home";
+
+/**
+ * A job's next slot after `from` (nextSlot), its time zone the home's when it says "home" (D-308), read with `homeZone`
+ * (an async function answering the home's zone) only then.
+ * @param {object} settings the job's timetable
+ * @param {() => Promise<string>} homeZone
+ * @param {Date} [from]
+ */
+export async function nextSlotOf(settings, homeZone, from = new Date()) {
+  return nextSlot(await zonedSettings(settings, homeZone), from);
+}
+
+/** A job's timetable with the home's time zone in place of "home" (D-308), as its run's input says it. */
+export async function zonedSettings(settings, homeZone) {
+  return settings?.timeZone === HOME_ZONE ? { ...settings, timeZone: await homeZone() } : settings;
+}
 
 /**
  * Every 15 minutes (on the quarter hours), every hour (at `at`'s minutes), every day (only on weekdays `days`, 0 =

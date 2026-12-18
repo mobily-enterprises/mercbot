@@ -6,7 +6,7 @@ import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { runFunction, runScript } from "../../packages/apps/src/shared/sandbox.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables as webAccessTestables, createWebAccess } from "../../packages/apps/src/server/webAccess.js";
-import { nextSlot } from "../../packages/apps/src/server/scriptSchedule.js";
+import { nextSlot, nextSlotOf } from "../../packages/apps/src/server/scriptSchedule.js";
 import { isPrivateAddress } from "../../packages/account/src/server/publicAddress.js";
 import { seal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
@@ -272,6 +272,22 @@ test("a job's next run every 15 minutes, on chosen weekdays, or monthly on a day
   assert.equal(nextSlot({ every: "month", dayOfMonth: 1, at: "09:00" }, at("2026-11-27T10:00:00Z")).toISOString(), "2026-12-01T09:00:00.000Z");
   assert.equal(nextSlot({ every: "month", dayOfMonth: "last", at: "17:00" }, at("2026-01-31T18:00:00Z")).toISOString(), "2026-02-28T17:00:00.000Z", "February's last day");
   assert.equal(nextSlot({ every: "month", dayOfMonth: "last", at: "17:00", timeZone: "Australia/Perth" }, at("2026-11-27T10:00:00Z")).toISOString(), "2026-11-30T09:00:00.000Z", "17:00 in Perth");
+});
+
+test("a job on the home's time zone runs at its hour where the home is (D-308)", async () => {
+  const from = new Date("2026-11-27T10:00:00Z");
+  const perth = async () => "Australia/Perth";
+  // 10:00 UTC is 18:00 in Perth (UTC+8): its next 07:30 is the 28th's, 23:30 UTC on the 27th.
+  assert.equal((await nextSlotOf({ every: "day", at: "07:30", timeZone: "home" }, perth, from)).toISOString(), "2026-11-27T23:30:00.000Z");
+  assert.equal((await nextSlotOf({ every: "week", day: 1, at: "07:30", timeZone: "home" }, perth, from)).toISOString(), "2026-11-29T23:30:00.000Z", "Monday 07:30 in Perth");
+  assert.equal((await nextSlotOf({ every: "day", at: "07:30", timeZone: "Europe/Rome" }, perth, from)).toISOString(), "2026-11-28T06:30:00.000Z", "a named zone is its own, whatever the home's");
+});
+
+test("a job's timetable on the home's time zone is kept so and said so in words (D-308)", () => {
+  const { checkScript } = createScriptChecks({ pool: null, ready: null });
+  const checked = checkScript({ key: "morning", kind: "job", summary: "Says what to use first", code: "async function main() {}", tests: [{}], settings: { every: "day", at: "07:30", timeZone: "home" } }, []);
+  assert.deepEqual([checked.errors, checked.settings], [[], { every: "day", at: "07:30", timeZone: "home" }]);
+  assert.equal(jobSchedule({ every: "week", day: 1, at: "07:30", timeZone: "home" }), "Every Monday at 07:30 (the home's time zone)");
 });
 
 test("a job's timetable is said in words, with its time zone", () => {
