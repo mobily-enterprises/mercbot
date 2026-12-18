@@ -7990,6 +7990,23 @@ With up to a minute of the server's work behind each Publish and each Has update
 10 times a minute; the next is refused with JSKIT's 429 before the tests run (`registerRoutes.js`, proved by
 `tests/server/appsPublishLimits.integration.test.js`, red without the limit).
 
+
+### D-175, amended: an update runs the app's tests when it changes what they run on (2026-12-18)
+
+A template update ran the app's tests every time, and saved and tested again every script of its template, the
+app's own already. Taking Shopping's update when its screens, scripts and tables were the app's already cost 5 seconds
+on a quiet machine: its 16 tests (4.3 s, 1,389 statements) and its 22 scripts' 123 tests (0.9 s), each script saved
+again as a new version. So an update runs the app's tests only when it changes what they run on: its screens (the
+definition, its tests with it), a script saved or taken away, the home's tables (a table made or completed, or an
+upgrade's `own` or `optional` step) or the app's bot. One that changes none of them leaves the app as it was, which its
+tests would find as they did, so none run and it answers `tests: null`; its upgrades' moves of records are no test's,
+as a test starts from records of its own. A template's script the app's draft has already, exactly as the template has
+it (kind, summary, code, tests, settings, switched on, whose job it runs as), is kept as it is: it passed its tests when
+it was saved, so it is neither tested nor saved again, and only the scripts the template changed are. Publish still
+runs every test (`publishDraft`), so the live app never changes to an app whose tests fail. Proved by
+`tests/server/appsTests.integration.test.js` ("a template update that changes none of the app's screens, scripts or
+tables runs none of its tests") and `tests/server/appsTemplateDroppedScripts.integration.test.js` ("taking a template's
+update saves only the scripts it changed, leaving the others as the app has them").
 ### D-177, amended: a row's status chip, and named colours (2026-11-30)
 
 Reshaped templates came out colour-flat: a list row had no way to say its status in colour, and a record's own colour

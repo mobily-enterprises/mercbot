@@ -46,9 +46,26 @@ test("taking a template's update takes away, in the app's draft, a script its te
   const { capability, ctx, app, scripts } = await installedThenDropped(context, "drops_a_script");
   assert.deepEqual((await capability.updateFromTemplate(ctx, app.slug)).errors, []);
   assert.deepEqual(await scripts(), [
-    ["echo_a", "changed", "function main(name) { return name }"],
+    ["echo_a", "live", "function main(name) { return name }"],
     ["echo_b", "removed", "function main(name) { return name }"]
   ]);
+});
+
+test("taking a template's update saves only the scripts it changed, leaving the others as the app has them", async (context) => {
+  // Its new version changes echo_b and keeps echo_a as it was: echo_a, the template's script the app has already,
+  // checked and tested when it was saved, isn't saved again; echo_b is, its tests run first.
+  const home = await appsHome(context, { slug: "tpl-changes-one" });
+  const { apps: capability, options } = home;
+  const ctx = home.ctx({ type: "person", id: home.userId, name: "Pat" });
+  const template = { key: "changes_one", name: "Template changes_one", definition: NOTES, tables: [{ key: "notes", fields: [{ key: "title", type: "text" }] }] };
+  useTemplate({ ...template, scripts: [echo("echo_a"), echo("echo_b")] });
+  const { app } = await capability.installTemplate(ctx, "changes_one", {});
+  await capability.apps.publish(ctx.actor, app.slug, { canManage: true }, options);
+  const louder = { ...echo("echo_b"), code: "function main(name) { return name + '!' }", tests: [{ name: "a name", input: ["Ada"], expect: "Ada!" }] };
+  useTemplate({ ...template, scripts: [echo("echo_a"), louder] });
+  assert.deepEqual((await capability.updateFromTemplate(ctx, app.slug)).errors, []);
+  const scripts = (await capability.scripts.list(app.slug, { runs: 0 }, options)).scripts.map((script) => [script.key, script.draft ?? "live", script.version]);
+  assert.deepEqual(scripts, [["echo_a", "live", 1], ["echo_b", "changed", 2]]);
 });
 
 test("a script its template dropped is taken away as the template's change, so the app isn't made a fork", async (context) => {
@@ -64,7 +81,7 @@ test("a fork keeps the scripts its template dropped when the update is brought i
   assert.equal(await forked(), true);
   assert.deepEqual((await capability.updateFromTemplate(ctx, app.slug)).errors, []);
   assert.deepEqual(await scripts(), [
-    ["echo_a", "changed", "function main(name) { return name }"],
+    ["echo_a", "live", "function main(name) { return name }"],
     ["echo_b", "live", "function main(name) { return name }"]
   ]);
 });

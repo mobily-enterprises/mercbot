@@ -283,6 +283,15 @@ test("a template update whose new tests pass goes through, with its tests in the
   assert.equal(Number(left.n), 0);
 });
 
+// An update runs the app's tests when it changes what they run on: its screens (its tests with them), its scripts or its
+// tables. One that changes none of them leaves the app as its tests last found it, so it runs none.
+test("a template update that changes none of the app's screens, scripts or tables runs none of its tests", async (context) => {
+  const lab = await labHome(context, "tests-update-unchanged");
+  lab.template.definition = { ...lab.template.definition, tests: [LAB_PASSES] };
+  assert.equal((await lab.apps.updateFromTemplate(lab.ctx, lab.app.slug)).tests.line, "Tests: 1 of 1 pass", "a new test: they run");
+  assert.equal((await lab.apps.updateFromTemplate(lab.ctx, lab.app.slug)).tests, null, "nothing changed: none ran");
+});
+
 test("a template update's test that presses a button running a script writes in the update's own transaction", async (context) => {
   const lab = await labHome(context, "tests-update-script");
   // The new version: notes' names are unique, and a button's script adds one or counts it again; its test starts with a

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
@@ -104,19 +105,21 @@ export const templateVersionOf = (template) => {
 
 /**
  * A template's scripts (D-141), each saved into the app's draft as the person installing it, its tests run as any
- * script's are (D-139): answers their errors, by script. What they need stays the home's owners' and admins' choice
- * (D-136), which the template's `needs` says: an owner or admin installing it switches on its AI with it (installTemplate).
+ * script's are (D-139); one the app's draft has already, exactly as the template has it, is kept as it is, untested and
+ * unsaved (an update saves only the scripts its template changed). Answers their errors, by script, and whether any
+ * was saved (`saved`). What they need stays the home's owners' and admins' choice (D-136), which the template's `needs`
+ * says: an owner or admin installing it switches on its AI with it (installTemplate).
  */
 async function saveScripts(scripts, actor, slug, template, options) {
   const errors = [];
   const list = template.scripts || [];
-  if (!list.length) return errors;
+  if (!list.length) return { errors, saved: false };
   // Saved together: the app, its home and its draft read once for them all, however many the template has.
   const answers = await scripts.saveAll(actor, slug, list, options, { fromTemplate: true });
   list.forEach((script, index) => {
     errors.push(...answers[index].errors.map((error) => ({ ...error, path: `scripts.${script.key}${error.path ? `.${error.path}` : ""}` })));
   });
-  return errors;
+  return { errors, saved: answers.some((answer) => !answer.unchanged && !answer.errors.length) };
 }
 
 /**
@@ -127,9 +130,9 @@ async function saveScripts(scripts, actor, slug, template, options) {
 async function removeDroppedScripts(scripts, actor, slug, template, options) {
   const kept = new Set((template.scripts || []).map((script) => script.key));
   const { scripts: saved } = await scripts.list(slug, { runs: 0 }, options);
-  for (const script of saved) {
-    if (!kept.has(script.key) && script.draft !== "removed") await scripts.remove(actor, slug, script.key, options, { fromTemplate: true });
-  }
+  const dropped = saved.filter((script) => !kept.has(script.key) && script.draft !== "removed");
+  for (const script of dropped) await scripts.remove(actor, slug, script.key, options, { fromTemplate: true });
+  return dropped.length;
 }
 
 /** The current version of the template `key`, or null for a key no template has (D-130). */
@@ -159,7 +162,10 @@ async function prepareTables({ registry, catalog }, ctx, template) {
     const has = (wanted) => existing?.fields.some((entry) => !entry.obsolete && entry.key === wanted.key);
     return { existing, lacking: table.fields.filter((wanted) => !has(wanted)) };
   };
-  const addField = async (key, field) => known.get(key).fields.push(await registry.addField(actor, key, field, options));
+  // A table's lacking fields are added together, in one change (registry.js addFields), however many.
+  const addFields = async (key, fields) => {
+    if (fields.length) known.get(key).fields.push(...(await registry.addFields(actor, key, fields, options)));
+  };
   for (const table of template.tables) {
     const { existing, lacking } = missing(table);
     if (!existing) {
@@ -171,15 +177,14 @@ async function prepareTables({ registry, catalog }, ctx, template) {
       // A table everyone shared that its template now makes each person's own gets its Whose field, empty and not yet
       // its owner field: the template's own upgrade gives each record its person and makes it so (dataUpgrades.js own).
       const whose = existing.fields.some((field) => !field.obsolete && (field.key === OWNER_KEY || field.options?.owner === true));
-      for (const field of lacking.filter((wanted) => !wanted.rollup)) await addField(table.key, field);
-      if (table.personal && !whose) await addField(table.key, { key: OWNER_KEY, type: "person", label: "Whose" });
+      await addFields(table.key, [...lacking.filter((wanted) => !wanted.rollup), ...(table.personal && !whose ? [{ key: OWNER_KEY, type: "person", label: "Whose" }] : [])]);
     }
   }
   // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143).
   const rollups = template.tables.flatMap((table) => table.fields.filter((field) => field.rollup).map((field) => ({ table, field })));
   const ofRollup = ({ field }) => rollups.some((other) => other.table.key === field.rollup.from && other.field.key === field.rollup.field);
   for (const { table, field } of [...rollups.filter((entry) => !ofRollup(entry)), ...rollups.filter(ofRollup)]) {
-    if (missing(table).lacking.includes(field)) await addField(table.key, field);
+    if (missing(table).lacking.includes(field)) await addFields(table.key, [field]);
   }
 }
 
@@ -241,7 +246,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   }
   const app = await apps.createApp(actor, { name, icon: template.glyph || template.icon, color: template.color }, options);
   // Its scripts first: the draft's save check needs the scripts it calls.
-  const scriptErrors = await saveScripts(scripts, actor, app.slug, template, options);
+  const { errors: scriptErrors } = await saveScripts(scripts, actor, app.slug, template, options);
   // The bots it comes with (D-144, D-297): the home's bot on each library template, made now if the home hasn't one; the
   // first is the app's own.
   const bots = [];
@@ -365,7 +370,7 @@ async function mustManage(roleOf, ctx, message) {
  * So they're made first, each as it always was: only ever added, never a record changed, and found there by the next
  * try. Then one transaction holds the rest: first (`first`, Has updates' claim of the app, D-162) what must still hold,
  * the upgrades, each recorded as it's run, the scripts, the draft, the version, and (`then`, Has updates' publishing)
- * what follows. The new version's tests run before it ends (D-175). Any failure
+ * what follows. The new version's tests run before it ends, when it changes what they run on (D-175, amended). Any failure
  * rolls it all back, the records and the app exactly as they were: an upgrade that fails throws apps_template_upgrade_failed,
  * naming it, its step and why; with `strict`, a draft or script that doesn't pass, or a test that fails, throws UpdateDoesntFit.
  * The bot it comes with is made before, as its making locks the home, which the transaction holds shared, first, before its
@@ -394,7 +399,12 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   if (pending.length) {
     await mustManage(roleOf, ctx, `${before.app.name}'s update moves the home's records, so only the home's owners and admins can update it: ask one of them to.`);
   }
+  // The home's tables before and after the update makes what its template needs: the registry keeps the very same
+  // tables while nothing changed them (registry.js tablesOf), so a change, by this update or another's, shows.
+  const tablesBefore = await registry.loadTables(options);
   await prepareTables({ registry, catalog }, ctx, template);
+  const tablesChanged = tablesBefore !== (await registry.loadTables(options))
+    || pending.some((upgrade) => upgrade.steps.some((step) => step.own || step.optional));
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
   // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148). The template's
   // other bots (D-297) are the home's too, each made if the home hasn't one, and told as it's made.
@@ -420,9 +430,9 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
         throw upgradeFailed(before.app, upgrade, error, upgrades);
       }
     }
-    const scriptErrors = await saveScripts(scripts, actor, before.app.slug, template, txOptions);
+    const { errors: scriptErrors, saved } = await saveScripts(scripts, actor, before.app.slug, template, txOptions);
     // A fork keeps the scripts its template dropped: they may be the person's own, which the Builder merges by hand.
-    if (!before.app.forked) await removeDroppedScripts(scripts, actor, before.app.slug, template, txOptions);
+    const dropped = before.app.forked ? 0 : await removeDroppedScripts(scripts, actor, before.app.slug, template, txOptions);
     const summary = `Updated from the ${template.name} template`;
     const { errors: draftErrors = [] } = await apps.saveDraft(actor, before.app.slug, template.definition, summary, txOptions, {
       fromTemplate: true
@@ -431,9 +441,14 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     if (strict && errors.length) throw new UpdateDoesntFit(errors);
     // The new version's own tests (D-175), run on the draft just saved, on practice data of their own: an update whose
     // tests fail doesn't go through, as one whose upgrade fails doesn't; the Builder's own update (not strict) is
-    // told which fail, and Publish waits for them.
+    // told which fail, and Publish waits for them. They run on what the update changes: its screens (its tests with
+    // them), its scripts, its tables and its bot. One that changes none of them leaves the app as it was, which its tests
+    // would find as they did before, so none run (`tests` null): they start from records of their own, never the home's,
+    // so its upgrades' moves of records aren't theirs.
+    const screens = !isDeepStrictEqual(before.definition, template.definition);
+    const changed = errors.length > 0 || saved || dropped > 0 || tablesChanged || Boolean(bot) || screens;
     const testing = { ...ctx, options: txOptions, txOptions, via: { kind: "template", template: template.key } };
-    const tests = appTests ? await appTests.run(testing, { slug: before.app.slug }) : null;
+    const tests = appTests && changed ? await appTests.run(testing, { slug: before.app.slug }) : null;
     if (strict && tests && !tests.passed) {
       throw new UpdateDoesntFit([{ message: `its tests don't pass in this home: ${appTests.failureOf(tests)}` }]);
     }

@@ -56,6 +56,27 @@ test("a home's own table of a shared table's key is reused: it keeps its fields 
   assert.equal(kept[table.fields.find((field) => field.key === "company").id], "Acme");
 });
 
+test("a home's own table gains the fields it lacks at the same cost for 14 as for 2", async (context) => {
+  // The home's own contacts (the name and `kept` of the shared table's fields), completed to the shared table's: its
+  // fields are added together, once, however many it lacks (a template's install completes tables so, D-130).
+  const cost = async (slug, kept) => {
+    const { registry, ctx, person, catalog, home } = await setup(context, slug, { context });
+    await catalog.ensureTable(ctx, "organisations");
+    const shared = (key) => ({ key, type: "text" });
+    await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }, ...kept.map(shared)] }, home.options);
+    await registry.loadTables(home.options);
+    const queries = await queriesDuring(home.knex, () => catalog.ensureTable(ctx, "contacts"));
+    const keys = (await registry.loadTables(home.options)).find((table) => table.key === "contacts").fields.map((field) => field.key);
+    return { queries, keys: keys.length };
+  };
+  const all = ["first_name", "last_name", "photo", "role", "email", "phone", "mobile", "address", "website", "birthday", "tags", "owner", "last_contacted", "notes", "comes_from"];
+  // Each lacks the organisation link, so both look up the table it points to.
+  const two = await cost("apps-catalog-lacks-two", all.filter((key) => key !== "notes"));
+  const fourteen = await cost("apps-catalog-lacks-14", ["notes"]);
+  assert.deepEqual([two.keys, fourteen.keys], [17, 17], "both completed");
+  assert.equal(fourteen.queries, two.queries, `14 fields: ${fourteen.queries} queries; 2 fields: ${two.queries}`);
+});
+
 test("a shared table made before gains a choice the catalog added, keeping its own and every record's value", async (context) => {
   const { registry, gate, ctx, person, catalog, home } = await setup(context, "apps-catalog-choices");
   // As a home had it before CalDAV and calendar feeds joined the calendar layer, with a choice of its own.

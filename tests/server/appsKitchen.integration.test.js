@@ -53,9 +53,7 @@ describe("the Kitchen, from the update that starts it to Pantry's answer", () =>
     ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
   });
 
-  // Its own timeout (JSKIT's rule for a test that needs more than its 10 s): two updates, each saving Shopping's 22 scripts
-  // after running their tests (D-308), 10.3 s alone (2026-12-18), so about three times that.
-  test("an update takes what was bought before the Kitchen as used up, once", { timeout: 30_000 }, async () => {
+  test("an update takes what was bought before the Kitchen as used up, once", async () => {
     const old = [await make("shopping_purchases", { item: milk.id, amount: 1, bought_on: daysFrom(-30) }), await make("shopping_purchases", { item: bread.id, amount: 1, bought_on: daysFrom(-3) })];
     assert.equal((await things()).length, 2, "in the kitchen before the update");
     // An app from the template before the Kitchen came: it hasn't run the Kitchen's upgrade.

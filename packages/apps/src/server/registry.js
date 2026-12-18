@@ -215,6 +215,95 @@ async function declareUnique(anyapi, api, table, record, txOptions) {
 }
 
 /**
+ * Fields added to a table together, each checked as one is: one change however many (a template completing a table,
+ * D-130), so the table is read, AnyAPI given their slots and the change told once for them all, and each field costs
+ * only its own rows. Answers the fields, in order. All or nothing: a field refused refuses them all.
+ * @param {object} parts the registry's own (createRegistry)
+ * @param {import("./types.js").Anyapi} parts.anyapi
+ * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} parts.appFields
+ * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} parts.auditEvents
+ * @param {(options: object) => Promise<object[]>} parts.tablesOf the home's tables, as the registry keeps them
+ * @param {(tableIdOrKey: string, txOptions: object) => Promise<object>} parts.tableOf a table by id or live key
+ * @param {(input: object, txOptions: object) => Promise<{ type: string, options: object }>} parts.validateField
+ * @param {(table: object, type: string, input: object, txOptions: object) => Promise<{ rollup: object, child: object }>} parts.checkRollup
+ * @param {(table: object, fields: object[], checking: object[]) => void} parts.checkFormulas
+ * @param {(tableId: string, txOptions: object) => Promise<object>} parts.lockedTable a table with its fields, its row held
+ * @param {(tableId: string, txOptions: object) => Promise<object>} parts.lockedHeld lockedTable, its home held first
+ * @param {(options: object, how?: { inPlace?: boolean }) => Promise<void>} parts.changed
+ */
+function createFieldAdding(parts) {
+  const { anyapi, appFields, auditEvents, tablesOf, tableOf, validateField, checkRollup, checkFormulas, lockedTable, lockedHeld } = parts;
+  /** A field's new row, checked: its key free, its type and options, a roll-up's table to add up (`child`). */
+  async function fieldOf(table, input, position, taken, txOptions) {
+    const key = cleanKey(input?.key, "Field name");
+    if (taken.has(key)) {
+      const params = { table: table.key, key };
+      throw new RegistryError(409, `Table "${table.key}" already has a field "${key}".`, { code: "apps_field_key_taken", params });
+    }
+    taken.add(key);
+    const { type, options } = await validateField(input || {}, txOptions);
+    const child = options.rollup ? await checkRollup(table, type, options.rollup, txOptions) : null;
+    if (child) options.rollup = child.rollup;
+    return { record: { id: newId("f"), tableId: table.id, key, label: cleanLabel(input?.label, key), type, options, position }, child: child?.child ?? null };
+  }
+
+  /** The audit row of a field added: what it is, with its formula or roll-up. */
+  const auditOf = (actor, record) => {
+    const formula = isCalculated(record) ? { formula: record.options.formula } : {};
+    if (isRollup(record)) formula.rollup = record.options.rollup;
+    const addedField = { id: record.id, key: record.key, type: record.type, ...formula };
+    return { actor, via: { kind: "schema" }, tableId: record.tableId, action: "schema", changes: { addedField } };
+  };
+
+  return async function addFields(actor, tableIdOrKey, inputs, options) {
+    const homeId = homeIdOf(options);
+    // An instance holding every table the home has, a table just made included (anyapi.js instanceFor).
+    const api = await anyapi.instanceFor(homeId, await tablesOf(options));
+    // The table by its key, as a refusal names it.
+    let tableKey = String(tableIdOrKey);
+    const added = await appFields.withTransaction(options, async (txOptions) => {
+      const table = await tableOf(tableIdOrKey, txOptions);
+      tableKey = table.key;
+      if (table.obsoleteAt) {
+        throw new RegistryError(409, `Table "${table.key}" is obsolete.`, { code: "apps_table_obsolete", params: { table: table.key } });
+      }
+      const live = await appFields.queryAll({ filters: { tableId: table.id, obsolete: false } }, txOptions);
+      const taken = new Set(live.map((field) => field.key));
+      const [{ last = null } = {}] = await appFields.aggregate({ measures: { last: { max: "position" } }, filters: { tableId: table.id } }, txOptions);
+      // The table's fields as they are now, read once its row (and, for a unique field, the home first, D-130) is held: a
+      // calculated field is checked against them and the fields added before it here, and a unique field's declaration is
+      // scoped by the table's owner field, so two fields made unique at once are counted one after the other.
+      let locked = null;
+      const fieldsNow = async (unique) => (locked ??= await (unique ? lockedHeld : lockedTable)(table.id, txOptions)).fields;
+      const made = [];
+      const storage = {};
+      for (const input of inputs) {
+        const { record, child } = await fieldOf(table, input, Number(last ?? -1) + 1 + made.length, taken, txOptions);
+        const before = made.map(({ record: earlier }) => toField(earlier));
+        if (isCalculated(record)) checkFormulas(table, [...(await fieldsNow(false)), ...before, record], [record]);
+        const fields = record.options.unique ? [...(await fieldsNow(true)), ...before, toField(record)] : [];
+        if (record.options.unique) roomForUnique(table.key, fields);
+        // A calculated field has no slot: it is worked out whenever a record is read.
+        if (!isCalculated(record)) storage[record.id] = fieldStorage(record, { fields });
+        made.push({ record, child });
+      }
+      const records = made.map(({ record }) => record);
+      await appFields.createMany(records, { ...txOptions, returning: "none" });
+      await auditEvents.createMany(records.map((record) => auditOf(actor, record)), { ...txOptions, returning: "none" });
+      if (Object.keys(storage).length) await api.resources[table.id].addKnexFields({ fields: storage });
+      // A roll-up starts worked out for every record there is.
+      for (const { record, child } of made) if (child) await fillRollup(api, [child], { id: table.id }, record, txOptions);
+      return records.map(toField);
+    }).catch((error) => {
+      anyapi.drop(homeId);
+      throw slotsFull(error, tableKey);
+    });
+    await parts.changed(options, { inPlace: true });
+    return added;
+  };
+}
+
+/**
  * A home's tables and fields: made, changed and marked obsolete, never deleted (see above). Every
  * method takes the call's options last; the handles keep each read and write in that home.
  * @param {object} dependencies
@@ -576,61 +665,11 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     return records[0] ?? null;
   }
 
-  async function addField(actor, tableIdOrKey, input, options) {
-    const homeId = homeIdOf(options);
-    // An instance holding every table the home has, a table just made included (anyapi.js instanceFor).
-    const api = await anyapi.instanceFor(homeId, await tablesOf(options));
-    // The table by its key, as a refusal names it.
-    let tableKey = String(tableIdOrKey);
-    const field = await appFields.withTransaction(options, async (txOptions) => {
-      const table = await tableOf(tableIdOrKey, txOptions);
-      tableKey = table.key;
-      if (table.obsoleteAt) {
-        throw new RegistryError(409, `Table "${table.key}" is obsolete.`, { code: "apps_table_obsolete", params: { table: table.key } });
-      }
-      const key = cleanKey(input?.key, "Field name");
-      if (await liveField(table.id, key, txOptions)) {
-        throw new RegistryError(409, `Table "${table.key}" already has a field "${key}".`, {
-          code: "apps_field_key_taken",
-          params: { table: table.key, key }
-        });
-      }
-      const { type, options: fieldOptions } = await validateField(input || {}, txOptions);
-      let child = null;
-      if (fieldOptions.rollup) ({ child, rollup: fieldOptions.rollup } = await checkRollup(table, type, fieldOptions.rollup, txOptions));
-      const [{ last = null } = {}] = await appFields.aggregate({ measures: { last: { max: "position" } }, filters: { tableId: table.id } }, txOptions);
-      const record = {
-        id: newId("f"),
-        tableId: table.id,
-        key,
-        label: cleanLabel(input?.label, key),
-        type,
-        options: fieldOptions,
-        position: Number(last ?? -1) + 1
-      };
-      if (isCalculated(record)) checkFormulas(table, [...(await lockedTable(table.id, txOptions)).fields, record], [record]);
-      // A unique field's declaration is scoped by the table's owner field as it is now, its row held (the home first,
-      // D-130), so two fields made unique at once are counted one after the other.
-      const fields = fieldOptions.unique ? [...(await lockedHeld(table.id, txOptions)).fields, toField(record)] : [];
-      if (fieldOptions.unique) roomForUnique(table.key, fields);
-      await appFields.create(record, { ...txOptions, returning: "none" });
-      const formula = isCalculated(record) ? { formula: record.options.formula } : {};
-      if (isRollup(record)) formula.rollup = record.options.rollup;
-      await audit(actor, table.id, { addedField: { id: record.id, key, type, ...formula } }, txOptions);
-      // A calculated field has no slot: it is worked out whenever a record is read.
-      if (!isCalculated(record)) {
-        await api.resources[table.id].addKnexFields({ fields: { [record.id]: fieldStorage(record, { fields }) } });
-      }
-      // A roll-up starts worked out for every record there is.
-      if (child) await fillRollup(api, [child], { id: table.id }, record, txOptions);
-      return toField(record);
-    }).catch((error) => {
-      anyapi.drop(homeId);
-      throw slotsFull(error, tableKey);
-    });
-    await changed(options, { inPlace: true });
-    return field;
-  }
+  /** Fields added to a table together (createFieldAdding), and one alone. */
+  const addFields = createFieldAdding({
+    anyapi, appFields, auditEvents, tablesOf, tableOf, validateField, checkRollup, checkFormulas, lockedTable, lockedHeld, changed
+  });
+  const addField = async (actor, tableIdOrKey, input, options) => (await addFields(actor, tableIdOrKey, [input], options))[0];
 
   /** Renaming touches only the registry: apps and records use the field's id. */
   async function renameField(actor, fieldId, input, options) {
@@ -819,6 +858,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     changed,
     createTable,
     addField,
+    addFields,
     renameField,
     changeFormula,
     changeChecks,

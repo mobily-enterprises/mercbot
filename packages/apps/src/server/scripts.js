@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
@@ -294,14 +295,12 @@ const manyCall = (gate, ctx, table, name, list) => (name === "markObsoleteMany"
  * @param {{ checkScript: Function, runTests: Function }} checks
  * @param {object} input the script as given
  * @param {object[]} tables the home's
- * @param {{ createdBy: object, runsAsUserId: string | null }} by who saves it, and whose job it runs as
+ * @param {{ createdBy: object, runsAsUserId: string | null, has?: object | null }} by who saves it, whose job it runs as, and
+ *   the script the draft has already under its key (draftedByKey): when it holds this one exactly, it's kept, not tested
  */
-async function checkedToSave({ checkScript, runTests }, input, tables, { createdBy, runsAsUserId }) {
+async function checkedToSave({ checkScript, runTests }, input, tables, { createdBy, runsAsUserId, has = null }) {
   const { errors, settings } = checkScript(input, tables);
   if (errors.length) return { answer: { errors, results: [] } };
-  const results = await runTests(input, tables);
-  const failed = results.filter((result) => !result.passed).length;
-  if (failed) return { answer: { errors: [{ path: "tests", message: `${failed} of ${results.length} tests failed; nothing was saved.` }], results } };
   const content = {
     kind: input.kind,
     summary: String(input.summary).trim().slice(0, 300),
@@ -312,8 +311,26 @@ async function checkedToSave({ checkScript, runTests }, input, tables, { created
     createdBy,
     runsAsUserId
   };
+  // The script the draft has already, exactly (`has`): it passed its tests when it was saved, so it is kept as it is.
+  if (has && sameContent(has, content)) return { answer: { errors: [], results: [], unchanged: true, script: show(has, tables) } };
+  const results = await runTests(input, tables);
+  const failed = results.filter((result) => !result.passed).length;
+  if (failed) return { answer: { errors: [{ path: "tests", message: `${failed} of ${results.length} tests failed; nothing was saved.` }], results } };
   return { answer: { errors: [], results }, key: input.key, content };
 }
+
+// What makes two scripts the same script: everything saving one writes, apart from who saved it.
+const SAME = ["kind", "summary", "code", "tests", "settings", "enabled", "runsAsUserId"];
+const stored = (value) => JSON.parse(JSON.stringify(value ?? null));
+/** Whether a saved script's row holds `content` already (as stored: a JSON column keeps no undefined, nor key order). */
+const sameContent = (row, content) => SAME.every((key) => isDeepStrictEqual(stored(row[key]), stored(content[key])));
+
+/**
+ * An app's scripts as its draft has them (asDrafted), by key: a template's script its draft has already, exactly as the
+ * template has it, is kept as it is, not tested nor saved again (a template's update saves only the scripts it changed).
+ */
+const draftedByKey = async (appScripts, appId, options) =>
+  new Map(asDrafted(await appScripts.queryAll({ filters: { appId } }, passedOn(options))).map((row) => [row.key, row]));
 
 /**
  * A home's scripts: rules on saving, buttons' and screens' scripts, formula functions and
@@ -394,16 +411,18 @@ export function createScripts({
   /**
    * Scripts saved as save() saves each (a template's install saves its scripts so): each one well formed and passing
    * every test of its own is saved, the others answer why not. The app, its home's tables and its draft are read once
-   * for them all, and they are saved in one transaction. Answers save()'s answer for each, in order.
+   * for them all, and they are saved in one transaction. Answers save()'s answer for each, in order (draftedByKey's kept
+   * ones `unchanged`).
    */
   async function saveAll(actor, appSlug, inputs, options, { fromTemplate = false } = {}) {
     const app = await apps.find(appSlug, options);
     apps.notAView(app, "have scripts");
     const tables = await registry.loadTables(options);
+    const drafted = fromTemplate ? await draftedByKey(appScripts, app.id, options) : new Map();
     const answers = [];
     const saving = [];
     for (const input of inputs) {
-      const checked = await checkedToSave({ checkScript, runTests }, input, tables, { createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null });
+      const checked = await checkedToSave({ checkScript, runTests }, input, tables, { createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key)) });
       answers.push(checked.answer);
       if (checked.content) saving.push(checked);
     }

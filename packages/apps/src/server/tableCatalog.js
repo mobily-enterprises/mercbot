@@ -192,10 +192,15 @@ export function createTableCatalog({ registry, gate }) {
         });
       existing = await liveByKey(entry.key, options);
     }
-    for (const field of entry.fields.filter((wanted) => !existing.fields.some((have) => !have.obsolete && have.key === wanted.key))) {
-      await registry.addField(actor, entry.key, field, options).catch((error) => {
-        if (error?.code !== "apps_field_key_taken") throw error;
-      });
+    // The fields it lacks, added together (registry.js addFields); when another bot added one of them a moment ago, each
+    // of the rest on its own, reusing theirs.
+    const lacking = entry.fields.filter((wanted) => !existing.fields.some((have) => !have.obsolete && have.key === wanted.key));
+    const takenMeanwhile = (error) => {
+      if (error?.code !== "apps_field_key_taken") throw error;
+      return true;
+    };
+    if (lacking.length && (await registry.addFields(actor, entry.key, lacking, options).then(() => false, takenMeanwhile))) {
+      for (const field of lacking) await registry.addField(actor, entry.key, field, options).catch(takenMeanwhile);
     }
     // A choice the catalog has that a field made before it lacks (a layer's new provider) is added; none is taken away.
     for (const wanted of entry.fields.filter((field) => field.type === "choice" && field.choices?.length)) {

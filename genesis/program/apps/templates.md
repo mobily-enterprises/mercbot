@@ -140,7 +140,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   never that no template matches; the Builder's `template_list` filters by `audience` and `search`
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bots' library names, joined the same way).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
-  tests run (D-139), errors under `scripts.<key>`; on update too. Roll-up fields are added once every table exists.
+  tests run (D-139), errors under `scripts.<key>`; on update too, where a script the app's draft has already, exactly as
+  the template has it, is kept as it is, neither tested nor saved again (`scripts.saveAll`'s `unchanged`). The fields a
+  table lacks are added together, one change per table however many (`registry.addFields`). Roll-up fields are added
+  once every table exists.
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
   rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it (Customer orders'
   `order_lines_amount` also fills a line's empty price from its product's, one read of the product, and refuses a line
@@ -616,7 +619,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `apps_template_upgrade_failed` naming the upgrade, step and why (with `strict`, Has updates', a draft or script that
   doesn't pass, or a test of the new version that fails (D-175), throws `UpdateDoesntFit`: the tests run on the saved draft,
   inside that transaction, on a practice copy of their own written in it; the Builder's own `template_update` isn't
-  strict, so it saves the draft and answers `tests` for the Builder to fix, and Publish waits for them). The bot it comes with is made before that transaction (its making locks the
+  strict, so it saves the draft and answers `tests` for the Builder to fix, and Publish waits for them). The tests run
+  only when the update changes what they run on (D-175, amended 2026-12-18): the screens (the definition, its tests
+  with it), a script saved or taken away, the home's tables (one made or completed, as the registry's kept tables show,
+  or an upgrade's `own` or `optional` step), or the app's bot; one that changes none of these answers `tests: null`. The bot it comes with is made before that transaction (its making locks the
   home). Has updates that fails answers `{ updated: false, failed: true, warning, failure?, builder? }` (`failure` for
   an upgrade; a draft that doesn't fit, `UpdateDoesntFit` or a table's refusal, has the check's words in `warning`): the
   app is as it was, at the version it had and still following its template, and `connected().builderTakesOver` posts the failure as the person's message in the
