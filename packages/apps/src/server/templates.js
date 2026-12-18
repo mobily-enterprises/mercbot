@@ -108,7 +108,7 @@ export const templateVersionOf = (template) => {
  * script's are (D-139); one the app's draft has already, exactly as the template has it, is kept as it is, untested and
  * unsaved (an update saves only the scripts its template changed). Answers their errors, by script, and whether any
  * was saved (`saved`). What they need stays the home's owners' and admins' choice (D-136), which the template's `needs`
- * says: an owner or admin installing it switches on its AI with it (installTemplate).
+ * says: an owner or admin installing it switches on its AI and its jobs' notices with it (installTemplate).
  */
 async function saveScripts(scripts, actor, slug, template, options) {
   const errors = [];
@@ -143,6 +143,23 @@ export const templateVersionNow = (key) => {
 
 /** Whether the template `key` needs AI (bots and pictures) switched on for its app to do its work (D-136). */
 export const templateNeedsAi = (key) => templateNamed(key)?.needs?.ai === true;
+
+/** Whether any form of a definition's screens (`node`, walked) sends a notice when its record is added (`onSubmit`). */
+const formsNotify = (node) => {
+  if (Array.isArray(node)) return node.some(formsNotify);
+  if (!node || typeof node !== "object") return false;
+  if (Array.isArray(node.onSubmit) && node.onSubmit.some((send) => send?.notify)) return true;
+  return Object.values(node).some(formsNotify);
+};
+
+/**
+ * Whether an owner or admin installing `template` switches its notices on with it (D-309): its own jobs notify the
+ * home's members (`notify.member`) and none of its forms sends a notice, as the app has one switch for both and a form's
+ * goes at a visitor's say-so. Email, which reaches people outside the home, is never switched on by an install.
+ */
+export const noticesOnInstall = (template) =>
+  (template.scripts || []).some((script) => script.kind === "job" && /\bnotify\.member\s*\(/u.test(String(script.code || ""))) &&
+  !formsNotify(template.definition);
 
 /** What the template `key` is for, in its own words, or "" (the app guide's first line, D-147). */
 export const templateDescription = (key) => templateNamed(key)?.description ?? "";
@@ -180,11 +197,16 @@ async function prepareTables({ registry, catalog }, ctx, template) {
       await addFields(table.key, [...lacking.filter((wanted) => !wanted.rollup), ...(table.personal && !whose ? [{ key: OWNER_KEY, type: "person", label: "Whose" }] : [])]);
     }
   }
-  // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143).
+  // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143): the
+  // roll-ups of other fields first, then those of roll-ups, each a table's lacking ones together, in one change.
   const rollups = template.tables.flatMap((table) => table.fields.filter((field) => field.rollup).map((field) => ({ table, field })));
   const ofRollup = ({ field }) => rollups.some((other) => other.table.key === field.rollup.from && other.field.key === field.rollup.field);
-  for (const { table, field } of [...rollups.filter((entry) => !ofRollup(entry)), ...rollups.filter(ofRollup)]) {
-    if (missing(table).lacking.includes(field)) await addFields(table.key, [field]);
+  for (const wave of [rollups.filter((entry) => !ofRollup(entry)), rollups.filter(ofRollup)]) {
+    for (const table of template.tables) {
+      const { lacking } = missing(table);
+      const adding = wave.filter((entry) => entry.table === table && lacking.includes(entry.field));
+      await addFields(table.key, adding.map((entry) => entry.field));
+    }
   }
 }
 
@@ -198,7 +220,8 @@ async function prepareTables({ registry, catalog }, ctx, template) {
  * that don't fit a table the home already had (say, other choices) are skipped and counted.
  * `ctx` is a gate ctx: `{ options, actor, via }`.
  */
-export async function installTemplate(parts, ctx, key, { sample = false, again = false, fresh = false, allowAi = false } = {}) {
+export async function installTemplate(parts, ctx, key, settings = {}) {
+  const { sample = false, again = false, fresh = false, allowAi = false, allowNotices = false } = settings;
   const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf, today } = parts;
   // The sample is made-up records showing the app at work: they stay the home's own, never sent to a linked calendar or
   // address book chosen for the home's new events or contacts (D-253), so its gate is the one past that write-through.
@@ -262,6 +285,11 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   // asks an owner or admin in the app.
   const aiOn = allowAi && named.needs?.ai === true;
   if (aiOn) await connectedAccess.allowConnected(actor, app.id, ["ai"], options);
+  // Likewise its jobs' notices to the home's members (D-309, the owner, 2026-12-18: so they arrive), as
+  // the Logic tab's switch sets them, audited the same: email off, the standard daily limit. Anyone else's install, and
+  // an update, leaves what the app sends as it was.
+  const noticesOn = allowNotices && noticesOnInstall(template);
+  if (noticesOn) await scripts.sending.choose(actor, app, { notify: true }, options);
   const summary = `From the ${template.name} template`;
   const { errors: draftErrors = [] } = await apps.saveDraft(actor, app.slug, template.definition, summary, options, { fromTemplate: true });
   const errors = [...scriptErrors, ...draftErrors];
@@ -290,7 +318,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   }
   // The bots it came with, by name, so the page says so rather than adding them without a word: `bot`, the app's own.
   const came = bots.filter(Boolean).map((each) => ({ id: String(each.id), name: each.name }));
-  return { app, errors, skipped, aiOn, bot: came[0] || null, bots: came };
+  return { app, errors, skipped, aiOn, noticesOn, bot: came[0] || null, bots: came };
 }
 
 /**

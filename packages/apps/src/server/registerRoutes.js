@@ -797,9 +797,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       throw forbidden("Only the home's owners and admins can install a template; or ask the Builder.", "apps_template_install_forbidden");
     }
     // The runtime's install, as the Builder's and the starter apps' are: it makes the shared tables a template uses (D-130).
-    // An owner or admin installing it switches on the AI it needs (D-136).
+    // An owner or admin installing it switches on the AI it needs (D-136) and its jobs' notices to the home (D-309).
     const { sample, again, fresh } = body(request);
-    const settings = { sample: sample === true, again: again === true, fresh: fresh === true, allowAi: true };
+    const settings = { sample: sample === true, again: again === true, fresh: fresh === true, allowAi: true, allowNotices: true };
     const installed = await appsRuntime.installTemplate(ctx, request.params.key, settings);
     // Installed here, it's published at once, ready to use, as the starter apps are (D-293); one whose draft needs the
     // Builder, or whose publishing is refused (its tests failing, D-175), stays a draft: the install stands, with why.

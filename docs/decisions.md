@@ -5663,6 +5663,9 @@ position kept and moved, mail kept once, the same reads for 3 messages as for 60
 
 ## D-137 — Jobs and public forms may send, switched on per app by an owner or admin (2026-11-27)
 
+*Amended by D-309 (2026-12-18): a ready-made app whose own jobs notify the home's members has its notices switched on
+when an owner or admin installs it; email and a form's notices still wait for the switch.*
+
 *Amends D-136's "only a button changes anything" for two kinds of sending; everything else a job or a screen does with
 connected apps still only reads.*
 
@@ -13193,6 +13196,9 @@ every icon the save check accepts is drawn).
 
 ## D-308 — Shopping is the Shopping app a home improved through use (the owner, 2026-12-18)
 
+*Amended by D-309 (2026-12-18): installed by an owner or admin, Shopping's notices are switched on with it, so its
+morning and Monday notes arrive; an app updated to this version keeps what it sends as it was.*
+
 *Amends D-166 and D-171 (Shopping's screens and its Kitchen), D-162 (how an app from the old template moves on) and
 D-35's jobs (a job's time zone).*
 
@@ -13242,3 +13248,35 @@ and `tests/server/appsSandbox.test.js` (a job on `"home"` published, run, switch
 the home's zone), `tests/server/appsTemplates.test.js` (the List, the places' Remove with Undo),
 `tests/server/appsKitchen.test.js` (the Kitchen's rows and pane), the template's own script tests (the server's
 `catalogueProblems`), and the Shopping, Kitchen and template integration tests on an installed copy.
+
+## D-309 — A ready-made app's jobs' notices are switched on as an owner or admin installs it (the owner, 2026-12-18)
+
+*Amends D-137 (sending is off until an owner or admin switches it on) and D-308 (Shopping's notes wait for the switch).*
+
+The owner: when a ready-made app is installed, the notices its jobs send (Shopping's morning Use first and Monday
+running-low notes to the home's owners and admins) are switched on at install, rather than off until an owner finds the
+switch in the Logic tab, so they actually arrive.
+
+Decided:
+- **Who:** only an install by someone who could switch it on themselves: an owner or admin installing from Get BotApps
+  (its route refuses anyone else, 403 `apps_template_install_forbidden`, and alone passes `installTemplate`'s
+  `allowNotices`, as it passes `allowAi`, D-136). The Builder's `template_install`, which acts for any member, and the
+  starter apps leave it off, and the template's `needs` says what to switch on, as before.
+- **What:** notices to the home's own members only, and only from the template's own jobs: a template whose job
+  scripts call `notify.member` and none of whose forms sends a notice (`onSubmit`) (`templates.js`
+  `noticesOnInstall`). The app has one notices switch for its jobs and its forms, and a form's notice goes at a
+  visitor's say-so, so a template whose form notifies (Contact form, Customer feedback, Visitor sign-in, Appointments)
+  keeps waiting for the switch. Email, which reaches people outside the home, is never switched on by an install.
+- **As the switch sets it:** `apps.sending` becomes `{ notify: true, email: false, account: null, daily: 50 }` through the
+  same `choose` the Logic tab's switch calls, audited the same (an `app` entry with `sending`, as the installer); the
+  install answers `noticesOn`, and its note says "Its notices are switched on." in place of what it needs.
+- **Updates never switch sending on.** Has updates, Update all and the Builder's update leave `apps.sending` as it was:
+  an app whose notices were on keeps them on, and one whose were off (an app installed before, or by the Builder) keeps
+  them off, even when the new version adds a job that notifies. An update is often taken by someone other than the one
+  who chose what the app sends, and a new kind of sending is still a choice an owner or admin makes in the Logic tab.
+
+Proved by `tests/server/appsTemplateNotices.test.js` (which templates qualify: a job's notice yes; email, a form's
+notice, a button no), `tests/server/appsTemplateNotices.integration.test.js` (Shopping installed by an owner or admin:
+notices on as the switch sets them, audited, and its morning job's notice sent; installed without `allowNotices`: off),
+`tests/server/appsTemplateInstallRoute.test.js` (the install route passes `allowNotices`) and
+`tests/client/appsTemplatesInstall.vitest.js` (the install's note), each seen failing first.

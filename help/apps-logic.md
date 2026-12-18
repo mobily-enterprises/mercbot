@@ -183,7 +183,7 @@ Some things need to go out without anyone pressing a button: a reminder the day 
 - **Notify members.** A message to people in the home, from the home's main bot, in each person's chat with that bot, the one **Message** opens on its card ("From Bookings: Kim's booking is tomorrow"). It shows as unread and reaches their phone like any message.
 - **Send email.** An email from one of the home's connected mailboxes (Gmail, Outlook or Email (any provider)), the one the owner or admin chooses.
 
-Each has a daily limit for the app (50 unless you choose another, up to 500), and a public form emails any one address at most 3 times a day, so nobody can use your form to flood someone's inbox. Until it's switched on, the app sends nothing. Every send is in the app's activity. In a draft's preview, nothing is sent: the preview says what would have been. On a copy of Mercbot that isn't live, emails are only logged, never sent.
+Each has a daily limit for the app (50 unless you choose another, up to 500), and a public form emails any one address at most 3 times a day, so nobody can use your form to flood someone's inbox. Until it's switched on, the app sends nothing. The one exception: a ready-made app whose jobs notify the home's people, such as Shopping's morning notes, comes with **Notify members** already on when an owner or admin installs it from Get BotApps (email stays off). Updating an app never switches anything on. Every send is in the app's activity. In a draft's preview, nothing is sent: the preview says what would have been. On a copy of Mercbot that isn't live, emails are only logged, never sent.
 
 ### Telling someone in their chat with the app
 

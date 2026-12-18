@@ -433,14 +433,12 @@ export function createScripts({
       // A script not from the app's template makes it a fork (D-141).
       if (!fromTemplate) await apps.fork(app, txOptions);
       const saved = await apps.scriptDrafts.saveAll(actor, app.id, saving.map(({ key, content }) => ({ key, content })), txOptions);
-      for (const row of saved) {
-        await audit({
-          actor,
-          via: { kind: "app", appId: app.id },
-          action: "script",
-          changes: { script: { key: row.key, kind: row.kind, version: row.version, summary: row.summary, draft: true } }
-        }, txOptions);
-      }
+      await auditEvents.createMany(saved.map((row) => ({
+        actor,
+        via: { kind: "app", appId: app.id },
+        action: "script",
+        changes: { script: { key: row.key, kind: row.kind, version: row.version, summary: row.summary, draft: true } }
+      })), { ...txOptions, returning: "none" });
       return saved;
     });
     saving.forEach(({ answer }, index) => {

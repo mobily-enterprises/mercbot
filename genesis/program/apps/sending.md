@@ -1,8 +1,8 @@
 # Sending without a button press
 
 Lets an app's jobs and public forms notify the home's members in Mercbot and send email from a mailbox the owners
-chose (D-137), each only when an owner or admin switched it on for the app, within daily limits counted in the
-database.
+chose (D-137), each only when an owner or admin switched it on for the app (or installed the ready-made app, for its
+jobs' notices, D-309), within daily limits counted in the database.
 
 ## Sources
 
@@ -15,7 +15,9 @@ database.
 
 ## Public contract
 
-- Settings per app, `apps.sending` { notify, email, account, daily }: owners and admins choose them
+- Settings per app, `apps.sending` { notify, email, account, daily }: owners and admins choose them (`choose`; an owner
+  or admin installing a ready-made app whose own jobs notify the home's members switches `notify` on through it, D-309,
+  templates.md; an update never changes them)
   (`PUT …/apps/:slug/sending`, 403 `apps_sending_manage_forbidden` for others; `GET` gives the settings, today's counts and, to them, the home's
   mailboxes); the mailbox must be one of the home's connected Gmail or Outlook accounts; the daily limit is 1 to 500
   (50). Refusals `apps_sending_daily_invalid`, `apps_sending_mailbox_unknown`, `apps_sending_mailbox_missing`. Audited.
@@ -46,3 +48,4 @@ database.
 - `tests/server/appsSending.integration.test.js`
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsSending.test.js`
+- `tests/server/appsTemplateNotices.integration.test.js` (switched on as an owner or admin installs a ready-made app, D-309)

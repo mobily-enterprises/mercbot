@@ -52,24 +52,40 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions, hol
 
   /**
    * Scripts saved to the app's draft as save() saves one (`entries`: `{ key, content }`), in the caller's transaction,
-   * the draft made or found once for them all (a template's install saves its scripts so). Answers their rows, in order.
+   * the draft made or found once for them all (a template's install saves its scripts so): their rows, live and draft,
+   * held in one read, the new draft rows made in one statement and the changed ones written in another, however many.
+   * Each is its key's draft row, made or changed, its version the next after the draft's or the live one's (a key saved
+   * twice, the next after the first). Answers their rows, in order.
    */
   async function saveAll(actor, appId, entries, txOptions) {
     await ensureDraft(actor, appId, txOptions);
-    const rows = [];
-    for (const { key, content } of entries) rows.push(await saveToDraft(appId, key, content, txOptions));
-    return rows;
-  }
-
-  /** One script's draft row, made or changed, once its app's draft is held (saveAll). */
-  async function saveToDraft(appId, key, content, txOptions) {
-    const both = await appScripts.lockWhere({ appId, key }, { ...txOptions, fields: ["id", "version", "draft"] });
-    const drafted = both.find((row) => row.draft);
-    const version = (drafted?.version ?? both.find((row) => !row.draft)?.version ?? 0) + 1;
-    const fields = { ...content, draft: true, removed: false, nextRunAt: null, cursor: null, version };
-    return drafted
-      ? appScripts.patch(drafted.id, fields, txOptions)
-      : appScripts.create({ id: newId("s"), appId, key, ...fields }, txOptions);
+    const keys = [...new Set(entries.map(({ key }) => String(key)))];
+    const held = await appScripts.lockWhere({ appId, keys }, { ...txOptions, fields: ["id", "key", "version", "draft"] });
+    const [drafted, live] = [new Map(), new Map()];
+    for (const row of held) (row.draft ? drafted : live).set(row.key, row);
+    // Each key's draft row as the entries leave it: its id, whether it's new, and the fields it's written with.
+    const writes = new Map();
+    const saved = entries.map(({ key: given, content }) => {
+      const key = String(given);
+      const own = drafted.get(key);
+      const before = writes.get(key)
+        ?? (own ? { id: own.id, made: false, version: own.version } : { id: newId("s"), made: true, version: live.get(key)?.version ?? 0 });
+      const fields = { ...content, draft: true, removed: false, nextRunAt: null, cursor: null, version: before.version + 1 };
+      writes.set(key, { ...before, key, version: fields.version, fields });
+      return { key, fields };
+    });
+    const all = [...writes.values()];
+    const made = all.filter((write) => write.made).map(({ id, key, fields }) => ({ id, appId, key, ...fields }));
+    const changed = all.filter((write) => !write.made).map(({ id, fields }) => ({ id, ...fields }));
+    const rows = new Map();
+    if (made.length) for (const row of await appScripts.createMany(made, { ...txOptions, returning: "records" })) rows.set(String(row.id), row);
+    if (changed.length) for (const row of await appScripts.patchMany(changed, { ...txOptions, returning: "records" })) rows.set(String(row.id), row);
+    // A key saved twice answers, for its first save, the row as that save left it.
+    return saved.map(({ key, fields }) => {
+      const { id, version } = writes.get(key);
+      const row = rows.get(String(id));
+      return fields.version === version ? row : { ...row, ...fields };
+    });
   }
 
   /** A script taken away in the app's draft, in the caller's transaction: a live one goes when it's published; a draft's own goes now. */

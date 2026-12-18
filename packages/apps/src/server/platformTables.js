@@ -139,6 +139,8 @@ const appScriptSearch = Object.freeze({
   appLive,
   // The app's draft's scripts (D-139), or its live ones.
   draft: { type: "boolean", actualField: "draft", filterOperator: "=" },
+  // Several of an app's scripts by key (a template's, saved together).
+  keys: { type: "array", items: { type: "string" }, actualField: "key", filterOperator: "in" },
   due: hasCome("nextRunAt"),
   // A rule's table (settings.table, by id).
   ruleTable: {

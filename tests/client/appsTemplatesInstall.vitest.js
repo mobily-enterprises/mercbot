@@ -67,6 +67,16 @@ describe("a template installed", () => {
     expect(server.notices).toEqual([["stock", { text: "Stock is installed and ready. AI is switched on for it." }]]);
   });
 
+  it("says its notices are switched on, in place of what it needs, when the install switched them on", async () => {
+    await tab({ installed: installedStock({ noticesOn: true }) }, installThen(STOCK, false));
+    expect(server.notices).toEqual([["stock", { text: "Stock is installed and ready. Its notices are switched on." }]]);
+  });
+
+  it("says AI and its notices are switched on for it when the install switched both on", async () => {
+    await tab({ installed: installedStock({ aiOn: true, noticesOn: true }) }, installThen(STOCK, false));
+    expect(server.notices).toEqual([["stock", { text: "Stock is installed and ready. AI and its notices are switched on for it." }]]);
+  });
+
   it("says the one sample record that didn't fit the home's tables was left out", async () => {
     const plain = template("stock", "Stock");
     await tab({ installed: installedStock({ skipped: 1 }) }, installThen(plain, true));

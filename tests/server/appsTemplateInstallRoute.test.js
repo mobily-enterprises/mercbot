@@ -33,7 +33,9 @@ async function install({ errors = [], publish = async () => ({ versionId: "71", 
   return { answer: await callRoute(route.handler, request), done, installed };
 }
 
-const SETTINGS = { sample: true, again: false, fresh: false, allowAi: true };
+// Only this route, owners' and admins', switches on with the install what the app needs: its AI (D-136) and its jobs'
+// notices (D-309).
+const SETTINGS = { sample: true, again: false, fresh: false, allowAi: true, allowNotices: true };
 
 test("an app installed from Get BotApps is published at once, by the owner who installed it", async () => {
   const { answer, done, installed } = await install();

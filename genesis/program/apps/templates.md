@@ -141,9 +141,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bots' library names, joined the same way).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
   tests run (D-139), errors under `scripts.<key>`; on update too, where a script the app's draft has already, exactly as
-  the template has it, is kept as it is, neither tested nor saved again (`scripts.saveAll`'s `unchanged`). The fields a
-  table lacks are added together, one change per table however many (`registry.addFields`). Roll-up fields are added
-  once every table exists.
+  the template has it, is kept as it is, neither tested nor saved again (`scripts.saveAll`'s `unchanged`); the scripts it
+  saves go to the draft together, their rows read, made, changed and audited a statement each however many
+  (`scriptDrafts.saveAll`). The fields a table lacks are added together, one change per table however many
+  (`registry.addFields`). Roll-up fields are added once every table exists, a table's together too: those adding up
+  other fields first, then those adding up roll-ups (D-143).
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
   rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it (Customer orders'
   `order_lines_amount` also fills a line's empty price from its product's, one read of the product, and refuses a line
@@ -489,8 +491,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   past its day, on its last day or one day from it, read as the Kitchen reads it (the 100 longest there and, past them,
   the 100 opened and bought most lately), shown at the top of the List as a warning `notice`; the jobs
   `due_first_daily` (every day at 07:30) and `running_low_weekly` (Mondays at 07:30, reading only the list's wants still
-  to get) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), once its notices are
-  switched on (its `needs`); `unset` lists, on the To set up screen (Settings), items with no shop, with no keeping days,
+  to get) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), its notices switched
+  on as an owner or admin installs it (D-309; else by one in its Logic tab, as its `needs` says); `unset` lists, on the To set up screen (Settings), items with no shop, with no keeping days,
   places with no aisle and items with no section; an item's and a shop's places come off with Remove and Undo (D-232).
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
   meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
@@ -639,7 +641,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Builder's `template_install`) reuses tables with the same key, adding only missing fields, or
   creates them; creates the app with the template as a draft (the install route then publishes it at once, running its
   tests, and answers `published`, or `publishError` and keeps the draft when refused, D-293; the Builder's
-  `template_install` leaves the draft); optionally adds sample records
+  `template_install` leaves the draft); the install route alone (owners and admins) passes `allowAi` and
+  `allowNotices`: a template that `needs.ai` has its AI switched on (D-136, `aiOn`), and one whose own jobs notify the
+  home's members (`notify.member`) with no form sending a notice (`noticesOnInstall`) has its notices switched on through
+  `sending.choose`, as the Logic tab's switch does and audited so, email off and the daily limit 50 (D-309, `noticesOn`;
+  the install's note says so in place of its `needs`); the Builder's install, any member's, and an update leave both as
+  they were; optionally adds sample records
   through the gate (audited `via template`), skipping and counting ones that don't fit; past the layers'
   write-through (`sampleGate`, appsRuntime's `layerGate`), so a made-up sample event or contact stays the home's own,
   never sent to the calendar or address book chosen for new ones (D-253; 2026-12-11,
@@ -687,6 +694,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplateTotals.integration.test.js`
 - `tests/server/appsTemplates.test.js`
 - `tests/server/appsTemplates.integration.test.js`
+- `tests/server/appsTemplateNotices.test.js` and `tests/server/appsTemplateNotices.integration.test.js` (a template's
+  jobs' notices switched on as an owner or admin installs it, D-309)
+- `tests/server/appsTemplateInstallRoute.test.js` and `tests/client/appsTemplatesInstall.vitest.js`
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsTemplateScripts.test.js`
 - `tests/server/appsCanaryTemplate.integration.test.js`

@@ -133,11 +133,14 @@ async function answerPin(pin) {
 async function install(template, sample, copy = {}) {
   installing.value = template.key;
   try {
-    const { app, errors, skipped, aiOn, bots = [], published, publishError } = await appsApi.installTemplate(template.key, sample, copy);
+    const { app, errors, skipped, aiOn, noticesOn, bots = [], published, publishError } = await appsApi.installTemplate(template.key, sample, copy);
     // The app opens once the pin is answered, the one way an app opens (D-202): live when published (D-293), else its
     // draft, and shows this note (left for its first load). What it needs is said, unless the install switched it on
-    // (its AI, D-136), and so are the bots it came with (D-148, D-297).
-    const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
+    // (its AI, D-136; its jobs' notices, D-309), and so are the bots it came with (D-148, D-297).
+    const switchedOn = aiOn && noticesOn
+      ? " AI and its notices are switched on for it."
+      : aiOn ? " AI is switched on for it." : noticesOn ? " Its notices are switched on." : "";
+    const needs = switchedOn || (template.needs ? ` ${template.needs}` : "");
     const names = bots.map((bot) => bot.name);
     const withBot = names.length ? `, with its bot${names.length > 1 ? "s" : ""}, ${joinNames(names)}` : "";
     const left = skipped
