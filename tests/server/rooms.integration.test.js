@@ -184,7 +184,7 @@ test("taking someone out of a room writes one line, by whoever took them out, an
 
   news.length = 0;
   await kit.chats.removePerson(plans.id, kim, as(pat));
-  assert.deepEqual((await eventsAfterStart(kit, plans.id)).at(-1), { role: "user", author: pat, event: "members_removed", text: "Pat removed Kim." });
+  assert.deepEqual(await eventsAfterStart(kit, plans.id), [{ role: "user", author: pat, event: "members_removed", text: "Pat removed Kim." }]);
   assert.deepEqual(news.filter((event) => event.type === "messages"), [{ type: "messages", chatId: plans.id, people: [pat, lee].sort((a, b) => a - b) }]);
 });
 
@@ -193,7 +193,7 @@ test("leaving a room writes one line, by whoever left", async (context) => {
   const { chat: garden } = await kit.chats.create({ title: "Garden", people: [lee] }, as(pat));
 
   await kit.chats.leave(garden.id, as(lee));
-  assert.deepEqual((await eventsAfterStart(kit, garden.id)).at(-1), { role: "user", author: lee, event: "member_left", text: "Lee left." });
+  assert.deepEqual(await eventsAfterStart(kit, garden.id), [{ role: "user", author: lee, event: "member_left", text: "Lee left." }]);
 });
 
 test("taking a bot out of a room writes one line, by whoever took it out, naming the bot", async (context) => {
@@ -201,7 +201,7 @@ test("taking a bot out of a room writes one line, by whoever took it out, naming
   const { chat: garden } = await kit.chats.create({ title: "Garden", people: [kim], bots: [ada] }, as(pat));
 
   await kit.chats.removeBot(garden.id, ada, as(kim));
-  assert.deepEqual((await eventsAfterStart(kit, garden.id)).at(-1), { role: "user", author: kim, event: "bot_removed", text: "Kim removed Ada." });
+  assert.deepEqual(await eventsAfterStart(kit, garden.id), [{ role: "user", author: kim, event: "bot_removed", text: "Kim removed Ada." }]);
 });
 
 test("taking out a person or a bot who isn't in the room writes nothing", async (context) => {
@@ -211,6 +211,14 @@ test("taking out a person or a bot who isn't in the room writes nothing", async 
   await kit.chats.removePerson(plans.id, lee, as(pat));
   await kit.chats.removeBot(plans.id, ada, as(pat));
   assert.deepEqual(await kit.knex("messages").where({ conversation_id: plans.id }).pluck("kind"), ["event"], "only its start line");
+});
+
+test("leaving a public room someone isn't in writes nothing", async (context) => {
+  const { kit, pat, lee, as } = await setup(context);
+  const { chat: garden } = await kit.chats.create({ title: "Garden" }, as(pat));
+
+  await kit.chats.leave(garden.id, as(lee));
+  assert.deepEqual(await kit.knex("messages").where({ conversation_id: garden.id }).pluck("kind"), ["event"], "only its start line");
 });
 
 test("a public room's news reaches everyone in the home; a private room's only its people", async (context) => {

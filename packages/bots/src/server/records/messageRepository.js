@@ -44,6 +44,24 @@ export async function countBefore(messages, chatId, start, cap, options) {
 }
 
 /**
+ * What a chat's `shown_chats` gains from the messages just written in it (D-305): the other chats each bot reply among
+ * `records` was shown (`body.shownChats`), each with the newest such reply's id, merged in by append's one UPDATE of the
+ * chat, so a later turn keeps them as a note's sources once the chat's summary folds the reply in (botTurns.js shownEarlier).
+ * Nothing when none was.
+ * @param {ResourceHandle} conversations
+ * @param {Array<{ id: string | number, role: string, body?: { shownChats?: string[] } }>} records
+ */
+function shownChatsOf(conversations, records) {
+  const shown = {};
+  for (const record of [...records].sort((a, b) => Number(a.id) - Number(b.id))) {
+    if (record.role !== "bot") continue;
+    for (const chatId of record.body?.shownChats ?? []) shown[String(chatId)] = String(record.id);
+  }
+  if (!Object.keys(shown).length) return {};
+  return { shownChats: conversations.raw("?? || ?::jsonb", [conversations.column("shownChats"), JSON.stringify(shown)]) };
+}
+
+/**
  * A chat's messages (D-15, D-48, D-112): written, paged, caught up on, previewed, searched and read back for a reply.
  * A message is a person's (author_user_id), a bot's (author_bot_id) or Mercbot's own (neither); role says which.
  * Every method reads through the bots' handles in the call's `options`, so a message is reached only where its chat is
@@ -106,7 +124,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const created = await messages.createMany(rows, { ...passedOn(options), returning: "records" });
     const home = { ...passedOn(options), context: systemContext("a chat's new messages are its activity, unread for its other people").forWorkspace(homeOf(options)) };
     // One UPDATE that answers the chat: whether it's two people's direct chat, for its notifications (D-133).
-    const chat = await conversations.patch(String(chatId), { lastActivityAt: new Date().toISOString() }, { ...home, missing: "skip", returning: "record" });
+    const chat = await conversations.patch(String(chatId), { lastActivityAt: new Date().toISOString(), ...shownChatsOf(conversations, created) }, { ...home, missing: "skip", returning: "record" });
     const authors = rows.filter((row) => row.role !== "system");
     if (authors.length) {
       const onlyBy = new Set(authors.filter((row) => row.role === "user").map((row) => row.authorUserId));

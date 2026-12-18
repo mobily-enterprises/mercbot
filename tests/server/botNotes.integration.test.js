@@ -262,3 +262,24 @@ test("a note learned in another private chat names that chat's kind and exactly 
   const lines = await createBotNotes({ records: kit.records }).stateLines({ id: chef, chat: { id: kitchen.id } }, reader);
   assert.deepEqual(lines, [HEADING, `  - [note ${note.id}] "The cabin is booked" (learned in «January weekends», Private: Pat, Sam)`]);
 });
+
+test("naming the private chats notes were learned in takes the same statements for 1 chat as for 12", async (context) => {
+  const { kit, homeId, pat, sam, chef } = await patAndChef(context);
+  const kitchen = await seedChat(kit.knex, { homeId, kind: "private", title: "Kitchen", people: [pat, sam], bots: [chef] });
+  const reader = { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchen.id, askerId: pat }) };
+  const botNotes = createBotNotes({ records: kit.records });
+  let lines = [];
+  const read = () => queriesDuring(kit.knex, async () => { lines = await botNotes.stateLines({ id: chef, chat: { id: kitchen.id } }, reader); });
+  const addChats = async (from, count) => {
+    const chats = await seedChats(kit.knex, homeId, Array.from({ length: count }, (_, at) => ({ kind: "private", title: `Plans ${from + at}`, people: [pat, sam], bots: [chef] })));
+    await kit.knex("bot_notes").insert(chats.map((chatId, at) => ({ workspace_id: homeId, bot_id: chef, conversation_id: chatId, text: `Fact ${from + at}` })));
+  };
+
+  await addChats(0, 1);
+  const one = await read();
+  assert.equal(lines.filter((line) => line.endsWith("Private: Pat, Sam)")).length, 1);
+  await addChats(1, 11);
+  const twelve = await read();
+  assert.equal(lines.filter((line) => line.endsWith("Private: Pat, Sam)")).length, 12);
+  assert.equal(twelve, one, `${one} statements for 1 chat, ${twelve} for 12`);
+});

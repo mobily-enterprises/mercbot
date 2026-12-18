@@ -79,8 +79,9 @@ function shownDiscussion(body, leaseLeftMs) {
 }
 
 export function toMessage(row) {
-  // The model transcript and a routine run's prompt stay on the server; the page only needs what's shown.
-  const { transcript, trigger, recording, snapshot, ...kept } = row.body || {};
+  // The model transcript, a routine run's prompt and the other chats a reply's turn was shown (D-305) stay on the
+  // server; the page only needs what's shown.
+  const { transcript, trigger, recording, snapshot, shownChats, ...kept } = row.body || {};
   const body = row.kind === "discussion" ? shownDiscussion(kept, row.lease_left_ms ?? null) : kept;
   return {
     id: String(row.id),

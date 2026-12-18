@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import { seedChat, seedChats } from "../support/chatFixtures.mjs";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
 import { botsOf, homeOfPeople } from "../support/homes.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Where a bot's notes are read (D-305): a note is the chat it was learned in's. A public room's are read in every chat
@@ -162,4 +162,32 @@ test("a turn's read of its bot's notes is one statement, however many notes and 
   const many = await countAt(20, 5);
   assert.equal(few, 1, "one statement");
   assert.equal(many, few, "the same at 100 notes in 20 chats");
+});
+
+test("a turn's and the memory's reads of a bot's notes, sources checked, read as many rows however many chats other homes hold", async (t) => {
+  const kit = { knex, cleanup: t };
+  const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
+  const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
+  const [reading, source] = await seedChats(knex, homeId, [
+    { kind: "private", title: "Reading", people: [anna, ben], bots: [chef] },
+    { kind: "private", title: "Source", people: [anna, ben], bots: [chef] }
+  ]);
+  await seedNote(homeId, chef, reading, "The cake is a surprise", [source]);
+  const readers = {
+    turn: { context: records.readers.forBot({ homeId, botId: chef, chatId: reading, askerId: anna }) },
+    memory: { context: records.readers.forHome({ homeId, botId: chef }) }
+  };
+  const rowsRead = async () => {
+    const read = {};
+    for (const [name, options] of Object.entries(readers)) {
+      read[name] = (await plansDuring(knex, () => records.notes.list(chef, options))).reduce((sum, plan) => sum + plan.rowsRead, 0);
+    }
+    return read;
+  };
+
+  const alone = await rowsRead();
+  // Another home's many public and private chats, Anna in each.
+  const other = await homeOfPeople(kit, ["Zed"], { name: "Other", slug: "other" });
+  await seedChats(knex, other.homeId, Array.from({ length: 200 }, (_, at) => ({ kind: at % 2 ? "public" : "private", title: `Other ${at}`, people: [other.people[0], anna] })));
+  assert.deepEqual(await rowsRead(), alone);
 });

@@ -13194,6 +13194,14 @@ in a fourth room, telling him a plan was being kept from him.
   read together for all the chats shown), so a bot never takes a private room for a public one.
 - Bots never hint that something is kept from anyone in the chat: they answer from what everyone there may know and
   offer the asker a private chat for more, without saying why (botAgent.js `ROOMS_MEMORY_RULES`).
+- The chats an earlier turn of the chat was shown count too, while the bot still reads that turn: its replies replay
+  their tool results, and with one bot the chat's summary keeps them, so "remember that" a turn after a recall would
+  otherwise keep no source. Each reply keeps its turn's chats on its body (`shownChats`, never in a message a page
+  reads), and the chat keeps each with its newest such reply's id (`conversations.shown_chats`, migration
+  `20270209120000_chat_shown_chats.cjs`, merged in by the UPDATE that already marks the reply as the chat's activity).
+  A turn adds those of the replies it replays and those whose reply the summary it reads folded in (at or below the
+  summary's end), from the rows it already read: no statement more, however long the chat. The summary itself is
+  JSKIT's (`agent_summaries`), so mercbot's row for it is the chat's.
 
 Proved by `botNoteSources.integration.test.js`, `botNotesWall.integration.test.js`,
 `botNotesRoutes.integration.test.js`, `roomsMemoryReach.integration.test.js`, `surpriseStaysSecret.integration.test.js`

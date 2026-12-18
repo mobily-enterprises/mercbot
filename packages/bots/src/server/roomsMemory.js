@@ -78,13 +78,26 @@ export const counted = (count) => (count > 1000 ? "1,000+" : count.toLocaleStrin
  * @param {string[]} people
  * @returns {{ kind: "Public" | "Private", who: string }}
  */
-export function chatLabel(chat, people) {
+function chatLabel(chat, people) {
   if (chat.kind === "public") return { kind: "Public", who: "everyone in the home" };
   if (chat.directUserId || chat.directBotId) return { kind: "Private", who: `just you and ${people.join(", ") || "someone"}` };
   return { kind: "Private", who: people.join(", ") || "no one" };
 }
 
-/** The line ahead of a chat's borrowed lines: «Weekend plans», Private (Chiara Mobily, Julian Mobily): */
+/**
+ * Each of some chats' label (chatLabel), the private chats' people read together, in one read for them all however many
+ * chats there are, never one a chat, through the caller's options.
+ * @param {import("./types.js").BotRecords} records
+ * @param {Array<{ id: string, kind?: string | null, directUserId?: string | null, directBotId?: string | null }>} chats
+ * @param {object} options
+ * @returns {Promise<(chat: { id: string }) => { kind: "Public" | "Private", who: string }>}
+ */
+export async function labelsFor(records, chats, options) {
+  const people = await records.chats.peopleOf(chats.filter((chat) => chat.kind !== "public").map((chat) => chat.id), options);
+  return (chat) => chatLabel(chat, (people.get(chat.id) ?? []).map((person) => person.name));
+}
+
+/** The line ahead of a chat's borrowed lines: «Weekend plans», Private (Pat, Sam): */
 const headerOf = (name, label) => `«${name}», ${label.kind} (${label.who}):`;
 
 /** A moment to the minute in UTC, "2026-11-30 09:05": how the digest's input dates its lines, and a line's time when its zone isn't one. */
@@ -146,19 +159,14 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
 
   /**
    * The chats a bot borrows lines from (chatOfRow's), named (namesFor) and each with its header line: its name, its
-   * kind and who is in it (chatLabel). The private chats' people are read together, in one read for them all however
-   * many chats there are, never one a chat, through the caller's options.
+   * kind and who is in it (labelsFor).
    * @param {Array<ReturnType<typeof chatOfRow>>} chats
    * @param {object} options
    * @returns {Promise<{ named: (chat: ReturnType<typeof chatOfRow>) => string, header: (chat: ReturnType<typeof chatOfRow>) => string }>}
    */
   async function headersFor(chats, options) {
-    const [named, people] = await Promise.all([
-      namesFor(chats, options),
-      records.chats.peopleOf(chats.filter((chat) => chat.kind !== "public").map((chat) => chat.id), options)
-    ]);
-    const header = (chat) => headerOf(named(chat), chatLabel(chat, (people.get(chat.id) ?? []).map((person) => person.name)));
-    return { named, header };
+    const [named, label] = await Promise.all([namesFor(chats, options), labelsFor(records, chats, options)]);
+    return { named, header: (chat) => headerOf(named(chat), label(chat)) };
   }
 
   function timeOf(at, timeZone) {

@@ -65,7 +65,8 @@ export function createBotHistory({ records, systemContext, model, meter, notices
   /**
    * The chat after its latest summary, as a turn reads it; summarised first if it has outgrown a reply (D-48). A bot
    * invited into a room with a long history reads it from its seat's start (`reads_from_message_id`): the summary only
-   * when it was written up to its start or past it, and otherwise the chat from its start with none.
+   * when it was written up to its start or past it, and otherwise the chat from its start with none. `summarisedUpTo` is
+   * the last message the summary it reads folded in (0 with none), so the turn knows which replies it keeps (D-305).
    */
   async function chatHistory(seat, reader) {
     await compaction.ensureWithin(seat.chat_id);
@@ -73,7 +74,11 @@ export function createBotHistory({ records, systemContext, model, meter, notices
     const start = Number(seat.reads_from_message_id) || 0;
     const kept = !start || after >= start;
     const from = kept ? after : start - 1;
-    return { summary: kept ? summary : "", history: await named(await messages.messagesAfter(seat.chat_id, from, reader), reader) };
+    return {
+      summary: kept ? summary : "",
+      summarisedUpTo: kept && summary ? after : 0,
+      history: await named(await messages.messagesAfter(seat.chat_id, from, reader), reader)
+    };
   }
 
   // What a routine run reads (D-57): its own last few runs, not the whole chat. Its instructions come

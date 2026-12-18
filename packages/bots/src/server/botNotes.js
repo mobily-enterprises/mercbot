@@ -3,7 +3,7 @@ import { z } from "zod";
 import { mayChangeBot } from "./botAdditions.js";
 import { BotsError } from "./botsError.js";
 import { createCallerReaders } from "./records/recordRows.js";
-import { chatLabel, oneLine } from "./roomsMemory.js";
+import { labelsFor, oneLine } from "./roomsMemory.js";
 
 // A bot's notes (D-305): what it learns while it works and keeps for itself (a preference, a setup answer, a
 // correction), one fact a note, written with remember and dropped with forget, never kept in a file. A note is the chat
@@ -42,8 +42,7 @@ export function createBotNotes({ records }) {
 
   /**
    * The bot's notes in a turn's Current state note (D-305), newest first, each with its number (for forget) and where
-   * it was learned, another chat's with its kind and who is in it (chatLabel; the private chats' people in one read for
-   * them all); read through the model's reader for the bot in its chat, which decides which. In every turn. Each note's
+   * it was learned, another chat's with its kind and who is in it (labelsFor); read through the model's reader for the bot in its chat, which decides which. In every turn. Each note's
    * chat and the chats its facts came from go in the turn's `seen`, so a note made from it carries them on.
    * @param {{ id: string, chat: { id: string } }} seat the bot in its chat
    * @param {object} call the model's reader
@@ -55,14 +54,12 @@ export function createBotNotes({ records }) {
     const here = String(seat.chat?.id);
     for (const note of notes) for (const id of [note.chatId, ...note.sourceChatIds]) seen.add(id);
     const chats = await chatNamesOf(notes, call);
-    const elsewhere = [...chats.values()].filter((chat) => chat.id !== here && chat.kind !== "public").map((chat) => chat.id);
-    const people = await records.chats.peopleOf(elsewhere, call);
+    const label = await labelsFor(records, [...chats.values()].filter((chat) => chat.id !== here), call);
     const where = (note) => {
       if (note.chatId === here) return "this chat";
       const chat = chats.get(note.chatId);
       if (!chat) return "another chat";
-      const named = (people.get(chat.id) ?? []).map((person) => person.name);
-      const { kind, who } = chatLabel(chat, named);
+      const { kind, who } = label(chat);
       return `${chat.name ? `«${chat.name}»` : "another chat"}, ${kind}: ${who}`;
     };
     return [

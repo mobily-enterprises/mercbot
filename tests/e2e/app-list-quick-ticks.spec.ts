@@ -52,10 +52,11 @@ test("two things ticked one after the other on a shop's way round both end ticke
     await expect(box("Tick Milk")).toBeVisible();
     await expect(box("Tick Eggs")).toBeVisible();
 
-    // Milk, then Eggs as soon as Milk's tick shows: Milk has gone to the end, under Got here today, and the rows under
-    // it are moving up.
+    // Milk ticks at once, while its steps run; then Eggs as soon as the list has read Milk's tick: Milk has gone to the
+    // end, under Got here today, and Eggs has moved up into the place, and onto the checkbox, Milk's tick was made on.
     await box("Tick Milk").click();
     await expect(box("Untick Milk")).toBeChecked();
+    await expect(main.getByText("Got here today", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await box("Tick Eggs").click();
 
     // Both show ticked, at the end of the way round, and Bread is still to get.

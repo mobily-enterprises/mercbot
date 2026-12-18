@@ -108,6 +108,24 @@ function hasWords(body) {
 const HELD_BACK =
   "I can't show my reply just now: the home's Vault didn't answer, so I couldn't make sure no saved password is in it. Ask me again in a moment.";
 
+/**
+ * The turn's other chats shown (`seen`, D-305), given those its earlier replies in its chat were shown that the bot still
+ * reads: the ones it replays (each bot reply's `body.shownChats` in `history`), and those whose reply the summary it
+ * reads folded in (the chat's `shown_chats`, each chat with the newest reply shown it: at or below `summarisedUpTo`; a
+ * newer one is replayed). From rows the turn already has, so no read of its own. Answers `seen`, added to.
+ * @param {Set<string>} seen
+ * @param {{ shown_chats?: Record<string, string> } | null | undefined} chat the seat's chat row
+ * @param {Array<{ role: string, body?: { shownChats?: string[] } }>} history
+ * @param {number | string} summarisedUpTo
+ */
+function shownEarlier(seen, chat, history, summarisedUpTo) {
+  const upTo = Number(summarisedUpTo) || 0;
+  const folded = Object.entries(upTo ? chat?.shown_chats ?? {} : {}).filter(([, replyId]) => Number(replyId) <= upTo);
+  const replayed = history.filter((message) => message.role === "bot").flatMap((message) => message.body?.shownChats ?? []);
+  for (const chatId of [...replayed, ...folded.map(([id]) => id)]) seen.add(String(chatId));
+  return seen;
+}
+
 /** Whether the turn's bot, seated in the chat, is its leader (D-197): it alone uses the chat's computer and runs routines. */
 const leadsIn = (seat, leader) => Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id);
 
@@ -327,12 +345,15 @@ export function createBotTurns({
    * @param {object} seat the bot in the chat, for its asker (chatTurns.js)
    * @param {Array<object>} history
    * @param {{ timeZone: string, language?: string, turnedOff?: string[], known?: object | null, present?: object, remembers?: boolean,
-   *   builder?: { id: string, name: string } | null, seen?: Set<string> }} turn `builder`: the home's Builder as the turn's
-   *   tools read it (turnTools), so the turn reads it once; read here when it isn't given. `seen`: the turn's other chats
-   *   it was shown (D-305), the same Set its tools get, which the notes and "since then" add to
+   *   builder?: { id: string, name: string } | null, seen?: Set<string>, summarisedUpTo?: number | string }} turn
+   *   `builder`: the home's Builder as the turn's tools read it (turnTools), so the turn reads it once; read here when
+   *   it isn't given. `seen`: the turn's other chats it was shown (D-305), the same Set its tools get, which the notes
+   *   and "since then" add to, as do the earlier replies it reads (shownEarlier: those in `history`, and those the
+   *   summary it reads folded in, up to `summarisedUpTo`)
    * @param {object} call the model's reader
    */
-  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader, seen = new Set() }, call) {
+  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader, seen = new Set(), summarisedUpTo = 0 }, call) {
+    shownEarlier(seen, seat.chat, history, summarisedUpTo);
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
     // Every read the note needs goes out at once, none waiting for another's answer: the turn waits for the longest of
     // them, not for them one after another (each is a round trip to the database or another system).

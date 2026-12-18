@@ -184,14 +184,15 @@ export function ofReadableChatBot(args) {
  * Keeps the notes whose every source chat (`bot_notes.source_chat_ids`, the other chats their facts came from, D-305)
  * is among `readable`, a subquery of the chats the reader may read notes of: a note made from a room hides once someone
  * here is taken out of it, and for good once it's deleted. A note with none (one from before they were kept) passes,
- * as an empty array is contained in any. Checked in the read's own statement: the readable chats are read once, as an
- * array, and each note's few sources are tested against it.
+ * as an empty array is contained in any. Checked in the read's own statement, for each note among its own few sources
+ * alone (found by id), never by reading every chat the reader may read: what it reads stays the same however many
+ * chats the home, or any other, holds.
  * @param {any} query
  * @param {string} sources the column of the note's source chats
  * @param {any} readable
  */
 function everySourceIn(query, sources, readable) {
-  query.whereRaw("?? <@ array(?)", [sources, readable]);
+  query.whereRaw("?? <@ array(?)", [sources, readable.whereRaw("conversations.id = any(??)", [sources])]);
 }
 
 /**

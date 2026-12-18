@@ -25,9 +25,9 @@ test("once Sam is out of the chat a note's plan came from, a chat with Sam is ha
       return { text, transcript: [] };
     }
   });
-  const { homeId, people: [chiara, julian, tony] } = await homeOfPeople(kit, ["Anna", "Ben", "Sam"]);
-  const [chef] = await botsOf(kit, homeId, chiara, ["Chef"]);
-  const as = kit.as(chiara, homeId);
+  const { homeId, people: [anna, ben, sam] } = await homeOfPeople(kit, ["Anna", "Ben", "Sam"]);
+  const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
+  const as = kit.as(anna, homeId);
   const privateChat = async (title, people) => (await seedChat(kit.knex, { homeId, kind: "private", title, people, bots: [chef] })).id;
   const ask = async (chatId, text, act) => {
     doing = act;
@@ -38,15 +38,15 @@ test("once Sam is out of the chat a note's plan came from, a chat with Sam is ha
   };
 
   // 1. The plan, in Anna and Ben's private chat.
-  const planning = await privateChat("Planning", [chiara, julian]);
-  await seedMessage(kit.knex, { homeId, chatId: planning, userId: chiara, body: { text: PLAN, authorName: "Anna" } });
+  const planning = await privateChat("Planning", [anna, ben]);
+  await seedMessage(kit.knex, { homeId, chatId: planning, userId: anna, body: { text: PLAN, authorName: "Anna" } });
   // 2. Chef repeats it in Weekend plans, of the same two.
-  const weekend = await privateChat("Weekend plans", [chiara, julian]);
+  const weekend = await privateChat("Weekend plans", [anna, ben]);
   await ask(weekend, "Chef, remind us of Saturday", async () => ({ text: PLAN }));
   // 3. Sam is added to Weekend plans.
-  await kit.chats.addMembers(weekend, { people: [tony] }, as);
+  await kit.chats.addMembers(weekend, { people: [sam] }, as);
   // 4. In a chat of all three, Chef notes the plan from what Weekend plans said.
-  const january = await privateChat("January weekends", [chiara, julian, tony]);
+  const january = await privateChat("January weekends", [anna, ben, sam]);
   await ask(january, "Chef, anything worth keeping?", async (tools) => {
     await tools.remember.execute({ text: "Sam's surprise party is Sat 9 Jan, Kings Park" });
     return { text: "All set." };
@@ -54,9 +54,9 @@ test("once Sam is out of the chat a note's plan came from, a chat with Sam is ha
   const [note] = await kit.knex("bot_notes").where({ bot_id: chef }).select("conversation_id", "source_chat_ids");
   assert.deepEqual([String(note.conversation_id), note.source_chat_ids.map(String)], [january, [weekend]], "the note keeps where its plan came from");
   // 5. Sam is taken out of Weekend plans.
-  await kit.chats.removePerson(weekend, tony, as);
+  await kit.chats.removePerson(weekend, sam, as);
   // 6. In a new chat of all three, Anna asks.
-  const dinner = await privateChat("Family dinner", [chiara, julian, tony]);
+  const dinner = await privateChat("Family dinner", [anna, ben, sam]);
   const turn = await ask(dinner, QUESTION, async (tools) => ({
     text: "Nothing that I know of.",
     results: JSON.stringify([

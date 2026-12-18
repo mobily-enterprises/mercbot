@@ -133,7 +133,7 @@ Every bot also knows your home's other bots and what each one does, so it can te
 
 A bot uses what it knows in every chat it's in. Only the person who made the bot and the home's owners and admins can add, change or remove its knowledge; everyone else in the home can read it.
 
-A bot also notes what it learns about your job as it works, such as your opening hours or how you like things done. Its notes are listed as **<Bot>'s notes** under **Knowledge**, each with the chat it learned it in, the ones from chats you can open. What it noted in a Private chat it knows only in private chats whose people were all in it. The person who made the bot and the home's owners and admins can remove a note; anyone can tell the bot what's wrong.
+A bot also notes what it learns about your job as it works, such as your opening hours or how you like things done. Its notes are listed as **<Bot>'s notes** under **Knowledge**, each with the chat it learned it in, the ones from chats you can open. What it noted in a Private chat it knows only in private chats whose people were all in it, and a note it made from what was said in other chats shows only where those chats can be read too. The person who made the bot and the home's owners and admins can remove a note; anyone can tell the bot what's wrong.
 
 ### Always in mind or searched first
 
@@ -297,7 +297,7 @@ Yes. Add it under **Knowledge** as a file, or paste its text, up to about 1,000 
 
 ### Do my bots read other chats?
 
-A bot in a chat uses only what everyone who can open that chat can also open. So in any chat it can use the home's Public rooms. It uses a Private room only from a Private chat whose members are all in that one too, and never from a Public room. Your private chats with a person or a bot are never read from another chat. A bot's notes (on its card) follow the same rule: what it noted in a private chat it knows only in private chats whose people were all in it, never in a Public room. See [Rooms, people and bots](/help/chats).
+A bot in a chat uses only what everyone who can open that chat can also open. So in any chat it can use the home's Public rooms. It uses a Private room only from a Private chat whose members are all in that one too, and never from a Public room. Your private chats with a person or a bot are never read from another chat. A bot's notes (on its card) follow the same rule: what it noted in a private chat it knows only in private chats whose people were all in it, never in a Public room, and a note made from other chats shows only where all of them could be read. See [Rooms, people and bots](/help/chats).
 
 ## Related pages
 

@@ -56,12 +56,22 @@ const CARD_KINDS = new Set(["choice", "handover", "draft", "secure_form", "conne
  */
 const waitsOnPage = (after) => after.some((message) => message.kind === "handover" ||
   (message.kind === "choice" && message.body.purpose === "approval" && message.body.action?.id === "use_web_page"));
+/** A message as posted for `asker`: a card (CARD_KINDS) is theirs to answer, unless it already names its person. */
+const forThe = (asker) => (message) => (CARD_KINDS.has(message.kind)
+  ? { ...message, body: { ...message.body, for: message.body.for ?? asker } }
+  : message);
 // A card's status once its person answered it.
 const SETTLED = new Set(["done", "skipped", "submitted", "closed", "connected", "sent", "send", "discarded"]);
 
 /** Messages read from storage as every route gives them to the page (toMessage): who said each, and never a reply's
  * transcript or what started it. */
 const pageShaped = (rows) => rows.map(toMessage);
+
+/** A reply's body field for the other chats its turn was shown (D-305), its own chat left out; none when there were none. */
+function shownBody(chatsShown, chatId) {
+  const shownChats = [...chatsShown].filter((id) => id !== String(chatId));
+  return shownChats.length ? { shownChats } : {};
+}
 
 /**
  * @param {{ records: import("./types.js").BotRecords, say: Function, tell: Function, notices: import("@local/notices/server/types").Notices }} dependencies
@@ -276,7 +286,7 @@ export function createBotReplies({
     const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
     const shownTools = line.wrap(run.tools);
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
-    const { summary, history } = briefOnly
+    const { summary, history, summarisedUpTo = 0 } = briefOnly
       ? { summary: "", history: [] }
       : routine
         ? await chatHistory.routineHistory(seat, routine.id, call)
@@ -362,7 +372,7 @@ export function createBotReplies({
     try {
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
-      const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader, seen: chatsShown };
+      const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader, seen: chatsShown, summarisedUpTo };
       const state = await stateNote({ turns, requests, seat, history, stateOf, call }, !routine && !discussion);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
@@ -499,16 +509,14 @@ export function createBotReplies({
       // A discussion's turn answers no person's message: one written meanwhile is still taken up after it (D-115).
       answers: discussion ? 0 : answers,
       ...(prompt ? { trigger: prompt } : {}),
+      ...shownBody(chatsShown, seat.chat_id),
       ...(answersBot ? { answersBot: String(answersBot) } : {}),
       ...(routine ? { routine: String(routine.id) } : {}),
       ...(discussion ? { discussion: String(discussion.id), round: discussion.round } : {})
     }, members);
     // Cards are for the person the bot works for (R4): only they answer them. One for what refused work needs is for the
     // person the refusal named (D-281).
-    const asker = await askerOf(records, seat, present, call);
-    const forAsker = (message) => (CARD_KINDS.has(message.kind)
-      ? { ...message, body: { ...message.body, for: message.body.for ?? asker } }
-      : message);
+    const forAsker = forThe(await askerOf(records, seat, present, call));
     const appended = await records.chats.withTransaction(call, async (txOptions) => {
       await keepFeeds(txOptions);
       // A routine's or a task's run ends with its result, so only the server holding it posts it; a person's reply's run

@@ -11,3 +11,9 @@ test("a bot's instructions forbid hinting that something is kept from anyone in 
   assert.match(instructions, /no date, chat or place where the rest is/u);
   assert.match(instructions, /offer to carry on with them privately, in your chat with them, without saying why/u);
 });
+
+// The one time a bot speaks of a chat it can't read here is when someone asks it about that chat (cutReplies.test.js
+// checks what it says then): the rule after this one, which this one says, so the two never pull against each other.
+test("a bot's instructions speak of a chat it can't read here only when someone asks about it", () => {
+  assert.match(instructionsFor(), /without saying why\. Only when someone asks you about a chat you can't read here do you speak of it, as the next rule says\.\nAsked about a chat you can't read here, /u);
+});

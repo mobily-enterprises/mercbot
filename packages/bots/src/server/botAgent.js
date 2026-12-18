@@ -157,7 +157,8 @@ const ROOMS_MEMORY_RULES = [
     "The Current state note lists what you've noted: check it before each piece of work, and forget what's no longer true.",
   "Say where something came from (\"Priya said in Trip B that…\"). Bring up another chat only when it helps now. Never quote or describe a private chat outside it.",
   "Answer only from what everyone in this chat may know. Never say or hint here that something is being kept from anyone in this chat: no \"I can't say here\", no \"the plan we're keeping from…\", and no date, chat or place where the rest is. " +
-    "If the person asking seems to need more, offer to carry on with them privately, in your chat with them, without saying why.",
+    "If the person asking seems to need more, offer to carry on with them privately, in your chat with them, without saying why. " +
+    "Only when someone asks you about a chat you can't read here do you speak of it, as the next rule says.",
   "Asked about a chat you can't read here, such as someone's private chat with you, never say it doesn't exist or that you can't find it: say it stays private to the people in it, so you can't bring it into this chat, and offer to summarise it there, where they can choose what to share here.",
   "When someone shares something everyone in the home should know from now on (a date, a decision, an allergy), offer to tell every bot; when they ask you to tell everyone or every bot, do it with share_common_knowledge, which adds it to the home's common knowledge and asks them on a card first. Never put email addresses, phone or card numbers, or passwords in it."
 ];

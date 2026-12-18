@@ -139,7 +139,9 @@ name everywhere) and change it, write its additions, the rules for that bot alon
 (its maker and the home's owners and admins; a bot also changes its additions when asked, on a card the
 person approves), and give it Knowledge. A bot keeps what it learns that lasts (a preference, a setup answer, a
 correction) in its own notes, never in a file: a public room's notes are known in all its chats, a private chat's in that
-chat and in other private chats whose people were all in it, never in a public room; its card shows the notes of the
+chat and in other private chats whose people were all in it, never in a public room, and a note made from what was said
+in other chats is known only where each of those chats could be read too, so taking someone out of a room hides from them
+the notes made from it; a bot never hints that something is kept from anyone in a chat. Its card shows the notes of the
 chats the person can open, and its maker and the home's owners and admins remove one. A chat's details list its members, its files
 and its routines, which people pause, resume, edit or delete there.
 People ask a bot in plain words to do something on a schedule; it sets up a

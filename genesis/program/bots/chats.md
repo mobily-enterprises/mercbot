@@ -176,7 +176,10 @@ without a reload):
   them, "<Name> added Kim, Lee and Chef." (`members_added`, theirs as a room's start line is, so it's news to the
   others; D-241, `chatInvites.js`); when the room had more than 30, a line of Mercbot's own (no one's, so it marks
   nothing unread) says "<Bot> joined. It reads the last 30 messages; ask it to read further back.", in the same
-  transaction. A bot invited again after it left gets a fresh start (`genesis/program/bots/turns.md`). Each answers `{ chat }`, except leaving a Private chat (`{ left: true }`, it's
+  transaction. Whoever goes is named too, in one transaction with the change, under the chat's lock: "<Name> removed
+  Kim." (`members_removed`), "Kim left." (`member_left`) and "<Name> removed Chef." (`bot_removed`, before the lines a
+  bot's going writes), the people still in it hearing `messages`; a chat deleted by its last person leaving, or someone
+  who wasn't in it, writes nothing (`chatMembers.js` `personGoes`, `botTakenOut`). A bot invited again after it left gets a fresh start (`genesis/program/bots/turns.md`). Each answers `{ chat }`, except leaving a Private chat (`{ left: true }`, it's
   no longer theirs to read) and a deletion (`{ deleted: true }`). Deleting a public chat makes its bots forget it at
   once (`genesis/program/bots/knowledge.md`, D-113); leaving or archiving a chat keeps what they remember.
 - Archiving (plan 5.1): a Private room answers 409 `bots_chat_private_archive` ("A Private room isn't archived: hide

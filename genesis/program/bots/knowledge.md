@@ -17,7 +17,11 @@ file. A note is the chat it was learned in's: a public room's are read in every 
 that chat and in other private chats whose people (now) were all in it, direct chats included (`ofReadableNote`), never
 in a public room. A note also keeps the other chats its facts came from (`bot_notes.source_chat_ids`): every chat the
 turn that noted it was shown, through "since then", recall, read_chat and the notes it read (with their own sources),
-one Set a turn (`seen`, botReplies.js to botTurns.js, botNotes.js and roomsMemory*.js). It is read, in a chat and on
+one Set a turn (`seen`, botReplies.js to botTurns.js, botNotes.js and roomsMemory*.js), and what the chat's earlier
+replies were shown that the bot still reads: each reply keeps its turn's chats (`body.shownChats`, never in a page's
+message, botRows.js `toMessage`), and the chat keeps each with its newest reply's id (`conversations.shown_chats`,
+written by the reply's own UPDATE of the chat), so a turn adds those of the replies it replays and of those its summary
+folded in (botTurns.js `shownEarlier`), from rows it already read. It is read, in a chat and on
 the card, only while every one of those chats can be read there too, checked in the read's one statement at every
 read, so taking someone out of a room hides the notes made from it at once, and a deleted source hides them for good;
 a note from before sources were kept has none and reads as before. Lines a bot borrows from other chats (since then,

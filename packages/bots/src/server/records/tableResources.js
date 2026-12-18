@@ -62,6 +62,10 @@ export const conversationResource = defineTableResource({
     lastActivityAt: { type: "dateTime" },
     madeBy: { type: "id", nullable: true, search: true },
     onboardingStep: { type: "string", maxLength: 32, noTrim: true, nullable: true },
+    // Each other chat a bot's reply here was shown (D-305), as { chatId: the newest such reply's message id }: written
+    // with the reply (messageRepository.js append), read with the chat by its next turns, which keep those its summary
+    // folded in as a note's sources (botReplies.js). The server's own: no chat the page reads names it (chatMembers.js).
+    shownChats: { type: "object", additionalProperties: true },
     title: { type: "string", maxLength: 80, noTrim: true, nullable: true },
     workspaceId: { type: "id", hidden: true, search: true }
   }
