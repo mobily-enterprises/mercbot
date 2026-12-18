@@ -182,7 +182,8 @@ test("a login for a public site isn't typed into its plain http page: refused as
 });
 
 test("a login for a private address or an intranet name is still typed into its http page", async (context) => {
-  // The fill waits 300 ms for the page to take what was typed, on a clock the test moves once the fields are let go.
+  // The fill types each key with a person's pause after it, of at most 120 ms (D-310), then waits 300 ms for the page to
+  // take what was typed: on a clock the test moves, a key's pause at a time until the fields are let go, then 300 ms.
   context.mock.timers.enable({ apis: ["setTimeout"] });
   for (const [url, site] of [["http://192.168.1.1/admin", "192.168.1.1"], ["http://nas.local:5000/", "nas.local:5000"], ["http://router/", "router"], ["http://localhost:8080/", "localhost:8080"]]) {
     let letGo;
@@ -194,8 +195,11 @@ test("a login for a private address or an intranet name is still typed into its 
     context.after(() => manager.shutdown());
     const filling = manager.fill("5", { site, username: "admin", password: "s3cret!" });
     // A fill that is refused never lets go of fields: its refusal ends the wait.
-    await Promise.race([typedAll, filling]);
-    await new Promise((resolve) => setImmediate(resolve));
+    let typed = false;
+    Promise.race([typedAll, filling]).finally(() => (typed = true)).catch(() => {});
+    for (await new Promise((resolve) => setImmediate(resolve)); !typed; await new Promise((resolve) => setImmediate(resolve))) {
+      context.mock.timers.tick(120);
+    }
     context.mock.timers.tick(300);
     assert.deepEqual(await filling, { filled: ["username", "password"], url, screenshot: "picture.jpg" }, url);
     assert.deepEqual(form.typed, { username: "admin", password: "s3cret!" }, url);

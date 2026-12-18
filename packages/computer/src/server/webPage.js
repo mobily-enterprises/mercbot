@@ -1,6 +1,7 @@
 // What the bot's browser steps do on a page itself, apart from the computer it runs on (computerManager.js): wait for
 // it to settle, see what covers it, tell whether a click did anything, click an element directly, and find a login's
-// fields and type into them.
+// fields and type into them. Its clicks and keys are a person's (D-310): Chrome's own mouse and key events, at a
+// person's pace.
 
 import { getDomain, parse } from "tldts";
 
@@ -18,7 +19,8 @@ export function fingerprint(page) {
 }
 
 /**
- * The element Stagehand picks for a click instruction, clicked on the page itself.
+ * The element Stagehand picks for a click instruction, clicked as a person clicks it (D-310): scrolled into view, then
+ * the mouse at its centre (clickAt). One with no box on the screen is not clicked.
  * @param {object} stagehand
  * @param {import("puppeteer-core").Page} page
  * @param {string} instruction
@@ -26,13 +28,53 @@ export function fingerprint(page) {
 export async function clickDirectly(stagehand, page, instruction) {
   const xpath = await observedPath(stagehand, instruction);
   if (!xpath) return false;
-  return page.evaluate((path) => {
-    const element = document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    if (!element) return false;
-    element.scrollIntoView({ block: "center" });
-    element.click();
+  const handle = await elementAt(page, xpath);
+  if (!handle) return false;
+  try {
+    await handle.scrollIntoView();
+    const box = await handle.boundingBox();
+    if (!box || !box.width || !box.height) return false;
+    await clickAt(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
     return true;
-  }, xpath);
+  } finally {
+    await handle.dispose();
+  }
+}
+
+/** The element at `xpath` on the page, as a handle to dispose of, or null. */
+const elementAt = async (page, xpath) => (await page.evaluateHandle((path) =>
+  document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue, xpath)).asElement();
+
+// How a person's click goes (D-310): the mouse moves to the point in a few steps, then is pressed there for a moment.
+const MOVE_STEPS = 8;
+const PRESS_MS = 60;
+
+/**
+ * A click at `point` as a person's mouse makes it: Chrome's own mouse events (CDP Input.dispatchMouseEvent, trusted
+ * events, as a person's are), the pointer moved there first and pressed for a moment, never a script's element.click().
+ * @param {import("puppeteer-core").Page} page
+ * @param {{ x: number, y: number }} point
+ */
+async function clickAt(page, { x, y }) {
+  await page.mouse.move(x, y, { steps: MOVE_STEPS });
+  await page.mouse.click(x, y, { delay: PRESS_MS });
+}
+
+// A person's pause between two keys (D-310): 40 to 120 ms, each one picked afresh.
+const KEY_PAUSE = Object.freeze({ least: 40, most: 120 });
+const keyPause = () => KEY_PAUSE.least + Math.floor(Math.random() * (KEY_PAUSE.most - KEY_PAUSE.least + 1));
+
+/**
+ * `text` typed a key at a time by `type`, with a person's pause after each key (KEY_PAUSE). A character no key on the
+ * keyboard makes (an accented letter, an emoji) Puppeteer's keyboard sends as typed text (Input.insertText) instead.
+ * @param {(key: string) => Promise<unknown>} type
+ * @param {string} text
+ */
+async function typeKeys(type, text) {
+  for (const key of text) {
+    await type(key);
+    await new Promise((resolve) => setTimeout(resolve, keyPause()));
+  }
 }
 
 /**
@@ -281,7 +323,8 @@ export function loginFields(page) {
 }
 
 /**
- * Values typed into a login's fields (loginFields) as a person would, each checked to have stuck; returns the names
+ * Values typed into a login's fields (loginFields) as a person would, a key at a time at a person's pace (typeKeys,
+ * D-310), each checked to have stuck; returns the names
  * of the fields filled. An empty value or a missing field is skipped.
  * @param {import("puppeteer-core").JSHandle} fields
  * @param {[string, string][]} values Field name and value pairs.
@@ -294,7 +337,7 @@ export async function typeValues(fields, values) {
     if (!element) continue;
     await element.click({ clickCount: 3 });
     await element.press("Backspace");
-    await element.type(String(value), { delay: 15 });
+    await typeKeys((key) => element.type(key), String(value));
     // Some pages lose typed text (autofill, re-renders): the value is checked, and set directly
     // with the events a person's typing would fire if it didn't stick.
     const kept = await element.evaluate((input, wanted) => input.value === wanted, String(value));
@@ -310,15 +353,22 @@ export async function typeValues(fields, values) {
   return filled;
 }
 
+/**
+ * The longest text typed a key at a time (D-310): about 25 seconds at a person's pace, well inside a step's time. A
+ * longer one (D-187 takes up to 5000 characters, minutes of typing) goes in a line at a time as typed text, as a paste
+ * would.
+ */
+export const KEYED_MAX = 300;
 // The most of a box's text a typing step answers: its end, where the text went.
 const SHOWN_MAX = 2000;
 
 /**
  * Text typed exactly into a field on the page (D-187), never through Stagehand's AI, which retypes what it's given: the
- * field Stagehand finds for `field` is clicked as a person would, so the page's own editor has the cursor (a plain box,
- * or a rich one like a social site's composer). What's in it is cleared first with `replace`, else the text goes at its
- * end. Each line goes in as typed text and the lines are joined with Shift+Enter, a new line in every editor and never a
- * chat box's Send. Answers whether the field then holds the text, and the end of what it holds.
+ * field Stagehand finds for `field` is clicked with the mouse as a person would (clickAt), so the page's own editor has
+ * the cursor (a plain box, or a rich one like a social site's composer). What's in it is cleared first with `replace`,
+ * else the text goes at its end. Each line is typed a key at a time at a person's pace (typeKeys, D-310), or, for a text
+ * longer than KEYED_MAX, goes in as typed text, and the lines are joined with Shift+Enter, a new line in every editor and
+ * never a chat box's Send. Answers whether the field then holds the text, and the end of what it holds.
  * @param {{ observe: (instruction: string) => Promise<{ data?: Array<{ selector?: string }> }> }} stagehand
  * @param {import("puppeteer-core").Page} page
  * @param {string} field the field, in plain words ("the post's text box")
@@ -335,7 +385,7 @@ export async function typeInto(stagehand, page, field, text, { replace = false }
     return { x: box.left + box.width / 2, y: box.top + Math.min(box.height / 2, 12) };
   }, found);
   if (!point) return { success: false, message: `There's no ${field} on the page to type into. Nothing was typed.` };
-  await page.mouse.click(point.x, point.y);
+  await clickAt(page, point);
   if ((await page.evaluate(editedText)) === undefined) {
     return { success: false, message: `Clicking ${field} didn't put the cursor in a box you can type in. Nothing was typed.` };
   }
@@ -343,13 +393,16 @@ export async function typeInto(stagehand, page, field, text, { replace = false }
   await page.keyboard.press(replace ? "KeyA" : "End");
   await page.keyboard.up("Control");
   if (replace) await page.keyboard.press("Backspace");
+  const keyed = text.length <= KEYED_MAX;
   for (const [index, line] of text.split(/\r?\n/u).entries()) {
     if (index) {
       await page.keyboard.down("Shift");
       await page.keyboard.press("Enter");
       await page.keyboard.up("Shift");
     }
-    if (line) await page.keyboard.sendCharacter(line);
+    if (!line) continue;
+    if (keyed) await typeKeys((key) => page.keyboard.type(key), line);
+    else await page.keyboard.sendCharacter(line);
   }
   const holds = await page.evaluate(editedText);
   // A box inside a frame of another site can't be read back: what it holds is on the screenshot.
@@ -394,8 +447,7 @@ export async function attachFile(stagehand, page, field, file, local) {
   if (!uploadable(file)) return { success: false, message: "Only one of your files (/files/…) can be uploaded. Nothing was uploaded." };
   const name = file.split("/").pop();
   const found = await observedPath(stagehand, field);
-  const handle = found && (await page.evaluateHandle((path) =>
-    document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue, found)).asElement();
+  const handle = found && (await elementAt(page, found));
   if (!handle) return { success: false, message: `There's no ${field} on the page to upload with. Nothing was uploaded.` };
   try {
     if (await handle.evaluate((element) => element.tagName === "INPUT" && element.type === "file")) {

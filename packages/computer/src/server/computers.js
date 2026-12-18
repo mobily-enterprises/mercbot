@@ -65,6 +65,24 @@ function privateAddress() {
 }
 
 /**
+ * The time zone of a computer's home (D-310), which its desktop and browser run in: the home's own for its apps (D-140,
+ * `homeZone.zoneOf`), read in that home as this feature's system context. UTC for a computer with no home, without the
+ * apps' time zones (a test's feature), or when the read fails: a computer still starts.
+ * @param {{ zoneOf: (options: object) => Promise<string> } | null} homeZone
+ * @param {(reason: string) => { forWorkspace: (homeId: string) => object }} systemContext
+ */
+function homeTimeZone(homeZone, systemContext) {
+  return async (homeId) => {
+    if (!homeZone || homeId == null) return "UTC";
+    const inHome = { context: systemContext("start a bot's computer in its home's time zone").forWorkspace(String(homeId)) };
+    return homeZone.zoneOf(inHome).catch((error) => {
+      console.warn(`The time zone of home ${homeId} couldn't be read, so its computer starts on UTC: ${error.message}`);
+      return "UTC";
+    });
+  };
+}
+
+/**
  * Whose files a place works on (R6): its chat's and the home's, the home's only read in a private chat (D13), and with
  * a bot (botPlaceOf: the chat's leader's command line on the computer's Terminal) that bot's too.
  */
@@ -316,6 +334,8 @@ export const LOG_COMPUTER_EVENTS = Object.freeze({
  *   `LOG_COMPUTER_EVENTS`, or a feature (`mercbot.computer-events`).
  * @param {typeof createComputerManager} [dependencies.createManager] The computers this server runs
  *   (tests use stand-ins).
+ * @param {{ zoneOf: (options: object) => Promise<string> } | null} [dependencies.homeZone] The homes' time zones
+ *   (`mercbot.apps`' homeZone), which each computer starts in (D-310); UTC without them.
  */
 export function createComputers({
   resources,
@@ -329,12 +349,14 @@ export function createComputers({
   meter,
   placement,
   events = LOG_COMPUTER_EVENTS,
-  createManager = createComputerManager
+  createManager = createComputerManager,
+  homeZone = null
 }) {
   // Computers run on no request and pass between servers, so their reads and writes are this
   // feature's system context's, by the computer's id.
   const system = () => ({ context: systemContext("run bot computers across servers: which server holds each, its state, saved browser and screen tickets") });
   const { placeOf, botPlaceOf, homeOf } = computerPlaces(directory, system);
+  const zoneOfHome = homeTimeZone(homeZone, systemContext);
   const records = createComputerRecords({ resources, system, homeOf });
   // Each start of a computer, claimed and its phases recorded where every server reads them (D-280).
   const startRecords = createComputerStarts({ resources, system, homeOf, liveServer: records.liveServer });
@@ -411,9 +433,11 @@ export function createComputers({
     apps: desktop,
     fileForBrowser: browserFile({ files, placeOf, shared: desktop.shared }),
     // A computer starts only when its apps can run in gVisor; there's no other way (legal, 2026-10-31).
+    // Its desktop runs in its home's time zone, as it is when it starts (D-310).
     browser: async (computerId, options) => {
       if (!desktopSandboxAvailable(env)) return null;
-      const place = filePlace(files, await placeOf(computerId));
+      const found = await placeOf(computerId);
+      const place = filePlace(files, found);
       const folders = place ? await files.store.prepare(place).catch(() => null) : null;
       await boxes.get(String(computerId))?.stop().catch(() => {});
       const box = await startDesktopSandbox({
@@ -421,7 +445,8 @@ export function createComputers({
         computerId,
         display: options.display,
         profile: options.profile,
-        folders
+        folders,
+        timeZone: await zoneOfHome(found?.workspaceId ?? null)
       });
       boxes.set(String(computerId), box);
       return { program: box.chrome, debugPort: box.debugPort, cdpSocket: box.cdpSocket, chromeLog: box.chromeLog };
@@ -901,4 +926,4 @@ export function createComputers({
 }
 
 /** Pure helpers the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ xtermCommand, browserFile, signInFolder });
+export const __testables = Object.freeze({ xtermCommand, browserFile, signInFolder, homeTimeZone });

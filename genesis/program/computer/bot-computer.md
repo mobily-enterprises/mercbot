@@ -213,6 +213,15 @@ apps:
   networking, component updates, sync, Translate), and Mercbot's own `NetworkTimeServiceQuerying` off, Chrome's clock
   check with Google (2026-12-06). The calls behind what a person sees stay: the New Tab page, Google's sign-in check
   (`ListAccounts`), AI Mode's eligibility, the spelling dictionary and an on-demand component update.
+- **An ordinary person's browser (D-310):** it runs in its home's time zone, `TZ` in the sandbox's environment
+  (`desktopSandbox.js` `desktopEnv`), read as the computer starts (`computers.js` `homeTimeZone`: the apps' time zone of
+  its home, D-140, UTC with none or when the read fails), so a home that changes zone has it on its next start. It asks
+  sites for English (`--accept-lang=en-US,en`, a page's `navigator.language`), as Mercbot keeps no language for a home.
+  Stagehand's WebMCP features stay off (they put WebMCP's API in every page; nothing of Mercbot's uses it).
+  `--test-type` is passed once, by the sandbox's launch line (`CHROME_LAUNCH`), only so no "unsupported command-line
+  flag" bar for `--no-sandbox` covers the pages; `--enable-unsafe-extension-debugging` and `--remote-allow-origins=*`
+  stay because Stagehand's extension needs them (CDP's `Extensions.getExtensions`, and its WebSocket from a
+  `chrome-extension://` origin). No page can read any switch, and nothing about the browser is forged.
   `tests/server/toolbox/desktopFreeze.toolbox.js` starts Chrome with that command line, on a blank page and with no
   proxy, so a test's Chrome has no way out of its sandbox.
 - **No shared memory on the display:** shared memory ids belong to an IPC namespace, and the apps
@@ -429,15 +438,20 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   and come back on wake with the bot on the tab it was on (proved with a real Chromium in
   `tests/server/browserTabsChrome.test.js`).
 - **Exact text (D-187, `webPage.js` `typeInto`):** `act(computerId, field, { text, replace })` types `text` into the
-  field Stagehand finds for `field`, never through Stagehand's AI: a real click on it, then each line inserted as typed
-  text (`keyboard.sendCharacter`) joined by Shift+Enter, after Ctrl+A and Backspace with `replace`, else at the end
-  (Ctrl+End). It answers whether the box holds the text and the end of what it holds (`field`); a box in a frame of
+  field Stagehand finds for `field`, never through Stagehand's AI: a person's mouse click on it (`clickAt`, D-310: the
+  pointer moved there in 8 steps, pressed for 60 ms), then each line typed a key at a time with a pause of 40 to 120 ms
+  after each key (`typeKeys`), or, for a text longer than 300 characters (`KEYED_MAX`), inserted as typed text
+  (`keyboard.sendCharacter`), the lines joined by Shift+Enter, after Ctrl+A and Backspace with `replace`, else at the end
+  (Ctrl+End). A character no key makes is sent as typed text by Puppeteer's keyboard. A login's values (`typeValues`)
+  are typed at the same pace. It answers whether the box holds the text and the end of what it holds (`field`); a box in a frame of
   another site can't be read back and says so. Proved with a real Chromium in `tests/server/typedTextChrome.test.js`.
 - **Uploads and long pages (D-188, `webPage.js` `attachFile`, `readPage`):** `act(computerId, field, { file })` gives
   the page one of the computer's files, only a /files path (`uploadable`), at that path in the sandbox
   (`fileForBrowser`): set on a file field directly, or answering the picker a click on the field opens. A read answers
   8,000 characters of the page's text from `from` with the whole text's `length`; `tabs({ action: "switch", tab, from })`
-  reads on. Whether a click changed the page is a hash of all its HTML (`fingerprint`).
+  reads on. Whether a click changed the page is a hash of all its HTML (`fingerprint`); a click that changed nothing is
+  tried once more as a person's mouse click at the centre of the element Stagehand picks (`clickDirectly`, D-310),
+  never a script's `element.click()`.
 - **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
   held). The wake keeps them all and opens nothing (`browserTabs.js`), and every tab is followed by the recorder and the
@@ -653,6 +667,8 @@ for Stagehand's AI.
 - `tests/e2e/chat-computers.spec.ts`
 - `tests/e2e/live-screen.spec.ts`
 - `tests/server/computerManager.test.js`
+- `tests/server/ordinaryBrowser.test.js`, `tests/server/clickDirectly.test.js`, `tests/server/personTyping.test.js`,
+  `tests/server/typedTextChrome.test.js` (D-310)
 - `tests/server/computerTime.test.js`
 - `tests/server/xtermWindow.test.js`
 - `tests/server/standInDesktops.test.js`

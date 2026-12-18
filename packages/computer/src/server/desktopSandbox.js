@@ -20,6 +20,41 @@ const runscPath = (env) => env.MERCBOT_RUNSC || path.join(toolsDir(env), "bin", 
 // same number serves every computer and never takes a port of this server.
 const CHROME_DEBUG_PORT = 9222;
 
+/** Whether `zone` is a time zone this machine knows by its IANA name ("Europe/Rome"). */
+function knownZone(zone) {
+  if (!zone) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: String(zone) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What every program on a computer's desktop runs with: its home folder and display, the proxy, and the time zone of
+ * the home the computer is in (D-310: `TZ`, which Chrome's pages read as theirs, as a person's browser has its own
+ * place's), UTC for a home with none or with a name that isn't a time zone. Taken as the sandbox starts, so a home whose
+ * zone changes has it on its computers' next start.
+ */
+const desktopEnv = ({ home, display, chat, timeZone }) => [
+  "PATH=/usr/local/bin:/usr/bin:/bin",
+  `HOME=${home}`, `DISPLAY=:${display}`, "LANG=C.UTF-8", "LC_ALL=C.UTF-8", `TZ=${knownZone(timeZone) ? timeZone : "UTC"}`,
+  "XDG_CACHE_HOME=/tmp/.cache", `XDG_CONFIG_HOME=${chat ? "/files/chat/.apps" : "/tmp/.config"}`,
+  ...PROXY_ENV,
+  `VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`, `__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`
+];
+/**
+ * The browser's own switches in the sandbox (D-310): Chrome's sandbox off, as gVisor is the sandbox and Chrome's can't
+ * run inside it; `--test-type` only so Chrome shows no "unsupported command-line flag" bar for that over every page (no
+ * page can read a switch); no crash-restore bubble; /tmp for what /dev/shm would hold; the gateway's proxy; Stagehand's
+ * extension, from a neutral path.
+ */
+const CHROME_LAUNCH = Object.freeze([
+  "--no-sandbox", "--test-type", "--hide-crash-restore-bubble", "--disable-dev-shm-usage",
+  "--proxy-server=http://127.0.0.1:3128", "--load-extension=/opt/stagehand-extension"
+]);
+
 // Sandboxes outlive the server that started them, so those of a server that's gone (it crashed,
 // or a restart came first) are removed once, when this server first starts one. Their folders
 // are named after their server's process: mbd-<pid>-<random>.
@@ -63,9 +98,10 @@ export function desktopSandboxAvailable(env) {
  * debugPort, cdpSocket, exec(argv) (a script line running a program in it), shared(name) (a file of
  * this server's it sees in /io), freeze() and thaw() (every program in it stopped where it is, and started again),
  * stop() }. On a host whose programs come from a store (MERCBOT_TOOLBOX_STORE),
- * the sandbox sees the store too, where the toolbox's links lead. `runtimeEnv` is the server's env.
+ * the sandbox sees the store too, where the toolbox's links lead. `runtimeEnv` is the server's env; `timeZone` the
+ * home's (desktopEnv, D-310).
  */
-export async function startDesktopSandbox({ runtimeEnv, computerId, display, profile, folders }) {
+export async function startDesktopSandbox({ runtimeEnv, computerId, display, profile, folders, timeZone }) {
   await sweep(runtimeEnv);
   // runsc gets none of the server's secrets (programEnv.js); the programs in the sandbox get the spec's `env` below.
   const hostEnv = programEnv(runtimeEnv);
@@ -87,13 +123,7 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
   const apps = path.join(toolsDir(runtimeEnv), "apps");
   // The chat's folder is the desktop's home (R6): its apps' settings are the chat's, as everything else on it is (D14).
   const home = folders?.chat ? "/files/chat" : "/tmp";
-  const env = [
-    "PATH=/usr/local/bin:/usr/bin:/bin",
-    `HOME=${home}`, `DISPLAY=:${display}`, "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
-    "XDG_CACHE_HOME=/tmp/.cache", `XDG_CONFIG_HOME=${folders?.chat ? "/files/chat/.apps" : "/tmp/.config"}`,
-    ...PROXY_ENV,
-    `VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`, `__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`
-  ];
+  const env = desktopEnv({ home, display, chat: Boolean(folders?.chat), timeZone });
   const spec = {
     ociVersion: "1.0.0",
     process: {
@@ -157,8 +187,7 @@ for arg do
 done
 exec ${[
     ...inSandbox, "exec", "--cwd", home, id, "/bin/sh", "-c", 'exec /opt/chrome/chrome "$@" >> /io/chrome.log 2>&1', "chrome",
-    "--no-sandbox", "--test-type", "--disable-infobars", "--hide-crash-restore-bubble", "--disable-dev-shm-usage",
-    "--proxy-server=http://127.0.0.1:3128", "--load-extension=/opt/stagehand-extension"
+    ...CHROME_LAUNCH
   ].map(quote).join(" ")} "$@"
 `);
   await chmod(chrome, 0o755);
@@ -189,3 +218,5 @@ exec ${[
     }
   };
 }
+
+export const __testables = Object.freeze({ desktopEnv, CHROME_LAUNCH });

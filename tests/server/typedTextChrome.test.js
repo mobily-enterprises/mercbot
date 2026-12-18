@@ -21,24 +21,41 @@ const POST = [
   "Tickets: https://tickets.example/films/riverside-shorts"
 ].join("\n");
 
-test("a long text with line breaks is typed exactly into a plain box and a rich one", { skip: missing || false }, async () => {
+/**
+ * A typing step, typed a key at a time with a person's pause between keys (webPage.js typeKeys, D-310): the pauses pass
+ * on the test's clock, at their real length, while Chrome takes each key.
+ */
+async function typing(context, step) {
+  const clock = moduleClock(context, "packages/computer/src/server/webPage.js");
+  let done = false;
+  const result = step().finally(() => (done = true));
+  while (!done) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await clock.advance(120);
+  }
+  context.mock.restoreAll();
+  return result;
+}
+
+test("a long text with line breaks is typed exactly into a plain box and a rich one", { skip: missing || false }, async (context) => {
   await computer.browse(BOT, `${site}/compose?typing`);
   const own = await person();
   const page = (await own.pages()).find((tab) => tab.url() === `${site}/compose?typing`);
+  const act = (...args) => typing(context, () => computer.act(...args));
 
-  const plain = await computer.act(BOT, "Plain box", { text: POST });
+  const plain = await act(BOT, "Plain box", { text: POST });
   assert.equal(plain.success, true, plain.message);
   assert.equal(await page.$eval("textarea", (box) => box.value), POST, "every line, as given");
   assert.equal(plain.field, POST, "the answer says what the box holds");
 
-  const rich = await computer.act(BOT, "Rich box", { text: POST });
+  const rich = await act(BOT, "Rich box", { text: POST });
   assert.equal(rich.success, true, rich.message);
   assert.equal(await page.$eval("[contenteditable]", (box) => box.innerText.replace(/\n+$/u, "")), POST);
 
-  const added = await computer.act(BOT, "Plain box", { text: "\nSee you there." });
+  const added = await act(BOT, "Plain box", { text: "\nSee you there." });
   assert.equal(added.success, true, added.message);
   assert.equal(await page.$eval("textarea", (box) => box.value), `${POST}\nSee you there.`, "added at the end");
-  const replaced = await computer.act(BOT, "Plain box", { text: "Only this.", replace: true });
+  const replaced = await act(BOT, "Plain box", { text: "Only this.", replace: true });
   assert.equal(replaced.success, true);
   assert.equal(await page.$eval("textarea", (box) => box.value), "Only this.", "replace clears it first");
 });

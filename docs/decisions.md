@@ -8415,6 +8415,9 @@ the pages' own words, errors, the stand-in's tabs, the reply check and the worki
 
 *Since D-197 the computer is the chat's, used by its leader: the live screen is that computer's.*
 
+*Amended by D-310 (2026-12-18): exact text of up to 300 characters is typed a key at a time at a person's pace, a
+longer one inserted a line at a time; the click into the box is a person's mouse click.*
+
 *The owner, on a bot asked to paste a nine-line post into a social site's composer that typed its first line twice:
 "looks like the bot is trying but the tooling is broken"; and on the screen in a "Your turn" card: "that preview goes
 up. And now … it's doing more work, and I can't see it because that preview is scrolled up … when the bot starts using
@@ -13292,3 +13295,50 @@ notice, a button no), `tests/server/appsTemplateNotices.integration.test.js` (Sh
 notices on as the switch sets them, audited, and its morning job's notice sent; installed without `allowNotices`: off),
 `tests/server/appsTemplateInstallRoute.test.js` (the install route passes `allowNotices`) and
 `tests/client/appsTemplatesInstall.vitest.js` (the install's note), each seen failing first.
+
+## D-310 — The bot's browser is an ordinary person's browser, browsing for its own home (the owner, 2026-12-18)
+
+*Amends D-187 (exact text is typed a key at a time, at a person's pace, up to 300 characters).*
+
+The owner, after a test found that websites refuse the bots' browser mostly because it looks automated, not because of
+where it browses from: "Make the browser look ordinary, not automated". The bot browses for its own people, as their
+assistant, so its browser should behave as a person's browser does. Nothing is forged: no made-up graphics card or
+WebGL names, no page property rewritten, no challenge solved for it.
+
+Decided:
+- **Its home's time zone.** The computer's desktop, its browser with it, runs in the time zone of its home (the one its
+  apps keep, D-140; UTC for a home with none), set as `TZ` in its sandbox (`desktopSandbox.js` `desktopEnv`), so a page's
+  `Intl.DateTimeFormat().resolvedOptions().timeZone` and its dates are the home's. It is read when the computer starts
+  (`computers.js` `homeTimeZone`, as the computer feature's system context in that home), so a home whose time zone
+  changes has it on its computers' next start; a read that fails starts it on UTC.
+- **Its language: English (US).** Mercbot keeps no language for a home or a person (the person's page gives its
+  language with each message, for that turn alone), so the browser asks sites for `en-US,en` (`--accept-lang`), which a
+  page reads as `navigator.language`. Chrome on Linux takes its own words' language from the environment, not `--lang`,
+  which Mercbot doesn't pass.
+- **No switch a page can notice, and none that isn't needed.** Stagehand's WebMCP features (`WebMCP`, `WebMCPTesting`,
+  `DevToolsWebMCPSupport`), which put WebMCP's API in every page and which nothing of Mercbot's uses, are off;
+  `--disable-infobars`, which Chrome no longer reads, and the second and third `--test-type` (Chrome's command line, the
+  dock's new window) are gone. What stays, each needed and none readable by a page: `--no-sandbox` (gVisor is the
+  sandbox, and Chrome's own can't run inside it); `--test-type` once, on the sandbox's launch line, only so Chrome shows
+  no "unsupported command-line flag" bar over every page for `--no-sandbox`; `--enable-unsafe-extension-debugging`
+  (Stagehand finds its extension with CDP's `Extensions.getExtensions`, which Chrome answers only with it); and
+  `--remote-allow-origins=*` (the extension dials Chrome's remote control from its own `chrome-extension://` origin).
+- **A person's clicks.** A click Mercbot makes itself is Chrome's own mouse events at the element's centre (CDP
+  `Input.dispatchMouseEvent`, trusted events as a person's are): the pointer moved there in 8 steps, then pressed for
+  60 ms (`webPage.js` `clickAt`), never a script's `element.click()`. That is the retry of a click that changed nothing
+  (`clickDirectly`, the element scrolled into view first; one with no box on the screen isn't clicked) and the click into
+  a box before typing (`typeInto`). Stagehand's own clicks were mouse events already.
+- **A person's typing.** Text is typed a key at a time with a pause of 40 to 120 ms after each key, picked afresh each
+  time (`typeKeys`): exact text (D-187) of up to 300 characters (`KEYED_MAX`, about 25 seconds) and a login's values
+  (`typeValues`). A longer text goes in a line at a time as typed text (`Input.insertText`), as a paste would, since
+  5,000 characters at a person's pace would take minutes. A character no key makes (an accented letter, an emoji) is
+  sent as typed text by Puppeteer's keyboard itself. The fallbacks stay where they were: a login value that didn't stick
+  is set with the events typing fires (`typeValues`), and the person in control's paste (D-282) goes in as typed text.
+- **Not done here:** the browser stays Chrome for Testing, and Stagehand and Puppeteer stay attached through Chrome's
+  remote control as before (D-68).
+
+Proved by `tests/server/ordinaryBrowser.test.js` (the language, the switches, the time zone in the desktop's
+environment and how it is read), `tests/server/clickDirectly.test.js` (a mouse click at the centre after a move; none
+for an element without a box), `tests/server/personTyping.test.js` (keys with their pauses, Shift+Enter between lines,
+a long text inserted, a login typed key by key) and, with a real Chromium, `tests/server/typedTextChrome.test.js`; each
+seen failing first but the long text's, which keeps what was.

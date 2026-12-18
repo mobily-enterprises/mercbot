@@ -73,7 +73,9 @@ const ComputerFeature = defineFeature({
   },
   optional: {
     placement: "mercbot.computer-placement",
-    events: "mercbot.computer-events"
+    events: "mercbot.computer-events",
+    // The homes' time zones, which their computers run in (D-310).
+    apps: "mercbot.apps"
   },
   provides: {
     computer: "mercbot.computer"
@@ -91,10 +93,12 @@ const ComputerFeature = defineFeature({
    *   built on Mercbot says; else `PLACE_HERE`
    * @param {import("./types.js").ComputerEvents | null} capabilities.events who hears when computers run out of room;
    *   else `LOG_COMPUTER_EVENTS`
+   * @param {{ homeZone: { zoneOf: (options: object) => Promise<string> } } | null} capabilities.apps the homes' time
+   *   zones (D-140), which their computers start in (D-310); UTC without them
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
-  async setup({ records, http, fastify, notices, files, meter, env, placement, events, resources, systemContext }) {
+  async setup({ records, http, fastify, notices, files, meter, env, placement, events, apps, resources, systemContext }) {
     // The Test Preview's computers pretend (standInDesktops.js); everywhere else they're real.
     const standIn = standInDesktops(env);
     const computers = createComputers({
@@ -109,6 +113,7 @@ const ComputerFeature = defineFeature({
       meter,
       placement: placement ?? PLACE_HERE,
       events: events ?? LOG_COMPUTER_EVENTS,
+      homeZone: apps?.homeZone ?? null,
       ...(standIn ? { createManager: standIn } : {})
     });
     fastify.addHook("onListen", () => {

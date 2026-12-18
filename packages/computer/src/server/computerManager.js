@@ -44,6 +44,11 @@ function loadBrowserLibraries() {
 // The flags Stagehand gives a Chrome it launches itself; Mercbot starts Chrome in gVisor and
 // connects, so it passes them (from @browserbasehq/stagehand 4.4.0, the same as 4.3.0). Mercbot adds
 // NetworkTimeServiceQuerying: Chrome's clock check with Google, which nobody using the browser asked for (2026-12-06).
+// It leaves out Stagehand's WebMCP features (D-310): they put WebMCP's API in every page, which a person's Chrome doesn't
+// have, and nothing of Mercbot's asks for a page's WebMCP tools. `--enable-unsafe-extension-debugging` and
+// `--remote-allow-origins=*` stay, and no page can read either: Stagehand finds its extension with CDP's
+// Extensions.getExtensions, which Chrome answers only with the first, and the extension dials Chrome's remote control
+// from its own chrome-extension:// origin, which Chrome refuses without the second.
 const CHROME_FLAGS = [
   "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,CalculateNativeWinOcclusion," +
     "InterestFeedContentSuggestions,CertificateTransparencyComponentUpdater,AutofillServerCommunication," +
@@ -53,8 +58,12 @@ const CHROME_FLAGS = [
   "--no-default-browser-check", "--no-first-run", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
   "--disable-background-timer-throttling", "--disable-ipc-flooding-protection", "--password-store=basic", "--use-mock-keychain",
   "--disable-hang-monitor", "--disable-prompt-on-repost", "--disable-domain-reliability", "--enable-unsafe-extension-debugging",
-  "--remote-allow-origins=*", "--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport"
+  "--remote-allow-origins=*"
 ];
+// The languages the browser asks sites for (D-310), in its Accept-Language and its pages' navigator.language: a
+// person's Chrome in English. Mercbot keeps no language for a home or a person, so it is English (US) for every home.
+// Chrome on Linux takes its own words' language from the environment, not `--lang` (C.UTF-8 in the sandbox: English).
+const LANGUAGE = ["--accept-lang=en-US,en"];
 // Each chat's computer (docs/architecture.md §3.5, D-11 to D-13, D-197): a small desktop of its
 // own Xvfb display, the desktop of desktop.js (D-23) and a headful Chrome Mercbot starts in its gVisor sandbox (D-47),
 // shown to the person over VNC (x11vnc on that display). Display numbers are picked free at start
@@ -127,22 +136,23 @@ function inStep(computer, call) {
 }
 
 /**
- * Chrome's command line on a computer's display, with Stagehand's flags and its remote control inside the sandbox. It
+ * Chrome's command line on a computer's display, with Stagehand's flags, its language (D-310) and its remote control
+ * inside the sandbox; the sandbox's launcher adds its own switches (desktopSandbox.js CHROME_LAUNCH). It
  * reopens the windows and tabs its profile had open (`--restore-last-session`, D-19): the bot's computer comes back as
  * it was left, after a sleep, a Deploy or a restart (browserTabs.js).
  */
 const chromeArgs = ({ debugPort, profile, display }) => [
-  ...CHROME_FLAGS, "--restore-last-session",
+  ...CHROME_FLAGS, ...LANGUAGE, "--restore-last-session",
   `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
   `--display=:${display}`, `--window-size=${WIDTH},${HEIGHT}`, "--window-position=0,0",
-  "--remote-debugging-address=127.0.0.1", "--test-type"
+  "--remote-debugging-address=127.0.0.1"
 ];
 /**
  * The dock's Browser (D-23): a new window of the Chrome already running on the profile, which this hands it to. It asks
  * for no restore: Chrome reopened the profile's tabs once, as it started (`chromeArgs`).
  */
 const newWindowArgs = (chrome, { profile, display }) => [
-  chrome, `--user-data-dir=${profile}`, `--display=:${display}`, "--no-first-run", "--test-type", "--new-window"
+  chrome, `--user-data-dir=${profile}`, `--display=:${display}`, "--no-first-run", "--new-window"
 ];
 // Stagehand's extension dials CDP from inside the browser's gVisor sandbox, which can't reach
 // Mercbot's port and the bridge (D-68): it gets Chrome's own address there instead.

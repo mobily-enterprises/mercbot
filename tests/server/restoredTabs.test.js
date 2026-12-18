@@ -19,7 +19,7 @@ test("Chrome starts reopening the tabs and windows its profile had open", () => 
 // The dock's Browser hands a new window to the Chrome already running on the profile: it reopens nothing again.
 test("the dock's Browser opens a window of the running Chrome and asks for no second restore", () => {
   assert.deepEqual(newWindowArgs("/tmp/mbd-1/chrome.sh", { profile: "/data/computers/bot-5", display: 120 }), [
-    "/tmp/mbd-1/chrome.sh", "--user-data-dir=/data/computers/bot-5", "--display=:120", "--no-first-run", "--test-type", "--new-window"
+    "/tmp/mbd-1/chrome.sh", "--user-data-dir=/data/computers/bot-5", "--display=:120", "--no-first-run", "--new-window"
   ]);
 });
 
