@@ -6,13 +6,13 @@ import { chatService } from "../support/chatService.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Leaving a private room that others stay in (chatMembers.js removePerson, D-112): the chat isn't the leaver's to read
-// any more, so they get `{ left: true }`, not the chat; they alone hear its members changed then, and the others still
-// have the room, without them.
+// any more, so they get `{ left: true }`, not the chat; they alone hear its members changed then, the others hear of
+// its line saying they left, and still have the room, without them.
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
-test("leaving a private room others stay in answers left, tells the leaver alone, and the others keep it without them", async (context) => {
+test("leaving a private room others stay in answers left, tells the leaver of its members, and the others keep it without them", async (context) => {
   const parts = await startChatRecords(knex, context);
   const [anna, ben] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
   const [row] = await knex("workspaces").insert({ slug: `leave-${randomBytes(5).toString("hex")}`, name: "Rossi", owner_user_id: anna, is_personal: false }).returning("id");
@@ -30,7 +30,10 @@ test("leaving a private room others stay in answers left, tells the leaver alone
   heard.length = 0;
 
   assert.deepEqual(await chats.leave(secret.id, asBen), { left: true });
-  assert.deepEqual(heard, [{ keys: [ben], type: "chat", chatId: secret.id, change: "members" }]);
+  assert.deepEqual(heard, [
+    { keys: [anna], type: "messages", chatId: secret.id },
+    { keys: [ben], type: "chat", chatId: secret.id, change: "members" }
+  ], "the others' open pages read the line that says Ben left");
   assert.deepEqual(removed, [], "the room stays, with its computer and files");
   const { chat: kept } = await chats.get(secret.id, asAnna);
   assert.deepEqual(kept.people.map((person) => person.userId), [anna]);

@@ -112,11 +112,12 @@ test("only the leader runs routines: the others' move to a leader chosen, and a 
   await chats.removeBot(kitchen.id, pulse, asAnna);
   assert.deepEqual(await whose(), { Prices: chef, Stock: chef, Elsewhere: otto });
   assert.equal(await lastLine(), 'The routines "Prices" and "Stock" run as Chef now, as it leads this chat.');
-  // A bot that doesn't lead taken out moves nothing and says nothing.
-  const lines = await knex("messages").where({ conversation_id: kitchen.id, kind: "event" }).count({ count: "*" }).first();
+  // A bot that doesn't lead taken out moves nothing, and the chat says only who took it out.
+  const before = await knex("messages").where({ conversation_id: kitchen.id, kind: "event" }).orderBy("id", "desc").first("id");
   await chats.removeBot(kitchen.id, otto, asAnna);
   assert.deepEqual(await whose(), { Prices: chef, Stock: chef, Elsewhere: otto });
-  assert.deepEqual(await knex("messages").where({ conversation_id: kitchen.id, kind: "event" }).count({ count: "*" }).first(), lines);
+  const after = await knex("messages").where({ conversation_id: kitchen.id, kind: "event" }).where("id", ">", before.id).pluck("body");
+  assert.deepEqual(after.map((body) => body.text), ["Test User 1 removed Otto."]);
 });
 
 test("the last bot taken out leaves its routines waiting, paused, with a warning, and the next bot that joins takes them over", async (context) => {

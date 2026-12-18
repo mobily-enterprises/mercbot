@@ -52,6 +52,63 @@ function departureNews(userId, { left, deleted }, people) {
 }
 
 /**
+ * A person out of a chat (removed, or leaving), answering whether the chat was deleted (its last person left a private
+ * one) and who is still in it, read before they go (a private chat isn't the leaver's to read after). In the same
+ * transaction, under the chat's lock, a chat that stays says who went, as an event line: "Pat removed Kim." by the
+ * remover, or "Kim left." by them; a deleted chat, or someone who wasn't in it, says nothing (and no one is left to hear).
+ * @param {{ chats: object, messages: object }} records
+ * @param {string} chatId
+ * @param {string} userId
+ * @param {string} remover who takes them out: them, when they leave
+ * @param {object} options the remover's
+ */
+function personGoes({ chats, messages }, chatId, userId, remover, options) {
+  return chats.withTransaction(options, async (txOptions) => {
+    await chats.lock(chatId, txOptions);
+    const people = (await chats.people(chatId, txOptions)).map((person) => String(person.user_id));
+    if (await chats.removePerson(chatId, userId, txOptions)) return { deleted: true, inIt: [] };
+    if (!people.includes(userId)) return { deleted: false, inIt: [] };
+    const names = await chats.names([remover, userId], txOptions);
+    const [name, removerName] = [names.get(userId) || "Someone", names.get(remover) || "Someone"];
+    const body = remover === userId
+      ? { event: "member_left", text: `${name} left.`, authorName: name }
+      : { event: "members_removed", text: `${removerName} removed ${name}.`, authorName: removerName };
+    await messages.append(chatId, [{ kind: "event", role: "user", body }], txOptions);
+    return { deleted: false, inIt: people.filter((id) => id !== userId) };
+  });
+}
+
+/** The people still in a chat hear of its new line, so their open pages read it; a failure leaves it to their next read. */
+async function toldOfLine(notices, people, chatId) {
+  if (!people.length) return;
+  await notices.publishEach("bots", people, { type: "messages", chatId: String(chatId) })
+    .catch((error) => console.warn("Telling people about a chat's new line failed; they see it on their next read.", error));
+}
+
+/**
+ * A bot taken out of a chat (botLeaves), answering whether it was in it: when it was, the chat says who took it out,
+ * "Pat removed Ada.", in the same transaction, its name read under the chat's lock before it goes, and before the lines
+ * its going writes (a lead that passed, routines that moved or wait).
+ * @param {{ chats: object, messages: object }} records
+ * @param {string} chatId
+ * @param {string} botId
+ * @param {string} remover who takes it out
+ * @param {object} options the remover's
+ */
+function botTakenOut(records, chatId, botId, remover, options) {
+  const { chats, messages } = records;
+  return chats.withTransaction(options, async (txOptions) => {
+    await chats.lock(chatId, txOptions);
+    const seat = (await chats.bots(chatId, txOptions)).find((bot) => String(bot.bot_id) === String(botId));
+    if (!seat) return false;
+    const removerName = (await chats.names([String(remover)], txOptions)).get(String(remover)) || "Someone";
+    const body = { event: "bot_removed", text: `${removerName} removed ${seat.name || "a bot"}.`, authorName: removerName };
+    await messages.append(chatId, [{ kind: "event", role: "user", body }], txOptions);
+    return botLeaves(records, chatId, botId, txOptions);
+  });
+}
+
+/**
  * Whoever joined the home seated in its everyone chat (records.chats.syncMembers), each with a line of theirs there, as
  * Invite's "Pat added Kim." is the adder's (chatInvites.js): "Kim joined.", by their name as the chats give it, one
  * statement however many. In one transaction, so a failure leaves both to the home's next change.
@@ -427,11 +484,13 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     // Someone who isn't in it, or an id that's no one: nothing changes, and no one is told.
     if (!leaving && !(await chats.isPerson(chat.id, String(userId), options))) return get(chat.id, options);
     const seats = chat.kind === "private" ? await seatsIn(chat.id, options) : [];
-    if (await chats.removePerson(chat.id, String(userId), options)) {
+    const { deleted, inIt } = await personGoes(records, chat.id, String(userId), String(personOf(options)), options);
+    if (deleted) {
       await chatRemoved(homeOf(options), chat.id, seats);
       await tell([String(userId)], chat.id, "deleted");
       return { deleted: true };
     }
+    await toldOfLine(notices, inIt, chat.id);
     await tell([String(userId)], chat.id, "members");
     // A public chat stays readable to someone who left it; a private one isn't theirs to read any more.
     if (leaving && chat.kind === "private") return { left: true };
@@ -439,8 +498,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return get(chat.id, options);
   }
 
-  /** The person leaves a chat. */
-  const leave = (chatId, options) => removePerson(chatId, personOf(options), options);
+  const leave = (chatId, options) => removePerson(chatId, personOf(options), options); // the person leaves a chat
 
   /** A bot of the home invited into a room (addMembers). */
   const addBot = (chatId, botId, options) => addMembers(chatId, { bots: [botId] }, options);
@@ -452,8 +510,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   async function removeBot(chatId, botId, options) {
     const chat = await openChat(chatId, options);
     await requireMayInviteBots(chat, options);
-    // Its people hear of the change and of its lines: a lead that passed, routines that moved or wait (D-197).
-    if (await botLeaves(records, chat.id, botId, options)) await tellLeadChanges(records, notices, [chat.id], options);
+    // Its people hear of the change and of its lines: who took it out, a lead that passed, routines that moved or wait (D-197).
+    if (await botTakenOut(records, chat.id, botId, personOf(options), options)) await tellLeadChanges(records, notices, [chat.id], options);
     return get(chat.id, options);
   }
 

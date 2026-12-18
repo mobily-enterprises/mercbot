@@ -13176,6 +13176,29 @@ Proved by `tests/server/botNotesWall.integration.test.js`, `botNotes.integration
 `templateDraftPrompts.test.js`, `botWords.test.js` (its old notes-document assertions turned around, as the behaviour
 did), `templateChecks.test.js`, `notesWordingMigration.integration.test.js` and `notesMove.integration.test.js`.
 
+### D-305, amended: a note stays inside the chats it came from (the owner, 2026-12-18)
+
+A bot read a surprise plan in a private room while the person it was for had just been added there, then noted it in
+a third room he was in; the note outlived his removal, so he could read it on the bot's card, and the bot drew on it
+in a fourth room, telling him a plan was being kept from him.
+
+- A note keeps the other chats its facts came from (`bot_notes.source_chat_ids`, migration
+  `20270208120000_bot_note_sources.cjs`): every chat its turn was shown through "since then", recall, read_chat and the
+  notes it read (with their own sources), never its own. No foreign key, on purpose: a deleted source chat is never
+  readable again, so its notes stay hidden for good.
+- It is read, in a chat and on the card, only while every source can be read there too (for a bot's reader, by the
+  rule that decides the note's own chat; the memory's reader, public chats only; a person, the chats they can open),
+  checked in the read's one statement at every read. Taking someone out of a room hides at once the notes made from it.
+  Notes from before have none and read as before.
+- Lines a bot borrows from other chats, and a note's "learned in", name the chat's kind and who is in it (their people
+  read together for all the chats shown), so a bot never takes a private room for a public one.
+- Bots never hint that something is kept from anyone in the chat: they answer from what everyone there may know and
+  offer the asker a private chat for more, without saying why (botAgent.js `ROOMS_MEMORY_RULES`).
+
+Proved by `botNoteSources.integration.test.js`, `botNotesWall.integration.test.js`,
+`botNotesRoutes.integration.test.js`, `roomsMemoryReach.integration.test.js`, `surpriseStaysSecret.integration.test.js`
+and `noHinting.test.js`.
+
 ## D-306 — Your account holds what is the person's own; Settings holds the home's (2026-12-14)
 
 *Amends D-133: notifications are no longer a section of Settings.*

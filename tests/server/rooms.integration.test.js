@@ -174,6 +174,45 @@ test("inviting people and bots writes one line in the room, by whoever invited t
   assert.equal((await lines()).length, 3, "nobody new, no line");
 });
 
+/** A chat's event lines after its start line, as the room shows them: who wrote each, and what it says. */
+const eventsAfterStart = async (kit, chatId) => (await kit.knex("messages").where({ conversation_id: chatId, kind: "event" }).orderBy("id"))
+  .slice(1).map((row) => ({ role: row.role, author: String(row.author_user_id), event: row.body.event, text: row.body.text }));
+
+test("taking someone out of a room writes one line, by whoever took them out, and its people's pages read it", async (context) => {
+  const { kit, news, pat, kim, lee, as } = await setup(context);
+  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim, lee] }, as(pat));
+
+  news.length = 0;
+  await kit.chats.removePerson(plans.id, kim, as(pat));
+  assert.deepEqual((await eventsAfterStart(kit, plans.id)).at(-1), { role: "user", author: pat, event: "members_removed", text: "Pat removed Kim." });
+  assert.deepEqual(news.filter((event) => event.type === "messages"), [{ type: "messages", chatId: plans.id, people: [pat, lee].sort((a, b) => a - b) }]);
+});
+
+test("leaving a room writes one line, by whoever left", async (context) => {
+  const { kit, pat, lee, as } = await setup(context);
+  const { chat: garden } = await kit.chats.create({ title: "Garden", people: [lee] }, as(pat));
+
+  await kit.chats.leave(garden.id, as(lee));
+  assert.deepEqual((await eventsAfterStart(kit, garden.id)).at(-1), { role: "user", author: lee, event: "member_left", text: "Lee left." });
+});
+
+test("taking a bot out of a room writes one line, by whoever took it out, naming the bot", async (context) => {
+  const { kit, pat, kim, ada, as } = await setup(context);
+  const { chat: garden } = await kit.chats.create({ title: "Garden", people: [kim], bots: [ada] }, as(pat));
+
+  await kit.chats.removeBot(garden.id, ada, as(kim));
+  assert.deepEqual((await eventsAfterStart(kit, garden.id)).at(-1), { role: "user", author: kim, event: "bot_removed", text: "Kim removed Ada." });
+});
+
+test("taking out a person or a bot who isn't in the room writes nothing", async (context) => {
+  const { kit, pat, kim, lee, ada, as } = await setup(context);
+  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim] }, as(pat));
+
+  await kit.chats.removePerson(plans.id, lee, as(pat));
+  await kit.chats.removeBot(plans.id, ada, as(pat));
+  assert.deepEqual(await kit.knex("messages").where({ conversation_id: plans.id }).pluck("kind"), ["event"], "only its start line");
+});
+
 test("a public room's news reaches everyone in the home; a private room's only its people", async (context) => {
   const { kit, news, pat, kim, as, everyone } = await setup(context);
   const { chat: garden } = await kit.chats.create({ title: "Garden" }, as(pat));

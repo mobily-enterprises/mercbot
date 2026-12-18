@@ -210,6 +210,7 @@ test("a bot unarchived where another bot led meanwhile doesn't take the lead bac
   assert.deepEqual(lines, [
     "Test User 1 added Second.",
     "Test User 1 added Third.",
+    "Test User 1 removed Second.",
     "First leads this chat now: it uses the chat's computer and runs its routines.",
     'The routine "Sweep" runs as First now, as it leads this chat.'
   ], "the chat hears who leads it now, and whose its routine is");

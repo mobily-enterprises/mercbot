@@ -4,16 +4,16 @@ import test from "node:test";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
-// A surprise stays secret (D-305, amended 2026-12-18): Chiara and Julian plan Tony's surprise party in a private chat,
-// Chef repeats it in another, Tony is briefly in that one while Chef notes the plan in a chat with all three, then is
+// A surprise stays secret (D-305, amended 2026-12-18): Anna and Ben plan Sam's surprise party in a private chat,
+// Chef repeats it in another, Sam is briefly in that one while Chef notes the plan in a chat with all three, then is
 // taken out. Asked later in a new chat of all three, Chef is handed nothing of the plan: not the lines, not the note,
 // and recall finds nothing. Against the disposable test database, with a scripted reply in place of the model.
 
-const PLAN = "Surprise party for Tony: Saturday 9 January, 6pm, Kings Park.";
+const PLAN = "Surprise party for Sam: Saturday 9 January, 6pm, Kings Park.";
 const CANARIES = ["Kings Park", "surprise", "9 January"];
 const QUESTION = "Chef, what were we planning for Saturday 9 January?";
 
-test("once Tony is out of the chat a note's plan came from, a chat with Tony is handed nothing of the plan", async (context) => {
+test("once Sam is out of the chat a note's plan came from, a chat with Sam is handed nothing of the plan", async (context) => {
   let doing = async () => ({ text: "Noted." });
   let seen = null;
   const kit = await startChatTurns(context, {
@@ -25,7 +25,7 @@ test("once Tony is out of the chat a note's plan came from, a chat with Tony is 
       return { text, transcript: [] };
     }
   });
-  const { homeId, people: [chiara, julian, tony] } = await homeOfPeople(kit, ["Chiara", "Julian", "Tony"]);
+  const { homeId, people: [chiara, julian, tony] } = await homeOfPeople(kit, ["Anna", "Ben", "Sam"]);
   const [chef] = await botsOf(kit, homeId, chiara, ["Chef"]);
   const as = kit.as(chiara, homeId);
   const privateChat = async (title, people) => (await seedChat(kit.knex, { homeId, kind: "private", title, people, bots: [chef] })).id;
@@ -37,25 +37,25 @@ test("once Tony is out of the chat a note's plan came from, a chat with Tony is 
     return seen;
   };
 
-  // 1. The plan, in Chiara and Julian's private chat.
+  // 1. The plan, in Anna and Ben's private chat.
   const planning = await privateChat("Planning", [chiara, julian]);
-  await seedMessage(kit.knex, { homeId, chatId: planning, userId: chiara, body: { text: PLAN, authorName: "Chiara" } });
+  await seedMessage(kit.knex, { homeId, chatId: planning, userId: chiara, body: { text: PLAN, authorName: "Anna" } });
   // 2. Chef repeats it in Weekend plans, of the same two.
   const weekend = await privateChat("Weekend plans", [chiara, julian]);
   await ask(weekend, "Chef, remind us of Saturday", async () => ({ text: PLAN }));
-  // 3. Tony is added to Weekend plans.
+  // 3. Sam is added to Weekend plans.
   await kit.chats.addMembers(weekend, { people: [tony] }, as);
   // 4. In a chat of all three, Chef notes the plan from what Weekend plans said.
   const january = await privateChat("January weekends", [chiara, julian, tony]);
   await ask(january, "Chef, anything worth keeping?", async (tools) => {
-    await tools.remember.execute({ text: "Tony's surprise party is Sat 9 Jan, Kings Park" });
+    await tools.remember.execute({ text: "Sam's surprise party is Sat 9 Jan, Kings Park" });
     return { text: "All set." };
   });
   const [note] = await kit.knex("bot_notes").where({ bot_id: chef }).select("conversation_id", "source_chat_ids");
   assert.deepEqual([String(note.conversation_id), note.source_chat_ids.map(String)], [january, [weekend]], "the note keeps where its plan came from");
-  // 5. Tony is taken out of Weekend plans.
+  // 5. Sam is taken out of Weekend plans.
   await kit.chats.removePerson(weekend, tony, as);
-  // 6. In a new chat of all three, Chiara asks.
+  // 6. In a new chat of all three, Anna asks.
   const dinner = await privateChat("Family dinner", [chiara, julian, tony]);
   const turn = await ask(dinner, QUESTION, async (tools) => ({
     text: "Nothing that I know of.",
