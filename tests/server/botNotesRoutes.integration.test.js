@@ -67,6 +67,13 @@ test("someone in the private chat reads its note too, newest first", async () =>
   ]);
 });
 
+test("a member doesn't read a public room's note made from a private chat they aren't in", async () => {
+  const { url, home, chef, room, secret } = await chefsHome();
+  await knex("bot_notes").insert({ workspace_id: home.id, bot_id: chef, conversation_id: room, text: "Kim's cake is chocolate", source_chat_ids: [secret] });
+  const answer = await kim.get(url);
+  assert.deepEqual([answer.status, listed(answer)], [200, [["The oven runs hot", "Kitchen"]]]);
+});
+
 test("a member who didn't make the bot can't remove its note, and it stays", async () => {
   const { url, home, chef } = await chefsHome();
   const [roomNote] = await knex("bot_notes").where({ bot_id: chef, text: "The oven runs hot" }).pluck("id");

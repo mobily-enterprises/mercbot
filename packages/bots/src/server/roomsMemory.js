@@ -70,6 +70,23 @@ export const oneLine = (text) => String(text || "").replace(/\s+/gu, " ").trim()
  * EARLIER_COUNTED) is never said as exact.
  */
 export const counted = (count) => (count > 1000 ? "1,000+" : count.toLocaleString("en"));
+/**
+ * A chat's kind and who is in it, as a bot reads a chat it borrows lines from (since then, recall, read_chat, a note's
+ * "learned in"), so it never takes a private chat for a public one: a public chat is everyone in the home's, a private
+ * one its people's (`people`, their names as they are now), a direct chat the bot's and its person's.
+ * @param {{ kind?: string | null, directUserId?: string | null, directBotId?: string | null }} chat
+ * @param {string[]} people
+ * @returns {{ kind: "Public" | "Private", who: string }}
+ */
+export function chatLabel(chat, people) {
+  if (chat.kind === "public") return { kind: "Public", who: "everyone in the home" };
+  if (chat.directUserId || chat.directBotId) return { kind: "Private", who: `just you and ${people.join(", ") || "someone"}` };
+  return { kind: "Private", who: people.join(", ") || "no one" };
+}
+
+/** The line ahead of a chat's borrowed lines: «Weekend plans», Private (Chiara Mobily, Julian Mobily): */
+const headerOf = (name, label) => `«${name}», ${label.kind} (${label.who}):`;
+
 /** A moment to the minute in UTC, "2026-11-30 09:05": how the digest's input dates its lines, and a line's time when its zone isn't one. */
 const utcMinute = (at) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
@@ -127,6 +144,23 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     return (chat) => chatName(chat, people, bots);
   }
 
+  /**
+   * The chats a bot borrows lines from (chatOfRow's), named (namesFor) and each with its header line: its name, its
+   * kind and who is in it (chatLabel). The private chats' people are read together, in one read for them all however
+   * many chats there are, never one a chat, through the caller's options.
+   * @param {Array<ReturnType<typeof chatOfRow>>} chats
+   * @param {object} options
+   * @returns {Promise<{ named: (chat: ReturnType<typeof chatOfRow>) => string, header: (chat: ReturnType<typeof chatOfRow>) => string }>}
+   */
+  async function headersFor(chats, options) {
+    const [named, people] = await Promise.all([
+      namesFor(chats, options),
+      records.chats.peopleOf(chats.filter((chat) => chat.kind !== "public").map((chat) => chat.id), options)
+    ]);
+    const header = (chat) => headerOf(named(chat), chatLabel(chat, (people.get(chat.id) ?? []).map((person) => person.name)));
+    return { named, header };
+  }
+
   function timeOf(at, timeZone) {
     try {
       return formatIn(timeZone).format(new Date(at));
@@ -137,17 +171,23 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
 
   // --- A turn's state note ------------------------------------------------------------------------------------------
 
-  /** "Since then": the bot's other chats this chat may read, past where its digest read them (D-113). */
-  async function sinceLines(seat, digest, timeZone, call) {
+  /**
+   * "Since then": the bot's other chats this chat may read, past where its digest read them (D-113), each under its
+   * header (headersFor). Each chat whose lines it shows goes in `seen`, the turn's chats it was shown (D-305).
+   */
+  async function sinceLines(seat, digest, timeZone, call, seen) {
     const since = await records.roomsMemory.sinceThen(seat.id, seat.chat_id, { covers: digest?.covers ?? {} }, limits.since, call);
     if (!since.chats.length) return ["- Since then, in your other chats this chat may read: nothing new."];
-    const named = await namesFor(since.chats, call);
+    const { named, header } = await headersFor(since.chats, call);
     const shown = [];
     let budget = limits.since.tokens * CHARS_PER_TOKEN;
     let restChats = since.rest.chats;
     let restLines = since.rest.lines;
     for (const chat of since.chats) {
-      const lines = chat.lines.map((line) => `[${named(chat)} · ${line.speaker} · ${timeOf(line.at, timeZone)}]: ${clipped(oneLine(line.text), limits.since.chars)}`);
+      const lines = [
+        header(chat),
+        ...chat.lines.map((line) => `[${named(chat)} · ${line.speaker} · ${timeOf(line.at, timeZone)}]: ${clipped(oneLine(line.text), limits.since.chars)}`)
+      ];
       const size = lines.reduce((sum, line) => sum + line.length + 1, 0);
       if (size > budget) {
         restChats += 1;
@@ -156,6 +196,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
       }
       budget -= size;
       shown.push(...lines);
+      seen.add(chat.id);
       restLines += Math.max(0, chat.total - chat.lines.length);
     }
     const more = restLines > 0
@@ -176,8 +217,9 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
    * @param {object} seat the bot in the chat (chatSeats.js)
    * @param {{ timeZone: string, remembers: boolean }} turn
    * @param {object} call the model's reader
+   * @param {Set<string>} [seen] the turn's other chats it was shown (D-305), which "since then" adds to
    */
-  async function stateLines(seat, { timeZone, remembers }, call) {
+  async function stateLines(seat, { timeZone, remembers }, call, seen = new Set()) {
     if (!remembers) return [];
     const digest = await records.roomsMemory.digestOf(seat.id, call);
     const remembered = digest?.text
@@ -186,7 +228,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
           fenced("rooms memory", digest.text)
         ]
       : ["- What you remember of the home's public rooms you're in: nothing yet."];
-    return [...remembered, ...(await sinceLines(seat, digest, timeZone, call))];
+    return [...remembered, ...(await sinceLines(seat, digest, timeZone, call, seen))];
   }
 
   // --- When a refresh is due ----------------------------------------------------------------------------------------
@@ -456,6 +498,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     homeName,
     chatOfRow,
     namesFor,
+    headersFor,
     timeOf,
     stateLines,
     noticed,

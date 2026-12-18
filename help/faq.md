@@ -44,7 +44,7 @@ One AI model, at the AI providers your copy of Mercbot's settings name. You don'
 
 ## Who can see my chats?
 
-Everyone in the home can open a **Public** room, and every new room is Public unless you choose **Private** when you make it. Only the members of a Private room can open it, and nothing in it reaches other chats but a bot's notes from it, which it knows only in private chats whose people were all in it. Your chat with a bot, and your chat with another person, are private to the two of you. A bot in a chat uses only what everyone who can open that chat can also open. See [Rooms, people and bots](/help/chats).
+Everyone in the home can open a **Public** room, and every new room is Public unless you choose **Private** when you make it. Only the members of a Private room can open it, and its bots bring it up only in chats where everyone is also in that room. Your chat with a bot, and your chat with another person, are private to the two of you. A bot in a chat uses only what everyone who can open that chat can also open. See [Rooms, people and bots](/help/chats).
 
 ## Do bots see my passwords?
 

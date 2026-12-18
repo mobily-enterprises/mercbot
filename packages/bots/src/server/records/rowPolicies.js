@@ -181,31 +181,68 @@ export function ofReadableChatBot(args) {
 }
 
 /**
- * bot_notes (D-305): a bot's own notes. The model's reader for a bot in a chat reads that bot's notes learned in the
- * chats `readable_from(chat)` reaches, and, when its chat is private and has people, in every private chat whose people
- * include everyone in it, direct chats too (which `readable_from` keeps apart, D-117); never another bot's, and never a
- * private chat's in a public one. A person reads the notes of the chats they can open; a bot's memory's reader, public chats' only.
+ * Keeps the notes whose every source chat (`bot_notes.source_chat_ids`, the other chats their facts came from, D-305)
+ * is among `readable`, a subquery of the chats the reader may read notes of: a note made from a room hides once someone
+ * here is taken out of it, and for good once it's deleted. A note with none (one from before they were kept) passes,
+ * as an empty array is contained in any. Checked in the read's own statement: the readable chats are read once, as an
+ * array, and each note's few sources are tested against it.
+ * @param {any} query
+ * @param {string} sources the column of the note's source chats
+ * @param {any} readable
  */
-export function ofReadableNote(args) {
-  const { query, caller, options, ownTable, column } = args;
-  if (caller.kind === "anonymous") return false;
-  const reader = readerIn(caller, options?.context);
-  if (reader === false) return false;
-  if (!reader?.chatId || reader.publicOnly) return narrowToChats(args, column("conversationId"));
-  if (reader.botId) query.where(column("botId"), reader.botId);
-  const chat = reader.chatId;
-  query.where((reach) => reach
-    .whereIn(column("conversationId"), ownTable("conversations").select("conversations.id")
-      .whereRaw("conversations.id in (select readable_from(?))", [chat]))
-    .orWhereIn(column("conversationId"), ownTable("conversations").select("conversations.id")
+function everySourceIn(query, sources, readable) {
+  query.whereRaw("?? <@ array(?)", [sources, readable]);
+}
+
+/**
+ * The chats the model's reader for a chat reads a bot's notes of: those `readable_from(chat)` reaches, and, when the
+ * chat is private and has people, every private chat whose people include everyone in it, direct chats too (which
+ * `readable_from` keeps apart, D-117). Bots don't count, only people.
+ * @param {(name: string) => any} ownTable
+ * @param {string} chat
+ */
+function noteChatsOf(ownTable, chat) {
+  return ownTable("conversations").select("conversations.id").where((reach) => reach
+    .whereRaw("conversations.id in (select readable_from(?))", [chat])
+    .orWhere((wider) => wider
       .where("conversations.kind", "private")
-      // A private chat's notes are also read in the private chats whose people (now) were all in it: the reading chat is
-      // private, has someone in it, and no one in it is missing from the note's chat. Bots don't count, only people.
       .whereExists(ownTable("conversations").select(1).where("conversations.id", chat).where("conversations.kind", "private"))
       .whereExists(ownTable("chatPeople").select(1).where("chat_people.conversation_id", chat))
       .whereNotExists(ownTable("chatPeople").select(1).where("chat_people.conversation_id", chat)
         .whereNotIn("chat_people.user_id", ownTable("chatPeople").select("chat_people.user_id")
           .whereColumn("chat_people.conversation_id", "conversations.id")))));
+}
+
+/**
+ * bot_notes (D-305): a bot's own notes, each read where its chat and every chat its facts came from can be read
+ * (everySourceIn). The model's reader for a bot in a chat reads that bot's notes of the chats noteChatsOf reaches;
+ * never another bot's, and never a private chat's in a public one. A person reads the notes of the chats they can open
+ * (the home's public chats and their own); a bot's memory's reader, public chats' only; a job for no one, the home's.
+ */
+export function ofReadableNote(args) {
+  const { query, caller, options, ownTable, column, value } = args;
+  if (caller.kind === "anonymous") return false;
+  const reader = readerIn(caller, options?.context);
+  if (reader === false) return false;
+  const publicChats = () => ownTable("conversations").select("conversations.id").where("conversations.kind", "public");
+  if (reader?.publicOnly) {
+    narrowToChats(args, column("conversationId"));
+    everySourceIn(query, column("sourceChatIds"), publicChats());
+    return true;
+  }
+  if (!reader?.chatId) {
+    narrowToChats(args, column("conversationId"));
+    const person = personOf(caller);
+    if (person) {
+      everySourceIn(query, column("sourceChatIds"), ownTable("conversations").select("conversations.id").where((open) => open
+        .where("conversations.kind", "public")
+        .orWhereIn("conversations.id", ownTable("chatPeople").select("chat_people.conversation_id").where("chat_people.user_id", value("userId", person)))));
+    }
+    return true;
+  }
+  if (reader.botId) query.where(column("botId"), reader.botId);
+  query.whereIn(column("conversationId"), noteChatsOf(ownTable, reader.chatId));
+  everySourceIn(query, column("sourceChatIds"), noteChatsOf(ownTable, reader.chatId));
   return true;
 }
 

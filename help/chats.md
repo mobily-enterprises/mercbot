@@ -53,7 +53,7 @@ To unblock someone, choose **Unblock** on their card, or in **Settings** → **G
 A room you make with **New room** is **Public** unless you choose **Private**. A room a bot offers to start on a card is **Private** unless the bot proposes **Public**, and the card says which before you select **Go ahead**. New room says what each means:
 
 - **Public:** "Everyone in *your home* can open it, and its bots remember what's said here in their other chats."
-- **Private:** "Only its members can open it, and nothing in it reaches other chats." Only a bot's notes from it reach further: its other private chats whose people were all in this one.
+- **Private:** "Only its members can open it, and its bots bring it up only in chats where everyone is also in this room." A bot's notes made from what was said in it show only in chats where everyone is also in this room.
 
 | | Public | Private |
 |---|---|---|

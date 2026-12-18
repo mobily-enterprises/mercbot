@@ -68,11 +68,11 @@ test("a bot's turn in one chat holds its digest of another, after the chat's own
 
 test("a bot's turn holds what another chat said since its digest, at the state note's end", () => {
   assert.match(turn.state.split("\n").at(-1), /Ben bought the stakes yesterday/u, "since then ends it");
-  assert.match(turn.state, /Since then[^\n]*\n\[Garden · Ben · [^\]]+\]: Ben bought the stakes yesterday/u, "since then has Garden's newer line");
+  assert.match(turn.state, /Since then[^\n]*\n«Garden», Public \(everyone in the home\):\n\[Garden · Ben · [^\]]+\]: Ben bought the stakes yesterday/u, "since then has Garden's newer line, under its header");
 });
 
 test("recall finds an exact line of the bot's own chats, and searches only them unless asked", () => {
-  assert.match(turn.results.exact.found, /\[Garden · Anna · [^\]]+ · line \d+\]: The tomatoes go in on the fourteenth/u, "recall finds the exact line");
+  assert.match(turn.results.exact.found, /«Garden», Public \(everyone in the home\):\n\[Garden · Anna · [^\]]+ · line \d+\]: The tomatoes go in on the fourteenth/u, "recall finds the exact line, under its chat's header");
   assert.match(turn.results.elsewhere.found, /^Nothing matched/u, "recall searches the bot's own chats unless asked");
 });
 
@@ -81,7 +81,7 @@ test("recall everywhere finds a public chat the bot isn't in", () => {
 });
 
 test("read_chat reads another chat by its name", () => {
-  assert.match(turn.results.around.found, /The tomatoes go in[\s\S]*Ben bought the stakes/u, "read_chat reads Garden by its name");
+  assert.match(turn.results.around.found, /«Garden», Public \(everyone in the home\):\n\[Garden · Anna [^\n]*The tomatoes go in[\s\S]*Ben bought the stakes/u, "read_chat reads Garden by its name, under its header");
 });
 
 /** Anna and Ben's home, with Chef in their Kitchen, and Chef's reader there as Anna asks, for "since then" and its limits. */
@@ -169,4 +169,71 @@ test("\"since then\" reads as many rows for a chat of 1,500 new lines as for one
   await lines(3000);
   const more = await rowsRead();
   assert.equal(more, fewer, `${fewer} rows read with 1,500 lines in a chat, ${more} with 4,500`);
+});
+
+/**
+ * Anna, Ben and Carla's home, with Chef in Anna and Ben's private Den, and Chef's reader there as Anna asks: a private
+ * chat Den reads from is one whose people include Anna and Ben.
+ */
+async function denOf(context) {
+  let doing = async () => null;
+  let done = null;
+  const kit = await startChatTurns(context, {
+    writeMemory: async () => "",
+    reply: async (_bot, _history, tools) => {
+      done = await doing(tools);
+      return { text: "Noted.", transcript: [] };
+    }
+  });
+  const { homeId, people: [anna, ben, carla] } = await homeOfPeople(kit, ["Anna", "Ben", "Carla"]);
+  const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
+  const den = await seedChat(kit.knex, { homeId, kind: "private", title: "Den", people: [anna, ben], bots: [chef] });
+  const reader = { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: den.id, askerId: anna }) };
+  const seat = { id: chef, chat_id: den.id };
+  const memoryLines = async () => (await kit.roomsMemory.stateLines(seat, { timeZone: "UTC", remembers: true }, reader)).join("\n");
+  /** Anna asks Chef in Den, whose turn does `act` with its tools: what `act` answered. */
+  const turn = async (act) => {
+    doing = act;
+    const as = kit.as(anna, homeId);
+    const sent = await kit.turns.chat.sendMessage(den.id, { text: "Chef, is the cabin booked?" }, as);
+    await kit.turns.chat.reply(den.id, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
+    await kit.drain();
+    return done;
+  };
+  return { kit, homeId, anna, ben, carla, chef, den, reader, memoryLines, turn };
+}
+
+test("\"since then\" heads a private chat's lines with its kind and exactly its people", async (context) => {
+  const { kit, homeId, anna, ben, carla, chef, memoryLines } = await denOf(context);
+  const plans = await seedChat(kit.knex, { homeId, kind: "private", title: "Weekend plans", people: [anna, ben, carla], bots: [chef] });
+  await seedMessage(kit.knex, { homeId, chatId: plans.id, userId: carla, body: { text: "The cabin is booked", authorName: "Carla" } });
+  assert.match(await memoryLines(), /\n«Weekend plans», Private \(Anna, Ben, Carla\):\n\[Weekend plans · Carla · [^\]]+\]: The cabin is booked$/u);
+});
+
+test("recall heads a private chat's lines with its kind and exactly its people", async (context) => {
+  const { kit, homeId, anna, ben, carla, chef, turn } = await denOf(context);
+  const plans = await seedChat(kit.knex, { homeId, kind: "private", title: "Weekend plans", people: [anna, ben, carla], bots: [chef] });
+  await seedMessage(kit.knex, { homeId, chatId: plans.id, userId: carla, body: { text: "The cabin is booked", authorName: "Carla" } });
+  const found = await turn(async (tools) => (await tools.recall.execute({ words: "cabin booked", chat: "Weekend plans" })).found);
+  assert.match(found, /«Weekend plans», Private \(Anna, Ben, Carla\):\n\[Weekend plans · Carla · [^\]]+ · line \d+\]: The cabin is booked/u);
+});
+
+test("\"since then\" with its headers takes the same statements for 1 private chat as for 12", async (context) => {
+  const { kit, homeId, anna, ben, carla, chef, memoryLines } = await denOf(context);
+  const addChats = async (from, count) => {
+    for (let index = from; index < from + count; index += 1) {
+      const chat = await seedChat(kit.knex, { homeId, kind: "private", title: `Plans ${index}`, people: [anna, ben, carla], bots: [chef] });
+      await seedMessage(kit.knex, { homeId, chatId: chat.id, userId: carla, body: { text: `Plan ${index}`, authorName: "Carla" } });
+    }
+  };
+  let lines = "";
+  const counted = () => queriesDuring(kit.knex, async () => { lines = await memoryLines(); });
+
+  await addChats(0, 1);
+  const one = await counted();
+  assert.equal(lines.match(/, Private \(Anna, Ben, Carla\):/gu)?.length, 1);
+  await addChats(1, ROOMS_MEMORY_LIMITS.since.chats - 1);
+  const twelve = await counted();
+  assert.equal(lines.match(/, Private \(Anna, Ben, Carla\):/gu)?.length, ROOMS_MEMORY_LIMITS.since.chats);
+  assert.equal(twelve, one, `${one} statements for 1 chat, ${twelve} for ${ROOMS_MEMORY_LIMITS.since.chats}`);
 });

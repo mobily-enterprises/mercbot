@@ -325,11 +325,12 @@ export function createBotTurns({
    * @param {object} seat the bot in the chat, for its asker (chatTurns.js)
    * @param {Array<object>} history
    * @param {{ timeZone: string, language?: string, turnedOff?: string[], known?: object | null, present?: object, remembers?: boolean,
-   *   builder?: { id: string, name: string } | null }} turn `builder`: the home's Builder as the turn's tools read it
-   *   (turnTools), so the turn reads it once; read here when it isn't given
+   *   builder?: { id: string, name: string } | null, seen?: Set<string> }} turn `builder`: the home's Builder as the turn's
+   *   tools read it (turnTools), so the turn reads it once; read here when it isn't given. `seen`: the turn's other chats
+   *   it was shown (D-305), the same Set its tools get, which the notes and "since then" add to
    * @param {object} call the model's reader
    */
-  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader }, call) {
+  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader, seen = new Set() }, call) {
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
     // Every read the note needs goes out at once, none waiting for another's answer: the turn waits for the longest of
     // them, not for them one after another (each is a round trip to the database or another system).
@@ -382,8 +383,8 @@ export function createBotTurns({
       commonKnowledge.stateLines(call),
       // The bot's own notes (D-305), in every turn, routines' runs included: here, never in the instructions, so a note
       // added or forgotten changes only this uncached part.
-      botNotes.stateLines(seat, call),
-      roomsMemory.stateLines(seat, { timeZone, remembers }, call),
+      botNotes.stateLines(seat, call, seen),
+      roomsMemory.stateLines(seat, { timeZone, remembers }, call, seen),
       // How the bot sounds in its chat replies (D-276): its own tone, else its home's.
       tones.homeTone(call)
     ]);
@@ -498,7 +499,9 @@ export function createBotTurns({
    * reads its other chats (recall, read_chat), and one that `tells` (the person's own) may ask to tell everyone (D-113).
    * One that remembers, and a routine's run, notes and forgets what it learns (remember, forget: D-305).
    * One that doesn't `handsOver` has no ask_for_help (D-153). With the chat's bots as the turn read them (`present`), its
-   * leader is found among them, by the chat the seat holds, with no read of its own.
+   * leader is found among them, by the chat the seat holds, with no read of its own. It answers `chatsShown`, the turn's
+   * one record of the other chats it is shown (D-305), for its state note (currentState's `seen`): the notes and "since
+   * then" add to it there, recall and read_chat here, and remember keeps it on the note it makes.
    */
   async function turnTools(
     seat,
@@ -523,6 +526,7 @@ export function createBotTurns({
   ) {
     // The turn's Vault values (turnSecrets), opened once for everything it posts: its reply's, when botReplies.js runs it.
     const secrets = given || turnSecrets(call);
+    const seen = new Set();
     // Each read goes out at once, none waiting for another's answer (a round trip each to the database).
     const [toolSwitches, builder, template, known, app, leader, homeName] = await Promise.all([
       // Actions switched off for an app in Connect apps: the home's (plugin_actions_off).
@@ -579,7 +583,7 @@ export function createBotTurns({
       // The status lines it writes as it works are its reply too (D-263): blanked, and not posted when they can't be.
       withoutSecrets: (text) => secrets.text(text, ""),
       knowledgeTools: knowledge.toolsFor(seat, known, call),
-      roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call }),
+      roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call, seen }),
       commonKnowledgeTools: commonKnowledgeToolsFor({
         turn: { tells, home: homeName },
         // "" when the Vault's values can't be read: nothing is asked then (D-263).
@@ -591,13 +595,14 @@ export function createBotTurns({
         turn: { notes: remembers || routineRun, person: routineRun ? null : String(seat.user_id) },
         call,
         home: () => ({ context: systemContext("a bot's notes").forWorkspace(String(seat.workspace_id)) }),
-        withoutSecrets: (text) => secrets.text(text, "")
+        withoutSecrets: (text) => secrets.text(text, ""),
+        seen
       })
     });
     // Which tools each route's warm-up sends first, word for word, so a reply's calls are recorded as sending the shared
     // start only when they begin with all of them (botAgent.js).
     knowSharedStarts(startPrints());
-    return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app };
+    return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown: seen };
   }
 
   /**

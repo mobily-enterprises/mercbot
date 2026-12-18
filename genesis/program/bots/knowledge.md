@@ -15,7 +15,14 @@ any bot's memory.
 What each bot notes for itself (D-305): one fact a note, written with remember and dropped with forget, never in a
 file. A note is the chat it was learned in's: a public room's are read in every chat of the bot, a private chat's in
 that chat and in other private chats whose people (now) were all in it, direct chats included (`ofReadableNote`), never
-in a public room.
+in a public room. A note also keeps the other chats its facts came from (`bot_notes.source_chat_ids`): every chat the
+turn that noted it was shown, through "since then", recall, read_chat and the notes it read (with their own sources),
+one Set a turn (`seen`, botReplies.js to botTurns.js, botNotes.js and roomsMemory*.js). It is read, in a chat and on
+the card, only while every one of those chats can be read there too, checked in the read's one statement at every
+read, so taking someone out of a room hides the notes made from it at once, and a deleted source hides them for good;
+a note from before sources were kept has none and reads as before. Lines a bot borrows from other chats (since then,
+recall, read_chat, a note's "learned in") name each chat's kind and who is in it (`chatLabel`), their people read together
+for all the chats shown, never one a chat.
 Every turn, routines' runs included, reads them in its Current state note after the common knowledge; the bot's card
 lists those the person can open, and its maker and the home's owners and admins remove one. Templates never tell a
 bot to keep notes in a file (`notesFileProblems`).

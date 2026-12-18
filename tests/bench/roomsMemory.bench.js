@@ -53,7 +53,7 @@ export function stateNote(timeline, { common = [], memory = "", since = [] }) {
   const doubles = turnDoubles({});
   const records = {
     ...doubles.records,
-    chats: { ...doubles.records.chats, names: async () => PEOPLE },
+    chats: { ...doubles.records.chats, names: async () => PEOPLE, peopleOf: async (ids) => new Map(ids.map((id) => [String(id), []])) },
     directory: { ...doubles.records.directory, botNames: async () => new Map([["bench", "Tripbot"]]) },
     commonKnowledge: { list: async () => ({ entries: common.map((text) => ({ text, byUserId: "priya", viaBotId: "bench" })), next: null }) },
     roomsMemory: {

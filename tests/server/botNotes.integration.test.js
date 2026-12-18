@@ -243,11 +243,22 @@ test("reading the notes for a turn takes the same statements for 3 notes as for 
   const few = await read();
   assert.equal(lines.length, 1 + 3);
   const newest = (await notes()).at(-1);
-  assert.equal(lines[1], `  - [note ${newest.id}] "Fact 2" (learned in «Room 1»)`, "newest first, with the room it was learned in");
+  assert.equal(lines[1], `  - [note ${newest.id}] "Fact 2" (learned in «Room 1», Public: everyone in the home)`, "newest first, with the room it was learned in");
 
   for (const [index, room] of rooms.entries()) await seedNotes(Array.from({ length: 9 }, (_, at) => `Fact ${index}.${at}`), room);
   await seedNotes(Array.from({ length: 7 }, (_, at) => `Fact ${3 + at}`));
   const many = await read();
   assert.equal(lines.length, 1 + BOT_NOTES_LIMITS.bot);
   assert.equal(many, few, `${few} statements for 3 notes, ${many} for 100`);
+});
+
+test("a note learned in another private chat names that chat's kind and exactly its people, as they are now", async (context) => {
+  const { kit, homeId, pat, sam, chef, notes } = await patAndChef(context);
+  const kitchen = await seedChat(kit.knex, { homeId, kind: "private", title: "Kitchen", people: [pat, sam], bots: [chef] });
+  const weekends = await seedChat(kit.knex, { homeId, kind: "private", title: "January weekends", people: [pat, sam], bots: [chef] });
+  await kit.knex("bot_notes").insert({ workspace_id: homeId, bot_id: chef, conversation_id: weekends.id, text: "The cabin is booked" });
+  const [note] = await notes();
+  const reader = { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchen.id, askerId: pat }) };
+  const lines = await createBotNotes({ records: kit.records }).stateLines({ id: chef, chat: { id: kitchen.id } }, reader);
+  assert.deepEqual(lines, [HEADING, `  - [note ${note.id}] "The cabin is booked" (learned in «January weekends», Private: Pat, Sam)`]);
 });

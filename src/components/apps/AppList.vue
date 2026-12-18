@@ -161,11 +161,25 @@ async function run(place, record, part = place, options = {}) {
 // A tick that can be taken back (its undo, or setting back what it set, D-173) says what happened with Undo, as a swipe
 // does; an untick is itself the way back.
 const tickUndoes = computed(() => Boolean(checkboxUndo(props.node.leading?.checkbox)));
+// A tick shows at once, while its steps run, then the row shows what they left. Its checkbox's own input changed with
+// the tap, so the box always says the same as that input: a script's rows keep their places (listEntries), and a row
+// moving away left its input ticked under the row taking its place, which a tap on it only unticked (the owner's Eggs
+// ignored after Milk, on a shop's way round).
+const ticks = reactive(new Map());
+const shownTicked = (record) => ticks.get(control(record, "checkbox")) ?? checked(record);
 async function tick(record) {
   const ticking = !checked(record);
   const place = tickPlace(props.node, !ticking);
   if (!place) return;
-  const said = await run(place, record, "checkbox", ticking && tickUndoes.value ? { saysItself: true } : {});
+  const key = control(record, "checkbox");
+  if (pending.has(key)) return;
+  ticks.set(key, ticking);
+  let said;
+  try {
+    said = await run(place, record, "checkbox", ticking && tickUndoes.value ? { saysItself: true } : {});
+  } finally {
+    ticks.delete(key);
+  }
   const snackbar = ticking ? tickSnackbar(props.node, said, shown(props.node.title, record)) : null;
   if (snackbar) Object.assign(undo, { open: true, row: sentRow(record), ...snackbar });
 }
@@ -223,7 +237,7 @@ function undoLast() {
               :link="Boolean(tap)"
               :active="pane.selected(node, entry.record)"
               class="app-list__item"
-              :class="{ 'app-list__item--done': checkbox && checked(entry.record) }"
+              :class="{ 'app-list__item--done': checkbox && shownTicked(entry.record) }"
             >
               <template v-if="node.leading || node.life || keepsSlot" #prepend>
                 <!-- Vuetify's spacer puts the words 16px after a leading part: Material 3's 72px for a 40px ring or
@@ -233,10 +247,10 @@ function undoLast() {
                 <!-- The checkbox is its own target: its tap ticks and never reaches the item. -->
                 <span v-else-if="checkbox" class="app-list__checkbox" @click.stop @pointerdown.stop @keydown.stop>
                   <v-checkbox-btn
-                    :model-value="checked(entry.record)"
+                    :model-value="shownTicked(entry.record)"
                     v-pending="isPending(entry.record, 'checkbox')"
                     :disabled="checked(entry.record) && !tickUndoes"
-                    :aria-label="`${checked(entry.record) ? 'Untick' : 'Tick'} ${shown(node.title, entry.record)}`"
+                    :aria-label="`${shownTicked(entry.record) ? 'Untick' : 'Tick'} ${shown(node.title, entry.record)}`"
                     color="primary"
                     @update:model-value="tick(entry.record)"
                   />

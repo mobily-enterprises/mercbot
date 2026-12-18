@@ -24,8 +24,8 @@ after(async () => {
   await knex.destroy();
 });
 
-const seedNote = async (homeId, botId, chatId, text) => {
-  await knex("bot_notes").insert({ workspace_id: homeId, bot_id: botId, conversation_id: chatId, text });
+const seedNote = async (homeId, botId, chatId, text, sources = []) => {
+  await knex("bot_notes").insert({ workspace_id: homeId, bot_id: botId, conversation_id: chatId, text, source_chat_ids: sources });
 };
 
 /** The texts of the notes Chef's turn in `chatId`, asked by `askerId`, reads. */
@@ -111,6 +111,38 @@ test("a person reads the notes of the chats they can open", async (t) => {
   assert.deepEqual(xavierSees, ["The party is on the 14th", "Xavier is vegetarian"], "Xavier was");
 });
 
+test("a note made from another chat is read in a chat whose people are all in that chat too", async (t) => {
+  const home = await rossiHome(t);
+  await seedNote(home.homeId, home.chef, home.chats.annaAlone, "The cake is a surprise", [home.chats.learned]);
+  const read = await readIn({ homeId: home.homeId, botId: home.chef }, home.chats.annaAlone, home.anna);
+  assert.deepEqual(read, ["The cake is a surprise", "The party is on the 14th", "Xavier is vegetarian"]);
+});
+
+test("taking someone out of a note's source chat hides the note where they are, and bringing them back shows it", async (t) => {
+  const home = await rossiHome(t);
+  const chef = { homeId: home.homeId, botId: home.chef };
+  await seedNote(home.homeId, home.chef, home.chats.sameTwo, "The cake is a surprise", [home.chats.learned]);
+  await knex("chat_people").where({ conversation_id: home.chats.learned, user_id: home.xavier }).delete();
+  assert.ok(!(await readIn(chef, home.chats.sameTwo, home.anna)).includes("The cake is a surprise"), "Xavier out of Learned: hidden in Same two");
+  await knex("chat_people").insert({ conversation_id: home.chats.learned, workspace_id: home.homeId, user_id: home.xavier });
+  assert.ok((await readIn(chef, home.chats.sameTwo, home.anna)).includes("The cake is a surprise"), "Xavier back: read again");
+});
+
+test("a note whose source chat was deleted stays hidden", async (t) => {
+  const home = await rossiHome(t);
+  const gone = (await seedChat(knex, { homeId: home.homeId, kind: "private", title: "Gone", people: [home.anna, home.xavier] })).id;
+  await seedNote(home.homeId, home.chef, home.chats.sameTwo, "The cake is a surprise", [gone]);
+  await knex("conversations").where({ id: gone }).delete();
+  assert.deepEqual(await readIn({ homeId: home.homeId, botId: home.chef }, home.chats.sameTwo, home.anna), ["The party is on the 14th", "Xavier is vegetarian"]);
+});
+
+test("the memory's reader never reads a public room's note made from a private chat", async (t) => {
+  const home = await rossiHome(t);
+  await seedNote(home.homeId, home.chef, home.chats.room, "The cake is a surprise", [home.chats.learned]);
+  const memory = { context: records.readers.forHome({ homeId: home.homeId, botId: home.chef }) };
+  assert.deepEqual((await records.notes.list(home.chef, memory)).map((note) => note.text), ["The party is on the 14th"]);
+});
+
 test("a turn's read of its bot's notes is one statement, however many notes and chats there are", async (t) => {
   const kit = { knex, cleanup: t };
   const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
@@ -121,7 +153,7 @@ test("a turn's read of its bot's notes is one statement, however many notes and 
       kind: at % 2 ? "public" : "private", title: `Chat ${chatCount}-${at}`, people: at % 3 ? [anna, ben] : [anna], bots: [chef]
     })));
     await knex("bot_notes").insert(chats.flatMap((chatId) => Array.from({ length: notesPerChat }, (_, at) => ({
-      workspace_id: homeId, bot_id: chef, conversation_id: chatId, text: `Fact ${chatId}-${at}`
+      workspace_id: homeId, bot_id: chef, conversation_id: chatId, text: `Fact ${chatId}-${at}`, source_chat_ids: chats
     }))));
     const reader = { context: records.readers.forBot({ homeId, botId: chef, chatId: reading, askerId: anna }) };
     return queriesDuring(knex, () => records.notes.list(chef, reader), { matching: /bot_notes/u });

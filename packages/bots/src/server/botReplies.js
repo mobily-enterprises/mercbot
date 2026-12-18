@@ -249,7 +249,7 @@ export function createBotReplies({
     // may ask to tell everyone in the home.
     const remembers = !routineRun && !briefOnly && !discussion;
     const secrets = turns.turnSecrets(call);
-    const { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app } = await turns.turnTools(seat, {
+    const { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown } = await turns.turnTools(seat, {
       timeZone,
       language,
       turn,
@@ -362,7 +362,7 @@ export function createBotReplies({
     try {
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
-      const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader };
+      const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader, seen: chatsShown };
       const state = await stateNote({ turns, requests, seat, history, stateOf, call }, !routine && !discussion);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };

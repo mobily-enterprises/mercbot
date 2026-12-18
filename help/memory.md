@@ -37,6 +37,8 @@ No chat reads your chat with a bot, or a chat between two people, except that ch
 
 So in a Private chat with Ben, a bot can mention something from a Private chat of you, Ben and Carla, but never something from your Private chat with Carla, and never anything Private in a Public chat. This is enforced when Mercbot reads the chats, not by asking the bot to be careful.
 
+A bot's notes (on its card) follow the same rule, and a note it made from what another chat said shows only where that chat could be read too: take someone out of that chat, and the note no longer shows in the chats they're in.
+
 ## Bots' common knowledge
 
 Some things every bot in the home should know from now on: a date, a decision, an allergy. Ask any bot to **tell every bot** (or "tell everyone"), or say yes when a bot offers to:

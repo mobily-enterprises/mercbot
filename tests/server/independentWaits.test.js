@@ -175,7 +175,7 @@ test("a turn's \"since then\" times 96 lines in one time zone with one format", 
       digestOf: async () => ({ text: "Earlier", madeAt: at, covers: {} }),
       sinceThen: async () => ({ chats, rest: { chats: 0, lines: 0 } })
     },
-    chats: { names: async () => new Map() },
+    chats: { names: async () => new Map(), peopleOf: async () => new Map() },
     directory: { botNames: async () => new Map() }
   };
   const memory = createRoomsMemory({ records, systemContext: () => ({}), workspaces: {}, model: null, meter: {}, background: { add() {} } });

@@ -37,6 +37,12 @@ const menu = ref(false);
 watch(picked, () => {
   menu.value = false;
 });
+// The open list stops above the dialog's foot, in the room kept for it under the field (.mb-invite__fields, three rows of
+// people and bots), so it never covers Invite: a click on Invite while the list is open lands on Invite.
+const LIST_HEIGHT = 208;
+const menuProps = { maxHeight: LIST_HEIGHT };
+// What's typed in the field: Vuetify shows the words for no choices when nothing left matches it, too.
+const search = ref("");
 
 const privateRoom = computed(() => props.chat?.kind === "private");
 // People are offered to the room's own people (chatRights addPeople): a public room's reader who isn't in it adds bots.
@@ -46,6 +52,11 @@ const choices = computed(() => (props.chat
   ? inviteChoices(props.chat, { people: withPeople.value ? props.people : [], bots: props.bots, me: props.me })
   : []));
 const name = computed(() => (props.chat ? chatTitle(props.chat, props.me) : ""));
+const noDataText = computed(() => {
+  const typed = (search.value ?? "").trim();
+  if (typed) return `No one matches “${typed}”.`;
+  return withPeople.value ? "Everyone is in this room already." : "Every bot is in this room already.";
+});
 
 function add() {
   const chosen = picked.value.map((value) => choices.value.find((choice) => choice.value === value)).filter(Boolean);
@@ -77,6 +88,8 @@ function add() {
           <SelectField
             v-model="picked"
             v-model:menu="menu"
+            v-model:search="search"
+            :menu-props="menuProps"
             searchable
             clear-on-select
             :items="choices"
@@ -84,7 +97,7 @@ function add() {
             item-title="title"
             item-value="value"
             :label="withPeople ? 'People and bots' : 'Bots'"
-            :no-data-text="withPeople ? 'Everyone is in this room already.' : 'Every bot is in this room already.'"
+            :no-data-text="noDataText"
             multiple
             chips
             closable-chips
@@ -128,6 +141,12 @@ function add() {
 .mb-invite:not(.mb-ctemp--phone) {
   width: min(480px, calc(100vw - 48px));
   height: auto;
+}
+
+/* Room under the field for its open list (LIST_HEIGHT, and a gap), so the list ends above the foot and never covers
+   Invite. A phone's screen-high body has the room already. */
+.mb-invite:not(.mb-ctemp--phone) .mb-invite__fields {
+  padding-bottom: 220px;
 }
 
 .mb-invite__body {

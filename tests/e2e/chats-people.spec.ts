@@ -38,7 +38,7 @@ async function everyoneChat(knex: Knex, home: Home) {
 }
 
 /** What a private room is, as its header's lock and its details say it. */
-const PRIVATE_LINE = "Only its members can open it, and nothing in it reaches other chats.";
+const PRIVATE_LINE = "Only its members can open it, and its bots bring it up only in chats where everyone is also in this room.";
 const inviteButton = (page: Page) => shell.chat(page).getByRole("button", { name: /^Invite/u });
 /**
  * Chat details lists exactly `names` under People or Bots, in order, each its button's name (the person looking first, as
@@ -383,6 +383,44 @@ test("Invite puts the home's people and bots into a public room its people are i
   const planner = await knex("bots").where({ workspace_id: home.homeId, library_template: "planner" }).first("id");
   expect(await knex("chat_bots").where({ conversation_id: plans.id }).orderBy("position").pluck("bot_id").then((ids) => ids.map(String)))
     .toEqual([home.chef, home.shopper, String(main.id), String(planner.id)]);
+});
+
+test("one click on Invite invites the people picked, while the field's list is still open", async ({ page }) => {
+  const knex = connectTestDb();
+  let home: Home | null = null;
+  cleanup.after(async () => {
+    await home?.remove();
+    await knex.destroy();
+  });
+  home = await homeWithShopper(page, knex);
+  const title = `Kitchen reno ${home.stamp}`;
+  const room = await seedChat(knex, { homeId: home.homeId, kind: "private", title, people: [home.owner], bots: [home.chef], madeBy: home.owner });
+  await openShell(page, `?chat=${room.id}`, home.path);
+
+  // Ben picked, and the field's list open again on what's typed next, as it is while someone looks for more.
+  await inviteButton(page).click();
+  const inviting = page.getByRole("dialog", { name: "Invite", exact: true });
+  const field = inviting.getByRole("combobox", { name: "People and bots" });
+  await field.fill("Ben");
+  await page.getByRole("option", { name: /Ben Rossi/u }).click();
+  await expect(inviting.getByText("Ben Rossi", { exact: true })).toBeVisible();
+  await field.pressSequentially("Sho");
+  await expect(page.getByRole("option")).toHaveText([/Shopper/u]);
+  // The list as a person sees it before they move to Invite: drawn in full, its opening animation over (on the menu's
+  // box, by Vuetify's class for it).
+  await page.locator(".v-autocomplete__content").evaluate((menu) => Promise.all(menu.getAnimations({ subtree: true }).map((run) => run.finished)));
+
+  // One click on Invite, where a person clicks it: the middle of the button as it's drawn. (Playwright's own click on the
+  // button waits until nothing covers it, which a person doesn't.)
+  const box = await inviting.getByRole("button", { name: "Invite", exact: true }).boundingBox();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+
+  // The dialog closes, Ben is in the room, and nothing else is: its header says so.
+  await expect(inviting).toBeHidden();
+  await expect.poll(async () => (await knex("chat_people").where({ conversation_id: room.id }).pluck("user_id")).map(String).sort())
+    .toEqual([home.owner, home.ben].sort());
+  expect((await knex("chat_bots").where({ conversation_id: room.id }).pluck("bot_id")).map(String)).toEqual([home.chef]);
+  await expect(shell.chatChip(page, title)).toContainText("Private · You, Ben and Chef");
 });
 
 test("People and Bots list the home's other people and its bots; each opens the person's private chat with them, with their card", async ({ page }, testInfo) => {

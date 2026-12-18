@@ -34,9 +34,10 @@ export const ROOMS_MEMORY_QUEUE_SEARCH = Object.freeze({
   })
 });
 
-/** A chat row (snake_case, as records.chats and sinceThen answer it) as the memory names chats. */
+/** A chat row (snake_case, as records.chats and sinceThen answer it) as the memory names and labels chats. */
 export const chatOfRow = (row) => ({
   id: String(row.id),
+  kind: row.kind ?? null,
   title: row.title ?? null,
   directUserId: row.direct_user_id == null ? null : String(row.direct_user_id),
   directBotId: row.direct_bot_id == null ? null : String(row.direct_bot_id)
@@ -382,6 +383,7 @@ export function createRoomsMemoryRepository(resources) {
 
   const chatFields = {
     id: conversations.column("id", "c"),
+    kind: conversations.column("kind", "c"),
     title: conversations.column("title", "c"),
     direct_user_id: conversations.column("directUserId", "c"),
     direct_bot_id: conversations.column("directBotId", "c")

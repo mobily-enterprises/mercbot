@@ -75,7 +75,7 @@ export const kindIcon = (chat) => (chat?.kind === "private" ? "$lock" : "$langua
 /** What each kind means, as New room offers it (D15) and Chat details says it. */
 export const KIND_MEANS = Object.freeze({
   public: (homeName) => `Everyone in ${homeName} can open it, and its bots remember what's said here in their other chats.`,
-  private: () => "Only its members can open it, and nothing in it reaches other chats."
+  private: () => "Only its members can open it, and its bots bring it up only in chats where everyone is also in this room."
 });
 
 /** What a chat's kind means for this chat, in one plain line. */

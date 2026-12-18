@@ -117,7 +117,7 @@ describe("Chat details", () => {
     ]);
     expect(heading(await details({ chat: chatOf({ kind: "private", title: null, people: [ANNA, BEN] }) })).slice(1)).toEqual([
       "Private",
-      "Only its members can open it, and nothing in it reaches other chats."
+      "Only its members can open it, and its bots bring it up only in chats where everyone is also in this room."
     ]);
   });
 

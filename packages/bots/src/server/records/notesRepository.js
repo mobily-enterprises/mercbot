@@ -3,9 +3,9 @@ import { idOrNull, isId } from "./recordRows.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /**
- * A bot's note as its turns and its card read it: what it learned, the chat it learned it in and whose turn it was
- * (null for a routine's run), and when.
- * @typedef {{ id: string, botId: string, chatId: string, text: string, createdBy: string | null, createdAt: string }} BotNote
+ * A bot's note as its turns and its card read it: what it learned, the chat it learned it in, the other chats its facts
+ * came from (empty for a note from before they were kept), whose turn it was (null for a routine's run), and when.
+ * @typedef {{ id: string, botId: string, chatId: string, sourceChatIds: string[], text: string, createdBy: string | null, createdAt: string }} BotNote
  */
 
 /** bot_notes filters beyond its `search: true` fields: some notes by id. */
@@ -13,7 +13,7 @@ export const NOTES_SEARCH = Object.freeze({
   ids: { type: "array", actualField: "id", filterOperator: "in" }
 });
 
-const NOTE_FIELDS = Object.freeze(["botId", "conversationId", "text", "createdBy", "createdAt"]);
+const NOTE_FIELDS = Object.freeze(["botId", "conversationId", "sourceChatIds", "text", "createdBy", "createdAt"]);
 
 /**
  * A bot's notes (D-305): what it learns while it works, one fact a note, each the chat it was learned in's. Which notes
@@ -29,6 +29,7 @@ export function createNotesRepository(resources) {
     id: String(record.id),
     botId: String(record.botId),
     chatId: String(record.conversationId),
+    sourceChatIds: (record.sourceChatIds ?? []).map(String),
     text: record.text,
     createdBy: idOrNull(record.createdBy),
     createdAt: record.createdAt
@@ -63,19 +64,21 @@ export function createNotesRepository(resources) {
   /**
    * Adds a note unless the bot already holds `limit` (in all its chats), counted under its row's lock so two notes at
    * once (here or on another server) can't both pass it: `{ note }`, or `{ full: true }`. Pass the home's system
-   * context: the limit counts every note of the bot, not only those one chat reads.
-   * @param {{ botId: string, chatId: string, text: string, createdBy?: string | null }} note
+   * context: the limit counts every note of the bot, not only those one chat reads. `sourceChatIds`: the other chats its
+   * facts came from (D-305), which decide where it's read.
+   * @param {{ botId: string, chatId: string, sourceChatIds?: string[], text: string, createdBy?: string | null }} note
    * @param {number} limit
    * @param {CallOptions} options
    * @returns {Promise<{ note: BotNote } | { full: true }>}
    */
-  function add({ botId, chatId, text, createdBy = null }, limit, options) {
+  function add({ botId, chatId, sourceChatIds = [], text, createdBy = null }, limit, options) {
     return botNotes.withTransaction(passedOn(options), async (txOptions) => {
       const held = await heldUnderLock(botId, txOptions);
       if (held >= limit) return { full: true };
       const made = await botNotes.create({
         botId: String(botId),
         conversationId: String(chatId),
+        sourceChatIds: [...new Set(sourceChatIds.map(String))],
         text,
         createdBy: createdBy ? String(createdBy) : null
       }, { ...passedOn(txOptions), returning: "record" });
@@ -84,9 +87,9 @@ export function createNotesRepository(resources) {
   }
 
   /**
-   * Adds several notes of one bot in one chat at once (a notes file moved in, notesMove.js), skipping a text the bot
-   * already noted in that chat, and those past the bot's `limit`: `{ added, already, overLimit }` counts (`already`
-   * also counts a text the file repeats). Under the bot's lock.
+   * Adds several notes of one bot in one chat at once (a notes file moved in, notesMove.js), with no other chats as
+   * their sources, skipping a text the bot already noted in that chat, and those past the bot's `limit`:
+   * `{ added, already, overLimit }` counts (`already` also counts a text the file repeats). Under the bot's lock.
    * @param {{ botId: string, chatId: string, texts: string[] }} notes
    * @param {number} limit
    * @param {CallOptions} options the home's system context

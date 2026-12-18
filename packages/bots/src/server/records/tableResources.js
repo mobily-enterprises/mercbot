@@ -384,8 +384,9 @@ export const commonKnowledgeResource = defineTableResource({
 });
 
 /** bot_notes
- * what a bot learns while it works and keeps for itself (D-305): one fact a note, the chat it was learned in's (which
- * decides where it's read, rowPolicies.js ofReadableNote), and whose turn it was (null for a routine's run)
+ * what a bot learns while it works and keeps for itself (D-305): one fact a note, the chat it was learned in's and the
+ * other chats its facts came from (which decide where it's read, rowPolicies.js ofReadableNote), and whose turn it was
+ * (null for a routine's run)
  */
 export const botNoteResource = defineTableResource({
   name: "botNotes",
@@ -396,6 +397,9 @@ export const botNoteResource = defineTableResource({
     conversationId: { type: "id", required: true, search: true },
     createdAt: { type: "dateTime" },
     createdBy: { type: "id", nullable: true },
+    // A PostgreSQL bigint[] (no foreign key: a deleted chat's notes stay hidden), written as the array itself, which
+    // the driver sends as one: json-rest-api stores an array field as JSON otherwise. Read back as id strings.
+    sourceChatIds: { type: "array", items: { type: "id" }, storage: { serialize: (ids) => (ids ?? []).map(String) } },
     text: { type: "string", maxLength: 500, noTrim: true, required: true },
     workspaceId: { type: "id", hidden: true, search: true }
   }

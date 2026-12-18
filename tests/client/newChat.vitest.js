@@ -87,7 +87,7 @@ describe("New room", () => {
     expect([...html.matchAll(/mb-new-chat__kind-name">([^<]*)<\/span><span class="mb-new-chat__kind-line">([^<]*)</gu)]
       .map(([, name, means]) => [name, means])).toEqual([
       ["Public", "Everyone in Rossi family can open it, and its bots remember what's said here in their other chats."],
-      ["Private", "Only its members can open it, and nothing in it reaches other chats."]
+      ["Private", "Only its members can open it, and its bots bring it up only in chats where everyone is also in this room."]
     ]);
     expect(checked(html, "public")).toBe(true);
     expect(checked(html, "private")).toBe(false);

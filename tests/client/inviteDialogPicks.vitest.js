@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderedWithPresses } from "./ssrPresses.js";
 
 // Invite (plan 4.6): Invite hands the shell each pick, in the order picked, as { kind, id }, and closes; with no one
-// left to invite, the field says everyone (or every bot) is in the room already. The dialog renders its content in place,
+// left to invite, the field says everyone (or every bot) is in the room already, and a name that matches no one says so. The dialog renders its content in place,
 // as it does once it's open in a browser.
 vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 const { default: MercbotInviteDialog } = await import("../../src/components/mercbot/MercbotInviteDialog.vue");
@@ -42,6 +42,13 @@ describe("Invite", () => {
   it("says everyone is in the room already when no one is left to invite", async () => {
     const { field } = await dialog(room(EVERYONE_IN));
     expect([field.items, field.noDataText]).toEqual([[], "Everyone is in this room already."]);
+  });
+
+  it("says no one matches a typed name while people remain to invite", async () => {
+    const { field } = await dialog(room(), (setup) => {
+      setup.search = "  Zed ";
+    });
+    expect([field.search, field.items.length, field.noDataText]).toEqual(["  Zed ", 2, "No one matches “Zed”."]);
   });
 
   it("says every bot is in the room already for someone inviting bots only", async () => {
