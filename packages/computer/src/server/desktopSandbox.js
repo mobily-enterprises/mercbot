@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { FORWARDER, PROXY_ENV, startGateway } from "@local/files/gateway";
+import { PROXY_ENV, sandboxGateway } from "@local/files/gateway";
 import {
   DESKTOP_GRAPHICS, folderMount, runCommand, runsc, sandboxUser, storeMounts, toolboxRoot, toolsDir, writeBundle
 } from "@local/files/gvisor";
@@ -111,13 +111,14 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
   const state = path.join(dir, "state");
   await mkdir(io, { recursive: true });
   await mkdir(state, { recursive: true });
-  await writeFile(path.join(io, "forward.py"), FORWARDER);
   // A profile last used by another Chrome (another sandbox, or before a restart) still has its
   // locks, which would make this one refuse to start.
   for (const name of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) {
     await rm(path.join(profile, name), { force: true }).catch(() => {});
   }
-  const gateway = await startGateway({ socketPath: path.join(io, "gateway.sock") });
+  // The gateway and its forwarder in io/, the socket made through the folder's open handle: under a long TMPDIR its path
+  // passes the 107 bytes a socket's path may have (gateway.js sandboxGateway, as a command's sandbox makes its own).
+  const gateway = await sandboxGateway(io);
 
   const bind = (source, destination, { readonly = false, exec = true } = {}) => folderMount(source, destination, { readonly, exec });
   const apps = path.join(toolsDir(runtimeEnv), "apps");
