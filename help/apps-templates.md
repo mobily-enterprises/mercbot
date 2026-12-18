@@ -72,7 +72,7 @@ Each template is listed once, under the kind of use it's mainly for.
 |---|---|---|
 | **Budget** | What comes in and goes out, by category against a monthly limit, month by month. | Personal |
 | **Chores and points** | Each child's chores by when they're due; a grown-up approves what's done, the points add up, and a chore that repeats comes back. | — |
-| **Calendar** | Your own events and your Google, Outlook and CalDAV calendars side by side, with any calendar feed you follow, on the home's shared calendars: link one by picking it, and a change made here changes there too (a feed is read-only). Every home has it already. | Small business, Personal |
+| **Calendar** | Your own events and your Google, Outlook and CalDAV calendars side by side, with any calendar feed you follow, on the home's shared calendars: link one by picking it, and a change made here changes there too (a feed is read-only). | Small business, Personal |
 | **Family calendar** | Everyone's plans on one calendar and a coming-up list, on the home's shared events, so other apps see them too. | — |
 | **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. A family shares it: everyone in the home sees it. | Personal |
 | **Family recipes** | The family's recipes with photos, ingredients, method and ratings, searchable, with favourites and a chart by course. | Personal |
