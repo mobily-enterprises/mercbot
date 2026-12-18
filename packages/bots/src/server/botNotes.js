@@ -42,8 +42,9 @@ export function createBotNotes({ records }) {
 
   /**
    * The bot's notes in a turn's Current state note (D-305), newest first, each with its number (for forget) and where
-   * it was learned, another chat's with its kind and who is in it (labelsFor); read through the model's reader for the bot in its chat, which decides which. In every turn. Each note's
-   * chat and the chats its facts came from go in the turn's `seen`, so a note made from it carries them on.
+   * it was learned, another chat's with its kind and who is in it (labelsFor); read through the model's reader for the
+   * bot in its chat, which decides which. In every turn. Each note's chat and the chats its facts came from go in the
+   * turn's `seen`, so a note made from it carries them on.
    * @param {{ id: string, chat: { id: string } }} seat the bot in its chat
    * @param {object} call the model's reader
    * @param {Set<string>} [seen] the turn's other chats it was shown (D-305)

@@ -114,6 +114,9 @@ function personOf(caller) {
   return caller.kind === "job" ? caller.actorId ?? null : null;
 }
 
+/** The public chats' ids, as a row policy's subquery. */
+const publicChats = (ownTable) => ownTable("conversations").select("conversations.id").where("conversations.kind", "public");
+
 /**
  * Narrows `query` to rows whose chat (`chatColumn`) the call may read. False refuses every row.
  * @param {{ query: any, caller: any, options: any, ownTable: (name: string) => any, value: Function }} args
@@ -124,7 +127,7 @@ function narrowToChats({ query, caller, options, ownTable, value }, chatColumn) 
   const reader = readerIn(caller, options?.context);
   if (reader === false) return false;
   if (reader?.publicOnly) {
-    query.whereIn(chatColumn, ownTable("conversations").select("conversations.id").where("conversations.kind", "public"));
+    query.whereIn(chatColumn, publicChats(ownTable));
     return true;
   }
   if (reader) {
@@ -137,7 +140,7 @@ function narrowToChats({ query, caller, options, ownTable, value }, chatColumn) 
   if (!person) return true;
   const userId = value("userId", person);
   query.where((open) => open
-    .whereIn(chatColumn, ownTable("conversations").select("conversations.id").where("conversations.kind", "public"))
+    .whereIn(chatColumn, publicChats(ownTable))
     .orWhereIn(chatColumn, ownTable("chatPeople").select("chat_people.conversation_id").where("chat_people.user_id", userId)));
   return true;
 }
@@ -225,25 +228,26 @@ export function ofReadableNote(args) {
   if (caller.kind === "anonymous") return false;
   const reader = readerIn(caller, options?.context);
   if (reader === false) return false;
-  const publicChats = () => ownTable("conversations").select("conversations.id").where("conversations.kind", "public");
+  const sources = column("sourceChatIds");
   if (reader?.publicOnly) {
     narrowToChats(args, column("conversationId"));
-    everySourceIn(query, column("sourceChatIds"), publicChats());
+    everySourceIn(query, sources, publicChats(ownTable));
     return true;
   }
   if (!reader?.chatId) {
     narrowToChats(args, column("conversationId"));
     const person = personOf(caller);
     if (person) {
-      everySourceIn(query, column("sourceChatIds"), ownTable("conversations").select("conversations.id").where((open) => open
+      everySourceIn(query, sources, ownTable("conversations").select("conversations.id").where((open) => open
         .where("conversations.kind", "public")
         .orWhereIn("conversations.id", ownTable("chatPeople").select("chat_people.conversation_id").where("chat_people.user_id", value("userId", person)))));
     }
     return true;
   }
   if (reader.botId) query.where(column("botId"), reader.botId);
+  // Two subqueries: everySourceIn narrows the one it's given to the note's sources.
   query.whereIn(column("conversationId"), noteChatsOf(ownTable, reader.chatId));
-  everySourceIn(query, column("sourceChatIds"), noteChatsOf(ownTable, reader.chatId));
+  everySourceIn(query, sources, noteChatsOf(ownTable, reader.chatId));
   return true;
 }
 
