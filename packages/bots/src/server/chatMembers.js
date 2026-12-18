@@ -498,7 +498,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return get(chat.id, options);
   }
 
-  const leave = (chatId, options) => removePerson(chatId, personOf(options), options); // the person leaves a chat
+  const leave = (chatId, options) => removePerson(chatId, personOf(options), options);
 
   /** A bot of the home invited into a room (addMembers). */
   const addBot = (chatId, botId, options) => addMembers(chatId, { bots: [botId] }, options);

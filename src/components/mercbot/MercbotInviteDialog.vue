@@ -37,8 +37,9 @@ const menu = ref(false);
 watch(picked, () => {
   menu.value = false;
 });
-// The open list stops above the dialog's foot, in the room kept for it under the field (.mb-invite__fields, three rows of
-// people and bots), so it never covers Invite: a click on Invite while the list is open lands on Invite.
+// The open list stops above the dialog's foot, in the room kept for it under the field (.mb-invite__fields' padding, from
+// --mb-invite-list: three rows of people and bots), so it never covers Invite: a click on Invite while the list is open
+// lands on Invite.
 const LIST_HEIGHT = 208;
 const menuProps = { maxHeight: LIST_HEIGHT };
 // What's typed in the field: Vuetify shows the words for no choices when nothing left matches it, too.
@@ -77,7 +78,7 @@ function add() {
       </div>
 
       <form class="mb-ctemp__body mb-invite__body" @submit.prevent="add">
-        <div class="mb-ctemp__scroll mb-invite__fields">
+        <div class="mb-ctemp__scroll mb-invite__fields" :style="{ '--mb-invite-list': `${LIST_HEIGHT}px` }">
           <p class="mb-invite__note">
             {{ privateRoom
               ? `Whoever you invite to “${name}” sees everything said here, from its start.`
@@ -146,7 +147,7 @@ function add() {
 /* Room under the field for its open list (LIST_HEIGHT, and a gap), so the list ends above the foot and never covers
    Invite. A phone's screen-high body has the room already. */
 .mb-invite:not(.mb-ctemp--phone) .mb-invite__fields {
-  padding-bottom: 220px;
+  padding-bottom: calc(var(--mb-invite-list) + 12px);
 }
 
 .mb-invite__body {

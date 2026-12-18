@@ -100,6 +100,18 @@ test("a note made after the reply that recalled was folded into the chat's summa
   assert.deepEqual(await kitchen.noteSources(), [garden.id]);
 });
 
+test("a chat keeps every other chat its replies were shown, each reply adding its own to the earlier ones", async (context) => {
+  const { kit, homeId, chef, kitchen, as, noteSources } = await kitchenOf(context);
+  const [garden, porch] = await seedChats(kit.knex, homeId, [{ title: "Garden" }, { title: "Porch" }]);
+  // Two replies, each shown one chat, written one after the other: the second adds Porch to the chat's Garden.
+  for (const shown of [garden, porch]) {
+    await kit.records.messages.append(kitchen.id, [{ role: "bot", kind: "text", authorBotId: chef, body: { text: "Noted.", shownChats: [shown] } }], as);
+  }
+  const [{ newest }] = await kit.knex("messages").where({ conversation_id: kitchen.id }).max({ newest: "id" });
+  await kit.knex("agent_summaries").insert({ conversation_id: kitchen.id, covers_up_to: newest, summary: "Chef noted two things.", messages: 2 });
+  assert.deepEqual((await noteSources()).sort(), [garden, porch].sort());
+});
+
 test("a bot's reply keeps the chats it was shown, and the reply as people read it doesn't carry them", async (context) => {
   const kitchen = await kitchenOf(context);
   const garden = await gardenOf(kitchen);
