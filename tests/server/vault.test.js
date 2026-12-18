@@ -126,7 +126,7 @@ test("a photo's contact details are read by Gemini, and only contact details are
 
   assert.equal(calls.length, 1);
   const [{ url, request, body }] = calls;
-  assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent");
+  assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
   assert.equal(request.headers["x-goog-api-key"], "test-key");
   assert.deepEqual(body.contents[0].parts[0], { inlineData: { mimeType: "image/jpeg", data: PHOTO.data.toString("base64") } });
   assert.deepEqual(Object.keys(body.generationConfig.responseSchema.properties), VAULT_FIELDS.contact.filter((field) => field !== "label"));

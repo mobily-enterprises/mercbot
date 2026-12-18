@@ -219,8 +219,16 @@ function celebrate(message) {
   celebrationTimer = setTimeout(() => (celebration.value = null), CELEBRATION_MS);
 }
 
-// The last thing the app said (a button's message or celebration), which its chat's next message carries (D-147).
+// The last thing the app said (a button's message or celebration), which its chat's next message carries (D-147) while
+// the person is still on the screen it was said on: the one its button left them on (a Finish's go to its lesson), never
+// a screen they moved to after, where a lesson's "4 of 4 right" would read as the next lesson's score.
 const lastSaid = ref("");
+// Whether the button that said it is moving the person on, so the next move is to the screen it was said on.
+let saidWithMove = false;
+function movedOn() {
+  if (saidWithMove) saidWithMove = false;
+  else lastSaid.value = "";
+}
 /** What a button of the screen runtime `made` asks for after it ran: its values and dialogs are that screen's. */
 const { finish: finishScreen } = useShellNavigation();
 const { trail: shellTrail } = useShellNavigationRuntime();
@@ -234,7 +242,10 @@ function carryOut(result, made) {
   // A refusal its script marked keeps the button's dialog open, its words said as a failure (appRuntime.js carriedEffects).
   const { effects, refused } = carriedEffects(result);
   for (const effect of effects) {
-    if (effect.notify || effect.celebrate) lastSaid.value = String(effect.notify || effect.celebrate);
+    if (effect.notify || effect.celebrate) {
+      lastSaid.value = String(effect.notify || effect.celebrate);
+      saidWithMove = effects.some((each) => each.go);
+    }
     if (effect.confirmConnected) confirming.value = [...confirming.value, effect.confirmConnected];
     // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here; from
     // the list beside a detail (D-170) it shows another of its items in the detail's place, so Up still closes it. A go
@@ -386,7 +397,9 @@ watch(slug, (name) => followAppScreens(name ? paths.page(`/apps/${name}`) : null
 onBeforeUnmount(() => followAppScreens(null));
 
 watch(() => route.fullPath, (next, previous) => {
-  if (slug.value && loaded.value && next.split("?")[0] !== previous?.split("?")[0]) openScreen();
+  if (next.split("?")[0] === previous?.split("?")[0]) return;
+  movedOn();
+  if (slug.value && loaded.value) openScreen();
 });
 
 provide(APP_SCREEN_KEY, new Proxy({}, { get: (_target, key) => runtime.value?.[key] }));
@@ -728,12 +741,15 @@ async function publish() {
     </AppTheme>
 
     <!-- The app's chat (D-147): a resize never opens or closes it, only Ask and its own close do. Vuetify's drawer would
-         open itself as it stops being temporary (a phone's width widened) and close as it becomes so. -->
+         open itself as it stops being temporary (a phone's width widened) and close as it becomes so. It is temporary on
+         a phone alone: Vuetify's own mobile width runs to 1279px, where its scrim over the app would close the chat at a
+         tap on the app or a move to another screen, so a laptop's app beside the sidebar keeps the chat beside it. -->
     <v-navigation-drawer
       v-if="chatShown"
       v-model="chatting"
       location="right"
       :temporary="smAndDown"
+      :mobile="false"
       disable-resize-watcher
       :width="chatWidth"
       class="app-frame__chat"

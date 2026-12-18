@@ -3,8 +3,10 @@ const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 // (aistudio.google.com/docs/models/gemini-3.1-flash-image and aistudio.google.com/docs/image-generation, formerly
 // ai.google.dev/gemini-api/docs/image-generation, read 2026-12-06; D-273).
 const MODEL = "gemini-3.1-flash-image";
-// Gemini's latest Flash model reads pictures well and cheaply.
-const READING_MODEL = "gemini-flash-latest";
+// Gemini 3.8 Flash, stable, reads pictures well and cheaply (aistudio.google.com/docs/models, read 2026-12-18). Named
+// exactly, never by an alias such as gemini-flash-latest, which Google moves to a newer model, at its own price, without
+// a word: a call is recorded with the model it names, and a copy that keeps its providers' prices prices it by that name.
+const READING_MODEL = "gemini-3.8-flash";
 // A picture is drawn with every harm category Gemini's API can be set for at its strictest: anything rated a low
 // chance of harm or more is refused, as "blocked" (D-90).
 const PICTURE_SAFETY = Object.freeze(

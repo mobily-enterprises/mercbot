@@ -262,6 +262,26 @@
           "label": "About"
         },
         {
+          "key": "status",
+          "type": "choice",
+          "choices": [
+            "Planning",
+            "Ready",
+            "Problem"
+          ],
+          "label": "Planning"
+        },
+        {
+          "key": "note",
+          "type": "text",
+          "label": "Note"
+        },
+        {
+          "key": "plan",
+          "type": "longtext",
+          "label": "Plan"
+        },
+        {
           "key": "lessons",
           "type": "number",
           "label": "Lessons",
@@ -1429,6 +1449,390 @@
                 "status": "Writing"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "plan_unit",
+      "kind": "job",
+      "summary": "When a unit is added or its lessons planned again, has the app's bot plan its lessons from the course, its other units and the book.",
+      "settings": {
+        "watch": {
+          "table": "study_units",
+          "on": "any",
+          "condition": "=row.status == \"Planning\" && \"status\" in changed"
+        }
+      },
+      "code": "// A unit to plan (its status set to Planning: one added by hand, or Plan its lessons again): the app's bot plans its\n// lessons from what the person wants to learn, their level, the course's other units and lessons (so none is taught\n// twice) and the book's parts, into the unit's plan, as plan_course plans a whole course; build_unit makes them.\nconst ROOM = 7900;\nconst TASK = \"Plan the lessons of one unit of a course that teaches the person what they want to learn, at their level, step by step from easy to harder. When a book is given, build the lessons on its parts. Answer only in this format, one lesson a line, no other text:\\nLESSON: <one emoji> <lesson title> | <one line on what they will learn> | <the numbers of the book parts it uses, such as 3, 4; blank without a book>\\nGive as many lessons as what the unit covers needs, 2 to 5. Keep every line short. Don't teach again what the course's other units already teach.\";\n\nconst firstSentence = (text) => String(text || \"\").split(/(?<=[.!?])\\s/)[0].slice(0, 160);\n\nfunction planText(unit, course, book, parts, units, lessons) {\n  const lines = [\"What I want to learn: \" + course.goal];\n  if (course.level) lines.push(\"How much I know already: \" + course.level);\n  if (course.title) lines.push(\"The course: \" + course.title);\n  const others = units.filter((entry) => entry.id !== unit.id);\n  if (others.length) {\n    lines.push(\"Its other units (don't repeat their lessons):\");\n    for (const other of others) {\n      lines.push(\"UNIT: \" + other.title + \" | \" + (other.about || \"\"));\n      for (const lesson of lessons.filter((entry) => entry.unit === other.id)) lines.push(\"LESSON: \" + lesson.title + \" | \" + (lesson.goal || \"\") + \" | \" + (lesson.parts || \"\"));\n    }\n  }\n  lines.push(\"The unit to plan: \" + unit.title + \" | \" + (unit.about || \"\"));\n  let text = lines.join(\"\\n\");\n  if (book && parts.length) {\n    text += \"\\nThe book \\\"\" + book.title + \"\\\"\" + (book.author ? \" by \" + book.author : \"\") + \", part by part:\";\n    const full = parts.map((part) => part.position + \". \" + (part.heading || \"\") + \" - \" + (firstSentence(part.summary) || String(part.text || \"\").slice(0, 120).replace(/\\s+/g, \" \")));\n    const short = parts.map((part) => part.position + \". \" + (part.heading || String(part.text || \"\").slice(0, 60).replace(/\\s+/g, \" \")));\n    const contents = full.join(\"\\n\").length + text.length < ROOM ? full : short;\n    for (const line of contents) {\n      if (text.length + line.length + 1 > ROOM) break;\n      text += \"\\n\" + line;\n    }\n  }\n  return text.slice(0, ROOM);\n}\n\n// A run's limits (a job's): one batch for the bot and 200 record calls. At most 25 units are planned a run: their reads\n// (their courses, books, the books' parts and the courses' units and lessons, a hundred a read) and the two writes\n// (each a hundred a call) fit in its record calls.\nconst UNITS_A_RUN = 25;\n\n// Every record a read matches, a page (100) at a time, so none is missed.\nasync function everyPage(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records of a table whose `field` is one of `values` (each 100 a read), in `sort`'s order within each hundred.\nasync function whereIn(table, field, values, more = \"\", sort = \"\") {\n  const found = [];\n  const unique = [...new Set(values.filter(Boolean).map(String))];\n  for (let at = 0; at < unique.length; at += 100) {\n    found.push(...await everyPage(table, { where: \"=\" + field + \" in params.ids\" + more, params: { ids: unique.slice(at, at + 100) }, ...(sort ? { sort } : {}) }));\n  }\n  return found;\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // Every unit of the batch waiting for its lessons goes to the bot, all in one batch; past the run's room, one is put to\n  // Problem, saying to plan it again, so none stays planning.\n  const waiting = (await whereIn(\"study_units\", \"id\", ids)).filter((unit) => unit.status === \"Planning\");\n  const order = new Map(ids.map((id, index) => [id, index]));\n  waiting.sort((a, b) => order.get(a.id) - order.get(b.id));\n  const later = waiting.slice(UNITS_A_RUN);\n  if (later.length) {\n    await records.updateMany(\"study_units\", later.map((unit) => ({ id: unit.id, values: { status: \"Problem\", note: \"I planned the other units added with it first: press Plan its lessons again to plan this one.\" } })));\n  }\n  const courses = new Map((await whereIn(\"study_courses\", \"id\", waiting.slice(0, UNITS_A_RUN).map((unit) => unit.course))).map((course) => [course.id, course]));\n  const units = waiting.slice(0, UNITS_A_RUN).filter((unit) => courses.has(String(unit.course)));\n  if (!units.length) return { planning: [] };\n  const books = new Map((await whereIn(\"books\", \"id\", [...courses.values()].map((course) => course.book))).map((book) => [book.id, book]));\n  const parts = await whereIn(\"book_parts\", \"book\", [...books.keys()], \"\", \"position\");\n  const allUnits = await whereIn(\"study_units\", \"course\", [...courses.keys()], \"\", \"position\");\n  const allLessons = await whereIn(\"study_lessons\", \"course\", [...courses.keys()], \" && status != \\\"Put away\\\"\", \"position\");\n  const own = (rows, field, id) => rows.filter((row) => String(row[field]) === String(id));\n  // An earlier answer is cleared, so the bot's next one is heard even when it's the same.\n  await records.updateMany(\"study_units\", units.map((unit) => ({ id: unit.id, values: { plan: \"\", note: \"\" } })));\n  const items = units.map((unit) => {\n    const course = courses.get(String(unit.course));\n    const book = course.book ? books.get(String(course.book)) || null : null;\n    return { record: { table: \"study_units\", id: unit.id }, text: planText(unit, course, book, book ? own(parts, \"book\", book.id) : [], own(allUnits, \"course\", course.id), own(allLessons, \"course\", course.id)) };\n  });\n  try {\n    await ai.work({ bot: \"default\", task: TASK, items, into: \"plan\" });\n  } catch (error) {\n    const why = String((error && error.message) || error).slice(0, 240);\n    await records.updateMany(\"study_units\", units.map((unit) => ({ id: unit.id, values: { status: \"Problem\", note: \"I couldn't plan this unit's lessons: \" + why } })));\n    return { planning: units.map((unit) => unit.id), problem: why };\n  }\n  return { planning: units.map((unit) => unit.id) };\n}\n",
+      "tests": [
+        {
+          "name": "a unit added answers it's being planned",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "changed": [
+                  "title",
+                  "status"
+                ],
+                "record": {
+                  "id": "2"
+                }
+              }
+            ]
+          },
+          "records": {
+            "books": [
+              {
+                "title": "Seeds",
+                "author": "Ana Ruiz",
+                "contents_status": "Reading"
+              }
+            ],
+            "book_parts": [
+              {
+                "book": "1",
+                "position": 1,
+                "heading": "Sleeping seeds",
+                "summary": "Seeds wait in the soil. Rain wakes them."
+              }
+            ],
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "title": "Plants 101",
+                "level": "Just starting",
+                "status": "Ready",
+                "book": "1"
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Seeds",
+                "about": "How seeds start",
+                "position": 1
+              },
+              {
+                "course": "1",
+                "title": "Roots",
+                "about": "What roots do",
+                "position": 2,
+                "status": "Planning"
+              }
+            ],
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "goal": "Why seeds need water",
+                "parts": "1",
+                "position": 101,
+                "status": "New"
+              }
+            ]
+          },
+          "ai": {
+            "work": {}
+          },
+          "expect": {
+            "planning": [
+              "2"
+            ]
+          }
+        },
+        {
+          "name": "a unit the AI can't plan answers why",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "changed": [
+                  "title",
+                  "status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready"
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 1,
+                "status": "Planning"
+              }
+            ]
+          },
+          "expect": {
+            "planning": [
+              "1"
+            ],
+            "problem": "no ai answer for ai.work in this test"
+          }
+        },
+        {
+          "name": "a unit that isn't waiting to be planned answers none planned",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "changed": [
+                  "title",
+                  "status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready"
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 1,
+                "status": "Ready"
+              }
+            ]
+          },
+          "expect": {
+            "planning": []
+          }
+        }
+      ]
+    },
+    {
+      "key": "build_unit",
+      "kind": "job",
+      "summary": "Makes the bot's plan for a unit into its lessons, after its last, each to be written.",
+      "settings": {
+        "watch": {
+          "table": "study_units",
+          "on": "update",
+          "condition": "=\"plan\" in changed && row.plan != \"\""
+        }
+      },
+      "code": "// The bot's plan for a unit made into its lessons, each to be written (write_lessons hears them), after the unit's last,\n// as build_course makes a course's; the unit is then ready. Only a unit still planning is built, so an answer that\n// comes after the unit was built is never made into lessons twice.\nconst LESSONS_MAX = 6;\nconst COURSE_MAX = 100;\n\nfunction parsePlan(text) {\n  const lessons = [];\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^LESSON\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", goal = \"\", parts = \"\"] = found[1].split(\"|\").map((part) => part.trim());\n    if (title) lessons.push({ title: title.slice(0, 200), goal: goal.slice(0, 300), parts: parts.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n  }\n  return lessons.slice(0, LESSONS_MAX);\n}\n\n// A run's 200 record calls (a job's): at most 25 units are built a run, each with its 6 lessons at most and its own\n// update, beside the reads (a hundred a read) and one write putting the rest to Problem (each record a call).\nconst UNITS_A_RUN = 25;\n\n// The records of a table with these ids: one read for each 100 of them.\nasync function byId(table, wanted) {\n  const found = [];\n  const unique = [...new Set(wanted.filter(Boolean).map(String))];\n  for (let at = 0; at < unique.length; at += 100) {\n    found.push(...await records.list(table, { where: \"=id in params.ids\", params: { ids: unique.slice(at, at + 100) }, limit: 100 }));\n  }\n  return found;\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const order = new Map(ids.map((id, index) => [id, index]));\n  const waiting = (await byId(\"study_units\", ids)).filter((unit) => unit.plan && unit.status === \"Planning\");\n  waiting.sort((a, b) => order.get(a.id) - order.get(b.id));\n  const problems = waiting.slice(UNITS_A_RUN).map((unit) => ({ id: unit.id, values: { status: \"Problem\", note: \"I built the other units planned with it first: press Plan its lessons again to build this one.\" } }));\n  const units = waiting.slice(0, UNITS_A_RUN);\n  // How many lessons each course has room for (a course holds 100), counted down as each unit's are made.\n  const room = new Map((await byId(\"study_courses\", units.map((unit) => unit.course))).map((course) => [course.id, COURSE_MAX - (course.lessons || 0)]));\n  const built = [];\n  for (const unit of units) {\n    const course = String(unit.course);\n    // A unit whose course was put away meanwhile is left as it is.\n    if (!room.has(course)) continue;\n    const lessons = parsePlan(unit.plan);\n    if (!lessons.length) {\n      problems.push({ id: unit.id, values: { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan its lessons again.\" } });\n      continue;\n    }\n    const left = room.get(course);\n    if (left <= 0) {\n      problems.push({ id: unit.id, values: { status: \"Problem\", note: \"This course has 100 lessons, as many as a course holds: put one away, then press Plan its lessons again.\" } });\n      continue;\n    }\n    const made = lessons.slice(0, left);\n    room.set(course, left - made.length);\n    // After the unit's last lesson (one added by hand while it was planned), else first in its place.\n    const first = unit.lessons > 0 ? unit.last_lesson + 1 : unit.position * 100 + 1;\n    for (let step = 0; step < made.length; step += 1) {\n      await records.create(\"study_lessons\", { course, unit: unit.id, position: first + step, title: made[step].title, goal: made[step].goal, parts: made[step].parts, status: \"Writing\" });\n    }\n    await records.update(\"study_units\", unit.id, { status: \"Ready\", note: \"\" });\n    built.push({ unit: unit.id, writing: made.length });\n  }\n  if (problems.length) await records.updateMany(\"study_units\", problems);\n  return { built, problems: problems.map((entry) => entry.id) };\n}\n",
+      "tests": [
+        {
+          "name": "a unit's plan answers its 2 lessons to write",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready",
+                "lessons": 3
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 2,
+                "status": "Planning",
+                "plan": "Here they are:\nLESSON: 🌱 Roots drink | How roots take water | 2\n- **LESSON: 🪨 Roots hold | How roots hold the plant | **"
+              }
+            ]
+          },
+          "expect": {
+            "built": [
+              {
+                "unit": "1",
+                "writing": 2
+              }
+            ],
+            "problems": []
+          }
+        },
+        {
+          "name": "a unit's plan in another shape answers its problem",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready"
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 1,
+                "status": "Planning",
+                "plan": "Sorry, I can't help with that."
+              }
+            ]
+          },
+          "expect": {
+            "built": [],
+            "problems": [
+              "1"
+            ]
+          }
+        },
+        {
+          "name": "a course with room for one more lesson answers one to write",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready",
+                "lessons": 99
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 2,
+                "status": "Planning",
+                "plan": "Here they are:\nLESSON: 🌱 Roots drink | How roots take water | 2\n- **LESSON: 🪨 Roots hold | How roots hold the plant | **"
+              }
+            ]
+          },
+          "expect": {
+            "built": [
+              {
+                "unit": "1",
+                "writing": 1
+              }
+            ],
+            "problems": []
+          }
+        },
+        {
+          "name": "a course with 100 lessons answers the unit's problem, none made",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready",
+                "lessons": 100
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 2,
+                "status": "Planning",
+                "plan": "Here they are:\nLESSON: 🌱 Roots drink | How roots take water | 2\n- **LESSON: 🪨 Roots hold | How roots hold the plant | **"
+              }
+            ]
+          },
+          "expect": {
+            "built": [],
+            "problems": [
+              "1"
+            ]
+          }
+        },
+        {
+          "name": "a unit already built answers none built",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready"
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 2,
+                "status": "Ready",
+                "plan": "Here they are:\nLESSON: 🌱 Roots drink | How roots take water | 2\n- **LESSON: 🪨 Roots hold | How roots hold the plant | **"
+              }
+            ]
+          },
+          "expect": {
+            "built": [],
+            "problems": []
           }
         }
       ]
@@ -4550,7 +4954,8 @@
                           "values": "=form.values",
                           "preset": {
                             "course": "=params.id",
-                            "position": "=data.course.units > 0.0 ? data.course.last_unit + 1.0 : 1.0"
+                            "position": "=data.course.units > 0.0 ? data.course.last_unit + 1.0 : 1.0",
+                            "status": "Planning"
                           }
                         }
                       },
@@ -4558,7 +4963,7 @@
                         "closeDialog": "add_unit"
                       },
                       {
-                        "notify": "Added: open it to add its lessons."
+                        "notify": "Added: its lessons are planned and written for you in a few minutes."
                       }
                     ]
                   }
@@ -4636,6 +5041,48 @@
                   }
                 ]
               }
+            ],
+            "notices": [
+              {
+                "showIf": "=row.status == \"Planning\"",
+                "tone": "primary",
+                "title": "Planning its lessons",
+                "text": "Planning this unit's lessons. This usually takes about a minute. Then each is written, and they show here as they're ready, without reloading. Still planning after a few minutes? Press Plan its lessons again."
+              },
+              {
+                "showIf": "=row.status == \"Problem\"",
+                "tone": "danger",
+                "title": "Something went wrong",
+                "text": "=row.note == \"\" ? \"Press Plan its lessons again to try again.\" : row.note.contains(\"Plan its lessons again\") ? row.note : row.note + \" Press Plan its lessons again to try again.\""
+              }
+            ]
+          },
+          {
+            "type": "button",
+            "label": "Plan its lessons again",
+            "icon": "idea",
+            "showIf": "=data.unit.status == \"Planning\" || data.unit.status == \"Problem\"",
+            "do": [
+              {
+                "update": {
+                  "record": "=data.unit",
+                  "set": {
+                    "status": "Problem",
+                    "note": ""
+                  }
+                }
+              },
+              {
+                "update": {
+                  "record": "=data.unit",
+                  "set": {
+                    "status": "Planning"
+                  }
+                }
+              },
+              {
+                "notify": "Planning its lessons again: they show here by themselves."
+              }
             ]
           },
           {
@@ -4703,7 +5150,8 @@
                 }
               ]
             },
-            "empty": "This unit's lessons are being written: they show here as they're ready."
+            "showIf": "=data.unit.status != \"Planning\" || size(data.lessons) > 0",
+            "empty": "No lessons yet: press Add a lesson and it's written for you in a few minutes."
           },
           {
             "type": "fab",
@@ -6383,6 +6831,120 @@
                 }
               ],
               "notify": "Planning it again: the course changes here by itself."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A unit added has its lessons planned for it",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "(open an item)",
+            "row": {
+              "title": "Plants 101"
+            },
+            "expect": {
+              "screen": "course"
+            }
+          },
+          {
+            "press": "Add a unit"
+          },
+          {
+            "press": "Add the unit",
+            "values": {
+              "title": "Roots",
+              "about": "What roots do"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "study_units",
+                  "action": "create",
+                  "values": {
+                    "title": "Roots",
+                    "status": "Planning"
+                  }
+                }
+              ],
+              "notify": "Added: its lessons are planned and written for you in a few minutes."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A unit whose lessons couldn't be planned says why, and plans them again",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Roots",
+              "about": "What roots do",
+              "status": "Problem",
+              "note": "I couldn't plan this unit's lessons: the bot is away."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "(open an item)",
+            "row": {
+              "title": "Plants 101"
+            },
+            "expect": {
+              "screen": "course"
+            }
+          },
+          {
+            "press": "(open an item)",
+            "row": {
+              "title": "Roots"
+            },
+            "expect": {
+              "screen": "unit",
+              "shows": [
+                "I couldn't plan this unit's lessons: the bot is away. Press Plan its lessons again to try again.",
+                "No lessons yet: press Add a lesson and it's written for you in a few minutes."
+              ]
+            }
+          },
+          {
+            "press": "Plan its lessons again",
+            "expect": {
+              "saved": [
+                {
+                  "table": "study_units",
+                  "action": "update",
+                  "values": {
+                    "status": "Planning"
+                  }
+                }
+              ],
+              "notify": "Planning its lessons again: they show here by themselves."
             }
           }
         ]

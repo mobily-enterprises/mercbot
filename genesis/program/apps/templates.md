@@ -388,15 +388,26 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   ("planned"); Quotes and invoices titles invoices by number. Each is in `tests/server/appsTemplatesAnswers.test.js`.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
-  `study_progress` and `study_answers`), brings 22 scripts (jobs reading a book in parts, planning a course, building
-  the plan with lessons kept by title, writing lessons, making their quizzes and putting lessons and books away; the rule
+  `study_progress` and `study_answers`), brings 24 scripts (jobs reading a book in parts, planning a course, building
+  the plan with lessons kept by title, planning and building a unit added by hand, writing lessons, making their quizzes and putting lessons and books away; the rule
   keeping a part's heading; the formula function `time_left`; the sources `my_courses`, `up_next` and `quiz_choices`;
   and the buttons `answer`, `draw_picture`, `finish`, `next`, `retake`, `move`, `remove_unit` and `carry_on`) and its
   own `style`, and needs AI. Its course page counts lessons as they're written with a rough time left (`time_left`).
   A course's lessons go by their unit's place, then their own (`next`, `up_next`, `carry_on` and the course page's next
   lesson), so `move` swaps two units' places without renumbering their lessons, and a lesson added comes after its
   unit's last (`last_lesson`, a roll-up), and a unit added after the course's last (`last_unit`, a roll-up, so one put
-  away never leaves two units in one place); the course and unit pages read a page (100) of the course's lessons, so a
+  away never leaves two units in one place); a unit added has its lessons planned by the app's bot: Add a unit makes it
+  Planning (`study_units.status`, with its `note` and `plan`), `plan_unit` asks the bot for that unit's lessons alone
+  (one batch, at most 25 units a run, the rest put to Problem saying to plan them again), from the course's goal, level
+  and title, its other units and their lessons (not to be taught twice) and the book's parts, as `plan_course` asks for
+  a course's, and `build_unit` makes the bot's `LESSON:` lines (at most 6, as many as the course's 100 have room for)
+  into lessons after the unit's last, Writing, so `write_lessons` writes them, then marks the unit Ready; a unit no
+  longer Planning is never built again, so a late answer makes no lessons twice. The unit's page says while its lessons
+  are planned (its lesson list and empty line hidden until one shows) and, when planning failed (the bot couldn't, the
+  plan came back in a shape it can't use, the course is full, or the run had no room), why, with Plan its lessons
+  again (Problem, then Planning, as the course's Plan again, so one stuck planning is planned again too); a unit with
+  no lessons and none coming (a plan's unit whose lessons were put away) says to add one with Add a lesson. The course
+  and unit pages read a page (100) of the course's lessons, so a
   unit's Add a lesson refuses a course's 101st, its dialog staying open ("This course has 100 lessons, as many as a
   course holds: put one away to add another."), counted by the course's `lessons` roll-up, which leaves out a lesson put
   away once `put_away_lessons` has put its record away (a plan's lessons, at most its 30: `build_course` makes the first
@@ -433,7 +444,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   at most 5 reads, each list of them at most 100, so they never hide what runs out behind them (2026-12-11); past the
   last read's 100 soonest due, with the 100th still due, a last row says more is running low, and the list a line),
   `shop_run({ shops })` (each thing at its first choice of the shops, then what
-  they miss), `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, then areas without a
+  they miss, each with the shops that sell it in its order of preference, `elsewhere`, shown as "Sold at …"; the bot,
+  told someone is at one shop, asks it for that shop beside `shop_route`, so it says where to get the rest), `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, then areas without a
   distance, unplaced after; then what was got at that shop today, "Got here today") and `add({ text })` (writes; "2
   milk", "2x milk", "milk x2", a new name a new item; a number joined to a name, "7up", is the name; a running-low
   Add's text is the whole name; a line keeps its first 100 characters, whole ones, so an emoji is never cut in two, and
@@ -719,6 +731,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsStudyPictures.test.js`
 - `tests/server/appsStudyPlanAgain.integration.test.js`
 - `tests/server/appsStudyLessonCap.integration.test.js` (Add a lesson's 100th lesson, and the 101st refused)
+- `tests/server/appsStudyPlanning.integration.test.js` (a unit added by hand: its lessons asked for, made after its last and
+  sent to be written; a plan it can't use and a bot that may not plan put it to Problem)
+- `tests/server/appsStudyScreenWords.test.js` (a unit's page while its lessons are planned, on a problem, and with none
+  coming)
 - `tests/server/appsStudyCalendarScriptCalls.test.js` (Study's jobs within a run's calls, at few and many)
 - `tests/server/appsTemplateScriptCalls.test.js`
 - `tests/server/appsCalendarTemplate.integration.test.js`

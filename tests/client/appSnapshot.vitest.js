@@ -97,6 +97,16 @@ describe("what's on screen in an app, as its bot is sent it", () => {
     expect(snapshot.notice).toBe("Not quite: 2 tests failed.");
   });
 
+  it("reads a record's focal tile as shown, the person's own score on the lesson open", () => {
+    const parts = [element("0 of 4\nRight answers in the quiz", { type: "focus" }), element("New", { type: "chip" })];
+    // The page answers a selector with the parts whose type it names, as a browser does.
+    const main = {
+      querySelectorAll: (selector) => parts.filter((part) => selector.includes(`[data-app-type="${part.dataset.appType}"]`)),
+      querySelector: () => null
+    };
+    expect(screenSnapshot({ ...where, runtime: runtimeWith({ code: CODE }), main }).shown).toEqual(["0 of 4\nRight answers in the quiz", "New"]);
+  });
+
   it("keeps a field whole up to its limit and everything to the total, cut with a note", () => {
     expect([ON_SCREEN_LIMITS.field, ON_SCREEN_LIMITS.total]).toEqual([20000, 60000]);
     const long = "x".repeat(ON_SCREEN_LIMITS.field + 5);

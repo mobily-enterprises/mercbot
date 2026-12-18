@@ -547,7 +547,7 @@ Try again. Its rules and
     checks it first: blocked, or not checkable now, it answers 422 `media_blocked` or 503 `media_check_unavailable` and
     sends nothing on. The server sends
     it once to the images kind of AI (D-72: `AI_IMAGES_PROVIDER=gemini`, `AI_IMAGES_API_KEY`;
-    its layer's `readPicture`, model `gemini-flash-latest`, through `aiFetch(env, "photos")`
+    its layer's `readPicture`, model `gemini-3.8-flash` (named exactly, never an alias that moves), through `aiFetch(env, "photos")`
     inside the meter's `track` for the person and the home in the address, so a failure goes to the meter's
     `recordError` and the read is recorded for that home with what it cost, like any AI call, D-73; work a
     copy's recorder refuses (402) sends nothing and the person is told why)

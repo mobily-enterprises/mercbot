@@ -178,6 +178,29 @@ describe("the app's Ask button", () => {
     frame.unmount();
   });
 
+  // A move to another screen of the app, as the router makes it.
+  const moveTo = async (fullPath) => {
+    calls.route.fullPath = fullPath;
+    await nextTick();
+  };
+
+  it("what a button said goes with the chat's next message on the screen its button left the person on", async () => {
+    const frame = await openFrame({ answer: WITH_BOT });
+    frame.setup.carryOut({ effects: [{ celebrate: "Lesson done! 4 of 4 right" }, { go: { screen: "list", params: {} } }] }, frame.setup.runtime);
+    await moveTo("/w/home/apps/shop/list/1");
+    expect(frame.setup.onScreen({ shown: false }).notice).toBe("Lesson done! 4 of 4 right");
+    frame.unmount();
+  });
+
+  it("what a button said stays behind when the person moves to another screen", async () => {
+    const frame = await openFrame({ answer: WITH_BOT });
+    frame.setup.carryOut({ effects: [{ celebrate: "Lesson done! 4 of 4 right" }, { go: { screen: "list", params: {} } }] }, frame.setup.runtime);
+    await moveTo("/w/home/apps/shop/list/1");
+    await moveTo("/w/home/apps/shop/list/2");
+    expect(frame.setup.onScreen({ shown: false }).notice).toBeUndefined();
+    frame.unmount();
+  });
+
   it("news of its chat while the chat is open leaves it read", async () => {
     const frame = await openFrame({ answer: WITH_BOT });
     frame.setup.chatting = true;

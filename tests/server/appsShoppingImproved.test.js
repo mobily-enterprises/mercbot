@@ -80,3 +80,21 @@ test("the List's Remove takes off the very thing swiped, of two of one name, and
   assert.deepEqual(value, { notify: "Taken off the list: Milk." });
   assert.deepEqual(calls.filter((call) => call.operation === "update").map((call) => [call.args[1], call.args[2]]), [["1", { removed: true }]]);
 });
+
+test("the List names every shop of each thing on it, past a hundred links to shops among its things", async () => {
+  // 51 things on the list, each sold at Coles (first) and Aldi: 102 links, more than one read of a hundred holds.
+  const records = {
+    shopping_shops: [{ name: "Coles", position: 1 }, { name: "Aldi", position: 2 }],
+    shopping_items: range(51, (index) => ({ name: `Thing ${String(index + 1).padStart(2, "0")}` })),
+    shopping_item_shops: range(51, (index) => [{ item: String(index + 1), shop: "1", preference: 1 }, { item: String(index + 1), shop: "2", preference: 2 }]).flat(),
+    shopping_wants: range(51, (index) => ({ name: `Thing ${String(index + 1).padStart(2, "0")}`, item: String(index + 1), amount: 1, added: TODAY, done: false, removed: false }))
+  };
+  const { value } = await runTemplateScript(pool, "shopping_list", "list_rows", { today: TODAY, input: {}, records });
+  assert.deepEqual(value.filter((row) => row.shops !== "①Coles · ②Aldi").map((row) => [row.name, row.shops]), []);
+});
+
+test("To set up lists every item with no shop, past five hundred items", async () => {
+  const records = { shopping_items: range(501, (index) => ({ name: `Thing ${String(index + 1).padStart(3, "0")}`, section: "Pantry", open_days: 5 })) };
+  const { value } = await runTemplateScript(pool, "shopping_list", "unset", { today: TODAY, input: {}, records });
+  assert.deepEqual([value.no_shop.length, value.no_shop.at(-1).name], [501, "Thing 501"]);
+});

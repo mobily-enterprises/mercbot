@@ -388,8 +388,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   that fill the message box, shown only while it is empty and only until the person first writes in the chat, in one
   row that slides sideways so the box keeps its place above the conversation (D-204); a quiet line says what goes with the next message ("Sees: Lesson · Doubles · Your code (12 lines)", by label and size).
   Each message sent there carries what's on screen (`appSnapshot.js` `screenSnapshot`: the app and screen, tab, params,
-  the record open, every form's fields with what's typed, saved or not, the screen's words, its lists' first 20 rows and
-  the last thing a button said), which the server cleans again (`@local/bots/shared/onScreen` `cleanSnapshot`: 20,000
+  the record open, every form's fields with what's typed, saved or not, the screen's words (a record's head and focal
+  tile included), its lists' first 20 rows and the last thing a button said, only while the person is on the screen the
+  button left them on), which the server cleans again (`@local/bots/shared/onScreen` `cleanSnapshot`: 20,000
   characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out. The chat
   is offered only on a live app with a bot, never a view (`appBotChat.js` `offersChat`). A question card answered there
   asks for the bot's reply to that card (`afterCard`, as the shell's chats do, D-204), and Try again after that reply

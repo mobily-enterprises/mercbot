@@ -186,12 +186,12 @@ describe("Shopping, from one typed line to a shop's way round, and Pantry saying
   });
 
   const runRows = [
-    { heading: "At Coles", shop: "Coles", item: "Milk", amount: 2, unit: "carton", why: "On the list", note: "Only non-organic", area: "Fridges at the back" },
-    { heading: "At Coles", shop: "Coles", item: "Coffee", amount: 1, unit: "bag", why: "Running low", note: "Beans, not ground", area: "Aisle 5" },
-    { heading: "At Aldi", shop: "Aldi", item: "Bananas", amount: 1, unit: "", why: "Running low", note: "", area: "Veggie section" },
-    { heading: "You'll miss these", shop: null, item: "Fish", amount: null, unit: "", why: "On the list", note: "", area: "" }
+    { heading: "At Coles", shop: "Coles", item: "Milk", amount: 2, unit: "carton", why: "On the list", note: "Only non-organic", area: "Fridges at the back", elsewhere: "" },
+    { heading: "At Coles", shop: "Coles", item: "Coffee", amount: 1, unit: "bag", why: "Running low", note: "Beans, not ground", area: "Aisle 5", elsewhere: "" },
+    { heading: "At Aldi", shop: "Aldi", item: "Bananas", amount: 1, unit: "", why: "Running low", note: "", area: "Veggie section", elsewhere: "" },
+    { heading: "You'll miss these", shop: null, item: "Fish", amount: null, unit: "", why: "On the list", note: "", area: "", elsewhere: "Fishmonger" }
   ];
-  test("a shop run for two shops: each thing at its first choice of them, then what they don't sell", async () => {
+  test("a shop run for two shops: each thing at its first choice of them, then what they don't sell and where it's sold", async () => {
     const run = await query("run", "run", { state: { chosen: `${aldi.id},${coles.id}` } });
     assert.deepEqual(run.records, runRows);
   });

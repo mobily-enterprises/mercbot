@@ -859,10 +859,10 @@
           "input": {
             "shops": "list"
           },
-          "description": "A shop run for the shops someone is going to (names): what to get at each, each thing at their first choice of those shops with its note and aisle, then what none of them sells (heading \"You'll miss these\")."
+          "description": "A shop run for the shops someone is going to (names): what to get at each, each thing at their first choice of those shops with its note and aisle, then what none of them sells (heading \"You'll miss these\"), each with the shops that do (elsewhere; empty when none is set for it)."
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run, shop_route and add_running_low: what's on the list, then what's running\n// low (how often each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n// unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\nconst stopped = (group, day) => Boolean(group.dueOn) && dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\nconst READS = 5;\n\n// How fast each item runs out, from its purchases (D-164): the query works out the 100 soonest due. Things stopped are\n// long overdue, so among the soonest due, and never show, so each read leaves out those the reads before found (at most\n// READS reads), and what runs out behind them shows. Past the last read's cut only later ones are left out, unless its\n// 100th is itself due within two days (things long run out count): then more may be running low than these (moreLow).\nasync function dueSoon(day) {\n  const skip = [];\n  for (let read = 1; ; read += 1) {\n    // Those left out, a hundred to a list, as a read's list holds at most 100.\n    const lists = Object.fromEntries(Array.from({ length: Math.ceil(skip.length / 100) }, (_, at) => [\"skip\" + at, skip.slice(at * 100, at * 100 + 100)]));\n    const leftOut = Object.keys(lists).map((name) => \"!(item in params.\" + name + \")\").join(\" && \");\n    const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" }, ...(leftOut ? { where: \"=\" + leftOut, params: lists } : {}) });\n    const gone = groups.filter((group) => group.key && stopped(group, day)).map((group) => String(group.key));\n    if (capped && gone.length && read < READS) {\n      skip.push(...gone);\n      continue;\n    }\n    const until = isoOf(dayOf(day) + SOON);\n    const last = groups[groups.length - 1];\n    return { groups, until, moreLow: Boolean(capped && last && last.dueOn && last.dueOn <= until) };\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, until, moreLow } = await dueSoon(day);\n  rows.moreLow = moreLow;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group, day) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first). The items go as\n// parameters (D-166), a hundred a read, so a long list never makes the filter too big to read.\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  const found = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const params = { items: itemIds.slice(at, at + 100), shops: shopIds };\n    found.push(...(await everyRecord(\"shopping_item_shops\", { where: \"=item in params.items && shop in params.shops\", params, sort: \"preference\" })));\n  }\n  if (itemIds.length <= 100) return found;\n  // Several reads' places in one order by preference, as one read gives them (none set last).\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : Infinity);\n  return found.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1));\n}\n\n// The things sold anywhere (\"Any shop\", their item's field), by their ids, a hundred a read: a run puts each of them at\n// the first shop it's going to, since none of the shops has to have it.\nasync function soldAnywhere(itemIds) {\n  const found = new Set();\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const rows = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, limit: 100 });\n    for (const item of rows) if (item.any_shop === true) found.add(String(item.id));\n  }\n  return found;\n}\n\n// A shop run: for the shops given, what to get at each (each thing at its first choice of them, with its note and where\n// it is; a thing sold anywhere at the first shop of the run), then what none of them sells. One row each, headed by\n// where it's got.\nasync function main(input) {\n  const shops = await shopsAsked(input && input.shops);\n  if (!shops.length) return [];\n  const rows = await toBuy(today());\n  const itemIds = [...new Set(rows.map((row) => row.itemId).filter(Boolean))];\n  const places = await placesAt(itemIds, shops.map((shop) => shop.id));\n  const anywhere = await soldAnywhere(itemIds);\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000);\n  // Each item's first choice of these shops (the lowest preference, the earliest of equals), worked out once for all rows.\n  const first = new Map();\n  for (const place of places) if (!first.has(place.item) || rank(place) < rank(first.get(place.item))) first.set(place.item, place);\n  // A thing sold anywhere goes to the first shop of the run when no place of its own is among the shops picked.\n  const firstChoice = (row) => first.get(row.itemId) || (anywhere.has(String(row.itemId)) ? { shop: shops[0].id, note: \"\", area: \"\" } : null);\n  const out = [];\n  for (const shop of shops) {\n    for (const row of rows) {\n      const place = firstChoice(row);\n      if (!place || place.shop !== shop.id) continue;\n      out.push({ heading: \"At \" + shop.name, shop: shop.name, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", area: place.area || \"\" });\n    }\n  }\n  for (const row of rows.filter((entry) => !firstChoice(entry))) {\n    out.push({ heading: \"You'll miss these\", shop: null, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: \"\", area: \"\" });\n  }\n  return out;\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run, shop_route and add_running_low: what's on the list, then what's running\n// low (how often each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n// unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\nconst stopped = (group, day) => Boolean(group.dueOn) && dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\nconst READS = 5;\n\n// How fast each item runs out, from its purchases (D-164): the query works out the 100 soonest due. Things stopped are\n// long overdue, so among the soonest due, and never show, so each read leaves out those the reads before found (at most\n// READS reads), and what runs out behind them shows. Past the last read's cut only later ones are left out, unless its\n// 100th is itself due within two days (things long run out count): then more may be running low than these (moreLow).\nasync function dueSoon(day) {\n  const skip = [];\n  for (let read = 1; ; read += 1) {\n    // Those left out, a hundred to a list, as a read's list holds at most 100.\n    const lists = Object.fromEntries(Array.from({ length: Math.ceil(skip.length / 100) }, (_, at) => [\"skip\" + at, skip.slice(at * 100, at * 100 + 100)]));\n    const leftOut = Object.keys(lists).map((name) => \"!(item in params.\" + name + \")\").join(\" && \");\n    const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" }, ...(leftOut ? { where: \"=\" + leftOut, params: lists } : {}) });\n    const gone = groups.filter((group) => group.key && stopped(group, day)).map((group) => String(group.key));\n    if (capped && gone.length && read < READS) {\n      skip.push(...gone);\n      continue;\n    }\n    const until = isoOf(dayOf(day) + SOON);\n    const last = groups[groups.length - 1];\n    return { groups, until, moreLow: Boolean(capped && last && last.dueOn && last.dueOn <= until) };\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, until, moreLow } = await dueSoon(day);\n  rows.moreLow = moreLow;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group, day) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first). The items go as\n// parameters (D-166), a hundred a read, so a long list never makes the filter too big to read.\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  const found = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const params = { items: itemIds.slice(at, at + 100), shops: shopIds };\n    found.push(...(await everyRecord(\"shopping_item_shops\", { where: \"=item in params.items && shop in params.shops\", params, sort: \"preference\" })));\n  }\n  if (itemIds.length <= 100) return found;\n  // Several reads' places in one order by preference, as one read gives them (none set last).\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : Infinity);\n  return found.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1));\n}\n\n// The things sold anywhere (\"Any shop\", their item's field), by their ids, a hundred a read: a run puts each of them at\n// the first shop it's going to, since none of the shops has to have it.\nasync function soldAnywhere(itemIds) {\n  const found = new Set();\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const rows = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, limit: 100 });\n    for (const item of rows) if (item.any_shop === true) found.add(String(item.id));\n  }\n  return found;\n}\n\n// The shops that sell each of the items given, by name, in the item's order of preference (1 first, then the home's order\n// of shops), for what a run misses: \"Woolworths, Fruit and veg market\", or \"\" when no shop is set for it. A hundred\n// items a read, then their shops by id, a hundred a read.\nasync function soldAt(itemIds) {\n  const places = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    places.push(...(await everyRecord(\"shopping_item_shops\", { where: \"=item in params.items\", params: { items: itemIds.slice(at, at + 100) } })));\n  }\n  const shopIds = [...new Set(places.map((place) => String(place.shop)))];\n  const shops = new Map();\n  for (let at = 0; at < shopIds.length; at += 100) {\n    const found = await everyRecord(\"shopping_shops\", { where: \"=id in params.ids\", params: { ids: shopIds.slice(at, at + 100) } });\n    for (const shop of found) shops.set(String(shop.id), shop);\n  }\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000000);\n  const position = (place) => (typeof shops.get(String(place.shop))?.position === \"number\" ? shops.get(String(place.shop)).position : 1000000);\n  const names = new Map();\n  for (const place of places.slice().sort((a, b) => rank(a) - rank(b) || position(a) - position(b))) {\n    const shop = shops.get(String(place.shop));\n    if (!shop || !shop.name) continue;\n    const key = String(place.item);\n    const list = names.get(key) || [];\n    if (!list.includes(shop.name)) list.push(shop.name);\n    names.set(key, list);\n  }\n  return new Map([...names].map(([key, list]) => [key, list.join(\", \")]));\n}\n\n// A shop run: for the shops given, what to get at each (each thing at its first choice of them, with its note and where\n// it is; a thing sold anywhere at the first shop of the run), then what none of them sells, with the shops that do (elsewhere). One row\n// each, headed by where it's got.\nasync function main(input) {\n  const shops = await shopsAsked(input && input.shops);\n  if (!shops.length) return [];\n  const rows = await toBuy(today());\n  const itemIds = [...new Set(rows.map((row) => row.itemId).filter(Boolean))];\n  const places = await placesAt(itemIds, shops.map((shop) => shop.id));\n  const anywhere = await soldAnywhere(itemIds);\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000);\n  // Each item's first choice of these shops (the lowest preference, the earliest of equals), worked out once for all rows.\n  const first = new Map();\n  for (const place of places) if (!first.has(place.item) || rank(place) < rank(first.get(place.item))) first.set(place.item, place);\n  // A thing sold anywhere goes to the first shop of the run when no place of its own is among the shops picked.\n  const firstChoice = (row) => first.get(row.itemId) || (anywhere.has(String(row.itemId)) ? { shop: shops[0].id, note: \"\", area: \"\" } : null);\n  const out = [];\n  for (const shop of shops) {\n    for (const row of rows) {\n      const place = firstChoice(row);\n      if (!place || place.shop !== shop.id) continue;\n      out.push({ heading: \"At \" + shop.name, shop: shop.name, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", area: place.area || \"\", elsewhere: \"\" });\n    }\n  }\n  const missed = rows.filter((entry) => !firstChoice(entry));\n  const elsewhere = await soldAt([...new Set(missed.map((row) => String(row.itemId || \"\")).filter(Boolean))]);\n  for (const row of missed) {\n    out.push({ heading: \"You'll miss these\", shop: null, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: \"\", area: \"\", elsewhere: elsewhere.get(String(row.itemId)) || \"\" });\n  }\n  return out;\n}",
       "tests": [
         {
           "name": "each thing at its first choice of the shops, then what they don't sell",
@@ -882,7 +882,8 @@
               "shop": "Coles",
               "unit": "carton",
               "amount": 2,
-              "heading": "At Coles"
+              "heading": "At Coles",
+              "elsewhere": ""
             },
             {
               "why": "On the list",
@@ -892,7 +893,8 @@
               "shop": "Coles",
               "unit": "",
               "amount": 1,
-              "heading": "At Coles"
+              "heading": "At Coles",
+              "elsewhere": ""
             },
             {
               "why": "Running low",
@@ -902,7 +904,8 @@
               "shop": "Coles",
               "unit": "bag",
               "amount": 1,
-              "heading": "At Coles"
+              "heading": "At Coles",
+              "elsewhere": ""
             },
             {
               "why": "Running low",
@@ -912,7 +915,8 @@
               "shop": "Aldi",
               "unit": "",
               "amount": 1,
-              "heading": "At Aldi"
+              "heading": "At Aldi",
+              "elsewhere": ""
             },
             {
               "why": "On the list",
@@ -922,7 +926,8 @@
               "shop": null,
               "unit": "",
               "amount": 1,
-              "heading": "You'll miss these"
+              "heading": "You'll miss these",
+              "elsewhere": "Corner shop"
             }
           ],
           "records": {
@@ -1123,7 +1128,8 @@
               "shop": "Aldi",
               "unit": "carton",
               "amount": 2,
-              "heading": "At Aldi"
+              "heading": "At Aldi",
+              "elsewhere": ""
             },
             {
               "why": "Running low",
@@ -1133,7 +1139,8 @@
               "shop": "Aldi",
               "unit": "",
               "amount": 1,
-              "heading": "At Aldi"
+              "heading": "At Aldi",
+              "elsewhere": ""
             },
             {
               "why": "On the list",
@@ -1143,7 +1150,8 @@
               "shop": "Corner shop",
               "unit": "",
               "amount": 1,
-              "heading": "At Corner shop"
+              "heading": "At Corner shop",
+              "elsewhere": ""
             },
             {
               "why": "On the list",
@@ -1153,7 +1161,8 @@
               "shop": null,
               "unit": "",
               "amount": 1,
-              "heading": "You'll miss these"
+              "heading": "You'll miss these",
+              "elsewhere": "Coles"
             },
             {
               "why": "Running low",
@@ -1163,7 +1172,8 @@
               "shop": null,
               "unit": "bag",
               "amount": 1,
-              "heading": "You'll miss these"
+              "heading": "You'll miss these",
+              "elsewhere": "Coles"
             }
           ],
           "records": {
@@ -1367,7 +1377,8 @@
               "shop": "Aldi",
               "unit": "",
               "amount": 2,
-              "heading": "At Aldi"
+              "heading": "At Aldi",
+              "elsewhere": ""
             }
           ],
           "records": {
@@ -1397,6 +1408,165 @@
                 "item": "10",
                 "name": "Can opener",
                 "amount": 2,
+                "removed": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "at one shop, what it misses says which shops sell it, or none",
+          "input": {
+            "shops": [
+              "Coles"
+            ]
+          },
+          "today": "2026-11-29",
+          "expect": [
+            {
+              "why": "On the list",
+              "area": "Dairy",
+              "item": "Milk",
+              "note": "Back wall",
+              "shop": "Coles",
+              "unit": "",
+              "amount": 1,
+              "heading": "At Coles",
+              "elsewhere": ""
+            },
+            {
+              "why": "On the list",
+              "area": "",
+              "item": "Bananas",
+              "note": "",
+              "shop": null,
+              "unit": "",
+              "amount": 1,
+              "heading": "You'll miss these",
+              "elsewhere": "Fruit and veg market"
+            },
+            {
+              "why": "On the list",
+              "area": "",
+              "item": "Coffee beans",
+              "note": "",
+              "shop": null,
+              "unit": "",
+              "amount": 1,
+              "heading": "You'll miss these",
+              "elsewhere": "Woolworths, Fruit and veg market"
+            },
+            {
+              "why": "On the list",
+              "area": "",
+              "item": "Batteries",
+              "note": "",
+              "shop": null,
+              "unit": "",
+              "amount": 1,
+              "heading": "You'll miss these",
+              "elsewhere": ""
+            }
+          ],
+          "records": {
+            "shopping_items": [
+              {
+                "id": "1",
+                "name": "Milk"
+              },
+              {
+                "id": "2",
+                "name": "Bananas"
+              },
+              {
+                "id": "3",
+                "name": "Coffee beans"
+              },
+              {
+                "id": "4",
+                "name": "Batteries"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "id": "1",
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "id": "2",
+                "name": "Woolworths",
+                "position": 2
+              },
+              {
+                "id": "3",
+                "name": "Fruit and veg market",
+                "position": 3
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "id": "1",
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "area": "Dairy",
+                "note": "Back wall",
+                "distance": 70
+              },
+              {
+                "id": "2",
+                "item": "2",
+                "shop": "3",
+                "preference": 1
+              },
+              {
+                "id": "3",
+                "item": "3",
+                "shop": "3",
+                "preference": 2
+              },
+              {
+                "id": "4",
+                "item": "3",
+                "shop": "2",
+                "preference": 1
+              }
+            ],
+            "shopping_wants": [
+              {
+                "id": "1",
+                "done": false,
+                "item": "1",
+                "name": "Milk",
+                "amount": 1,
+                "added": "2026-11-25",
+                "removed": false
+              },
+              {
+                "id": "2",
+                "done": false,
+                "item": "2",
+                "name": "Bananas",
+                "amount": 1,
+                "added": "2026-11-26",
+                "removed": false
+              },
+              {
+                "id": "3",
+                "done": false,
+                "item": "3",
+                "name": "Coffee beans",
+                "amount": 1,
+                "added": "2026-11-27",
+                "removed": false
+              },
+              {
+                "id": "4",
+                "done": false,
+                "item": "4",
+                "name": "Batteries",
+                "amount": 1,
+                "added": "2026-11-28",
                 "removed": false
               }
             ]
@@ -10454,7 +10624,7 @@
       "kind": "source",
       "summary": "The List's rows, each showing its item's shops in order, or \"Any shop\" for a thing sold anywhere.",
       "settings": {},
-      "code": "// The List's rows: everything still to buy, in the list's order (by section, then name, no section last), each with\n// the shops its item is bought at, in preference order, as a small circled number tight against each shop's name for\n// the row's second line (\"①Aldi · ②Corner shop\"): a place's rank is its place in that order (1st choice ①, and so\n// on), a rank above nine as a plain number. An item marked \"Any shop\" reads \"Any shop\" instead: it's sold wherever\n// you go, so a run puts it at the first shop you're going to rather than naming one. No space is typed between ring\n// and name: the ring glyph's own sides keep it from touching, and the badge reads as one word. A row carries the\n// fields the list's own row reads: done (the tick), amount (a number; 0 when the want has none, which shows as no\n// amount), unit, section (null when none) and the want's id.\nconst CIRCLED = [\"①\", \"②\", \"③\", \"④\", \"⑤\", \"⑥\", \"⑦\", \"⑧\", \"⑨\"];\nconst rankWords = (rank) => (rank >= 1 && rank <= CIRCLED.length ? CIRCLED[rank - 1] : String(rank) + \" \");\nconst prefOf = (place) => (typeof place.preference === \"number\" ? place.preference : 1000000);\n\n// Every record a read matches, a page (at most 100) at a time.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; page <= 50; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n  return found;\n}\n\nasync function main() {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\" });\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const order = new Map(shops.map((shop, at) => [String(shop.id), at]));\n  const nameOf = new Map(shops.map((shop) => [String(shop.id), String(shop.name || \"\")]));\n  const idsOf = (want) => (want.item == null || want.item === \"\" ? null : String(want.item));\n  const itemIds = [...new Set(wants.map(idsOf).filter(Boolean))];\n  // The items on the list, read for the ones that are sold anywhere (\"Any shop\"): a hundred a read.\n  const items = new Map();\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const rows = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, limit: 100 });\n    for (const item of rows) items.set(String(item.id), item);\n  }\n  const soldAnywhere = (itemId) => {\n    const item = itemId ? items.get(itemId) : null;\n    return Boolean(item && item.any_shop === true);\n  };\n  // The places of the wants' items, a hundred items a read.\n  const places = new Map();\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const rows = await records.list(\"shopping_item_shops\", { where: \"=item in params.items\", params: { items: itemIds.slice(at, at + 100) }, limit: 100 });\n    for (const place of rows) {\n      const key = String(place.item);\n      if (!places.has(key)) places.set(key, []);\n      places.get(key).push(place);\n    }\n  }\n  const byPlace = (a, b) => prefOf(a) - prefOf(b) || (order.get(String(a.shop)) ?? 1000) - (order.get(String(b.shop)) ?? 1000);\n  const words = (itemId) => {\n    if (soldAnywhere(itemId)) return \"Any shop\";\n    const list = itemId && places.has(itemId) ? places.get(itemId).slice().sort(byPlace) : [];\n    return list\n      .map((place, at) => {\n        const name = nameOf.get(String(place.shop)) || \"\";\n        return name === \"\" ? \"\" : rankWords(at + 1) + name;\n      })\n      .filter((text) => text !== \"\")\n      .join(\" · \");\n  };\n  const sectionOf = (want) => (want.section == null || want.section === \"\" ? null : String(want.section));\n  const byList = (a, b) => {\n    const sa = sectionOf(a);\n    const sb = sectionOf(b);\n    if (sa === null && sb !== null) return 1;\n    if (sa !== null && sb === null) return -1;\n    if (sa !== sb) return sa < sb ? -1 : 1;\n    return String(a.name || \"\").localeCompare(String(b.name || \"\"));\n  };\n  return wants.slice().sort(byList).map((want) => ({\n    id: String(want.id),\n    name: want.name == null ? \"\" : String(want.name),\n    amount: typeof want.amount === \"number\" ? want.amount : 0,\n    unit: want.unit == null ? \"\" : String(want.unit),\n    section: sectionOf(want),\n    done: want.done === true,\n    shops: words(idsOf(want)),\n    itemId: idsOf(want) || \"\"\n  }));\n}",
+      "code": "// The List's rows: everything still to buy, in the list's order (by section, then name, no section last), each with\n// the shops its item is bought at, in preference order, as a small circled number tight against each shop's name for\n// the row's second line (\"①Aldi · ②Corner shop\"): a place's rank is its place in that order (1st choice ①, and so\n// on), a rank above nine as a plain number. An item marked \"Any shop\" reads \"Any shop\" instead: it's sold wherever\n// you go, so a run puts it at the first shop you're going to rather than naming one. No space is typed between ring\n// and name: the ring glyph's own sides keep it from touching, and the badge reads as one word. A row carries the\n// fields the list's own row reads: done (the tick), amount (a number; 0 when the want has none, which shows as no\n// amount), unit, section (null when none) and the want's id.\nconst CIRCLED = [\"①\", \"②\", \"③\", \"④\", \"⑤\", \"⑥\", \"⑦\", \"⑧\", \"⑨\"];\nconst rankWords = (rank) => (rank >= 1 && rank <= CIRCLED.length ? CIRCLED[rank - 1] : String(rank) + \" \");\nconst prefOf = (place) => (typeof place.preference === \"number\" ? place.preference : 1000000);\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main() {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\" });\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const order = new Map(shops.map((shop, at) => [String(shop.id), at]));\n  const nameOf = new Map(shops.map((shop) => [String(shop.id), String(shop.name || \"\")]));\n  const idsOf = (want) => (want.item == null || want.item === \"\" ? null : String(want.item));\n  const itemIds = [...new Set(wants.map(idsOf).filter(Boolean))];\n  // The items on the list, read for the ones that are sold anywhere (\"Any shop\"): a hundred a read.\n  const items = new Map();\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const rows = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, limit: 100 });\n    for (const item of rows) items.set(String(item.id), item);\n  }\n  const soldAnywhere = (itemId) => {\n    const item = itemId ? items.get(itemId) : null;\n    return Boolean(item && item.any_shop === true);\n  };\n  // Every place of the wants' items, a hundred items a read, each read paged to its end: a hundred items may have more\n  // than a hundred places.\n  const places = new Map();\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const rows = await everyRecord(\"shopping_item_shops\", { where: \"=item in params.items\", params: { items: itemIds.slice(at, at + 100) } });\n    for (const place of rows) {\n      const key = String(place.item);\n      if (!places.has(key)) places.set(key, []);\n      places.get(key).push(place);\n    }\n  }\n  const byPlace = (a, b) => prefOf(a) - prefOf(b) || (order.get(String(a.shop)) ?? 1000) - (order.get(String(b.shop)) ?? 1000);\n  const words = (itemId) => {\n    if (soldAnywhere(itemId)) return \"Any shop\";\n    const list = itemId && places.has(itemId) ? places.get(itemId).slice().sort(byPlace) : [];\n    return list\n      .map((place, at) => {\n        const name = nameOf.get(String(place.shop)) || \"\";\n        return name === \"\" ? \"\" : rankWords(at + 1) + name;\n      })\n      .filter((text) => text !== \"\")\n      .join(\" · \");\n  };\n  const sectionOf = (want) => (want.section == null || want.section === \"\" ? null : String(want.section));\n  const byList = (a, b) => {\n    const sa = sectionOf(a);\n    const sb = sectionOf(b);\n    if (sa === null && sb !== null) return 1;\n    if (sa !== null && sb === null) return -1;\n    if (sa !== sb) return sa < sb ? -1 : 1;\n    return String(a.name || \"\").localeCompare(String(b.name || \"\"));\n  };\n  return wants.slice().sort(byList).map((want) => ({\n    id: String(want.id),\n    name: want.name == null ? \"\" : String(want.name),\n    amount: typeof want.amount === \"number\" ? want.amount : 0,\n    unit: want.unit == null ? \"\" : String(want.unit),\n    section: sectionOf(want),\n    done: want.done === true,\n    shops: words(idsOf(want)),\n    itemId: idsOf(want) || \"\"\n  }));\n}",
       "tests": [
         {
           "name": "sections ordered, ranked shops as circled numbers tight on the name",
@@ -11180,7 +11350,7 @@
           "description": "What is still to set up in the shopping app: items with no shop, items with no keeping days, shop entries with no aisle, and items with no section."
         }
       },
-      "code": "async function main() {\n  async function pageAll(table, extra) {\n    const rows = [];\n    for (let page = 1; rows.length < 500; page++) {\n      const opts = Object.assign({}, extra, { limit: 100, page: page });\n      const got = await records.list(table, opts);\n      for (const row of got) rows.push(row);\n      if (got.length < 100) break;\n    }\n    return rows.slice(0, 500);\n  }\n\n  const items = await pageAll('shopping_items', {});\n  const places = await pageAll('shopping_item_shops', {});\n  const shops = await pageAll('shopping_shops', { sort: 'position' });\n\n  const text = (v) => (v === null || v === undefined) ? '' : String(v);\n  const isEmpty = (v) => v === null || v === undefined || v === '';\n  const nameOf = (rec) => rec ? text(rec.name) : '';\n\n  const itemNames = new Map();\n  for (const it of items) itemNames.set(String(it.id), nameOf(it));\n  const shopNames = new Map();\n  for (const s of shops) shopNames.set(String(s.id), nameOf(s));\n\n  const hasPlace = new Set();\n  for (const p of places) {\n    if (p.item !== null && p.item !== undefined) hasPlace.add(String(p.item));\n  }\n\n  const no_shop = [];\n  const no_days = [];\n  const no_section = [];\n  for (const it of items) {\n    const id = String(it.id);\n    const name = nameOf(it);\n    if (!hasPlace.has(id) && it.any_shop !== true) no_shop.push({ id: id, name: name });\n    if (isEmpty(it.open_days) && isEmpty(it.closed_days)) no_days.push({ id: id, name: name });\n    if (isEmpty(it.section)) no_section.push({ id: id, name: name });\n  }\n\n  const no_aisle = [];\n  for (const p of places) {\n    if (!isEmpty(p.area)) continue;\n    const itemId = (p.item === null || p.item === undefined) ? null : String(p.item);\n    const shopId = (p.shop === null || p.shop === undefined) ? null : String(p.shop);\n    no_aisle.push({\n      id: String(p.id),\n      item: (itemId !== null && itemNames.has(itemId)) ? itemNames.get(itemId) : '',\n      item_id: itemId,\n      shop: (shopId !== null && shopNames.has(shopId)) ? shopNames.get(shopId) : ''\n    });\n  }\n\n  const cmp = (a, b) => a < b ? -1 : (a > b ? 1 : 0);\n  const byName = (a, b) => cmp(a.name, b.name) || cmp(a.id, b.id);\n  const byItemShop = (a, b) => cmp(a.item, b.item) || cmp(a.shop, b.shop) || cmp(a.id, b.id);\n\n  no_shop.sort(byName);\n  no_days.sort(byName);\n  no_section.sort(byName);\n  no_aisle.sort(byItemShop);\n\n  return { no_shop: no_shop, no_days: no_days, no_aisle: no_aisle, no_section: no_section };\n}\n",
+      "code": "async function main() {\n  // Every record of a table, a page (at most 100) at a time, to its end: the report is never cut short.\n  async function pageAll(table, extra) {\n    const rows = [];\n    for (let page = 1; ; page++) {\n      const opts = Object.assign({}, extra, { limit: 100, page: page });\n      const got = await records.list(table, opts);\n      for (const row of got) rows.push(row);\n      if (got.length < 100) return rows;\n    }\n  }\n\n  const items = await pageAll('shopping_items', {});\n  const places = await pageAll('shopping_item_shops', {});\n  const shops = await pageAll('shopping_shops', { sort: 'position' });\n\n  const text = (v) => (v === null || v === undefined) ? '' : String(v);\n  const isEmpty = (v) => v === null || v === undefined || v === '';\n  const nameOf = (rec) => rec ? text(rec.name) : '';\n\n  const itemNames = new Map();\n  for (const it of items) itemNames.set(String(it.id), nameOf(it));\n  const shopNames = new Map();\n  for (const s of shops) shopNames.set(String(s.id), nameOf(s));\n\n  const hasPlace = new Set();\n  for (const p of places) {\n    if (p.item !== null && p.item !== undefined) hasPlace.add(String(p.item));\n  }\n\n  const no_shop = [];\n  const no_days = [];\n  const no_section = [];\n  for (const it of items) {\n    const id = String(it.id);\n    const name = nameOf(it);\n    if (!hasPlace.has(id) && it.any_shop !== true) no_shop.push({ id: id, name: name });\n    if (isEmpty(it.open_days) && isEmpty(it.closed_days)) no_days.push({ id: id, name: name });\n    if (isEmpty(it.section)) no_section.push({ id: id, name: name });\n  }\n\n  const no_aisle = [];\n  for (const p of places) {\n    if (!isEmpty(p.area)) continue;\n    const itemId = (p.item === null || p.item === undefined) ? null : String(p.item);\n    const shopId = (p.shop === null || p.shop === undefined) ? null : String(p.shop);\n    no_aisle.push({\n      id: String(p.id),\n      item: (itemId !== null && itemNames.has(itemId)) ? itemNames.get(itemId) : '',\n      item_id: itemId,\n      shop: (shopId !== null && shopNames.has(shopId)) ? shopNames.get(shopId) : ''\n    });\n  }\n\n  const cmp = (a, b) => a < b ? -1 : (a > b ? 1 : 0);\n  const byName = (a, b) => cmp(a.name, b.name) || cmp(a.id, b.id);\n  const byItemShop = (a, b) => cmp(a.item, b.item) || cmp(a.shop, b.shop) || cmp(a.id, b.id);\n\n  no_shop.sort(byName);\n  no_days.sort(byName);\n  no_section.sort(byName);\n  no_aisle.sort(byItemShop);\n\n  return { no_shop: no_shop, no_days: no_days, no_aisle: no_aisle, no_section: no_section };\n}\n",
       "tests": [
         {
           "name": "an empty home answers four empty lists",
@@ -12329,7 +12499,7 @@
     }
   ],
   "definition": {
-    "brief": "You're Pantry in Shopping. Answer what to buy, where and the way round a shop from the app's own tools, never from memory: to_buy for what's on the list and running low; shop_run with the shops someone is going to, for what to get at each and what they'll miss; shop_route with the shop they're in, for the way round it, area by area to the tills; due_first for what needs eating before it goes off. Say each thing's note (\"Only non-organic\") and where it is. add puts a thing on the list when they ask. Ticking things off is theirs: a tick on the list or on the shop's way round. kitchen says what's in the kitchen, open or not, and how long each thing has left: when someone asks what to cook, eat or use, suggest what's going off first, and say how long it has left.",
+    "brief": "You're Pantry in Shopping. Answer what to buy, where and the way round a shop from the app's own tools, never from memory: to_buy for what's on the list and running low; shop_run with the shops someone is going to, for what to get at each and what they'll miss; shop_route with the shop they're in, for the way round it, area by area to the tills, and shop_run with that one shop for what it doesn't sell and where to get each instead (elsewhere); due_first for what needs eating before it goes off. Say each thing's note (\"Only non-organic\") and where it is. add puts a thing on the list when they ask. Ticking things off is theirs: a tick on the list or on the shop's way round. kitchen says what's in the kitchen, open or not, and how long each thing has left: when someone asks what to cook, eat or use, suggest what's going off first, and say how long it has left.",
     "suggestions": {
       "list": [
         "What needs eating?",
@@ -12890,7 +13060,7 @@
             "showIf": "=size(data.going) > 0",
             "groupBy": "=row.heading",
             "title": "=row.item",
-            "supporting": "=[row.amount == null ? \"\" : how_many(row.amount, row.unit), row.note, row.area].filter(s, s != \"\").join(\" · \")",
+            "supporting": "=[row.amount == null ? \"\" : how_many(row.amount, row.unit), row.note, row.area, row.elsewhere == \"\" ? row.elsewhere : \"Sold at \" + row.elsewhere].filter(s, s != \"\").join(\" · \")",
             "empty": "Nothing on the list to get there: add it to your List."
           },
           {

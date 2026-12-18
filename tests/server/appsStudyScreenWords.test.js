@@ -78,3 +78,58 @@ test("Study's lesson offers I've learnt this only on a new lesson with no quiz t
     offered({ status: "Writing", questions: 0 }, [])
   ], [true, true, false, false, false]);
 });
+
+test("Study's Add a unit makes the unit to be planned, which sets off planning its lessons", () => {
+  const addUnit = partsIn(definition.screens.course.content).find((part) => part.key === "add_unit");
+  const [create] = partsIn(addUnit.content).flatMap((part) => (part.buttons || []).flatMap((button) => button.do)).filter((step) => step.create);
+  assert.deepEqual([create.create.table, create.create.preset.status], ["study_units", "Planning"]);
+  const watching = study.scripts.filter((script) => script.settings.watch && script.settings.watch.table === "study_units");
+  assert.deepEqual(watching.map((script) => [script.key, script.settings.watch.condition]), [
+    ["plan_unit", "=row.status == \"Planning\" && \"status\" in changed"],
+    ["build_unit", "=\"plan\" in changed && row.plan != \"\""]
+  ]);
+});
+
+const unitPage = () => partOf("unit", (part) => part.type === "record");
+const unitLessons = () => partOf("unit", (part) => part.type === "list" && String(part.supporting || "").includes("lesson_state"));
+const planAgain = () => partOf("unit", (part) => part.type === "button" && part.label === "Plan its lessons again");
+
+test("Study's unit being planned says so, in place of its empty list, and offers to plan it again", () => {
+  const shown = (row, lessons) => [
+    unitPage().notices.filter((notice) => said(notice.showIf, { row })).map((notice) => notice.text),
+    said(unitLessons().showIf, { data: { unit: row, lessons } }),
+    said(planAgain().showIf, { data: { unit: row } })
+  ];
+  const planning = "Planning this unit's lessons. This usually takes about a minute. Then each is written, and they show here as they're ready, without reloading. Still planning after a few minutes? Press Plan its lessons again.";
+  assert.deepEqual(shown({ status: "Planning" }, []), [[planning], false, true]);
+  // A lesson added by hand while it's planned still shows.
+  assert.deepEqual(shown({ status: "Planning" }, [{ id: "11" }]), [[planning], true, true]);
+});
+
+test("Study's unit with no lessons and none coming says to press Add a lesson", () => {
+  // A unit a plan made (no status) or one whose lessons are planned (Ready): nothing is on its way.
+  for (const row of [{ status: "" }, { status: "Ready" }]) {
+    assert.deepEqual([unitPage().notices.filter((notice) => said(notice.showIf, { row })), said(unitLessons().showIf, { data: { unit: row, lessons: [] } }), said(planAgain().showIf, { data: { unit: row } })], [[], true, false]);
+  }
+  assert.equal(unitLessons().empty, "No lessons yet: press Add a lesson and it's written for you in a few minutes.");
+});
+
+test("Study's unit whose planning went wrong says why and offers to plan it again", () => {
+  const problem = unitPage().notices.find((notice) => notice.tone === "danger");
+  const row = { status: "Problem", note: "I couldn't plan this unit's lessons: the bot is away." };
+  assert.deepEqual([
+    said(problem.showIf, { row }),
+    said(problem.text, { row }),
+    said(problem.text, { row: { status: "Problem", note: "" } }),
+    said(problem.text, { row: { status: "Problem", note: "I planned the other units added with it first: press Plan its lessons again to plan this one." } }),
+    said(planAgain().showIf, { data: { unit: row } })
+  ], [
+    true,
+    "I couldn't plan this unit's lessons: the bot is away. Press Plan its lessons again to try again.",
+    "Press Plan its lessons again to try again.",
+    "I planned the other units added with it first: press Plan its lessons again to plan this one.",
+    true
+  ]);
+  // Plan its lessons again sets it to Problem, then Planning, so one stuck planning is planned again too.
+  assert.deepEqual(planAgain().do.filter((step) => step.update).map((step) => step.update.set.status), ["Problem", "Planning"]);
+});

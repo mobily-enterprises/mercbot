@@ -47,3 +47,28 @@ test("a resize never opens or closes the app's chat: it stays as the person left
   await expect(chat, "widened again, still open").toBeVisible();
   await expect(ask).toHaveAttribute("aria-expanded", "true");
 });
+
+// Between a phone's width and 1280px (a laptop's app beside the sidebar, a tablet turned), the chat is beside the app as
+// on a wider window: no scrim over the app, so a tap on the app's screen or a move to another of its screens leaves the
+// chat open. Only Ask and the chat's own close open or close it.
+test("on a window under 1280px wide, a tap on the app and a move to another screen leave the chat open", async ({ page }) => {
+  await openShell(page);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto(`${HOME}/apps/contacts`);
+  await expect(page.getByRole("columnheader").first()).toBeVisible();
+  const ask = page.getByRole("button", { name: /^Ask Mercbot(: something new)?$/u });
+  const chat = page.getByRole("region", { name: "Chat with Mercbot" });
+  await ask.click();
+  await expect(chat).toBeVisible();
+
+  // A tap on the app's own area, where the person reads it beside the chat.
+  const main = await page.locator("main.app-frame__main").boundingBox();
+  if (!main) throw new Error("The app's screen area isn't on the page.");
+  await page.mouse.click(main.x + 24, main.y + main.height / 2);
+  await expect(chat, "a tap on the app leaves the chat open").toBeVisible();
+
+  await page.getByRole("navigation", { name: "App" }).getByRole("link", { name: "Stages" }).click();
+  await expect(page).toHaveURL(/\/apps\/contacts\/stages$/u);
+  await expect(chat, "a move to another screen leaves the chat open").toBeVisible();
+  await expect(ask).toHaveAttribute("aria-expanded", "true");
+});

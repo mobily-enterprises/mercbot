@@ -8,7 +8,8 @@ import { PICTURE } from "../support/browser.mjs";
 
 // Study's courses planned, built and written (D-143, D-144) on the test database, through the real gate: what each job
 // writes past what it returns: the courses a run has no room for, the covers drawn, the book's contents cut to fit the
-// bot's item, a plan in another shape, a plan made again into units and lessons, and lessons the bot can't write. Study
+// bot's item, a plan in another shape, a plan made again into units and lessons, and lessons the bot can't write; and a
+// unit added by hand, its lessons planned (plan_unit), made (build_unit) and sent to be written. Study
 // is installed and published once, with AI allowed, so a run queues its batch and pictures (jobs the test never runs: no
 // model is reached). plan_course and write_lessons, which queue AI work as their job's person, run as the watches loop
 // runs them; build_course, which queues none, is run with the changes its watch hands it, to see what it returns. Each
@@ -53,6 +54,8 @@ before(async () => {
     course: async (id) => (await query("course", "course", { id: String(id) })).record,
     units: async (id) => (await query("course", "units", { id: String(id) })).records,
     lessons: async (id) => (await query("course", "lessons", { id: String(id) })).records,
+    unit: async (id, course) => (await query("unit", "unit", { id: String(id), course: String(course) })).record,
+    unitLessons: async (id, course) => (await query("unit", "lessons", { id: String(id), course: String(course) })).records,
     /** The app's AI work queued, of a kind: each job's steps by record and field. */
     queued: async (kind) => (await knex("app_jobs").where({ app_id: app.id, kind }).orderBy("id")).map((job) => job.steps.map((step) => [step.table, step.id, step.into])),
     /** What earlier tests left due run, and no AI work waiting. */
@@ -201,4 +204,87 @@ test("Study: lessons the bot may not write put every course of the batch to Prob
     states.push([course.status, course.note]);
   }
   assert.deepEqual(states, [["Problem", `I couldn't write its lessons: ${NO_AI}`], ["Problem", `I couldn't write its lessons: ${NO_AI}`]]);
+});
+
+test("Study: a unit added by hand asks the bot for its lessons, from the course, its other units and the book", async () => {
+  await study.settle();
+  const { gate, ctx } = study;
+  const book = await gate.create(ctx, "books", { title: "Green", author: "Ana Ruiz", contents_status: "Reading" });
+  await gate.create(ctx, "book_parts", { book: book.id, position: 1, heading: "Seeds", summary: "Seeds sleep. Rain wakes them." });
+  await gate.create(ctx, "book_parts", { book: book.id, position: 2, heading: "Roots", summary: "Roots drink. They hold the plant." });
+  const course = await gate.create(ctx, "study_courses", { goal: "How plants grow", title: "Plants 101", level: "Just starting", book: book.id, status: "Ready" });
+  const seeds = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", about: "How seeds start", position: 1 });
+  await gate.create(ctx, "study_lessons", { course: course.id, unit: seeds.id, title: "Water", goal: "Why seeds need water", parts: "1", position: 101, status: "New" });
+  // As Add a unit makes it.
+  const roots = await gate.create(ctx, "study_units", { course: course.id, title: "Roots", about: "What roots do", position: 2, status: "Planning" });
+  await study.run();
+  const [batch, ...more] = await study.knex("app_jobs").where({ app_id: study.app.id, kind: "ai_batch" });
+  assert.deepEqual([more.length, batch.steps.map((step) => [step.table, step.id, step.into])], [0, [["study_units", String(roots.id), "plan"]]]);
+  assert.equal(batch.steps[0].text, [
+    "What I want to learn: How plants grow",
+    "How much I know already: Just starting",
+    "The course: Plants 101",
+    "Its other units (don't repeat their lessons):",
+    "UNIT: Seeds | How seeds start",
+    "LESSON: Water | Why seeds need water | 1",
+    "The unit to plan: Roots | What roots do",
+    "The book \"Green\" by Ana Ruiz, part by part:",
+    "1. Seeds - Seeds sleep.",
+    "2. Roots - Roots drink."
+  ].join("\n"));
+  assert.equal((await study.unit(roots.id, course.id)).status, "Planning");
+});
+
+test("Study: a unit's plan becomes its lessons after its last, each sent to be written, and the unit is ready", async () => {
+  await study.settle();
+  const { gate, ctx } = study;
+  const course = await gate.create(ctx, "study_courses", { goal: "How plants grow", title: "Plants 101", status: "Ready" });
+  const roots = await gate.create(ctx, "study_units", { course: course.id, title: "Roots", about: "What roots do", position: 2, status: "Planning" });
+  await study.run();
+  await study.knex("app_jobs").where({ app_id: study.app.id }).del();
+  // A lesson added by hand while it was planned stays first.
+  const own = await gate.create(ctx, "study_lessons", { course: course.id, unit: roots.id, title: "My own", position: 201, status: "New" });
+  // The bot's answer, as it's written into the unit's plan.
+  await gate.update(ctx, "study_units", roots.id, { plan: "Here they are:\nLESSON: 🌱 Roots drink | How roots take water | \n- **LESSON: 🪨 Roots hold | How roots hold the plant | 2, x 3**" });
+  await study.run();
+  const lessons = await study.unitLessons(roots.id, course.id);
+  assert.deepEqual(lessons.map((row) => [row.title, row.goal, row.parts, row.position, row.status]), [
+    ["My own", null, null, 201, "New"],
+    ["🌱 Roots drink", "How roots take water", null, 202, "Writing"],
+    ["🪨 Roots hold", "How roots hold the plant", "2, 3", 203, "Writing"]
+  ]);
+  assert.equal(lessons[0].id, String(own.id));
+  const unit = await study.unit(roots.id, course.id);
+  assert.deepEqual([unit.status, unit.note], ["Ready", null]);
+  // The lessons made set off write_lessons, which sends them to the bot.
+  await study.run();
+  assert.deepEqual(await study.queued("ai_batch"), [[["study_lessons", lessons[1].id, "material"], ["study_lessons", lessons[2].id, "material"]]]);
+});
+
+test("Study: a unit's plan in a shape it can't use puts the unit to Problem, saying to plan its lessons again", async () => {
+  await study.settle();
+  const { gate, ctx } = study;
+  const course = await gate.create(ctx, "study_courses", { goal: "Knitting", status: "Ready" });
+  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Purl", position: 1, status: "Planning" });
+  await study.run();
+  await gate.update(ctx, "study_units", unit.id, { plan: "Sorry, I can only knit in my head." });
+  await study.run();
+  const after = await study.unit(unit.id, course.id);
+  assert.deepEqual([after.status, after.note, (await study.unitLessons(unit.id, course.id)).length], ["Problem", "The plan came back in a shape I can't use. Press Plan its lessons again.", 0]);
+});
+
+test("Study: a unit the bot may not plan is put to Problem, saying why", async () => {
+  await study.settle();
+  const { gate, ctx, knex, app } = study;
+  const course = await gate.create(ctx, "study_courses", { goal: "Knitting", status: "Ready" });
+  await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify([]) });
+  let unit = null;
+  try {
+    unit = await gate.create(ctx, "study_units", { course: course.id, title: "Purl", position: 1, status: "Planning" });
+    await study.run();
+  } finally {
+    await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["ai"]) });
+  }
+  const after = await study.unit(unit.id, course.id);
+  assert.deepEqual([after.status, after.note], ["Problem", `I couldn't plan this unit's lessons: ${NO_AI}`]);
 });

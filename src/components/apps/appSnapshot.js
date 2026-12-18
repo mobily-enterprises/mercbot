@@ -6,8 +6,9 @@ import { isFileField, showValue } from "@local/apps/shared";
 // typed in them (unsaved text included, whole, from AppForm's own entry in the runtime), the screen's words as shown and
 // its lists' first rows, and the last thing the app said. Cut to the limits the server keeps (@local/bots/shared/onScreen).
 
-// The parts whose words are what the screen shows (AppNode's data-app-type), read as the person sees them.
-const SHOWN = ["text", "chip", "field", "totals", "progress", "board", "calendar", "timeline"].map((type) => `[data-app-type="${type}"]`).join(", ");
+// The parts whose words are what the screen shows (AppNode's data-app-type), read as the person sees them: a record's
+// head and focal tile too (library.js record), whose words (a lesson's "0 of 4" right answers) its values don't hold.
+const SHOWN = ["header", "focus", "text", "chip", "field", "totals", "progress", "board", "calendar", "timeline"].map((type) => `[data-app-type="${type}"]`).join(", ");
 
 const typedText = (value) => (Array.isArray(value) ? value.join(", ") : value && typeof value === "object" ? value.name || "" : String(value ?? ""));
 
