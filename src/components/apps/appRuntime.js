@@ -1,5 +1,6 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
 import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, sameState, showValue as showSharedValue, stateHolds, stateStart, stateType } from "@local/apps/shared";
+import { APP_ICON_NAMES } from "@local/apps/shared/appIcons";
 import { appGlyph } from "./appGlyph.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { openingDays } from "./partDays.js";
@@ -12,8 +13,12 @@ import { heardOnThisPage } from "./useLiveData.js";
 /** The picture an app, a view or a template wears on its tile (appGlyph.js, kept apart for the first load). */
 export { appGlyph };
 
-/** The icons a screen's parts (buttons, inputs, navigation) may name. */
+/**
+ * The icons a screen's parts (buttons, inputs, navigation) may name: every app icon by its own picture (D-307), and the
+ * platform's part icons, which keep their own where the two share a name.
+ */
 export const ICON_PATHS = {
+  ...Object.fromEntries(APP_ICON_NAMES.map((name) => [name, appGlyph(name)])),
   search: "$search",
   edit: "$edit",
   back: "$arrowBack",

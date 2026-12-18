@@ -80,7 +80,7 @@ test("a list's lines, leading, trailing, open and empty are each said wrong in w
     "screens.list.content[0].leading.checkbox.checked: is a formula of the row saying whether it's ticked, such as \"=row.done\".",
     "screens.list.content[0].leading.checkbox.do: needs at least one step, run on the item's row, ticking it.",
     'screens.list.content[0].trailing.menu[0].label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, week, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
+    "screens.list.content[0].trailing.menu[0].icon: must be an icon the app-building guide names: a part icon (such as add, edit or done) or an app icon (such as delete, dinnerDining or kitchen)."
   ]);
 });
 
@@ -378,7 +378,7 @@ test("every part the Builder's skill shows for screens that make sense passes th
       navigation: { items: [{ screen: "items", label: "Items", icon: "box" }] },
       screens: {
         items: {
-          state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" }, status: { type: "string", default: "" }, topics: { type: "string", default: "" } },
+          state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" }, status: { type: "string", default: "" }, topics: { type: "list", default: [] } },
           // statuses: the values a list is narrowed by, from a totals query (D-191's chips).
           data: { items: { from: "items" }, known: { from: "items" }, low: { from: "items", where: "=qty < 1.0" }, chores: { from: "chores" }, shops: { from: "shops" }, picked_item: { record: "items", id: "=state.picked" }, statuses: { from: "items", groupBy: "aisle" }, topics: { from: "topics" } },
           // A section title (size "title") names what follows the screen's first part (D-173).

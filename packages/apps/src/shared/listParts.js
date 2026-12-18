@@ -1,5 +1,6 @@
 import { DATA_REFERENCE, isObject } from "./definitions.js";
 import { celSchema } from "./formulas.js";
+import { ICON_REFUSAL } from "./appIcons.js";
 import { COLOUR_NAMES } from "./theme/index.js";
 import { checkSelect } from "./choices.js";
 
@@ -19,7 +20,7 @@ export function checkSwipe(path, swipe, { report, checkSteps, rowVariables, icon
   if (typeof swipe.label !== "string" || !PLAIN_WORDS.test(swipe.label)) {
     report(`${path}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Remove".');
   }
-  if (swipe.icon !== undefined && !icons.includes(swipe.icon)) report(`${path}.icon`, `must be one of: ${icons.join(", ")}.`);
+  if (swipe.icon !== undefined && !icons.includes(swipe.icon)) report(`${path}.icon`, ICON_REFUSAL);
   if (!Array.isArray(swipe.do) || !swipe.do.length) report(`${path}.do`, "needs at least one step, run on the swiped row.");
   else checkSteps(`${path}.do`, swipe.do, rowVariables);
   checkSteps(`${path}.undo`, swipe.undo, rowVariables);
@@ -292,7 +293,7 @@ export function checkList(path, node, { report, checkSteps, formula, rowVariable
       if (!keys.includes(key)) report(`${at}.${key}`, trailing ? "a button on an item has only label, icon, do, undo and showIf." : "a button in an item's menu has only label, icon and do.");
     }
     if (typeof value.label !== "string" || !PLAIN_WORDS.test(value.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Remove".');
-    if (value.icon !== undefined && !icons.includes(value.icon)) report(`${at}.icon`, `must be one of: ${icons.join(", ")}.`);
+    if (value.icon !== undefined && !icons.includes(value.icon)) report(`${at}.icon`, ICON_REFUSAL);
     steps(`${at}.do`, value.do, "");
     // A button that changes records by a script is a tap that may slip: it has its undo (D-176).
     const writing = trailing && value.undo === undefined ? scriptsThatWrite(value.do, scripts) : [];
@@ -315,7 +316,7 @@ export function checkList(path, node, { report, checkSteps, formula, rowVariable
     if (more.length || !["icon", "avatar", "checkbox"].includes(kind)) {
       report(`${path}.leading`, LEADING);
     } else if (kind === "icon") {
-      if (!icons.includes(value)) report(`${path}.leading.icon`, `must be one of: ${icons.join(", ")}.`);
+      if (!icons.includes(value)) report(`${path}.leading.icon`, ICON_REFUSAL);
     } else if (kind === "avatar") {
       if (typeof value !== "string" || !value.startsWith("=")) report(`${path}.leading.avatar`, 'is a formula of the row giving its picture, or the name its first letter is drawn from, such as "=row.photo".');
       else formula(`${path}.leading.avatar`, value, rowVariables);

@@ -10,6 +10,15 @@ describe("the parts' icons", () => {
   });
 });
 
+// A screen shows any app icon (D-307): a bin and a plate, drawn with their own pictures, not the parts' fixed few.
+describe("app icons on a screen", () => {
+  it("a bin and a plate are icons a part may give, each drawn as its app icon", () => {
+    expect([ICONS.includes("delete"), ICONS.includes("dinnerDining"), ICON_PATHS.delete, ICON_PATHS.dinnerDining]).toEqual([
+      true, true, appGlyph("delete"), appGlyph("dinnerDining")
+    ]);
+  });
+});
+
 // A week has its own icon (UI pass, the templates' review): Calendar's Week and Month destinations both drew the month's
 // calendar, so its rail and bar showed two of the same.
 describe("the week icon", () => {

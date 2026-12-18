@@ -8,7 +8,7 @@ describe("the picture picker's search", () => {
     expect(iconWords("receiptLong")).toBe("receipt long");
   });
   it("shows every group with nothing searched for, and only matching pictures otherwise", () => {
-    expect(iconGroups("").map((entry) => entry.group)).toEqual(["Work", "Money", "Things", "Time", "People", "Home", "Health", "Leisure"]);
+    expect(iconGroups("").map((entry) => entry.group)).toEqual(["Work", "Money", "Things", "Time", "People", "Home", "Health", "Leisure", "Actions", "Food", "Household"]);
     const found = iconGroups("receipt");
     expect(found.map((entry) => entry.group)).toEqual(["Money"]);
     expect(found[0].names).toEqual(["receipt", "receiptLong"]);

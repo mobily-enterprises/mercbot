@@ -13145,3 +13145,31 @@ Decided:
   the snackbar (`notify`, `failure`) reaches it on Your account as in Settings (`MercbotAccountSection.vue`).
 
 Proved by `tests/client/accountHomes.vitest.js` and `tests/client/accountSections.vitest.js`.
+
+## D-307 — An app's screens show any app icon (the owner, 2026-12-18)
+
+*Amends D-141 and the part icons of D-165 and its followers: a part's icon is no longer one of the platform's 32.*
+
+A person asked their Shopping list for a bin on Binned and a plate on Used up. The Builder couldn't: a part (a button, a
+swipe, a heading, a navigation item, a list's leading icon) could show only the platform's 32 part icons, with no bin
+and nothing food-like, while an app's tile could already wear 135 Material Symbols pictures. A drawing made in the chat
+can't be an icon at all, so the person went looking for pictures that no screen could show.
+
+Decided:
+- **Every app icon is a part icon too.** `check.js` `ICONS` is the 32 part icons (`PART_ICONS`) then every name in
+  `APP_ICON_NAMES`, and `appRuntime.js` `ICON_PATHS` draws each by its own picture; a part icon keeps its own drawing
+  where the two share a name (`close`, `check`, `kitchen`).
+- **More pictures**: 94 more Material Symbols Rounded, filled (the same release, 1.2.97), in three new picker groups:
+  Actions (a bin, `delete`, and `restoreFromTrash`, `undo`, `share`, `visibility`, `pushPin`, …), Food
+  (`dinnerDining`, `lunchDining`, `egg`, `coffee`, `nutrition`, …) and Household (`bed`, `shower`,
+  `localLaundryService`, …): 229 in all, each one an app's tile may wear as well.
+- **A refusal names the guide, not the list**: an icon the checks don't know is refused with one sentence pointing to the
+  app-building guide's part icons and app icons (`appIcons.js` `ICON_REFUSAL`), as the list is too long to repeat in
+  every refusal. The guide (`building-apps.md`) says a bin is `delete`, a plate `dinnerDining` and cutlery
+  `restaurant`, and that a drawn picture is never a part's icon: it can be the app's tile picture, a record's picture or
+  a page.
+- An app's own drawn icons on its screens are not part of this decision.
+
+Proved by `tests/server/appsListParts.test.js` (a swipe and a navigation item may show app icons, such as a bin and a
+plate) and `tests/client/appIcons.vitest.js` (a bin and a plate are icons a part may give, each drawn as its app icon;
+every icon the save check accepts is drawn).

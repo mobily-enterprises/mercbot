@@ -1,5 +1,6 @@
 import { isObject } from "./definitions.js";
 import { isFormula } from "./formulas.js";
+import { ICON_REFUSAL } from "./appIcons.js";
 
 // Screens that make sense (D-167, Material 3). The platform gives every screen below the top level its back arrow and
 // its title, so an app never draws its own; and a screen has one purpose: it shows the record, and its edit and its
@@ -67,7 +68,7 @@ export function checkNavigationShape(definition, { report, screens = {}, icons =
     if (!screens[item.screen]) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
     if (screens[item.screen]?.copiedFrom) report(`navigation.items[${index}].screen`, "a copy of a view shows inside a screen, not on its own.");
     if (typeof item.label !== "string" || !item.label.trim()) report(`navigation.items[${index}].label`, "needs a label.");
-    if (item.icon !== undefined && !icons.includes(item.icon)) report(`navigation.items[${index}].icon`, `must be one of: ${icons.join(", ")}`);
+    if (item.icon !== undefined && !icons.includes(item.icon)) report(`navigation.items[${index}].icon`, ICON_REFUSAL);
     // The app's own Settings (D-165, D-168): listed on the platform's Settings page, apart from its everyday screens.
     if (item.settings !== undefined && typeof item.settings !== "boolean") {
       report(`navigation.items[${index}].settings`, "is true to list this screen on the app's Settings page, apart from its everyday screens.");
@@ -311,7 +312,7 @@ function checkBarButtons(path, buttons, { report, icons, placeOf }) {
     if (putsAway(button.do)) {
       if (button.confirm === undefined && !UNDONE_REMOVES.has(button)) report(`${at}.confirm`, 'puts a record away, so it asks first: give it "confirm", such as "Remove this item?". It shows in the bar\'s overflow menu, in red.');
     } else if (!icons.includes(button.icon)) {
-      report(`${at}.icon`, `shows as an icon button in the bar: one of ${icons.join(", ")}.`);
+      report(`${at}.icon`, `shows as an icon button in the bar, so it ${ICON_REFUSAL}`);
     }
   });
 }

@@ -6,6 +6,7 @@ import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
 import { LIBRARY_PARTS, LOOK_PARTS, PIECE_ORIGINS, checkLookPart, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
 import { checkOnSubmit } from "./onSubmit.js";
+import { APP_ICON_NAMES, ICON_REFUSAL } from "./appIcons.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
 import { checkAppTests } from "./appTests.js";
@@ -77,7 +78,10 @@ const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit
 const GROUP_PERIODS = ["day", "week", "month", "year"];
 const VIEW_SETTINGS = new Set(["params", "state", "data", "content", "style"]);
 const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", "openDialog", "closeDialog", "askBot", "runScript", "set", "if"];
-export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "week", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock", "money", "clock", "place", "notes", "document", "picture", "alert", "idea"];
+// The icons a screen's parts may show (D-307): the platform's own part icons first, then every app icon, so a
+// screen can show a bin, a plate or anything an app's tile can wear.
+export const PART_ICONS = Object.freeze(["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "week", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock", "money", "clock", "place", "notes", "document", "picture", "alert", "idea"]);
+export const ICONS = Object.freeze([...new Set([...PART_ICONS, ...APP_ICON_NAMES])]);
 const CHOICES = {
   size: ["headline", "title", "body"],
   tone: CHIP_TONES,
@@ -680,7 +684,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       if (node.type === "table" && key === "groupBy") continue; // over the row: below
       if ((node.type === "list" || node.type === "chips" || node.type === "select" || SHOWN_RECORDS.has(node.type)) && key !== "rows") continue; // over the row: checkList, checkChips, checkSelect, checkShownRecords
       if (CHOICES[key] && !isFormula(value) && !CHOICES[key].includes(value)) {
-        report(`${path}.${key}`, `must be one of: ${CHOICES[key].join(", ")}.`);
+        report(`${path}.${key}`, key === "icon" ? ICON_REFUSAL : `must be one of: ${CHOICES[key].join(", ")}.`);
       }
       if (typeof value === "string") formula(`${path}.${key}`, value, variables, BOOLEAN_SETTINGS.has(key) ? "bool" : node.type === "progress" && key !== "label" ? "a number" : null);
     }

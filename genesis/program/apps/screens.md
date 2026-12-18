@@ -114,7 +114,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   audited or sent. An app without a draft still only reports what a button would do (`dryRun`).
 - Screens that make sense (D-167, `screenShape.js`, `listParts.js`): Material 3's `list` (one to three lines, a
   leading icon, avatar or checkbox, trailing text, button or menu, `onOpen` with a chevron when it goes to a screen,
-  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Chips are for 6 choices at most (D-283,
+  headings, swipe, `empty`), filter `chips` and one `fab` a screen. A part's icon (a button's, a swipe's, a heading's,
+  a navigation item's, a list's leading icon) is any of `check.js` `ICONS`: the 32 part icons, then every app icon
+  (D-307, drawn by `appRuntime.js` `ICON_PATHS`); any other is refused with `appIcons.js` `ICON_REFUSAL`. Chips are for 6 choices at most (D-283,
   `choices.js` `MOST_CHOICES`): more is a `select` (`label`, `bind` a text screen value, `rows`, `option`, `value`,
   `multiple`, `AppSelect.vue`: Material 3's outlined field with its ▾, "All" when nothing is picked, the first and
   "+N" shown). With `multiple` it keeps a list screen value (D-283, amended 2026-12-16; `"type": "list"`,

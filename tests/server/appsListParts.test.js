@@ -47,6 +47,14 @@ test("a list with headings, a swipe with Undo, a quick-add box and a Settings it
   assert.deepEqual(messages(app()), []);
 });
 
+// A screen shows any app icon (D-307): a bin for binning, a plate for eating, as a tile can wear them.
+test("a swipe and a navigation item may show app icons, such as a bin and a plate", () => {
+  const binned = app();
+  binned.screens.list.content[1].swipe.icon = "delete";
+  binned.navigation.items[0].icon = "dinnerDining";
+  assert.deepEqual(messages(binned), []);
+});
+
 test("a list's headings are a formula of its row", () => {
   const broken = app();
   broken.screens.list.content[1].groupBy = "aisle";
@@ -63,7 +71,7 @@ test("a swipe has a label, steps on the row, an optional icon and only those set
     'screens.list.content[1].swipe.undo[0].update.set.gone: items has no field "gone". Did you mean "done"?',
     "screens.list.content[1].swipe.colour: swipe has only label, icon, do and undo.",
     'screens.list.content[1].swipe.label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[1].swipe.icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, week, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea.",
+    "screens.list.content[1].swipe.icon: must be an icon the app-building guide names: a part icon (such as add, edit or done) or an app icon (such as delete, dinnerDining or kitchen).",
     "screens.list.content[1].swipe.do: needs at least one step, run on the swiped row."
   ]);
   const shapeless = app();

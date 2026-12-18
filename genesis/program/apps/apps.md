@@ -136,8 +136,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `kind` is `app`, or `view` for the read-only ones any bot saves at once (views.md); `saveDraft`, `publish`
   and `setPublic` refuse a view. `saveDraft` turns a view part's `copy` into the app's own screen.
 
-- An app's or a view's picture (D-141): `apps.icon`, one of `APP_ICON_NAMES` (135 Material Symbols pictures, the 15
-  older names among them; `createApp` draws an unknown one as `apps`), and `apps.color`, set by anyone in the home
+- An app's or a view's picture (D-141): `apps.icon`, one of `APP_ICON_NAMES` (229 Material Symbols pictures, the 15
+  older names among them, each one a screen's part may show too, D-307; `createApp` draws an unknown one as `apps`), and `apps.color`, set by anyone in the home
   (`appIcon.js` `set`, `PUT …/apps/:slug/icon`: 400 `apps_icon_unknown`, `apps_color_invalid`, `apps_icon_nothing`;
   audited as `changes.icon`); or `apps.picture`, a bot's picture kept with the home's Database files
   (`putPicture`: a PNG, JPEG, GIF or WebP by its bytes, else 400 `apps_icon_not_picture`, and a colour given with it
