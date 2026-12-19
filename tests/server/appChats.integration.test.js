@@ -115,8 +115,11 @@ test("a home's main bot is its Builder until another is chosen", async (context)
   assert.deepEqual([main.is_main, main.library_template, String(main.made_by)], [true, "general", userId], "as the welcome chat makes it");
   const other = await addBot("Bea");
   assert.deepEqual(await apps.builder(options), made, "the main bot builds");
+  assert.deepEqual(await apps.builderShown(options), { ...made, main: true }, "BotApp Center reads it as the main bot too (Making apps)");
   await apps.setBuilder(person, other, options);
   assert.equal((await apps.builder(options)).name, "Bea", "a chosen Builder wins");
+  const shown = await apps.builderShown(options);
+  assert.deepEqual([shown.name, shown.main], ["Bea", false], "a chosen Builder isn't the main bot");
 });
 
 // The owner, on a home without a Builder: "This should be impossible." (D-169). A home nobody has opened has no bots;

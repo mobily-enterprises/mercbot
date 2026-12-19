@@ -207,6 +207,10 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // A bot's [Message] (Team, its card): the person's direct chat with it, made on first use.
   router.register("POST", `${home}/bots/:botId/direct`, auth, handle(async (request, _user, options) =>
     chats.direct(request.params.botId, options)));
+  // Create an app in a home whose Builder is its main bot (the owner, 19 Dec 2026): the person's Making apps chat with it,
+  // made on first use.
+  router.register("POST", `${home}/bots/:botId/making-apps`, auth, handle(async (request, _user, options) =>
+    bots.makingApps(request.params.botId, options)));
   // A person's [Message] (People, their card): the private chat between the two of them, made on first use.
   router.register("POST", `${home}/people/:userId/direct`, auth, handle(async (request, _user, options) =>
     chats.personDirect(request.params.userId, options)));

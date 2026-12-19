@@ -37,7 +37,9 @@ export const botResource = defineTableResource({
  * a chat (D-112): public (everyone in the home can open it) or private (its people only); a direct chat is one
  * person's own with one bot (directBotId), or two people's (directPersonId, the pair kept with directUserId the lower
  * id), private either way; the everyone chat has every active member of the home; an app's chat is its Builder's; a
- * person's own chat with an app's bot (D-147) names that app (botAppId), private, one per person and app
+ * person's own chat with an app's bot (D-147) names that app (botAppId), private, one per person and app; a person's
+ * Making apps chat (19 Dec 2026) names the bot that makes their apps there (makingAppsBotId), private, one per person
+ * (its maker) and bot
  */
 export const conversationResource = defineTableResource({
   name: "conversations",
@@ -61,6 +63,8 @@ export const conversationResource = defineTableResource({
     leadChatBotId: { type: "id", nullable: true },
     lastActivityAt: { type: "dateTime" },
     madeBy: { type: "id", nullable: true, search: true },
+    // A person's Making apps chat (19 Dec 2026): the home's main bot that is its Builder too, which makes apps here alone.
+    makingAppsBotId: { type: "id", nullable: true, search: true },
     onboardingStep: { type: "string", maxLength: 32, noTrim: true, nullable: true },
     // Each other chat a bot's reply here was shown (D-305), as { chatId: the newest such reply's message id }: written
     // with the reply (messageRepository.js append), read with the chat by its next turns, which keep those its summary

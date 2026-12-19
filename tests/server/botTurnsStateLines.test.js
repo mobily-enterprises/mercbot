@@ -130,6 +130,58 @@ test("a Builder that isn't the home's main bot, leading a room, uses the chat's 
   ]);
 });
 
+// A home whose Builder is its main bot (the owner, 19 Dec 2026): Juno is both. It acts as the main bot everywhere but in a
+// person's Making apps chat with it and an app's chat, and says so first, so it answers for all it does, never only apps.
+const JUNO_MAIN = [{ id: "7", name: "Juno", main: true }, { id: "8", name: "Max", main: false }];
+
+/** The state note's lines for Juno, the home's main bot and its Builder, in a turn with `role` (run.role) in `seat`. */
+async function mainBuilderLines(role = {}, seat = SEAT) {
+  const note = await turnsWith({ homeBots: JUNO_MAIN }).currentState(seat, [], { timeZone: "UTC", builder: { id: "7", name: "Juno" }, ...role }, { context: {} });
+  return note.split("\n");
+}
+
+test("a Builder that is the home's main bot, in its main bot's turns, is told it's the main bot first, and to hand an app to Making apps", async () => {
+  const lines = await mainBuilderLines();
+  assert.deepEqual([lineOf(lines, "- You are"), lineOf(lines, "- What you do")], [
+    "- You are this home's main bot: you help the people here with everything they ask of you, and you're its Builder too. " +
+      "You make apps only in each person's Making apps chat with you, never here: when someone asks for an app, a database, a " +
+      "tracker or screens of their own, call make_app_in_making_apps with a brief written from this conversation (what it's " +
+      "for, what to keep, who uses it), then say in one line that you've started it in Making apps, where they carry on " +
+      "with you. Never start a room for it.",
+    undefined
+  ]);
+});
+
+test("a Builder that is the home's main bot, making apps in a Making apps chat, sends mail and the like back to its main chat, never to itself", async () => {
+  const making = { ...SEAT, chat: { ...SEAT.chat, kind: "private", title: "Making apps", making_apps_bot_id: "7" } };
+  const lines = await mainBuilderLines({ builds: true, buildersRole: true }, making);
+  assert.deepEqual([lineOf(lines, "- You are"), lineOf(lines, "- What you do"), lineOf(lines, "- This chat's computer")], [
+    "- You are this home's main bot, and its Builder too: here you make the home's apps.",
+    `${BUILDING}For those, tell the person to ask you in your main chat with them or in a room with you, where you have ` +
+      "them; never pass a job to yourself with message_bot.",
+    undefined
+  ]);
+});
+
+test("a Builder that is the home's main bot, in an app's chat, sends mail and the like back to its main chat, never to itself", async () => {
+  const lines = await mainBuilderLines({ buildersRole: true }, { ...SEAT, chat: { ...SEAT.chat, app_id: "9" } });
+  assert.deepEqual([lineOf(lines, "- You are"), lineOf(lines, "- What you do")], [
+    "- You are this home's main bot, and its Builder too: here you make the home's apps.",
+    "- What you do: you make the home's apps here, so you have no tools for mail, calendars, contacts, Drive, GitHub, the " +
+      "Vault or connected apps, whatever else your instructions say of them. For those, tell the person to ask you in your " +
+      "main chat with them or in a room with you, where you have them; never pass a job to yourself with message_bot."
+  ]);
+});
+
+test("a Builder of its own is told it's the home's Builder, and another bot whom the Builder is", async () => {
+  const lines = async (builder) => (await turnsWith({ homeBots: [JUNO, { id: "8", name: "Max", main: true }] })
+    .currentState(SEAT, [], { timeZone: "UTC", builder }, { context: {} })).split("\n");
+  assert.deepEqual([
+    (await lines({ id: "7", name: "Juno" })).find((line) => line.includes("Builder")),
+    (await lines({ id: "8", name: "Max" })).find((line) => line.includes("Builder"))
+  ], ["- You are this home's Builder.", "- This home's Builder: Max."]);
+});
+
 test("a hand-over waiting on the person says what for", async () => {
   const lines = await stateLines(turnsWith(), { seat: { ...SEAT, waiting_task: "Sign in to the bank" } });
   assert.equal(lineOf(lines, "- Hand-over"), "- Hand-over: waiting for the person to: Sign in to the bank.");

@@ -19,7 +19,7 @@ import { pageBefore } from "./validate.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { createHomeZone } from "./homeZone.js";
 import { versionGuide } from "./appBots.js";
-import { createBuilderOf } from "./appBuilder.js";
+import { builderShownOf, createBuilderOf } from "./appBuilder.js";
 
 // How many versions a page of an app's version list holds.
 const VERSIONS_PAGE = 50;
@@ -858,6 +858,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     find,
     findPublic,
     builder,
+    builderShown: builderShownOf(builder, records),
     appChat,
     // readable-check: allow setter-seam - not a slot: saves which bot is the home's Builder
     setBuilder,

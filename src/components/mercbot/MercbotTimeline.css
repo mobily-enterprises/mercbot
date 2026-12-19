@@ -32,6 +32,15 @@
   vertical-align: middle;
 }
 
+/* An event line's Open for another chat (the Making apps chat an app went to): a link's look, as a button. */
+.mb-timeline__event-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 .mb-timeline__event-icon {
   margin: -2px 2px 0 0;
 }

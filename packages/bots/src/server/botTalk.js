@@ -16,11 +16,21 @@ const briefPrompt = (name = "Another bot") =>
   "Start on it, or ask the one thing you need to know first.)";
 
 /**
+ * The bot's own brief, written in another chat where the person asked it for an app, in their Making apps chat with it
+ * (makingApps.js, the owner, 19 Dec 2026): it builds there now. The brief is said again here, as a new chat's first
+ * message is the bot's own, which a model's history never starts with (botAgent.js).
+ */
+const ownBriefPrompt = (text) =>
+  `(The person asked you for an app in another chat, and you brought it here, to their Making apps chat with you, with this brief: "${text}". ` +
+  "Make it here now, by yourself, as their request: start on it, or ask the one thing you need to know first.)";
+
+/**
  * The prompt of a turn another bot asked for: answering its mention (R3's follow-up, which may PASS) or a room's brief;
- * "" for any other turn.
- * @param {{ brief?: boolean, followUp?: boolean, botAsked?: { name: string } | null }} input runReply's
+ * the bot's own brief in a Making apps chat (`botAsked.own`); "" for any other turn.
+ * @param {{ brief?: boolean, followUp?: boolean, botAsked?: { name: string, own?: boolean, text?: string } | null }} input runReply's
  */
 export function askedByBotPrompt(input) {
+  if (input.brief && input.botAsked?.own) return ownBriefPrompt(input.botAsked.text);
   if (input.brief) return briefPrompt(input.botAsked?.name);
   return input.followUp ? followUpPrompt(input.botAsked?.name) : "";
 }
@@ -101,22 +111,24 @@ export async function pastTalkLimit({ turns, seats }, seat, botAsked, bots, post
 /**
  * A room a bot's card started (start_room, D-122): the bot its brief is for answers it there by itself, once, as a reply
  * to the bot that wrote it, for the person who said yes. Then the bots it mentions answer it, as after any reply. In the
- * background, so the card's answer doesn't wait for it.
+ * background, so the card's answer doesn't wait for it. A bot's own brief in a Making apps chat (`by` the bot itself,
+ * makingApps.js) is answered the same way, its words (`text`) in the turn's prompt (ownBriefPrompt).
  * @param {object} parts
  * @param {import("./types.js").BotRecords} parts.records
  * @param {import("./types.js").BackgroundWork} parts.background
  * @param {Function} parts.speak botReplies' speakInTurn
- * @returns {(chatId: string, brief: { botId: string, by: string, userId: string }, options: object) => void}
+ * @returns {(chatId: string, brief: { botId: string, by: string, userId: string, text?: string }, options: object) => void}
  */
 export function briefAnswerer({ records, background, speak }) {
-  return (chatId, { botId, by, userId }, options) => {
+  return (chatId, { botId, by, userId, text = "" }, options) => {
     background.add((async () => {
       const chat = await records.chats.get(String(chatId), options);
       const present = { people: await records.chats.people(chat.id, options), bots: await records.chats.bots(chat.id, options) };
       const bot = present.bots.find((entry) => String(entry.bot_id) === String(botId) && !entry.archived_at);
       const writer = present.bots.find((entry) => String(entry.bot_id) === String(by));
       if (!bot || !writer) return;
-      await speak(chat, [{ ...bot, brief: true, botAsked: { id: String(by), name: writer.name, text: "" } }], { asked: 0 }, String(userId), present);
+      const own = String(by) === String(botId);
+      await speak(chat, [{ ...bot, brief: true, botAsked: { id: String(by), name: writer.name, text: own ? String(text) : "", own } }], { asked: 0 }, String(userId), present);
     })().catch((error) => console.error(`Answering a room's brief failed: ${error?.message || error}`)));
   };
 }

@@ -200,6 +200,14 @@ export function createBotsService({
     });
   }
 
+  /**
+   * The person's Making apps chat with a bot (the owner, 19 Dec 2026), made on first use, as its page shows it: Create an
+   * app's, when the home's Builder is its main bot.
+   */
+  async function makingApps(botId, options) {
+    return chats.get((await turns.makingApps(String(botId), options)).id, options);
+  }
+
   return Object.freeze({
     chats,
     homeChanged,
@@ -217,6 +225,7 @@ export function createBotsService({
       startTeaching: teaching.startTeaching,
       stopTeaching: teaching.stopTeaching
     }),
+    makingApps,
     skillsFor: turns.skillsFor,
     answerOnce: turns.answerOnce,
     // The start every home's bots' requests share (D-274), which the warm-ups send.

@@ -373,11 +373,12 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     const listed = await apps.list({}, ctx.options);
     // Each app made from a template is read from the BotApps repository (D-221): an update shows once read.
     void catalogue.freshen(listed.apps.map((app) => app.templateKey).filter(Boolean));
-    const builder = await apps.builder(ctx.options, seen);
+    // Whether it's the home's main bot too, whose Create an app opens Making apps (19 Dec 2026).
+    const builder = await apps.builderShown(ctx.options, seen);
     // Whether there is a repository for Check for updates to read (D-248).
     return { ...listed, apps: listed.apps.map(templateState), builder, canManage: ctx.canManage, checksUpdates: catalogue.checks() };
   }));
-  const builderNow = async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage });
+  const builderNow = async (_request, ctx) => ({ builder: await apps.builderShown(ctx.options), canManage: ctx.canManage });
   router.register("GET", `${base}/builder`, home, handle(builderNow));
   // Has updates, Update all and Check for updates (D-162, D-221, D-248).
   registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue });

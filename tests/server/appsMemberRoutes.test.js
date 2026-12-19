@@ -166,10 +166,11 @@ test("a webhook call is answered with its status, a refusal with its words, and 
   assert.deepEqual(await call(), { status: 500, body: { error: "That webhook call didn't go through. Try again.", code: "apps_webhook_failed" } });
 });
 
-test("only the home's owners and admins choose the Builder; everyone reads which bot it is", async () => {
+test("only the home's owners and admins choose the Builder; everyone reads which bot it is, and whether it's the main bot", async () => {
   const chosen = [];
   const apps = {
-    builder: async () => ({ id: "7", name: "Chef" }),
+    // As BotApp Center reads it: whether it's the home's main bot too, whose Create an app opens Making apps (19 Dec 2026).
+    builderShown: async () => ({ id: "7", name: "Chef", main: true }),
     setBuilder: async (_actor, botId) => {
       chosen.push(botId);
       return { id: botId, name: "Otto" };
@@ -181,7 +182,7 @@ test("only the home's owners and admins choose the Builder; everyone reads which
   assert.deepEqual([member.status, member.body], [403, { error: "Only the home's owners and admins can choose the Builder.", code: "apps_builder_manage_forbidden", params: {} }]);
   assert.deepEqual(chosen, [], "a member's request changes nothing");
   const read = await call("GET /api/w/:workspaceSlug/apps/builder", undefined, []);
-  assert.deepEqual(read.body, { builder: { id: "7", name: "Chef" }, canManage: false }, "a member reads it, and may not change it");
+  assert.deepEqual(read.body, { builder: { id: "7", name: "Chef", main: true }, canManage: false }, "a member reads it, and may not change it");
   const owner = await call("PUT /api/w/:workspaceSlug/apps/builder", { botId: "8" }, ["workspace.settings.update"]);
   assert.deepEqual([owner.status, owner.body], [200, { builder: { id: "8", name: "Otto" } }], "the Builder as setBuilder answers it");
   assert.deepEqual(chosen, ["8"]);
@@ -210,7 +211,7 @@ test("only the home's owners and admins take an app's template update, and readi
   const appsRuntime = {
     takeTemplateUpdate: async (slug) => (taken.push(slug), { updated: true, forked: false }),
     starterApps: { ensure: async () => {} },
-    apps: { list: async () => ({ apps: [] }), find: async (slug) => ({ slug, templateKey: "study" }), builder: async () => null }
+    apps: { list: async () => ({ apps: [] }), find: async (slug) => ({ slug, templateKey: "study" }), builderShown: async () => null }
   };
   const routes = appsRoutes(appsRuntime);
   const call = (key, permissions) => callRoute(routes.get(key).handler, benAsks(permissions, { params: { slug: "study" } }));
@@ -255,7 +256,7 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true, cata
     apps: {
       list: async (how) => (listedWith.push(how), { apps: listed }),
       find: async (slug) => listed.find((app) => app.slug === slug),
-      builder: async () => null,
+      builderShown: async () => null,
       // An app's own page (GET /apps/:slug), and the gallery's apps in this home.
       get: async (slug) => ({ app: listed.find((app) => app.slug === slug), version: "live", definition: { home: "main", screens: {} }, tables: [] }),
       themeOf: async () => ({}),

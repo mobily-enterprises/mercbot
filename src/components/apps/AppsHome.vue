@@ -32,8 +32,8 @@ const AppsTemplates = defineAsyncComponent(() => import("./AppsTemplates.vue"));
 // from its tile's menu, after a confirmation (D-149); the Removed chip lists removed apps and retired views (D-62), each
 // brought back as it was.
 // Apps are made by talking to the Builder (D-158): the first tile, "Create an app" (appsIntro.js), explains it, and its
-// Talk to button opens the person's direct chat with the Builder, which every home has (D-169: its main bot, made with
-// the home's first need of it).
+// Talk to button opens the person's chat with the Builder for making apps, which every home has (D-169: its main bot, made
+// with the home's first need of it): their Making apps chat with it when it's the main bot (19 Dec 2026), else their own.
 // The shell's button first in its bar is the apps area's close, as an app's is: back to where the area was entered
 // from in one step (D-123).
 const route = useRoute();
@@ -281,14 +281,16 @@ async function togglePin(app) {
   }
 }
 
-// The person's direct chat with the Builder, with the start of a request ready to finish (D-235): a message they'd
-// begun there stays.
+// The person's chat with the Builder for making apps, with the start of a request ready to finish (D-235): a message
+// they'd begun there stays. Their Making apps chat with it when it's the home's main bot too (the owner, 19 Dec 2026),
+// which makes apps there alone; their own chat with a Builder of its own.
 async function newApp() {
   try {
     if (!state.builder) state.builder = (await appsApi.builder()).builder;
     // Read when pressed: the chats' client isn't BotApp Center's to load.
     const { askInChat } = await import("./askInChat.js");
-    await askInChat(router, { chat: paths.page("/"), botId: String(state.builder.id), line: APP_REQUEST_START, keep: true });
+    const where = { chat: paths.page("/"), botId: String(state.builder.id), line: APP_REQUEST_START, keep: true };
+    await askInChat(router, { ...where, makingApps: Boolean(state.builder.main) });
   } catch (error) {
     notify(errorText(error, "The Builder's chat couldn't open."), "error");
   }

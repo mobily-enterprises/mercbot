@@ -32,3 +32,18 @@ export function createBuilderOf({ appSettings, records, notices }) {
     return mainBot;
   };
 }
+
+/**
+ * The Builder as BotApp Center shows it (D-158, D-235), `{ id, name, color, main }`: `main`, whether it's the home's main
+ * bot too, whose Create an app opens the person's Making apps chat with it rather than their main chat with it (the
+ * owner, 19 Dec 2026). One read more than the Builder's own, for the page alone: a turn reads the Builder without it.
+ * @param {(options: object, read?: object | null) => Promise<{ id: string, name: string, color: string }>} builder createBuilderOf's
+ * @param {{ directory: { liveMainBot: Function } }} records mercbot.bots.records
+ */
+export function builderShownOf(builder, records) {
+  return async function builderShown(options, read = null) {
+    const bot = await builder(options, read);
+    const main = await records.directory.liveMainBot(passedOn(options));
+    return { ...bot, main: main?.id === bot.id };
+  };
+}

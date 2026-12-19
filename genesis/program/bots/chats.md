@@ -71,6 +71,15 @@ direct chat names a bot or a person, never both, has no title, and is Private (`
 an app's chat (`app_id`, one per app) and the everyone chat (one per home) are Public. A **room** is any chat that
 isn't a direct chat.
 
+**A person's Making apps chat** (D-313, the owner, 19 Dec 2026, `records/chatRepository.js` `makingApps`):
+`conversations.making_apps_bot_id`, the bot that makes the person's apps there, with its maker `made_by`
+(`migrations/20270211120000_making_apps_chats.cjs`, one per person and bot, `ux_conversations_making_apps`), Private
+(`conversations_making_apps_private_check`), titled "Making apps", the person and the bot its members, made on first
+use (two first uses at once make one), its person told of it in their list (`makingApps.js` `open`). It is a room as
+any private room is, in the person's chat list. It is the home's main bot's, when that bot is the Builder too: a person's
+own turn there, or a round of their goal, is the bot's building turn (D-59's `build`, bot-tools.md), and an app asked of
+the bot anywhere else comes here as its brief (`make_app_in_making_apps`).
+
 **A person's chat with an app's bot** (D-147, `records/appBotChats.js`): `conversations.bot_app_id` with its maker
 `made_by` (`migrations/20261208120000_app_bot_chats.cjs`, unique per home, app and person), Private, the person and the
 app's bot its members, named after the app, made the first time the person opens it from the app (`appBotChat`, made
@@ -222,6 +231,8 @@ without a reload):
   (`genesis/program/bots/onboarding.md`). Every chat with a bot is made this way (`records.chats.direct`): a bot's
   Message, the welcome chat, a new bot's greeting, an Apps hand-off. Another person gets 404 on it and on everything
   keyed to it, and search never returns it.
+- `POST …/bots/:botId/making-apps` (D-313): the person's Making apps chat with a bot, made on first use, as its page shows
+  it (`botsService.js` `makingApps`): Create an app's, when the home's Builder is its main bot.
 - `POST …/people/:userId/direct`: `{ chat }`, the person's chat with another person of the home (People, a person's
   Message), Private and readable only from itself, with no bot, made on first use: an insert that skips the pair when
   it's there, then a read of it, both seated in the same transaction, so two first uses at once make one; someone who

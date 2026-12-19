@@ -253,8 +253,10 @@ instructions, the same for every bot of every home, the Builder's too, and nothi
 person or chat in them (`instructionsFor`), then the tools every home has in one order and each kind of chat's own
 after them (`botTools.js`: the leader's and the command line, the same words in every kind of chat, which a person's
 turn, a routine's run, an app's task and a goal round all have; then a person's turn's; then a routine's), the warm-up's
-whole start (the global layer); then the bot's layer, the same for that bot in every home (the
-Builder's own tools); then the app's (`app_call`, an app's bot's in its chat and the Builder's); last the home's (a
+whole start (the global layer); then the bot's layer, the same for that bot in every home (a main bot that is the
+Builder too, acting as the main bot, its hand-off to Making apps, `make_app_in_making_apps`, after the whole start, so
+every default home's main bot sends the warm-up's start as any bot does; a Builder's role sets are starts of their own,
+`bot-tools.md`); then the app's (`app_call`, an app's bot's in its chat and the Builder's); last the home's (a
 connected app's, such as Sedna's, then searching the bot's knowledge), since a provider renders the tool definitions
 right after the instructions and its cache matches from the start. After the tools come the chat's first messages, in
 the same layers (D-274): Mercbot's notes on what the bot is (`botNotes`), the Builder's on its work (its building
@@ -272,8 +274,9 @@ the rooms memory and common knowledge tools a turn has, for no one, in no chat),
 note, asking for one token, on the route the bots' turns that send it take: the fast AI as a chat reply (work `chat`),
 the start of a person's own turn in their private chat with the bot, which leads it, in a home with no tools of its own
 and a bot with no knowledge to search; the slow AI as background work (work `background`, DeepInfra's Flex), the start
-of a routine's run there; never the Builder's own route (`build`), nor the other turns of a Builder that isn't the
-home's main bot, whose tools are its role's (`bot-tools.md`) and don't begin with the shared start. Each server checks every minute (`CHECK_MS`), and a
+of a routine's run there; never the Builder's own route (`build`), nor a Builder's role's other turns (a Builder of
+its own's, and a main bot's that is the Builder too in an app's chat), whose tools are its role's (`bot-tools.md`) and
+don't begin with the shared start. Each server checks every minute (`CHECK_MS`), and a
 provider's warm-up is sent once the latest finished call that sent the shared start on that kind of AI, a warm-up's
 included, is over 9 minutes old (`DUE_MS`), so the gap between two never passes 10 minutes (`WARM_UP_MS`): on
 Staging, Together's cache was cold 18 minutes after a real call while a fixed 10-minute clock skipped
@@ -301,17 +304,22 @@ off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and 
 what it would send, unless its kind runs on the stand-in model. The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
 only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for any other bot, who leads and to @mention
-it, D-197; for a Builder that isn't the main bot making apps in its own chat, instead, that it has the tools for that
-alone, passes a job with mail, calendars, contacts, Drive, GitHub or connected apps to the home's main bot with
-`message_bot`, and sends the person to the main bot's own chat or a room for a web page, a sign-in, coding or a Vault
-item, `buildingLine`; and for such a Builder's other turns, after the computer's lines, that it has no tools for mail,
-calendars, contacts, Drive, GitHub, the Vault or connected apps, passes those jobs to the main bot with `message_bot`
-and sends the person to the main bot for a Vault item, `buildersRoleLine`), approvals and
+it, D-197; for the Builder making apps, instead, that it has the tools for that alone, and where the rest goes, `buildingLine`:
+a Builder of its own passes a job with mail, calendars, contacts, Drive, GitHub or connected apps to the home's main
+bot with `message_bot`, and sends the person to the main bot's own chat or a room for a web page, a sign-in, coding or
+a Vault item, and a main bot that is the Builder too, in a Making apps chat, sends the person to its main chat with them
+or a room for all of them, never passing a job to itself; and for a Builder's role's other turns, after the computer's
+lines, that it has no tools for mail, calendars, contacts, Drive, GitHub, the Vault or connected apps, passing those
+jobs to the main bot with `message_bot` and sending the person to the main bot for a Vault item, or, for a main bot
+that is the Builder too in an app's chat, to its main chat with them, `buildersRoleLine`), approvals and
 secure form, the other bots of the home in use, each with what it does (D-299, `homeBotsLines`: "  - <name>: <job>",
 `botTemplate.js jobOf`: its library template's description, its home template's, or for a bot of the general helper or
 none the first sentence of its additions, cut at 160 characters; the first 40 so, the rest by name; two reads whatever
 their number, `records.directory.homeBotJobs`), which bot is the home's Builder ("This home's Builder: <name>", "You are
-this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122), the home's connected accounts and who connected each, the asker's own
+this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122; for a main
+bot that is the Builder too, `builderLine`, D-313, making apps "You are this home's main bot, and its Builder too: here
+you make the home's apps.", and in every other turn that it's the home's main bot, helping with everything, its Builder
+too, making apps only in each person's Making apps chat, where `make_app_in_making_apps` takes an app asked for), the home's connected accounts and who connected each, the asker's own
 skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
 leader runs routines there). Its tone (D-276) is one line there, "- Your tone: <the level's fixed text>"
 (`@local/homes/tones` `toneLine`, `turnTone`): the bot's own, else its home's (`mercbot.homes.tones`, read with the
@@ -327,7 +335,7 @@ and its output; every message under its author's name. A chat carries at most wh
 `HISTORY_LIMITS`): summarised in the background past 80,000 tokens, its latest turns kept word for word, at most 64
 within 40,000; a reply summarises first past 100,000, and past 120,000 (`HISTORY_CUT_TOKENS`) the oldest messages give
 way, the bot told. The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
-key. Each turn is metered to the asker and the speaking bot (R8); the Builder's turns in its own one-to-one chat, the welcome over, as `build` (D-59); each call names its chat, kind, app, the person's message's turn and its path's purpose (D-73); summaries to the chat's home and one of its bots with no person.
+key. Each turn is metered to the asker and the speaking bot (R8); the Builder's turns making apps (its own one-to-one chat, or a main bot that is the Builder too a Making apps chat, D-313), the welcome over, as `build` (D-59); each call names its chat, kind, app, the person's message's turn and its path's purpose (D-73); summaries to the chat's home and one of its bots with no person.
 
 **Ask cards** (D-281, `askCards.js`): work a bot's turn meets refused with an `ask` (`refuseWork`'s, naming a person,
 a title, a body, an action label and a code) leaves one `choice` card of purpose `ask` in the chat, `for` that person: a
@@ -653,11 +661,15 @@ chat (`chatId`).
 ## Proved by
 
 - `tests/server/builderOwnChatTools.test.js` (the Builder making apps in its own chat: `build`, with its role's tools alone;
-  its other turns with its role's tools and, leading, the chat's computer, never the home's accounts)
-- `tests/server/turnToolCount.test.js` (every kind of turn of every bot within 128 tools, a Builder that is the main bot's
-  pending; each set in one order, word for word the same from turn to turn and home to home)
+  its other turns with its role's tools and, leading, the chat's computer, never the home's accounts; a main bot that is
+  the Builder too: `build` in a Making apps chat, its role's set in an app's chat, the main bot's set and the hand-off
+  everywhere else)
+- `tests/server/turnToolCount.test.js` (every kind of turn of every bot within 128 tools, a main bot that is the Builder
+  too's included; each set in one order, word for word the same from turn to turn and home to home)
 - `tests/server/botTurnsStateLines.test.js` (among others, the Builder making apps, and in its other turns, told whom it
-  passes other jobs to)
+  passes other jobs to; a main bot that is the Builder too told it's the main bot first)
+- `tests/server/makingAppsHandOff.integration.test.js` (an app asked for in the main chat: the Making apps chat made,
+  the brief posted, the build turn there with the building tools)
 - `tests/server/toneLayers.integration.test.js`
 - `tests/server/toneChatOnly.test.js`
 - `tests/client/vaultCard.vitest.js`

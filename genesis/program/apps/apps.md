@@ -73,11 +73,13 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   a failure hands the app to the Builder as an update that doesn't fit does (templates.md, practice.md).
 - App Center (`AppsHome.vue`, the sidebar's App Center row, D-158) has no New app button: apps are made by talking to
   the Builder. Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
-  examples, and Talk to <Builder> opens the person's direct chat with the Builder (an owner or admin picks one when
-  the home has none). Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
+  examples, and Talk to <Builder> opens the person's chat with the Builder for making apps: their Making apps chat with
+  it when it's the home's main bot too (D-313: `builder.main`, which App Center's list and `GET …/apps/builder` answer
+  through `apps.builderShown`; `chatsApi.makingApps`, `POST …/bots/:botId/making-apps`, made on first use), else their
+  direct chat with it. Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
   the home has no apps, where it is the way in; then a compact Create an app button above the tiles (`showsCreateEntry`,
-  D-235) opens the Builder's chat straight away. Either opens it with "I'd like an app for " in its box (`askInChat`
-  with `keep`: a message already begun there stays, `startDraft`). When the apps or the tables can't be read, App Center says so ("The
+  D-235) opens the same chat straight away. Either opens it with "I'd like an app for " in its box (`askInChat`
+  with `keep`: a message already begun there stays, `startDraft`; `makingApps` for the Making apps chat). When the apps or the tables can't be read, App Center says so ("The
   apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home; an action there that fails
   reads the server's refusal or App Center's own sentence (`errorText`, screens.md).
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122).

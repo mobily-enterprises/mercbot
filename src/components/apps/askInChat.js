@@ -26,15 +26,17 @@ async function openWithLine(router, page, chat, line, keep = false) {
 
 /**
  * A view's Ask: the person's direct chat with the view's bot (made on first use), with a first line. When that chat
- * can't be read here, the shell opens it by the bot (?bot=) and says what went wrong there, without the line.
+ * can't be read here, the shell opens it by the bot (?bot=) and says what went wrong there, without the line. Create an
+ * app's, with `makingApps`, is the person's Making apps chat with the Builder instead (made on first use), as a Builder
+ * that is the home's main bot makes apps there alone (the owner, 19 Dec 2026).
  * @param {import("vue-router").Router} router
- * @param {{ chat: string, botId: string, line: string, keep?: boolean }} where `chat` is the home's chat page, from
- *   usePaths().page("/"); `keep`: a message already begun in that chat stays (Create an app's, D-235).
+ * @param {{ chat: string, botId: string, line: string, keep?: boolean, makingApps?: boolean }} where `chat` is the home's
+ *   chat page, from usePaths().page("/"); `keep`: a message already begun in that chat stays (Create an app's, D-235).
  */
-export async function askInChat(router, { chat, botId, line, keep = false }) {
+export async function askInChat(router, { chat, botId, line, keep = false, makingApps = false }) {
   let direct = null;
   try {
-    direct = (await chatsApi.direct(botId)).chat;
+    direct = (await (makingApps ? chatsApi.makingApps(botId) : chatsApi.direct(botId))).chat;
   } catch {
     await toChats(router, chat, { bot: String(botId) });
     return;

@@ -25,6 +25,7 @@ import { buildSignInCodeTools, signInLine, signInsWaiting } from "./signInCodes.
 import { buildWebTools } from "./webTools.js";
 import { createTurnAsks } from "./askCards.js";
 import { buildVaultTools } from "./vaultTools.js";
+import { buildMakingAppsTools } from "./makingApps.js";
 
 // A step that hangs mustn't hang the reply: after two minutes the bot stops waiting for it and carries on or reports.
 // The step itself may still finish (a page's click, a document made), so the bot is told to look before doing it again,
@@ -250,6 +251,9 @@ const NOTHING_NEW_INPUT = z.object({});
  * @param {string | null} [options.appSlug] in a person's own chat with an app's bot (D-147), that app's slug, whose
  *   functions its bot calls (app_call, D-164)
  * @param {string | null | undefined} options.builderId the home's Builder, whom a start_room brief is for when the card names it
+ * @param {((brief: string) => Promise<{ chatId: string, title: string }>) | null} [options.handOffApp] in a turn of a home's
+ *   main bot that is its Builder too, but in a Making apps chat or an app's chat (botTurns.js turnTools, 19 Dec 2026): an
+ *   app asked for goes to the person's Making apps chat (make_app_in_making_apps, makingApps.js)
  * @param {boolean} [options.routineRun]
  * @param {{ id: string, runId?: string | null, createdAt?: string, feeds?: object | null } | null} [options.routine] the
  *   routine this run is for, whose events-feed positions it reads and moves on (D-94)
@@ -291,6 +295,7 @@ export function buildTools({
   buildersRole = false,
   appSlug,
   builderId,
+  handOffApp,
   routineRun = false,
   routine = null,
   place: givenPlace,
@@ -777,6 +782,8 @@ export function buildTools({
     builderOnly: builderTools
   });
   Object.assign(tools, appTools);
+  // The main bot that is its Builder too hands an app to the person's Making apps chat, in its bot's layer (D-274).
+  const makingAppsTools = handOffApp ? buildMakingAppsTools({ handOffApp, before }) : {};
   // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then this kind of
   // chat's own, in one fixed order, those most kinds have first: the leader's (routines, the computer) and the command
   // line (the same words in every kind of chat), which a person's turn, a routine's run, an app's task and a goal round all
@@ -784,8 +791,9 @@ export function buildTools({
   // another bot asked for offers and refuses: PERSONS_OWN_TOOLS); then a request's own and a routine's own. A warm-up
   // sends all of a person's turn's, or a routine's run's (sharedStartTools): each turn shares it through the command
   // line. Then, from most shared to least (D-274): the bot's layer, the same for that bot in every home (the Builder's
-  // own tools); the app's, the same in every home with the app (app_call, an app's bot's in its chat inside the app, and
-  // the Builder's in every chat); last what only this home or bot has: the home's own (a connected app's) and the bot's
+  // own tools, in its role's sets; a main bot that is the Builder too's hand-off to Making apps, after the whole start);
+  // the app's, the same in every home with the app (app_call, an app's bot's in its chat inside the app, and the
+  // Builder's in every chat); last what only this home or bot has: the home's own (a connected app's) and the bot's
   // own (searching what it knows that's too long to keep in mind, D-107). So a request starts with everything other
   // homes' requests of its kind send, byte for byte, whatever its home has, and on whichever server builds it.
   Object.assign(
@@ -802,6 +810,7 @@ export function buildTools({
     asked.requestWork,
     routineRunTools,
     builderTools,
+    makingAppsTools,
     appCall ? { appCall } : {},
     homeTools,
     knowledgeTools
@@ -863,8 +872,8 @@ const SHARED_TURNS = Object.freeze({
 /**
  * The tools a turn of `work` sends first in every home, in their order, word for word as such a turn offers them
  * (botTurns.js turnTools): all of a request's start after the instructions, which a warm-up sends to keep a provider's
- * prompt cache warm. What only some bots have (app_call, the Builder's own) and what only a home or a bot has (a
- * connected app's, D-274; searching its knowledge, D-107) come after them. For
+ * prompt cache warm. What only some bots have (app_call, the Builder's own, make_app_in_making_apps) and what only a
+ * home or a bot has (a connected app's, D-274; searching its knowledge, D-107) come after them. For
  * "chat" work, a person's own turn in their private chat with the bot, which leads it; for "background" work, a routine's
  * run there. Built for no one, in no chat, with the bots' collaborators, since a tool's words may depend on what this
  * copy has (the apps it connects to, pictures, the command line); nothing of a home, a person or a chat is in them.

@@ -139,7 +139,8 @@ async function inAppRequest(text, furnish = async () => {}) {
   const opened = await person.request("POST", `${base}/apps/contacts/bot-chat`);
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
   await furnish(person, `${base}/bots/${opened.body.bot.id}`);
-  return { request: await replyRequest(person, `${base}/chats/${opened.body.chat.id}`, text, ""), home: person.home };
+  const request = await replyRequest(person, `${base}/chats/${opened.body.chat.id}`, text, "");
+  return { request, home: person.home, person, base, mainBot: String(opened.body.bot.id) };
 }
 
 /**
@@ -328,6 +329,8 @@ const startOf = (body, found) => {
 // and one of its actions switched off in Connect apps. Each home's request is asked in a hook of its own.
 describe("three homes, each with its own apps and bots", () => {
   let a, homeA, b, homeB, c;
+  // B's person, its route and its main bot, for the main bot's own turns there.
+  let homeBSeen;
   before(async () => {
     ({ request: a, home: homeA } = await inAppRequest("Who haven't I spoken to lately?", async (person, bot) => {
       const changed = await person.request("PATCH", bot, { json: { name: "Ada", additions: "Sign off as Ada." } });
@@ -335,7 +338,7 @@ describe("three homes, each with its own apps and bots", () => {
     }));
   });
   before(async () => {
-    ({ request: b, home: homeB } = await inAppRequest("Who haven't I spoken to lately?"));
+    ({ request: b, home: homeB, ...homeBSeen } = await inAppRequest("Who haven't I spoken to lately?"));
   });
   before(async () => {
     ({ request: c } = await firstReplyRequest("Please draft a short post about our spring opening.", async (person, base) => {
@@ -355,8 +358,10 @@ describe("three homes, each with its own apps and bots", () => {
     for (const [what, request] of [["A's in-app reply", a], ["B's in-app reply", b], ["C's Longhand reply", c]]) {
       assertBeginsWithWarmUp(warmUps.premium, request, what, warmUps[request.kind]);
     }
-    // 2 and 3. Then the bot's layer (the Builder's tools, then its note on its work and its template's text), then the app's
-    // (app_call, then the app's note): A and B are the same through the app's note, whatever else is A's own.
+    // 2 and 3. Then the bot's layer (a main bot that is the Builder too acts as the main bot inside an app, as everywhere
+    // but Making apps and an app's own chat, the owner, 19 Dec 2026: its one hand-off to Making apps, then its template's
+    // text), then the app's (app_call, then the app's note): A and B are the same through the app's note, whatever else is
+    // A's own.
     assert.equal(b.prompt_cache_key, a.prompt_cache_key, "the same key, whatever the home");
     const appNote = (label) => label.includes("Mercbot's note on this chat");
     const difference = firstDifference(a, b);
@@ -367,11 +372,16 @@ describe("three homes, each with its own apps and bots", () => {
     );
     const at = (label) => startOf(a, (part) => part.includes(label));
     const order = [
-      at("tool scriptWrite"), at("tool appCall"), at("Mercbot's note on your work as this home's Builder"),
-      at("Mercbot's note on your template"), at("Mercbot's note on this chat"), at("Mercbot's note on you (")
+      at("tool makeAppInMakingApps"), at("tool appCall"), at("Mercbot's note on your template"), at("Mercbot's note on this chat"),
+      at("Mercbot's note on you (")
     ];
     assert.ok(order.every((place) => place >= 0), `every layer is there: ${order}`);
     assert.deepEqual([...order].sort((one, two) => one - two), order, `the layers in order: ${order}`);
+    // The bot's layer's tools are the hand-off alone: none of the Builder's own, nor its note on its work as the Builder.
+    const warmUpTools = renderedParts(warmUps.premium).filter((part) => part.label.startsWith("tool ")).map((part) => part.label);
+    const after = (body) => renderedParts(body).filter((part) => part.label.startsWith("tool ") && !warmUpTools.includes(part.label)).map((part) => part.label);
+    assert.deepEqual([after(a), after(b)], [["tool makeAppInMakingApps", "tool appCall"], ["tool makeAppInMakingApps", "tool appCall"]]);
+    assert.equal(at("Mercbot's note on your work as this home's Builder"), -1, "inside an app it isn't told of its work as the Builder");
     // 4. Then the home's and the bot's own (its name and additions), then the chat.
     assert.match(difference.left, /^message \d+ \(user\): "Mercbot's note on you \(/u, "where A's own note says what's A's");
 
@@ -380,6 +390,33 @@ describe("three homes, each with its own apps and bots", () => {
     const homes = await knex("workspaces").whereIn("slug", [homeA, homeB]).pluck("id");
     const [{ count }] = await knex("usage_events").whereIn("workspace_id", homes).where({ kind: "premium", shared_start: true }).count();
     assert.deepEqual([a.kind, b.kind, Number(count)], ["premium", "premium", 2], "both homes' in-app replies recorded as sending the shared start");
+  });
+
+  // A new home's main bot is its Builder too (D-169), and acts as the main bot everywhere but each person's Making apps
+  // chat and an app's own chat (the owner, 19 Dec 2026): in B, in the person's chat with it, a room it leads and a
+  // routine's run there, it sends the warm-up's whole instructions and tools, and only then its one tool more, the
+  // hand-off to Making apps. (After the test above, which counts B's replies.)
+  test("a main bot that is the Builder too sends the warm-up's start in its own chat, a room it leads and a routine's run, then the hand-off to Making apps alone", async () => {
+    const { person, base, mainBot } = homeBSeen;
+    const [main] = await knex("bots").where({ id: mainBot, is_main: true }).pluck("id");
+    assert.equal(String(main), mainBot, "the Contacts app's bot is the home's main bot");
+    const builder = await person.request("GET", `${base}/apps/builder`);
+    done(builder, "the home's Builder");
+    assert.equal(String(builder.body.builder?.id), mainBot, `the main bot is the Builder: ${JSON.stringify(builder.body)}`);
+    const direct = await person.request("POST", `${base}/bots/${mainBot}/direct`);
+    done(direct, "the main bot's chat with the person");
+    const own = await replyRequest(person, `${base}/chats/${direct.body.chat.id}`, "Please draft a short post about our spring opening.");
+    const room = await person.request("POST", `${base}/chats`, { json: { kind: "public", title: "Spring opening", bots: [mainBot] } });
+    done(room, "a room with the main bot");
+    const inRoom = await replyRequest(person, `${base}/chats/${room.body.chat?.id ?? room.body.id}`, "Please draft a short post about our spring opening.");
+    const email = (await knex("users").join("workspaces", "workspaces.owner_user_id", "users.id").where("workspaces.slug", homeB).first("users.email")).email;
+    const routine = await routineRunRequest({ email, chatId: String(direct.body.chat.id), botId: mainBot });
+    const warmUps = await warmUpRequests();
+    const toolsOf = (body) => renderedParts(body).filter((part) => part.label.startsWith("tool ")).map((part) => part.label);
+    for (const [what, request, warmUp] of [["its own chat", own, warmUps.premium], ["a room it leads", inRoom, warmUps.premium], ["a routine's run", routine, warmUps.economy]]) {
+      assertBeginsWithWarmUp(warmUp, request, `the main bot's reply in ${what}`);
+      assert.deepEqual(toolsOf(request).slice(toolsOf(warmUp).length), ["tool makeAppInMakingApps"], `in ${what}, after the warm-up's tools, the hand-off alone`);
+    }
   });
 });
 
@@ -411,9 +448,9 @@ test("two homes' rooms led by Longhand send the warm-up's instructions and every
  * second person who joined; a public room "Cost test room" with both people and Longhand; the person's private chat
  * with Longhand.
  */
-async function homeA() {
-  const email = `home-a-${randomUUID()}@example.test`;
-  const person = { ...await signUpPerson(app, { email }), email };
+async function homeA(signedUp = null) {
+  const person = signedUp ? { ...signedUp, home: await anotherHome(signedUp) } : await newPerson("home-a");
+  const { email } = person;
   const base = `/api/w/${person.home}`;
   const [homeId] = await knex("workspaces").where({ slug: person.home }).pluck("id");
   const owner = await knex("users").where({ email }).first();
@@ -447,6 +484,26 @@ async function homeA() {
   const direct = await person.request("POST", `${base}/bots/${longhand}/direct`);
   done(direct, "Longhand's private chat");
   return { person, base, homeId, owner, longhand, planner, chatId: String(direct.body.chat.id) };
+}
+
+/** A new person, signed up with a home of their own. */
+async function newPerson(prefix) {
+  const email = `${prefix}-${randomUUID()}@example.test`;
+  return { ...await signUpPerson(app, { email }), email };
+}
+
+/**
+ * A second home of a person's own, made as their first was: the auth routes allow ten sign-ups a minute from one
+ * address, which this file's homes would pass, so a home that needs no new person is the same person's.
+ */
+async function anotherHome(person) {
+  const slug = `home-${randomUUID().slice(0, 8)}`;
+  const made = await person.request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: `${slug}'s home`, slug } } },
+    headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" }
+  });
+  assert.ok([200, 201].includes(made.status), `another home: ${made.status} ${JSON.stringify(made.body)}`);
+  return made.body.data.attributes.slug;
 }
 
 /** That a route answered 200, saying what it was for. */
@@ -508,12 +565,16 @@ function assertHighEffort(request, what) {
   assert.ok(opening.startsWith("<｜System｜>Reasoning Effort: 75 "), `${what} thinks at "high": ${JSON.stringify(opening.slice(0, 60))}`);
 }
 
-// Each adds to home A what one of Staging's rehearsals had besides, after the one before.
+/** Longhand chosen as home A's Builder, a Builder of its own. */
+const longhandBuilds = async ({ person, base, longhand }) => {
+  done(await person.request("PUT", `${base}/apps/builder`, { json: { botId: longhand } }), "choosing Longhand as the Builder");
+};
+
+// Each adds to home A what one of Staging's rehearsals had besides, after the one before. Longhand chosen as the Builder
+// comes last (its own test below), as its turns then have the Builder's sets, which no warm-up warms (the owner, 19 Dec
+// 2026): the connected accounts' rehearsals check Longhand as every home's bot.
 const HOME_A_VARIANTS = Object.freeze([
   ["as Staging had it", async () => {}],
-  ["with Longhand its Builder", async ({ person, base, longhand }) => {
-    done(await person.request("PUT", `${base}/apps/builder`, { json: { botId: longhand } }), "choosing Longhand as the Builder");
-  }],
   ["with a Google account connected, one of its actions off", async ({ person, base, homeId, owner }) => {
     for (const plugin of ["gmail", "google-calendar"]) {
       await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: owner.id, plugin_id: plugin, name: "", status: "connected", label: person.email });
@@ -553,6 +614,48 @@ describe("Staging's home A, through each of its rehearsals", () => {
       }
     });
   }
+
+  // A Builder of its own has one fixed set for each kind of turn (D-42, the owner, 19 Dec 2026): making apps in its own
+  // chat, the building set; its other turns (hearing back from a request here), its role's set. Neither is the warm-up's
+  // start, which no Builder's turn sends now: each is a start of its own, the same, byte for byte, from turn to turn and
+  // in every home whose Builder is a bot of its own, under one key. Every other bot's turn keeps the warm-up's.
+  test("with Longhand its Builder: Planner's request sends the warm-up's start through the shared tools, and each of Longhand's turns its own set's start, the same turn to turn and home to home", async () => {
+    await longhandBuilds(a);
+    const first = await homeARequests(a);
+    const again = await homeARequests(a);
+    const other = await homeA(a.person);
+    await longhandBuilds(other);
+    const elsewhere = await homeARequests(other);
+    const warmUps = await warmUpRequests();
+    for (const [what, requests] of [["A's first", first], ["A's next", again], ["another home's", elsewhere]]) {
+      assertSharesWarmUpThrough(warmUps.premium, requests.planner, `${what} Planner's request`, everyTurnsToolsEnd(warmUps.premium), warmUps[requests.planner.kind]);
+      for (const [turn, request] of [["Longhand reply", requests.longhand], ["Planner's request", requests.planner], ["Longhand hearing back", requests.answering]]) {
+        assertHighEffort(request, `with Longhand its Builder: ${what} ${turn}`);
+      }
+    }
+    // Longhand's own chat is where it makes apps, with the building tools alone (none of the home's accounts), and it
+    // hears back with its role's tools: both leave the warm-up's start among its tools.
+    for (const [turn, request] of [["Longhand reply", first.longhand], ["Longhand hearing back", first.answering]]) {
+      assert.ok(firstDifference(warmUps.premium, request).shared < toolsEnd(warmUps.premium), `${turn} has a set of its own, not the warm-up's`);
+    }
+    assert.ok(!first.longhand.tools.some((tool) => tool.function.name === "showDraft"), "making apps, no mail");
+    // Each set's start (Mercbot's instructions and its tools, everything before the messages) is the same turn to turn and
+    // home to home, under one key.
+    for (const turn of ["longhand", "answering"]) {
+      for (const [what, request] of [["A's next", again[turn]], ["another home's", elsewhere[turn]]]) {
+        const difference = firstDifference(first[turn], request);
+        assert.ok(
+          difference.shared >= toolsEnd(first[turn]) && toolsEnd(request) === toolsEnd(first[turn]),
+          `${what} ${turn} first differs from A's first at character ${difference.shared}, before its tools end at ` +
+            `${toolsEnd(first[turn])}, in ${difference.left} and ${difference.right}: ${JSON.stringify(difference.sharedText.slice(-120))}`
+        );
+        assert.ok(request.prompt_cache_key, `${what} ${turn} carries the key its provider routes its start by`);
+        assert.equal(request.prompt_cache_key, first[turn].prompt_cache_key, `${what} ${turn}: the same key`);
+      }
+    }
+    // The two sets differ (making apps has no computer), each its own start.
+    assert.ok(firstDifference(first.longhand, first.answering).shared < toolsEnd(first.longhand), "the building set and the role set are two starts");
+  });
 });
 
 test("Staging's home A as 792ac183 made it: Longhand's first reply in its private chat sends the warm-up's whole start, under its key", async () => {

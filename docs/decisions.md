@@ -1310,7 +1310,8 @@ DeepInfra too, since people expect to wait. Flex runs every routine.
   bot with `message_bot` (`botTools.js` `buildersRole`, `botTurns.js` `buildersRoleLine`). Each is at most 128 tools at
   its most (`turnToolCount.test.js`). Those other turns no longer send the warm-up's shared start, and share their own
   across every home's Builder of its own. A home whose Builder is its main bot keeps every tool, up to 147, pending the
-  owner's decision.*
+  owner's decision.* *Decided by D-313 (2026-12-19): that bot makes apps in each person's Making apps chat, as `build`,
+  and is the main bot everywhere else.*
 
 ## D-60 — Background follow-ups read less, and the Builder's views start home-wide (2026-11-06)
 
@@ -6655,7 +6656,8 @@ nothing; none installed; on an iPhone the Home Screen guide, and none opened fro
 
 *Amended by D-202 (2026-12-02): an app opens on its own screen with its icon in a bar of open apps, and App Center's
 tabs are My apps, Get apps and My data among others. Amended by D-207 (2026-12-02): App Center is BotApp Center, its
-tabs My BotApps and Get BotApps.*
+tabs My BotApps and Get BotApps. Amended by D-313 (2026-12-19): when the Builder is the home's main bot, Talk to opens
+the person's Making apps chat with it.*
 
 Amends D-123 and D-151. The owner, on a phone: from the drawer to Apps, then an app, its X went past Apps to the chat:
 "The user is confused as he expected to go to 'Apps'". Apps "must be WAY more visible, it's a CENTRAL part of
@@ -9943,6 +9945,9 @@ screens, words, defaults and order is built, and the rest is kept, with why.
   before it), and the templates' own tests.
 
 ## D-235 — BotApp Center always has a way to start an app, which opens the Builder's chat ready to finish (2026-12-03)
+
+*Amended by D-313 (2026-12-19): when the Builder is the home's main bot, both open the person's Making apps chat with
+it, not their direct chat with it.*
 
 Amends D-158. The User experience pass: once the "Create an app" tile's dialog was read on a device the tile went, and
 every home has apps, so a returning person found no way in BotApp Center to start one; and Talk to <Builder> opened an
@@ -13601,3 +13606,45 @@ Decided:
 Proved by `tests/server/failureReference.test.js`, `tests/server/productionStart.integration.test.js` (the whole
 server in production), `tests/server/failureRecorder.test.js`, `tests/server/browserFailures.test.js`,
 `tests/client/browserFailures.vitest.js` and `tests/client/serverWords.vitest.js`, each seen failing first.
+
+## D-313 — A main bot that is the Builder makes apps in each person's Making apps chat (the owner, 2026-12-19)
+
+Decides what D-59's amendment of the same day left pending. A home's Builder is its main bot until an owner or admin
+picks another (`appBuilder.js`), so in most homes one bot is both. That bot kept every tool in every turn, up to 147,
+past the model's 128 (D-42), and was framed as the Builder everywhere: asked "What could you help our family with?" it
+answered "I'm the home's Builder, so my patch is the apps…" and listed only app ideas. The owner: "Give each kind of
+turn its own fixed tool set … every set is 128 or fewer … in the main chat, the bot acts as the main bot", and, of the
+options, "A separate private 'Making apps' chat with the same bot: 'Create an app' opens it, it has the building tools,
+and the main chat hands app requests there with a link … Once an app exists, its own Builder chat carries on as now."
+
+Decided:
+- **Making apps.** Each person has at most one Making apps chat with the bot: Private, titled "Making apps", the person
+  and the bot its members, made on first use (`conversations.making_apps_bot_id`, its person its maker, one per person
+  and bot by `ux_conversations_making_apps`; `records/chatRepository.js` `makingApps`). It shows in the person's chat
+  list as a private room does. A person's own turn there, or a round of their goal, runs exactly as a Builder of its
+  own's turn in its own chat (`build`, D-59): the building tools alone, 86 at most (`botTurns.js` `buildsApps`). Its state
+  note sends mail, calendars, contacts, Drive, GitHub, connected apps, the Vault, the web, sign-ins and coding to the
+  person's main chat with it or a room, never to itself (`buildingLine`).
+- **Everywhere else it is the main bot.** In the person's one-to-one chat with it, rooms, the welcome, routines,
+  requests from other bots and app tasks, it has the main bot's set, as any other bot's (at most 123, no Builder's own
+  tools and no note on its work as the Builder), plus one tool, `make_app_in_making_apps` (`makingApps.js`): the brief
+  it writes goes into the person's Making apps chat as its message, made then if need be, and it answers it there by
+  itself, building (`botTalk.js` `briefAnswerer`, its own brief said in the turn's prompt); a line above its reply,
+  "Started it in Making apps", has an **Open** for that chat. A request from another bot goes the same way, for the
+  person the request is for. Its state note says first that it's the home's main bot, helping with everything, and its
+  Builder too, making apps only in Making apps (`builderLine`), so it answers for all it does.
+- **An app's chat carries on as now:** there it has a Builder's role set (its role's tools and the chat's computer where
+  it leads, at most 98), as a Builder of its own has in an app's chat, and its state note sends account jobs to its main
+  chat (`buildersRoleLine`).
+- **Create an app** (D-158, D-235) opens the person's Making apps chat with the Builder when it's the main bot
+  (`POST …/bots/:botId/making-apps`, `chatsApi.makingApps`; BotApp Center reads `builder.main`), and their direct chat
+  with a Builder of its own, as before.
+- A Builder of its own is unchanged: its own chat is for making apps, and its other turns have its role's set.
+- Each kind of turn's tool list is the same word for word from turn to turn and home to home, and at most 128.
+
+Proved by `tests/server/turnToolCount.test.js` (each kind's count for a main bot that is the Builder, and its tools the
+same from turn to turn), `tests/server/builderOwnChatTools.test.js`, `tests/server/botTurnsStateLines.test.js`,
+`tests/server/makingAppsHandOff.integration.test.js` (a request in the main chat: the Making apps chat made, the brief
+posted, the build turn there with the building tools), `tests/client/appsCreateEntry.vitest.js`,
+`tests/client/askInChatMakingApps.vitest.js` and `tests/client/timelineChatLinks.vitest.js`, each seen failing first;
+and `builder.main` by `tests/server/appChats.integration.test.js` and `tests/server/appsMemberRoutes.test.js`.

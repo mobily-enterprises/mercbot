@@ -15,12 +15,23 @@ import { toneLine, turnTone } from "@local/homes/tones";
 
 /**
  * The state note's line naming the home's Builder (D-122): the bot itself, or another bot by name. A home always has one
- * (D-169): its main bot, until an owner or admin chooses another.
+ * (D-169): its main bot, until an owner or admin chooses another. A main bot that is the Builder too (`mainBuilder`, the
+ * owner, 19 Dec 2026) is told it's the main bot first: making apps (`building`: a Making apps chat or an app's chat), that
+ * it's the Builder too; in every other turn, that it helps with everything, and makes apps only in each person's Making
+ * apps chat, where an app asked for here goes (make_app_in_making_apps), so it answers for all it does, never apps alone.
  * @param {{ id: string, name: string }} builder
  * @param {{ id: string }} seat
+ * @param {{ mainBuilder?: boolean, building?: boolean }} [role]
  */
-function builderLine(builder, seat) {
-  return String(builder.id) === String(seat.id) ? "- You are this home's Builder." : `- This home's Builder: ${builder.name}.`;
+function builderLine(builder, seat, { mainBuilder = false, building = false } = {}) {
+  if (String(builder.id) !== String(seat.id)) return `- This home's Builder: ${builder.name}.`;
+  if (!mainBuilder) return "- You are this home's Builder.";
+  if (building) return "- You are this home's main bot, and its Builder too: here you make the home's apps.";
+  return "- You are this home's main bot: you help the people here with everything they ask of you, and you're its Builder too. " +
+    "You make apps only in each person's Making apps chat with you, never here: when someone asks for an app, a database, a " +
+    "tracker or screens of their own, call make_app_in_making_apps with a brief written from this conversation (what it's " +
+    "for, what to keep, who uses it), then say in one line that you've started it in Making apps, where they carry on " +
+    "with you. Never start a room for it.";
 }
 
 /**
@@ -141,45 +152,63 @@ function shownEarlier(seen, chat, history, summarisedUpTo) {
 const leadsIn = (seat, leader) => Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id);
 
 /**
- * Whether a turn is the Builder making apps in its own one-to-one chat (D-59, amended 7 Dec 2026), which runs as
- * "build": a person's own turn there (`personsTurn`), the welcome over. Its other turns (a room, an app's chat, a request,
- * a button's hand-off, the welcome chat, a routine's run) are any bot's, on the chat route. Making apps, a Builder that
- * isn't the home's main bot has the tools of that role alone (turnTools' buildsAlone, buildTools' buildsApps,
- * buildingLine), and its other turns its role's and the chat's computer where it leads (buildersRole): fewer tools cost
- * less a turn, are chosen better, and keep it within the model's 128 (D-42).
+ * Whether a turn is the Builder making apps (D-59, amended 7 Dec 2026), which runs as "build": a person's own turn or a
+ * round of their goal, the welcome over, in its chat for making apps: a Builder of its own's one-to-one chat, and a main
+ * bot that is the Builder too (`mainBuilder`) a person's Making apps chat with it (the owner, 19 Dec 2026), its one-to-one
+ * chat being the person's main chat with it. Its other turns (a room, an app's chat, a request, a button's hand-off, the
+ * welcome chat, a routine's run) are any bot's, on the chat route. Making apps, the Builder has the tools of that role
+ * alone (buildTools' buildsApps, buildingLine); in its other turns a Builder of its own has its role's and the chat's
+ * computer where it leads (buildersRole), as a main bot that is the Builder too has in an app's chat, and that main bot
+ * the main bot's everywhere else, with the hand-off to Making apps: fewer tools cost less a turn, are chosen better, and
+ * keep it within the model's 128 (D-42).
  */
-function buildsApps(seat, { isBuilder, personsTurn, routineRun }) {
-  return Boolean(isBuilder && personsTurn && !routineRun && !seat.chat?.onboarding_step &&
-    String(seat.chat?.direct_bot_id ?? "") === String(seat.id));
+function buildsApps(seat, { isBuilder, mainBuilder, personsTurn, routineRun }) {
+  const own = mainBuilder ? seat.chat?.making_apps_bot_id : seat.chat?.direct_bot_id;
+  return Boolean(isBuilder && personsTurn && !routineRun && !seat.chat?.onboarding_step && String(own ?? "") === String(seat.id));
 }
 
+/** Whether the turn's bot is the home's main bot (`homeBots`, homeBotJobs' `main`). */
+const mainBotIs = (homeBots, seat) => homeBots.some((bot) => bot.main && String(bot.id) === String(seat.id));
+
+/** What the Builder making apps has only the tools for (buildingLine). */
+const MAKING_ONLY = "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
+  "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
+  "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. ";
+
+/** Where a main bot that is the Builder too sends such a job: its main chat with the person, never itself (message_bot). */
+const YOUR_MAIN_CHAT = "For those, tell the person to ask you in your main chat with them or in a room with you, where you have " +
+  "them; never pass a job to yourself with message_bot.";
+
 /**
- * The state note's line for the Builder making apps in its own chat (turnTools' buildsAlone: a Builder that isn't the
- * home's main bot), which has the tools of that role alone: what it doesn't do there, and where each such job goes. A
- * bot asked with message_bot works from outside this chat (O22), with the home's accounts but no computer, and refuses
- * sign-ins, coding and showing a Vault item in work another bot asked for (PERSONS_OWN_TOOLS, vaultTools.js): so a job
- * with an account goes to the home's main bot (`homeBots`, homeBotJobs), and the rest to the main bot in the person's
- * own chat with it or a room.
+ * The state note's line for the Builder making apps (buildsApps), which has the tools of that role alone: what it doesn't
+ * do there, and where each such job goes. A bot asked with message_bot works from outside this chat (O22), with the
+ * home's accounts but no computer, and refuses sign-ins, coding and showing a Vault item in work another bot asked for
+ * (PERSONS_OWN_TOOLS, vaultTools.js): so a Builder of its own passes a job with an account to the home's main bot
+ * (`homeBots`, homeBotJobs), and sends the rest to the main bot in the person's own chat with it or a room. A main bot
+ * that is the Builder too (19 Dec 2026) has those tools in its main chat with the person, where it sends them all.
  */
 function buildingLine(homeBots, seat) {
+  if (mainBotIs(homeBots, seat)) return `${MAKING_ONLY}${YOUR_MAIN_CHAT}`;
   const main = homeBots.find((bot) => bot.main && String(bot.id) !== String(seat.id));
   const name = main?.name || "the home's main bot";
-  return "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
-    "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
-    "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. Pass a job with mail, " +
-    `calendars, contacts, Drive, GitHub or connected apps to ${name}, the home's main bot, with message_bot, giving every ` +
+  return `${MAKING_ONLY}Pass a job with mail, calendars, contacts, Drive, GitHub or connected apps to ${name}, the home's main bot, with message_bot, giving every ` +
     `detail it needs, and say so in one line: ${name} answers in this chat, and a mail it drafts or a change it makes ` +
     `waits on a card for the person. ${name} can't open web pages, sign in, code or show a Vault item from here, so for ` +
     `those tell the person to ask ${name} in their own chat with it or in a room with it.`;
 }
 
 /**
- * The state note's line for a Builder that isn't the home's main bot in its other turns (turnTools' buildersRole: a room,
- * an app's chat, its welcome, a request, a routine's run, an app's task), which have its role's tools and, where it leads
- * the chat, the chat's computer, but none of the home's accounts or the Vault: what it lacks, and where each such job goes,
- * as buildingLine says. The main bot, asked with message_bot, refuses showing a Vault item in work another bot asked for.
+ * The state note's line for a Builder in its role's other turns (turnTools' buildersRole: a Builder of its own's room,
+ * app's chat, welcome, request, routine's run or app's task; a main bot that is the Builder too's app's chat), which have
+ * its role's tools and, where it leads the chat, the chat's computer, but none of the home's accounts or the Vault: what
+ * it lacks, and where each such job goes, as buildingLine says. The main bot, asked with message_bot, refuses showing a
+ * Vault item in work another bot asked for.
  */
 function buildersRoleLine(homeBots, seat) {
+  if (mainBotIs(homeBots, seat)) {
+    return "- What you do: you make the home's apps here, so you have no tools for mail, calendars, contacts, Drive, GitHub, " +
+      `the Vault or connected apps, whatever else your instructions say of them. ${YOUR_MAIN_CHAT}`;
+  }
   const main = homeBots.find((bot) => bot.main && String(bot.id) !== String(seat.id));
   const name = main?.name || "the home's main bot";
   return "- What you do: you make the home's apps, so you have no tools for mail, calendars, contacts, Drive, GitHub, " +
@@ -228,6 +257,8 @@ function elsewhereLine(leader, seat) {
  * @param {import("./types.js").BotRequests} dependencies.requests
  * @param {ReturnType<typeof import("./botCards.js").createBotCards>} dependencies.cards
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which the state note says (D-276)
+ * @param {{ handOff: (seat: object, brief: string) => Promise<{ chatId: string, title: string }> }} dependencies.makingApps
+ *   each person's Making apps chat (makingApps.js), where a main bot that is the Builder too hands an app asked for
  */
 export function createBotTurns({
   records,
@@ -248,7 +279,8 @@ export function createBotTurns({
   apps,
   requests,
   cards,
-  tones
+  tones,
+  makingApps
 }) {
   /**
    * Passwords and secrets' values from the home's vault, blanked out of a reply (D-263): a bot may read one on a page,
@@ -507,7 +539,9 @@ export function createBotTurns({
       }.`,
       // An archived bot (D-108) isn't among them: it takes no requests.
       ...homeBotsLines(homeBots, seat),
-      ...(homeBuilder ? [builderLine(homeBuilder, seat)] : []),
+      ...(homeBuilder
+        ? [builderLine(homeBuilder, seat, { mainBuilder: mainBotIs(homeBots, seat), building: builds || buildersRole })]
+        : []),
       `- The home's connected accounts, which you use for the person you're working for: ${accounts}`,
       ...(layered ? [`- ${layered}`] : []),
       ...(turnedOff.length
@@ -593,8 +627,9 @@ export function createBotTurns({
    * leader is found among them, by the chat the seat holds, with no read of its own. It answers `chatsShown`, the turn's
    * one record of the other chats it is shown (D-305), for its state note (currentState's `seen`): the notes and "since
    * then" add to it there, recall and read_chat here, and remember keeps it on the note it makes. It answers `builds`, a
-   * turn that runs as "build" (buildsApps), for the reply's route, whereas `run.buildsApps` says whether its tools are
-   * the Builder's role's alone.
+   * turn that runs as "build" (buildsApps) with the building tools alone, for the reply's route, and `isBuilder`, whether
+   * the turn is in the Builder's role (its own tools, and Mercbot's note on its work as the Builder, botAgent.js
+   * botNotes): never a main bot that is the Builder too acting as the main bot (the owner, 19 Dec 2026).
    */
   async function turnTools(
     seat,
@@ -638,15 +673,17 @@ export function createBotTurns({
       present ? leaderIn(present.bots, seat.chat.lead_chat_bot_id) : records.directory.leaderOf(seat.chat_id, call),
       tells ? roomsMemory.homeName(seat.workspace_id, call) : ""
     ]);
-    const isBuilder = builder?.id === String(seat.id);
-    const builds = buildsApps(seat, { isBuilder, personsTurn, routineRun });
-    // The Builder is the home's main bot until an owner or admin picks another (appBuilder.js): then its own chat is the
-    // person's own chat with their main bot, used for everything, so it keeps every tool (pending the owner's decision,
-    // 19 Dec 2026). A Builder of its own has its role's tools in every turn (D-42), one set for each kind: making apps in
-    // its own chat (buildsAlone), and every other turn (buildersRole), where it leads with the chat's computer.
-    const mainBot = isBuilder ? await records.directory.liveMainBot(call) : null;
-    const buildersRole = Boolean(mainBot) && mainBot.id !== String(seat.id);
-    const buildsAlone = builds && buildersRole;
+    // The Builder is the home's main bot until an owner or admin picks another (appBuilder.js). Each kind of turn has one
+    // fixed set (D-42, the owner, 19 Dec 2026): making apps (buildsApps), the Builder's role alone; a Builder of its own's
+    // other turns (buildersRole), its role's and the chat's computer where it leads; a main bot that is the Builder too,
+    // that role set in an app's chat, and everywhere else the main bot's, with the hand-off to Making apps (handOffApp).
+    const mainBot = builder?.id === String(seat.id) ? await records.directory.liveMainBot(call) : null;
+    const mainBuilder = Boolean(mainBot) && mainBot.id === String(seat.id);
+    const actsAsMain = mainBuilder && !seat.chat?.app_id && !buildsApps(seat, { isBuilder: true, mainBuilder, personsTurn, routineRun });
+    // Building tools, and Mercbot's note on its work as the Builder (botAgent.js botNotes), in the Builder's role alone.
+    const isBuilder = builder?.id === String(seat.id) && !actsAsMain;
+    const builds = buildsApps(seat, { isBuilder, mainBuilder, personsTurn, routineRun });
+    const buildersRole = isBuilder && !builds;
     const run = buildTools({
       call,
       records,
@@ -666,10 +703,11 @@ export function createBotTurns({
       apps,
       appsVia,
       isBuilder,
-      buildsApps: buildsAlone,
+      buildsApps: builds,
       buildersRole,
       appSlug: app?.slug ?? null,
       builderId: builder?.id ?? null,
+      handOffApp: actsAsMain ? (brief) => makingApps.handOff(seat, brief) : null,
       integrations,
       place: place || filePlace(seat),
       toolSwitches,

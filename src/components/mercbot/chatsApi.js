@@ -86,6 +86,8 @@ export const chatsApi = {
   handOverNote: (chatId) => post(chat(chatId, "/hand-over-note")),
   // A bot's [Message]: the person's direct chat with it, made on first use: { chat }.
   direct: (botId) => post(`/bots/${encodeURIComponent(botId)}/direct`),
+  // Create an app when the home's Builder is its main bot: the person's Making apps chat with it, made on first use: { chat }.
+  makingApps: (botId) => post(`/bots/${encodeURIComponent(botId)}/making-apps`),
   // A person's [Message] and their row in People: the private chat of just the two of them, made on first use: { chat }.
   personDirect: (userId) => post(`/people/${encodeURIComponent(userId)}/direct`),
   // The people the person blocked in the home (D-227): their list, and blocking or unblocking one, each answering it.

@@ -18,6 +18,7 @@ import { createWorkPause } from "./workPause.js";
 import { createJoiningIn } from "./joiningIn.js";
 import { createDiscussions } from "./discussions.js";
 import { createWorkStops } from "./workStops.js";
+import { createMakingApps } from "./makingApps.js";
 
 /**
  * The final-reply check (jskit's unsupportedClaims), within the reply's turn and chat, recorded as what it is (D-73).
@@ -193,6 +194,15 @@ export function createChatTurns({
     answerBrief: (chatId, brief, options) => replies.answerBrief(chatId, brief, options),
     apps
   });
+  // Each person's Making apps chat (the owner, 19 Dec 2026), where a home's main bot that is its Builder too makes apps:
+  // Create an app opens it, and that bot hands an app asked for elsewhere there, to answer its own brief (late-bound, a
+  // cycle: the replies below read the turns).
+  const makingApps = createMakingApps({
+    records,
+    notices,
+    systemContext,
+    answerBrief: (chatId, brief, options) => replies.answerBrief(chatId, brief, options)
+  });
   const turns = createBotTurns({
     records,
     knowledge,
@@ -212,7 +222,8 @@ export function createChatTurns({
     apps,
     requests,
     cards,
-    tones
+    tones,
+    makingApps
   });
   // The person's Stop on their bot's work in a chat (D-172): its replies, goal rounds, routines and Apps tasks there.
   const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null, say: seats.say, goals });
@@ -309,6 +320,8 @@ export function createChatTurns({
     skillsFor: chat.skillsFor,
     answerOnce: chat.answerOnce,
     cancelRequest: cards.cancelRequest,
+    // Create an app's chat when the home's Builder is its main bot (the owner, 19 Dec 2026).
+    makingApps: makingApps.open,
     // The background loops' (botLoops.js).
     compaction: chatHistory.compaction,
     requests,

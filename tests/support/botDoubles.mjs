@@ -220,6 +220,8 @@ const TURN = {
   roomsMemoryTools: () => () => ({}),
   commonKnowledgeTools: () => () => ({}),
   handOff: () => async () => ({ error: "There's no other bot to ask in this test." }),
+  // Each person's Making apps chat (makingApps.js): none in a tools test.
+  makingApps: () => ({ handOff: missing("Making apps chat"), open: missing("Making apps chat") }),
   requestTools: () => ({ ask: async () => ({ error: "There's no other bot to ask in this test." }), answer: null, askBack: null, answerBot: null }),
   settleDraft: () => missing("draft"),
   post: () => async () => {},

@@ -178,6 +178,9 @@ function toggleCommand(id) {
 
 const emit = defineEmits(["take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "choose", "answer", "focus-composer", "connect", "react", "reply", "copy", "copy-image", "retry", "open-skill", "cancel-request", "open-page", "open-direct", "open-chat", "stop-work", "open-computer"]);
 
+// A line naming another chat of the person's (the Making apps chat an app went to, 19 Dec 2026): its Open opens it.
+const openLinkedChat = (message) => emit("open-chat", String(message.body.chatId));
+
 // Right-click menus: on a message, Reply, Copy and Copy reference, with a bot's or another person's adding a row of
 // reactions (D-114); on a picture, copy or save it. Selected words and links keep the browser's own menu, so a part of a
 // message can still be copied. `message` is the message the reactions are for.
@@ -503,6 +506,7 @@ const fileDate = (iso) => {
         <v-icon v-if="message.body.icon === 'routine'" icon="$schedule" size="12" class="mb-timeline__event-icon mb-timeline__event-icon--inline" />
         <v-icon v-else-if="message.body.icon === 'voice'" icon="$graphicEq" size="12" class="mb-timeline__event-icon mb-timeline__event-icon--inline" />
         {{ message.body.name }}
+        <button v-if="message.body.chatId" type="button" class="mb-timeline__event-link mb-timeline__event-open" :aria-label="`Open ${message.body.name}`" @click="openLinkedChat(message)">Open</button>
       </p>
 
       <div v-else-if="message.kind === 'event' && commandsOf(message)" class="mb-timeline__centred mb-command">

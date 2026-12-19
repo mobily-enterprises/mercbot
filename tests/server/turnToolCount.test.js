@@ -49,14 +49,19 @@ const BUILDERS = {
 };
 // The Builder's own chat, a person's turn or a goal round there (D-59's "build", botTurns.js buildsApps).
 const BUILDS = ["a person's turn in their own chat with it, which it leads", "a round of a person's goal in their own chat with it"];
+// A Builder that is the home's main bot (the owner, 19 Dec 2026): its kinds are a Builder's, and a person's turn or a goal
+// round in their Making apps chat with it (chats.making_apps_bot_id), which it leads.
+const MAKING_APPS = ["a person's turn in their Making apps chat with it", "a round of a person's goal in their Making apps chat with it"];
+const APP_CHAT = "a person's turn in an app's chat with it, which it leads";
+const MAIN_BUILDERS = { ...BUILDERS, ...Object.fromEntries(MAKING_APPS.map((kind) => [kind, { chat: { kind: "private" }, leadsChat: true, ...PERSON }])) };
 
 /** What one kind of turn offers, of the home's Builder when `isBuilder`, else of another bot: each tool as buildTools makes it. */
-function turnOf({ chat, remembers = false, tells = false, notes = false, seated = true, ...turn }, isBuilder, { home = "11", person = "12", knowledgeTools = KNOWLEDGE } = {}) {
+function turnOf({ chat, remembers = false, tells = false, notes = false, seated = true, isBuilder: as, ...turn }, isBuilder, { home = "11", person = "12", knowledgeTools = KNOWLEDGE } = {}) {
   const seat = { id: "13", workspace_id: home, user_id: person, name: "Bot", chat_id: "14", chat_bot_id: seated ? "15" : null, chat: { id: "14", ...chat } };
   const { tools } = buildTools(turnDoubles({
     ...turn,
     seat,
-    isBuilder,
+    isBuilder: as ?? isBuilder,
     toolSwitches: EVERY_APP,
     integrations: { connectors: { apps: () => [CONNECTOR_APP] } },
     knowledgeTools,
@@ -76,6 +81,19 @@ const toolsIn = (turn, isBuilder) => Object.values(turnOf(turn, isBuilder)).map(
  * (buildersRole).
  */
 const builderTurn = (kind) => ({ ...BUILDERS[kind], ...(BUILDS.includes(kind) ? { buildsApps: true } : { buildersRole: true }) });
+
+/**
+ * What a Builder that is the home's main bot offers in a turn of `kind` (botTurns.js turnTools): in a person's Making apps
+ * chat, the building set a Builder of its own has in its own chat (buildsApps); in an app's chat, the role set a Builder of
+ * its own has in its other turns (buildersRole); in every other turn, the main bot's set, as any other bot's, and the
+ * hand-off to the person's Making apps chat (handOffApp), without the Builder's own tools.
+ */
+const mainBuilderTurn = (kind) => ({
+  ...MAIN_BUILDERS[kind],
+  ...(MAKING_APPS.includes(kind)
+    ? { buildsApps: true }
+    : kind === APP_CHAT ? { buildersRole: true } : { isBuilder: false, handOffApp: async () => ({ chatId: "16", title: "Making apps" }) })
+});
 
 /** Each kind's count, by kind. */
 const countsOf = (kinds, isBuilder, turnFor = (kind) => kinds[kind]) =>
@@ -200,30 +218,54 @@ test("the Builder's other turns differ only by leading the chat and by the tools
 test("each kind of turn's tools are the same, word for word, from one turn to the next and from home to home", () => {
   const changed = [];
   const printsOf = (turn, isBuilder, whose = {}) => toolPrints(turnOf(turn, isBuilder, { ...whose, knowledgeTools: {} }));
-  for (const [kinds, isBuilder, turnFor] of [[OTHER_BOTS, false, (kind) => OTHER_BOTS[kind]], [BUILDERS, true, builderTurn]]) {
+  const sets = [[OTHER_BOTS, false, (kind) => OTHER_BOTS[kind], "other bot"], [BUILDERS, true, builderTurn, "Builder"], [MAIN_BUILDERS, true, mainBuilderTurn, "main bot and Builder"]];
+  for (const [kinds, isBuilder, turnFor, whose] of sets) {
     for (const kind of Object.keys(kinds)) {
       const prints = [printsOf(turnFor(kind), isBuilder), printsOf(turnFor(kind), isBuilder), printsOf(turnFor(kind), isBuilder, { home: "21", person: "22" })];
-      if (prints[1].join() !== prints[0].join() || prints[2].join() !== prints[0].join()) changed.push(`${isBuilder ? "Builder" : "other bot"}: ${kind}`);
+      if (prints[1].join() !== prints[0].join() || prints[2].join() !== prints[0].join()) changed.push(`${whose}: ${kind}`);
     }
   }
   assert.deepEqual(changed, []);
 });
 
-// PENDING the owner's decision on a home whose Builder is its main bot (19 Dec 2026): that bot keeps every tool in every
-// turn, as the person's own chat with their main bot is used for everything, and some of its turns offer more than 128.
-// This holds today's counts so that a change to them is noticed; it is not the 128 rule, which waits on that decision.
-test("PENDING: a Builder that is the home's main bot keeps every tool in every turn, today's counts", () => {
-  assert.deepEqual(countsOf(BUILDERS, true), {
-    "a person's turn in their own chat with it, which it leads": 147,
-    "a round of a person's goal in their own chat with it": 147,
-    "a person's turn in a room it leads": 147,
-    "a person's turn in a room another bot leads": 133,
-    "a routine's run": 132,
-    "another bot's request, in a chat it leads (D-46)": 146,
-    "another bot's request, in a chat another bot leads": 132,
-    "another bot's request, from outside the chat (O22)": 123,
-    "an app's task or watch": 132,
-    "the welcome in its own chat": 147,
-    "a person's turn in an app's chat with it, which it leads": 147
+// A home whose Builder is its main bot (the owner, 19 Dec 2026): that bot makes apps only in each person's Making apps
+// chat with it, and acts as the main bot everywhere else, with the main bot's tools and the hand-off to Making apps.
+test("every kind of turn of a Builder that is the home's main bot offers at most 128 tools at its most", () => {
+  const counts = countsOf(MAIN_BUILDERS, true, mainBuilderTurn);
+  assert.deepEqual(Object.entries(counts).filter(([, count]) => count > LIMIT), []);
+});
+
+test("a Builder that is the home's main bot offers, at its most, these many tools in each kind of turn", () => {
+  assert.deepEqual(countsOf(MAIN_BUILDERS, true, mainBuilderTurn), {
+    "a person's turn in their own chat with it, which it leads": 123,
+    "a round of a person's goal in their own chat with it": 123,
+    "a person's turn in a room it leads": 123,
+    "a person's turn in a room another bot leads": 109,
+    "a routine's run": 108,
+    "another bot's request, in a chat it leads (D-46)": 122,
+    "another bot's request, in a chat another bot leads": 108,
+    "another bot's request, from outside the chat (O22)": 99,
+    "an app's task or watch": 108,
+    "the welcome in its own chat": 123,
+    "a person's turn in an app's chat with it, which it leads": 98,
+    "a person's turn in their Making apps chat with it": 86,
+    "a round of a person's goal in their Making apps chat with it": 86
   });
+});
+
+test("a Builder that is the home's main bot, outside Making apps and an app's chat, has another bot's tools and the hand-off to Making apps alone", () => {
+  const kinds = Object.keys(KINDS);
+  const differences = kinds.map((kind) => {
+    const main = toolsIn(mainBuilderTurn(kind), true);
+    const other = toolsIn(KINDS[kind], false);
+    return [kind, main.filter((id) => !other.includes(id)), other.filter((id) => !main.includes(id))];
+  });
+  assert.deepEqual(differences, kinds.map((kind) => [kind, ["make_app_in_making_apps"], []]));
+});
+
+test("a Builder that is the home's main bot makes apps in a Making apps chat with the tools a Builder of its own makes them with in its own chat", () => {
+  assert.deepEqual(
+    toolsIn(mainBuilderTurn("a person's turn in their Making apps chat with it"), true),
+    toolsIn(builderTurn("a person's turn in their own chat with it, which it leads"), true)
+  );
 });

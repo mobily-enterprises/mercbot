@@ -62,6 +62,33 @@ async function madeOnce(find, make, options) {
   }
 }
 
+/** What a person's Making apps chat is called (the owner, 19 Dec 2026). */
+export const MAKING_APPS_TITLE = "Making apps";
+
+/**
+ * The caller's Making apps chat with a bot (the owner, 19 Dec 2026): Private, the person and the bot its members, titled
+ * "Making apps", marked with its bot (making_apps_bot_id) and found by it and its maker, one per person and bot
+ * (ux_conversations_making_apps), made on first use; two first uses at once make one, the second finding the first's.
+ * Answers the chat and whether this call made it (`made`), so its person hears of a new chat in their list.
+ * @param {ResourceHandle} conversations
+ * @param {{ create: Function, firstOf: Function, asRow: Function, personOf: Function }} reads the repository's own
+ */
+function makingAppsOf(conversations, { create, firstOf, asRow, personOf }) {
+  const find = async (botId, options) =>
+    asRow(await firstOf(conversations, { madeBy: personOf(options), makingAppsBotId: String(botId) }, options), options);
+  return async function makingApps(botId, options) {
+    const found = await find(botId, options);
+    if (found) return { chat: found, made: false };
+    try {
+      return { chat: await create({ kind: "private", title: MAKING_APPS_TITLE, makingAppsBotId: String(botId), bots: [String(botId)] }, options), made: true };
+    } catch (error) {
+      const again = await find(botId, options);
+      if (again) return { chat: again, made: false };
+      throw error;
+    }
+  };
+}
+
 /**
  * A chat's onboarding script moving on (onboarding.js): from step `from` to `to` (null when it's over), only while it
  * is still `from`, so of two pages moving it at once one does. Answers whether this one did.
@@ -346,10 +373,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /** The first record of `handle` matching `filters` the caller may read, or null. */
   const firstOf = async (handle, filters, options) =>
     (await handle.query({ filters, page: { size: 1 } }, passedOn(options))).records[0] ?? null;
-  /**
-   * The home's own context, from a system context given its reason at the call: the writes a chat's change makes to
-   * rows the caller may not read (other people's places).
-   */
+  /** The home's own context, from a system context given its reason: writes to rows the caller may not read (others' places). */
   const homeWide = (options, system) => ({ ...passedOn(options), context: system.forWorkspace(homeOf(options)) });
 
   /** Work on the chats in one transaction: the caller's, or one of its own. */
@@ -551,7 +575,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /**
    * A new chat, with its first people and bots, read back. Public unless `kind` is "private" (D15). The maker (the
    * caller's person, when there is one) is one of its people. In the caller's transaction, or one of its own.
-   * @param {{ kind?: string, title?: string | null, people?: string[], bots?: string[], appId?: string | null, botAppId?: string | null, everyone?: boolean, onboardingStep?: string | null, directBotId?: string | null }} chat
+   * @param {{ kind?: string, title?: string | null, people?: string[], bots?: string[], appId?: string | null, botAppId?: string | null, everyone?: boolean, onboardingStep?: string | null, directBotId?: string | null, makingAppsBotId?: string | null }} chat
    * @param {CallOptions} options
    */
   async function create(chat, options) {
@@ -572,6 +596,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
         appId: chat.appId ?? null,
         botAppId: chat.botAppId ?? null,
         onboardingStep: chat.onboardingStep ?? null,
+        makingAppsBotId: chat.makingAppsBotId ?? null,
         madeBy: maker,
         ...(chat.directBotId ? { directBotId: String(chat.directBotId), directUserId: maker } : {})
       }, { ...homeWide(txOptions, systemContext("a new chat is made before its people are in it")), returning: "id" });
@@ -897,6 +922,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     direct,
     directsWith: directsMaker(resources, (options) => homeWide(options, systemContext("each person's direct chat with a bot is made once"))),
     directWith,
+    makingApps: makingAppsOf(conversations, { create, firstOf, asRow, personOf }),
     personDirect,
     everyoneChat,
     makeEveryoneChat,
