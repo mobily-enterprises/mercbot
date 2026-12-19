@@ -153,7 +153,7 @@ Hover over a bot's message to see its actions:
 - **Reply** to link your next message to it.
 - **More** offers **Copy** (the message's text), and on a reply that failed with a reference **Copy reference**.
 
-When something goes wrong on Mercbot's side, the line saying a reply failed ends with a short reference, such as "mention Ref A7K2". Mercbot noted what went wrong under that reference, so if it keeps happening, mention it when you report the problem: whoever looks into it can find exactly what happened.
+When something goes wrong on Mercbot's side, the line saying a reply failed, or the bot's message saying it couldn't finish, ends with a short reference, such as "mention Ref A7K2". Mercbot noted what went wrong under that reference, so if it keeps happening, mention it when you report the problem: whoever looks into it can find exactly what happened.
 
 You can also right-click any message, yours or a bot's, for **Reply** and **Copy** (and **Copy reference** on a reply that failed with a reference). On a bot's message the menu starts with a row of six reactions. Right-clicking a link, or text you've selected, gives your browser's usual menu instead.
 

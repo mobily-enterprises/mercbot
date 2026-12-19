@@ -82,6 +82,8 @@ export function replyModel(model) {
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which each turn's state note says (D-276)
  * @param {typeof generateReply} [dependencies.reply] one bot's reply
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
+ * @param {{ record: (failure: object) => void }} dependencies.failures the server's record of unexpected failures
+ *   (D-312), which a reply's failure goes to
  */
 export function createChatTurns({
   records,
@@ -106,7 +108,8 @@ export function createChatTurns({
   onboarding,
   tones,
   reply = generateReply,
-  checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null
+  checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
+  failures
 }) {
   // A reply's model calls that don't send the shared start are routed under a fixed start of their own (replyModel).
   const asideModel = model ? replyModel(model) : model;
@@ -237,6 +240,7 @@ export function createChatTurns({
     // Each bot's decision whether to reply to a message that doesn't call it, in a chat whose bots join in (D-115, D-129).
     joiningIn: createJoiningIn({ records, meter, model }),
     workStops,
+    failures,
     // A bot's working folder in the chat, emptied as its job ends (D-184).
     work: { clear: (chatBotId) => files.shell.clearWork(chatBotId) },
     // Each step's reasoning, kept outside production only (D-178).

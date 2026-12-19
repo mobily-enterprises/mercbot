@@ -44,8 +44,10 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
     const found = place && await seats.backgroundSeat({ chatBotId: place.chatBotId, homeId: place.workspaceId, userId: run.user_id }, "reply resumer");
     if (!found) return chatHistory.runs.release(run.conversation_id);
     const { seat, call } = found;
-    // Carried on in the turn of the person's message it answers, as it started (D-73).
-    background.add(meter.track(meteredAs(seat, { asked: run.input?.answers }), () => runReply(seat, { resume: run.input }, call)));
+    // Carried on in the turn of the person's message it answers, as it started (D-73), counting this take-over: one its
+    // servers stopped too often ends with its sorry instead (botReplies.js replyOnRun).
+    const resume = { ...run.input, resumes: (Number(run.input?.resumes) || 0) + 1 };
+    background.add(meter.track(meteredAs(seat, { asked: run.input?.answers }), () => runReply(seat, { resume }, call)));
   }
 
   async function resumeStalled() {

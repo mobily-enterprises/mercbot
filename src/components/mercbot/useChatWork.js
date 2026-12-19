@@ -73,7 +73,7 @@ export function useChatWork({ store }) {
   const worksFor = (chatId, userId) => Boolean(userId) && Object.values(workingForByChat.value[chatId] || {}).includes(String(userId));
 
   // A long reply finishes on the server in the background. Its page waits for the events to say it's done, and asks
-  // again every 30 seconds in case the server running it went away (another then takes it over).
+  // again every 30 seconds in case the server running it went away (another then takes it over), for 20 minutes.
   // Each wait ends at the news or at its time, whichever comes first, and leaves nothing queued or timed behind it.
   const replyWaiters = new Map();
   function replyNews(chatId) {
@@ -139,9 +139,18 @@ export function useChatWork({ store }) {
         await waitForReplyNews(chatId, 30000);
         result = await ask();
       }
-      if (result.pending) throw new Error("The reply is still going.");
       clearTimeout(thinking);
       if (starts.get(chatId) === start) starts.delete(chatId);
+      // Still going after all that: the page stops asking without a word (the owner, 2026-12-19). The reply comes with
+      // the chat's news like any message, a turn that dies says so from the server, and while the server says a bot
+      // works here its working line and Stop stay; with none working, the page's own line goes.
+      if (result.pending) {
+        if (!(speakersByChat.value[chatId] || []).length) {
+          setWork(chatId, "");
+          playMood(chatId, [["idle", Infinity]]);
+        }
+        return;
+      }
       // No bot was called: nothing to show.
       if (!started && !result.messages?.length) {
         if (result.chat) store.updateChat(result.chat);

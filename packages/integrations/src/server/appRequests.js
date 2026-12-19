@@ -1,3 +1,4 @@
+import { appWaiting } from "@local/account/app-waits";
 import { ConnectionError } from "./oauth.js";
 
 // Every request Mercbot sends to a connected account's app (D-96) goes through that account's own fetch, made here: the
@@ -170,17 +171,22 @@ export function createAppRequests({ turns, systemContext, now = Date.now }) {
   function fetchFor(account, plugin, via = (...args) => globalThis.fetch(...args)) {
     const app = plugin?.name || "The app";
     const spaced = spacing(plugin?.limits, paceOf(account));
-    const inTurn = async (weight) => {
+    // Each wait is told first (appWaiting), so a bot's status line can say the app is holding its step up: a retry's
+    // wait is the app's busy answer waited out, any other the account's pace.
+    const inTurn = async (weight, why) => {
       const turn = await take(account.id, spaced, weight);
       if (turn.busy) throw new AppBusyError(app, turn.busy);
-      if (turn.waitMs > 0) await wait(turn.waitMs);
+      if (turn.waitMs > 0) {
+        appWaiting(app, why, turn.waitMs);
+        await wait(turn.waitMs);
+      }
     };
     return async (url, given) => {
       const { turns: calls, ...init } = given || {};
       const weight = Math.max(1, Math.floor(Number(calls) || 1));
       const change = !["GET", "HEAD"].includes(String(init.method || "GET").toUpperCase());
       for (let attempt = 0; ; attempt += 1) {
-        await inTurn(weight);
+        await inTurn(weight, attempt > 0 ? "busy" : "pace");
         const response = await via(url, given ? init : undefined);
         const seconds = await busyFor(response, now());
         if (seconds === null) return response;

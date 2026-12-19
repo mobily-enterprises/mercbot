@@ -59,6 +59,8 @@ import { createBotTeaching } from "./botTeaching.js";
  * @param {(system: string, messages: Array<{ role: string, content: string }>) => Promise<string>} [dependencies.writeNote]
  *   the model's answer to the one call writing a hand-over note, for Continue with others (D-114)
  * @param {(system: string, content: string) => Promise<string>} [dependencies.writeMemory] replaces a digest's model call (D-113)
+ * @param {{ record: (failure: object) => void }} dependencies.failures the server's record of unexpected failures
+ *   (`fastify.failures`, D-312), which a reply's failure goes to
  */
 export function createBotsService({
   records,
@@ -83,7 +85,8 @@ export function createBotsService({
   writeTemplate = writeWith(model),
   writePlan = wordsWith(model),
   writeNote = writeNoteWith(model),
-  writeMemory
+  writeMemory,
+  failures
 }) {
   // One queue of work left running after a request answers (summaries, teaching, indexing): drain waits for all of it.
   const background = createBackgroundWork();
@@ -143,7 +146,8 @@ export function createBotsService({
     tones,
     // Left out (undefined), each takes the turns' own default: the agent's reply, and its claims check.
     reply,
-    checkClaims
+    checkClaims,
+    failures
   });
   // A sign-in finishing on this server marks the connect follow-ups it reaches, as it is saved, and starts them here.
   integrations.connections.whenConnected(turns.connectFollowUps.connected);

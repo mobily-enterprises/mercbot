@@ -14,7 +14,7 @@ Select **Reload page** on the loading screen. If it still doesn't start, check y
 
 ### "Something went wrong on Mercbot's side"
 
-When something fails in a way Mercbot didn't expect, the message says what didn't happen, then "Something went wrong on Mercbot's side", usually with a short reference such as **Ref A7K2**. It isn't anything you did. Try again; if it keeps happening, note the reference: Mercbot recorded what went wrong under it, so whoever runs your copy can find the cause. In a chat, right-click the error line and choose **Copy reference**. When a message says Mercbot couldn't be reached instead, check your internet connection and try again.
+When something fails in a way Mercbot didn't expect, the message says what didn't happen, then "Something went wrong on Mercbot's side", usually with a short reference such as **Ref A7K2**. It isn't anything you did. Try again; if it keeps happening, note the reference: Mercbot recorded what went wrong under it, so whoever runs your copy can find the cause. In a chat, right-click the error line, or the bot's message saying so, and choose **Copy reference**. When a message says Mercbot couldn't be reached instead, check your internet connection and try again.
 
 ### Your message or a reply seems lost
 
@@ -24,9 +24,9 @@ Mercbot retries messages and replies that were cut off by a brief connection dro
 
 ### A bot has been working for a long time
 
-Some jobs take a while, especially ones that use several websites or make files. The status line tells you what the bot is doing. You can leave the page; the result will be in the chat when you come back.
+Some jobs take a while, especially ones that use several websites or make files. The status line tells you what the bot is doing, and stays, with **Stop**, for as long as the bot works, however long that is. You can leave the page; the result will be in the chat when you come back.
 
-Every job ends with a message. If a job fails, runs out of steps or takes too long, the bot posts its own account of what it did and what's still left to do. Reply to tell it how to carry on, or to try a different approach.
+Every job ends with a message. If a job fails, runs out of steps or takes too long, the bot posts its own account of what it did and what's still left to do. If its work fails on Mercbot's side, the bot says so in the chat, with a short reference such as **Ref A7K2** (see above). Reply to tell it how to carry on, or to try a different approach.
 
 You can send another message while a bot is working: it reads it as soon as it finishes the step it's on, and changes course within the same reply. To end the work instead, select **Stop** at the end of its status line. See [Change course mid-way](/help/messaging#change-course-mid-way).
 

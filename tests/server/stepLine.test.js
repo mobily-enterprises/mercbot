@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { appWaiting } from "../../packages/account/src/server/appWaits.js";
 import { LINE_WORDS, createStepLine, stepWords, waitedFor } from "../../packages/bots/src/server/stepLine.js";
 
 // A bot's status line (R9) says the step its run is on in words made from the step itself, the tool and what it works
@@ -103,15 +104,15 @@ test("a turn's line walks its steps: thinking, the step, how long it has waited,
     "Still waiting for facebook.com to open (30 s)…",
     "Still waiting for facebook.com to open (40 s)…",
     "Still waiting for facebook.com to open (50 s)…",
-    "Still waiting for facebook.com to open (1 min)…",
-    "Still waiting for facebook.com to open (2 min)…"
-  ], "every 10 seconds while it changes, and once a minute after that");
+    "Still waiting for facebook.com to open · 1 min",
+    "Still waiting for facebook.com to open · 2 min"
+  ], "every 10 seconds while it changes, and once a minute after that, when the line's one time is the turn's");
 
   calls[0].finish({ title: "Facebook" });
   assert.deepEqual(await opened, { title: "Facebook" }, "the tool's own answer");
   await line.writing();
   await line.stop();
-  assert.deepEqual(said.slice(8), ["Reading the page…", "Writing the reply…"]);
+  assert.deepEqual(said.slice(8), ["Reading the page · 2 min", "Writing the reply…"]);
   assert.equal(clock.pending.size, 0, "its clock stopped with the step");
 });
 
@@ -187,9 +188,79 @@ test("thinking, and thinking after a step, say how long once they've gone on a w
   assert.deepEqual(said, [LINE_WORDS.thinking], "nothing new in the first 20 seconds");
   await clock.advance(10000);
   await clock.advance(40000);
-  assert.deepEqual(said.slice(1), ["Thinking it over (20 s)…", "Thinking it over (30 s)…", "Thinking it over (40 s)…", "Thinking it over (50 s)…", "Thinking it over (1 min)…"]);
+  assert.deepEqual(said.slice(1), ["Thinking it over (20 s)…", "Thinking it over (30 s)…", "Thinking it over (40 s)…", "Thinking it over (50 s)…", "Thinking it over · 1 min"]);
   await line.writing();
   await clock.advance(60000);
   assert.equal(said.at(-1), LINE_WORDS.writing, "writing the reply doesn't count");
+  await line.stop();
+});
+
+test("sorting emails says how, never the label the model wrote for it", () => {
+  const doing = (input) => stepWords("organiseEmail", { ids: ["m1", "m2"], ...input }).doing;
+  assert.deepEqual(
+    ["archive", "bin", "spam", "mark_read", "star", "label", "move"].map((action) => doing({ action, label: "Bank stuff" })),
+    ["Archiving emails…", "Moving emails to the bin…", "Marking emails as spam…", "Marking emails as read…", "Starring emails…",
+      "Labelling emails…", "Moving emails…"]
+  );
+  assert.equal(doing({ action: "archive", undo: true }), "Putting emails back…");
+});
+
+/** A tool that sorts the emails it's given, done at once, as organise_email answers a sort that went ahead. */
+const sorting = { description: "sort", execute: async ({ ids }) => ({ status: "done", result: { ids } }) };
+const ids = (count) => Array.from({ length: count }, (_, index) => `msg-${index}`);
+
+// A long turn is one line that changes in place, never a message of its own (the owner, bug 68: tidying an inbox for 11
+// minutes showed one unchanging line): it counts what the turn has done, and past a minute says how long it has run.
+test("a long turn's line counts what it has done and, past its first minute, how long it has run", async (context) => {
+  const { clock, said, line } = recorded(context);
+  const tools = line.wrap({ organiseEmail: sorting, searchEmail: { description: "search", execute: async () => ({ messages: [] }) } });
+  await line.start();
+  await tools.organiseEmail.execute({ action: "archive", ids: ids(25) });
+  await flush();
+  assert.deepEqual(said, [LINE_WORDS.thinking, "Archiving emails…", "Thinking about what it found · 25 done"]);
+  await tools.searchEmail.execute({ query: "in:inbox" });
+  await tools.organiseEmail.execute({ action: "archive", ids: ids(25) });
+  await flush();
+  assert.deepEqual(said.slice(3), ["Searching the email · 25 done", "Thinking about what it found · 25 done", "Archiving emails · 25 done",
+    "Thinking about what it found · 50 done"], "a search sorts nothing, and isn't counted");
+  await tools.organiseEmail.execute({ action: "archive", ids: ids(1) });
+  await clock.advance(60000);
+  assert.equal(said.at(-1), "Thinking about what it found · 51 done · 1 min");
+  await clock.advance(300000);
+  assert.equal(said.at(-1), "Thinking about what it found · 51 done · 6 min", "said again once a minute, in place");
+  await line.stop();
+});
+
+test("a sort waiting for its person's OK isn't counted as done", async (context) => {
+  const { said, line } = recorded(context);
+  const tools = line.wrap({ organiseEmail: { description: "sort", execute: async () => ({ status: "waiting for approval" }) } });
+  await tools.organiseEmail.execute({ action: "bin", ids: ids(3) });
+  await flush();
+  assert.deepEqual(said, ["Moving emails to the bin…", LINE_WORDS.next]);
+  await line.stop();
+});
+
+/** A tool whose request to Gmail waits `ms` for the reason given, as appRequests.js's paced fetch does, then is done. */
+const heldBy = (why, ms) => ({
+  description: "held",
+  execute: async () => {
+    appWaiting("Gmail", why, ms);
+    return { status: "done", result: { ids: [] } };
+  }
+});
+
+// The owner, bug 68: when the delay is outside Mercbot the line says so, naming the app, so the person knows it isn't stuck.
+test("a step held up by a connected app says so, naming it: the app asking to wait, or the account's Request pace", async (context) => {
+  const { said, line } = recorded(context);
+  const tools = line.wrap({ organiseEmail: heldBy("busy", 5000), mailLabels: heldBy("pace", 4000), searchEmail: heldBy("pace", 300) });
+  await tools.organiseEmail.execute({ action: "archive", ids: ids(1) });
+  await tools.mailLabels.execute({ action: "create", name: "Receipts" });
+  await tools.searchEmail.execute({ query: "from:bank" });
+  await flush();
+  assert.deepEqual(said, [
+    "Archiving emails…", "Gmail is slowing us down…", LINE_WORDS.next,
+    "Working on the email…", "Keeping to the Request pace set for Gmail…", LINE_WORDS.next,
+    "Searching the email…", LINE_WORDS.next
+  ], "a wait under a second isn't worth a change of words");
   await line.stop();
 });

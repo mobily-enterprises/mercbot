@@ -17,6 +17,7 @@
     "./keys": "./src/server/keys.js",
     "./like-literal": "./src/server/likeLiteral.js",
     "./list-in-words": "./src/server/listInWords.js",
+    "./app-waits": "./src/server/appWaits.js",
     "./manages-home": "./src/server/managesHome.js",
     "./manage-vault": "./src/server/accountService.js",
     "./media-check": "./src/server/mediaCheck.js",

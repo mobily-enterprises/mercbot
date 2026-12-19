@@ -67,3 +67,13 @@ describe("a reply refused without a reference", () => {
     expect(menuOf(await errorLine(NOT_FOUND))[0]).toEqual(["Reply", "Copy"]);
   });
 });
+
+describe("a bot's sorry for a reply that failed on the server, after the page stopped waiting", () => {
+  it("offers Copy reference, which copies exactly the reference its words name", () => {
+    const text = "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are. If it keeps happening, mention Ref Q4ZT.";
+    expect(menuOf({ id: "52", kind: "text", role: "bot", body: { text, ref: "Q4ZT" } })).toEqual([
+      ["Reply", "Copy", "Copy reference"],
+      [{ text, what: "Message" }, { text: "Q4ZT", what: "Reference" }]
+    ]);
+  });
+});

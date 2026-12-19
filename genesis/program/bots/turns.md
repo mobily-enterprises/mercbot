@@ -13,6 +13,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/shared/awake.js`
 - `packages/bots/src/server/replyHandover.js`
 - `packages/bots/src/server/stepLine.js`
+- `packages/account/src/server/appWaits.js`
 - `packages/bots/src/server/botTalk.js`
 - `packages/bots/src/server/chatSeats.js`
 - `packages/bots/src/server/botHistory.js`
@@ -218,7 +219,14 @@ prompt ("The message … arrived while you were busy") whichever request answers
 once that reply has posted, since the bot's later words then end the chat. Bots that already answered the
 person's message (`body.answers`) aren't asked twice, except the card's bot after a card while that card is still the
 chat's latest (`afterCard`; asking again once it has answered gets the latest message's reply, D-19); with none left,
-what was said since the page's last message is the answer. Every reply ends with a message: one that
+what was said since the page's last message is the answer. The page asks again every 30 seconds, or at once when the
+chat's news comes, for 20 minutes; then it stops asking without a word (the owner, 2026-12-19: its "Couldn't
+get a reply." was false while the reply carried on), and the reply comes with the chat's news, the working line and
+Stop staying while the server says the bot works (`useChatWork.js` `requestReply`). The page shows a failure only
+when the server answers one: a refusal, or Mercbot's own 500 with its reference (D-312). A reply that throws posts the
+bot's sorry naming a new reference ("… If it keeps happening, mention Ref A7K2.", `body.ref`, which Copy reference
+copies), logged with the failure ("Bot …'s reply failed (Ref A7K2): …") and handed to the server's record of failures
+(`fastify.failures`, D-312; `botReplies.js` `replyFailure`). Every reply ends with a message: one that
 fails, runs out of steps (8; 40 with office apps or commands; 60 with web tools) or past its deadline (15 minutes; 30
 for the Builder and background work) ends with the bot's own account of what it did and what's left. The one exception
 is a reply that is only PASS (in any case, in bold or quotes, or with a full stop), which posts nothing whatever the bot
@@ -401,7 +409,9 @@ task:
 - **Saved steps:** a reply or a goal round writes its steps to `agent_runs.steps` as each finishes, and what started
   it (`agent_runs.input`) from before its first step; one whose server stopped is resumed from them by a page retry or
   by the resumer every server runs, unless the person has written since, and one stopped before any step finished
-  starts over. The transaction that posts a reply clears its steps and input, so a reply posted by a server that
+  starts over. Each take-over is counted on the run (`input.resumes`); a reply its servers stopped three times while
+  it ran (RUN_LEASE.attempts: its start and two take-overs) isn't carried on again but ends with its sorry and
+  reference, as a routine's or a task's run is given up (`replyHandover.js` `resumeRun`, `botReplies.js` `replyOnRun`). The transaction that posts a reply clears its steps and input, so a reply posted by a server that
   stopped before freeing its run is never posted again. A routine's, an app task's or a request's run keeps its steps
   on its own row instead.
 - **Taken over:** a person's reply holds its run as a routine holds its lease (D-59): each heartbeat locks the run's row
@@ -589,7 +599,13 @@ which may hold a password); a step still going after 20 seconds says how long it
 each minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes after it ("Reading the
 page…"), told behind the step's answer, which goes back to the bot at once (a request the step made is never held up
 by the line); the reply written, "Writing the reply…" until it's posted (not for a PASS). Side by side, the line
-follows the oldest step. Each change is said once, in order, a `working` event with `status`, `at` (when the line started
+follows the oldest step. A long turn stays this one line, changed in place, never a message of its own (no new post, no
+notification): once the turn has sorted emails (an `organise_email` that went ahead, "Archiving emails…", never its
+label) the line counts them, and once it has run a minute it says for how long, the turn's minutes then being its one
+time ("Archiving emails · 50 done · 6 min", "Still waiting for facebook.com to open · 2 min"), said again as each minute
+passes. A step a connected app holds up for a second or more names the app until it ends, as the account's paced fetch
+tells it (`@local/account/app-waits`, `appRequests.js`): "Gmail is slowing us down…" when the app asked to wait (a busy
+answer waited out), "Keeping to the Request pace set for Gmail…" when the account's Request pace has its turn later. Each change is said once, in order, a `working` event with `status`, `at` (when the line started
 saying it) and `forUserId` (the person the work is for, whose Stop ends it) to everyone in the chat (`chatSeats.js`
 `doing`), and kept on the seat's run while the turn holds it
 (`agent_runs.doing`, `doing_at`, through the reply's hold, so a run another server took over keeps nothing of this

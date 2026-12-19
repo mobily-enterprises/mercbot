@@ -302,9 +302,11 @@ test("a follow-up whose server stopped three times is given up as failed: its bo
   await b.followUps.sweep();
   await b.drain(10000);
   assert.equal(b.prompts.length, 0, "its bot isn't asked again");
-  assert.deepEqual(failures, [`Bot ${bot.chat_bot_id}'s reply failed: its server stopped 3 times while it ran`]);
+  // Its sorry names the reference its failure was logged under (D-312).
+  const ref = /Ref ([A-Z2-9]{4})\)/u.exec(failures[0] ?? "")?.[1];
+  assert.deepEqual(failures, [`Bot ${bot.chat_bot_id}'s reply failed (Ref ${ref}): its server stopped 3 times while it ran`]);
   assert.deepEqual(await botTexts(), [
-    "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are."
+    `Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are. If it keeps happening, mention Ref ${ref}.`
   ]);
   assert.equal(await followUp(), undefined, "it ended with its sorry");
 

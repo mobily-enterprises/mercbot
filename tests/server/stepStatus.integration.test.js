@@ -85,14 +85,14 @@ test("a turn's status line walks its steps, told once per change to every person
     "Still waiting for facebook.com to open (30 s)…",
     "Still waiting for facebook.com to open (40 s)…",
     "Still waiting for facebook.com to open (50 s)…",
-    "Still waiting for facebook.com to open (1 min)…"
+    "Still waiting for facebook.com to open · 1 min"
   ]);
-  assert.deepEqual((await read(kim))[0][1].status, "Still waiting for facebook.com to open (1 min)…", "a page opened a minute in reads the step as it is now");
+  assert.deepEqual((await read(kim))[0][1].status, "Still waiting for facebook.com to open · 1 min", "a page opened a minute in reads the step as it is now");
 
   opening[0].open({ url: FESTIVAL, title: "Festival group", text: "Tickets go on sale Friday.", status: 200, screenshot: null, covering: "" });
   await replying;
   await drain();
-  assert.deepEqual(said().slice(8), ["Reading the page…", "Writing the reply…", "(stopped)"]);
+  assert.deepEqual(said().slice(8), ["Reading the page · 1 min", "Writing the reply…", "(stopped)"]);
   assert.ok(told.every((event) => event.people.join() === [pat, kim].sort().join()), "every event to Pat and Kim, and no one else (not Lee)");
   const times = working().filter((event) => event.at).map((event) => Date.parse(event.at));
   assert.deepEqual(times, [...times].sort((a, b) => a - b), "each step's time, in order");

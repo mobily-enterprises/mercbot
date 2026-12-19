@@ -402,6 +402,9 @@ the general connector's actions and listings, a credentials kind's reads and the
   reset; Google's 403 rate-limit reasons) moves the account's next turn past the wait it names (5 s when it names none,
   an hour at most). A wait of 10 s or less is waited out once, in turn; a longer one, or a second busy answer, is
   `AppBusyError`. A 503 to a change is answered to its caller and never sent again.
+- Each wait is told before it to whoever the work in progress listens (`@local/account/app-waits`, `appWaiting(app,
+  why, ms)`: `busy` for a busy answer waited out, `pace` for a turn still to come), which a bot's step does, so its
+  status line names the app holding it up (turns.md).
 - `PUT …/plugin-accounts/:accountId/pace` (`integrations.choosePace`) changes it: the person who added the account and
   the home's owners and admins (403 for anyone else, 404 for an account of another home). The app's page shows **Request pace** with
   a choice per connected account (`MercbotRequestPace.vue`); the list's accounts carry `pace` (`gentle` when unset).

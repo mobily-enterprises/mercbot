@@ -4,8 +4,9 @@ import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 
 // A long reply finishes on the server in the background: the page waits for the chat's news and asks again every 30
-// seconds, and after 20 minutes still going says it couldn't get a reply. The reply route is a stand-in that says the
-// reply is still going until the test says it's done; the clock is the test's.
+// seconds, and after 20 minutes still going stops asking without a word: the reply comes with the chat's news, and a
+// turn that dies says so from the server. The reply route is a stand-in that says the reply is still going until the
+// test says it's done; the clock is the test's.
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()), createHttpClient: () => ({ request: async () => ({}) }) }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -48,18 +49,41 @@ describe("waiting for a long reply's news", () => {
     expect([asked, appended.map((message) => message.body.text)]).toEqual([[1, 2, 2, 3], ["Booked."]]);
   });
 
-  it("says it couldn't get a reply once it has been going 20 minutes, and asks no more", async () => {
+  it("stops asking once it has been going 20 minutes, and says nothing in the chat", async () => {
     vi.useFakeTimers();
     chatsApi.reply.mockResolvedValue({ pending: true });
     const appended = [];
     const done = chatWork(appended).requestReply("7");
     await vi.advanceTimersByTimeAsync(20 * 60 * 1000 - 1);
-    const before = [chatsApi.reply.mock.calls.length, appended.length];
+    const before = chatsApi.reply.mock.calls.length;
     await vi.advanceTimersByTimeAsync(1);
     await done;
     await vi.advanceTimersByTimeAsync(60000);
-    expect([before, chatsApi.reply.mock.calls.length, appended.map((message) => [message.kind, message.body.text])])
-      .toEqual([[40, 0], 41, [["error", "Couldn't get a reply."]]]);
+    expect([before, chatsApi.reply.mock.calls.length, appended]).toEqual([40, 41, []]);
+  });
+
+  it("keeps the server's working line, the bot working and its mood once it stops asking, while the server says the bot works", async () => {
+    vi.useFakeTimers();
+    chatsApi.reply.mockResolvedValue({ pending: true });
+    const work = chatWork();
+    const done = work.requestReply("7");
+    await vi.advanceTimersByTimeAsync(1000);
+    work.botWorking("7", "3", true, "21", "Reading your calendar");
+    work.setWork("7", "Reading your calendar", "2026-12-19T04:00:00.000Z");
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    await done;
+    expect([work.workByChat.value["7"], work.speakersByChat.value["7"], work.moodByChat.value["7"]])
+      .toEqual(["Reading your calendar", ["3"], "working"]);
+  });
+
+  it("clears its own working line once it stops asking, when the server says no bot works there", async () => {
+    vi.useFakeTimers();
+    chatsApi.reply.mockResolvedValue({ pending: true });
+    const work = chatWork();
+    const done = work.requestReply("7");
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    await done;
+    expect([work.workByChat.value["7"], work.moodByChat.value["7"]]).toEqual(["", "idle"]);
   });
 
   it("leaves no timer behind once the news came", async () => {

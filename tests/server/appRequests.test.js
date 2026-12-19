@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { AppBusyError, DEFAULT_PACE, PACES, busyFor, createAppRequests, paceOf, spacing } from "../../packages/integrations/src/server/appRequests.js";
+import { hearingAppWaits } from "../../packages/account/src/server/appWaits.js";
 import { memoryTurns } from "../support/appKey.mjs";
 
 // The one way every request reaches a connected account's app (D-96): each waits its turn in the account's Request pace,
@@ -309,4 +310,27 @@ test("a busy answer's date and reset moment are read against the pacer's own clo
   const fetchAs = (id) => requests.fetchFor({ id }, { name: "Acme", limits: { requests: 100, seconds: 1 } }, async () => answers.shift());
   await assert.rejects(fetchAs("7")("https://app.example/"), { code: "integrations_app_busy", seconds: 30 });
   await assert.rejects(fetchAs("8")("https://app.example/"), { code: "integrations_app_busy", seconds: 90 });
+});
+
+// A bot's status line says when an app holds its step up (stepLine.js): each wait is told, before it, to whoever the work
+// in progress has listening, with the app's name and why: the app asked (busy), or the account's pace (pace).
+test("each wait is told to the work's listener: the app's name, why, and how long", async (context) => {
+  const held = testClock(context);
+  const heard = [];
+  const listen = (work) => hearingAppWaits((...wait) => heard.push(wait), work);
+  const answers = [busy(429, { "retry-after": "3" }), ok];
+  const brief = onClock(held, () => answers.shift()());
+  assert.equal((await listen(() => brief.fetch("https://app.example/"))).status, 200);
+  assert.deepEqual(heard, [["Acme", "busy", 3000]]);
+
+  heard.length = 0;
+  // Gentle on 50 a minute: 2 at once, then a turn every 24 s; the third request's turn, 20 s off once 4 s have passed.
+  const paced = onClock(held, ok, { limits: { requests: 50, seconds: 60 } });
+  await listen(() => paced.fetch("https://app.example/"));
+  await listen(() => paced.fetch("https://app.example/"));
+  paced.clock.now += 4000;
+  await listen(() => paced.fetch("https://app.example/"));
+  assert.deepEqual(heard, [["Acme", "pace", 20000]], "a request sent at once has no wait to tell");
+  await paced.fetch("https://app.example/").catch(() => {});
+  assert.equal(heard.length, 1, "work nobody listens to tells nobody");
 });

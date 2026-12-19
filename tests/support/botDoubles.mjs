@@ -202,6 +202,8 @@ export const vaultHolding = (values) => async (options) => {
 // The bots service's other owners, as BotsFeature is given them, with no one and nothing in them.
 const serviceNeutral = {
   profiles: () => ({ findById: async () => null }),
+  // The server's record of unexpected failures (D-312): a test that reads it passes its own.
+  failures: () => ({ record: () => {} }),
   // Every home Neutral, its tone set nowhere (D-276): a test of tones passes startBotParts' real ones.
   tones: () => ({ homeTone: async () => "neutral", changeHomeTone: missing("home's tone") }),
   workspaces: () => ({ findById: async () => null }),
@@ -287,6 +289,8 @@ export function turnDoubles(options) {
 // that knows nothing, and no welcome chat's steps (a test's chats have none).
 const turnsNeutral = {
   approvals: () => ({ decide: async () => "allow" }),
+  // The server's record of unexpected failures (D-312): a test that reads it passes its own.
+  failures: () => ({ record: () => {} }),
   knowledge: () => ({ forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) }),
   onboarding: () => ({ beforeMessage: async () => [], afterMessage: async () => ({}), choiceAnswered: async () => ({}) })
 };

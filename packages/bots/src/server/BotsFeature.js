@@ -65,7 +65,7 @@ const BotsFeature = defineFeature({
    * @param {import("@local/account/server/types").Account} capabilities.account
    * @param {import("@jskit-ai/push-core/server/types").Push} capabilities.push push-core's (D-262)
    * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} capabilities.http
-   * @param {import("@jskit-ai/kernel/server/types").RuntimeFastify} capabilities.fastify
+   * @param {import("@jskit-ai/kernel/server/types").RuntimeFastify & { failures: { record: (failure: object) => void } }} capabilities.fastify
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events
    * @param {import("@local/computer/server/types").Computer} capabilities.computer
    * @param {import("@local/notices/server/types").Notices} capabilities.notices
@@ -122,7 +122,9 @@ const BotsFeature = defineFeature({
       files,
       apps,
       tones,
-      templateLinks: templateLinks ?? NO_TEMPLATE_LINKS
+      templateLinks: templateLinks ?? NO_TEMPLATE_LINKS,
+      // The server's record of unexpected failures (D-312): a reply's failure goes there under its sorry's reference.
+      failures: fastify.failures
     });
     const botLoops = createBotLoops({ records, systemContext, notices, files, apps, computer, bots, push, workspaces });
     // Events from the apps that tell of them (D-265) reach their person as a message from the home's main bot.

@@ -241,16 +241,18 @@ test("two requests at once make one reply, and a failed reply still posts a mess
   failure = new Error("the model went away");
   const second = await bots.chat.sendMessage(bot.conversation_id, { text: "Again", clientId: "pending-b" }, as(userId));
   const failed = await bots.chat.reply(bot.conversation_id, { afterMessageId: second.messages[0].id }, undefined, as(userId));
-  assert.equal(failed.messages.at(-1).body.text, SORRY);
+  const firstRef = failed.messages.at(-1).body.ref;
+  assert.equal(failed.messages.at(-1).body.text, `${SORRY} If it keeps happening, mention Ref ${firstRef}.`);
 
   // A model call's failure is logged as its status and message, never the error, which carries the person's message.
   failure = new APICallError({ message: "Invalid API key", url: "https://models.example/v1/chat/completions", requestBodyValues: { messages: [{ role: "user", content: "Once more" }] }, statusCode: 401, isRetryable: false });
   const third = await bots.chat.sendMessage(bot.conversation_id, { text: "Once more", clientId: "pending-c" }, as(userId));
   const refused = await bots.chat.reply(bot.conversation_id, { afterMessageId: third.messages[0].id }, undefined, as(userId));
-  assert.equal(refused.messages.at(-1).body.text, SORRY);
+  const secondRef = refused.messages.at(-1).body.ref;
+  assert.equal(refused.messages.at(-1).body.text, `${SORRY} If it keeps happening, mention Ref ${secondRef}.`);
   assert.deepEqual(logged.mock.calls.map((call) => call.arguments).filter(([line]) => String(line).includes("reply failed")), [
-    [`Bot ${bot.id}'s reply failed: the model went away`],
-    [`Bot ${bot.id}'s reply failed: its model call failed (status 401): Invalid API key`]
+    [`Bot ${bot.id}'s reply failed (Ref ${firstRef}): the model went away`],
+    [`Bot ${bot.id}'s reply failed (Ref ${secondRef}): its model call failed (status 401): Invalid API key`]
   ]);
 });
 

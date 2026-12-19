@@ -1,8 +1,12 @@
 // The status line of a bot's turn (R9): what it's doing right now, in plain words, on every page of its chat. The words
 // come from the run's own steps, the tool each one runs and what it works on ("Opening facebook.com…"), never from the
-// model describing its work. A step still going after 20 seconds says how long it has waited, every 10 seconds and then
-// every minute ("Still waiting for facebook.com to open (1 min)…"); when it ends, the line says what the bot does with
-// what it brought ("Reading the page…"); and once the bot has written its words, "Writing the reply…" until it's posted.
+// model describing its work. A step still going after 20 seconds says how long it has waited, every 10 seconds ("Still
+// waiting for facebook.com to open (40 s)…"); when it ends, the line says what the bot does with what it brought
+// ("Reading the page…"); and once the bot has written its words, "Writing the reply…" until it's posted. A long turn
+// stays one line that changes in place, never a message of its own: it counts what the turn has done ("· 50 done") and,
+// past its first minute, says how long the turn has run, each minute ("Still waiting for facebook.com to open · 2 min"),
+// and a step a connected app holds up names the app ("Gmail is slowing us down…"), so the person knows it isn't stuck.
+import { hearingAppWaits } from "@local/account/app-waits";
 import { hostOf } from "./teaching.js";
 
 /** The line's words outside a tool's step. */
@@ -14,6 +18,32 @@ export const LINE_WORDS = Object.freeze({
 
 const WAITED_MS = 20000;
 const TICK_MS = 10000;
+const MINUTE_MS = 60000;
+// A wait for an app shorter than this isn't worth a change of the line's words.
+const SLOWED_MS = 1000;
+
+/** What a step an app holds up says: the app asked to wait (`busy`), or the account's Request pace has its turn later. */
+const slowedWords = ({ app, why }) => (why === "busy" ? `${app} is slowing us down…` : `Keeping to the Request pace set for ${app}…`);
+
+// Sorting emails, as organise_email's action and undo say: never its label, which the model wrote.
+const SORTING_WORDS = Object.freeze({
+  archive: "Archiving emails…",
+  bin: "Moving emails to the bin…",
+  spam: "Marking emails as spam…",
+  mark_read: "Marking emails as read…",
+  star: "Starring emails…",
+  label: "Labelling emails…",
+  move: "Moving emails…"
+});
+
+/**
+ * How many things a step's answer says it did, which the line counts: the emails a sort that went ahead sorted (not one
+ * waiting for its person's OK); 0 for anything else.
+ */
+function doneBy(tool, input, answer) {
+  if (tool !== "organiseEmail" || answer?.status !== "done") return 0;
+  return (answer.result?.ids || input?.ids || []).length;
+}
 
 
 /** The last part of a file's path, or "" for none. */
@@ -78,6 +108,8 @@ export function stepWords(tool, input, seen = { site: "" }) {
       return words("Reading an email…");
     case "sendDraft":
       return words("Sending the email…");
+    case "organiseEmail":
+      return words(input?.undo ? "Putting emails back…" : SORTING_WORDS[input?.action] || "Sorting emails…");
     default:
       return words(familyWords(tool));
   }
@@ -142,7 +174,9 @@ export function waitedFor(ms) {
 
 /**
  * One turn's status line. `show(words)` tells the chat and keeps the words on the run, once per change and in order; a
- * failure to tell is logged, never the turn's. `start()` says the bot is thinking, as its turn starts; `wrap(tools)`
+ * failure to tell is logged, never the turn's. Once the turn has done something it counts (doneBy), or has run a minute,
+ * the words lose their "…" and say so after them: "Archiving emails · 50 done · 6 min", the turn's minutes then being
+ * the line's one time (a long step or think no longer says its own). `start()` says the bot is thinking, as its turn starts; `wrap(tools)`
  * gives the turn's tools, each of which shows its step; with several running at once (a model can call tools side by
  * side), the line follows the one started first, which on a computer that opens one page at a time is the one under
  * way. `writing()` says the reply is written; `stop()` ends the line with the turn: nothing it says after (a step the
@@ -152,6 +186,8 @@ export function waitedFor(ms) {
 export function createStepLine(show) {
   const running = [];
   const seen = { site: "" };
+  const startedAt = performance.now();
+  let done = 0;
   let shown = "";
   let telling = Promise.resolve();
   let clock = null;
@@ -166,24 +202,39 @@ export function createStepLine(show) {
     return telling;
   }
 
-  /** The words of the step under way, with how long it has waited once it's long. */
+  /**
+   * `words` as the line says them: with what the turn has done and how long it has run, once it has either; else, once
+   * they've gone on `waited` a while, with how long.
+   */
+  function withNews(words, waited) {
+    const bare = words.replace(/…$/u, "");
+    const minutes = Math.floor((performance.now() - startedAt) / MINUTE_MS);
+    const news = [done ? `${done} done` : "", minutes ? `${minutes} min` : ""].filter(Boolean);
+    if (news.length) return `${bare} · ${news.join(" · ")}`;
+    return waited >= WAITED_MS ? `${bare} (${waitedFor(waited)})…` : words;
+  }
+
+  /** The words of the step under way: the app holding it up, else its own, which say they're still going once it's long. */
   function current() {
     const [step] = running;
     const waited = performance.now() - step.since;
-    return waited >= WAITED_MS ? `${step.waiting} (${waitedFor(waited)})…` : step.doing;
+    if (step.slowed) return withNews(slowedWords(step.slowed), waited);
+    return withNews(waited >= WAITED_MS ? step.waiting : step.doing, waited);
   }
+
+  /** The words between steps. */
+  const idleWords = () => withNews(idle.words, performance.now() - idle.since);
 
   function tick() {
     if (running.length) return say(current());
-    const waited = idle ? performance.now() - idle.since : 0;
-    if (waited >= WAITED_MS) say(`${idle.words.replace(/…$/u, "")} (${waitedFor(waited)})…`);
+    if (idle) say(idleWords());
   }
 
   /** Words between steps, which the clock gives a length once the bot has been at them a while. */
   function between(words) {
     idle = { words, since: performance.now() };
     if (!stopped) clock ??= setInterval(tick, TICK_MS);
-    return say(words);
+    return say(idleWords());
   }
 
   async function begin(tool, input) {
@@ -194,6 +245,16 @@ export function createStepLine(show) {
     if (!stopped) clock ??= setInterval(tick, TICK_MS);
     await say(current());
     return step;
+  }
+
+  /**
+   * An app holds `step` up for `ms` (appWaits.js): the step says so, naming the app, until it ends; the app asking to
+   * wait outranks the account's pace.
+   */
+  function slowedBy(step, app, why, ms) {
+    if (ms < SLOWED_MS || step.slowed?.why === "busy") return;
+    step.slowed = { app, why };
+    if (running[0] === step) say(current());
   }
 
   function end(step) {
@@ -215,7 +276,9 @@ export function createStepLine(show) {
         execute: async (input, options) => {
           const step = await begin(key, input);
           try {
-            return await tool.execute(input, options);
+            const answer = await hearingAppWaits((app, why, ms) => slowedBy(step, app, why, ms), () => tool.execute(input, options));
+            done += doneBy(key, input, answer);
+            return answer;
           } finally {
             end(step);
           }

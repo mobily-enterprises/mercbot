@@ -6,7 +6,8 @@ import { LEAKED_MARKUP, reportsActions, stoppedShort, toolRecord, withoutClosing
 import { refusalOf } from "@local/account/meter";
 import { settledWithin } from "./backgroundWork.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
-import { RunTakenOver, givenUpError } from "./runLease.js";
+import { RUN_LEASE, RunTakenOver, givenUpError } from "./runLease.js";
+import { failureEntry, failureRef } from "@local/account/failures";
 import { createReplyHandover } from "./replyHandover.js";
 import { mentionMarkers, peopleNamed, withMentions } from "./mentions.js";
 import { addressedBots, addressedFor } from "./addressedBots.js";
@@ -207,6 +208,8 @@ async function postNow({ secrets, say, tell, posted }, seat, messages, call) {
  * @param {{ keep: (seat: any, step: number, text: string) => Promise<void> }} dependencies.thoughts each step's reasoning (D-178)
  * @param {{ clear: (chatBotId: string) => Promise<boolean> }} [dependencies.work] the bot's working folder in the chat (D-184),
  *   emptied as its job ends
+ * @param {{ record: (failure: object) => void }} dependencies.failures the server's record of unexpected failures
+ *   (`fastify.failures`, D-312), which a reply's failure goes to under the reference its sorry names
  */
 export function createBotReplies({
   records,
@@ -226,7 +229,8 @@ export function createBotReplies({
   notices,
   workStops,
   thoughts,
-  work = { clear: async () => false }
+  work = { clear: async () => false },
+  failures
 }) {
   const { say, tell, working } = seats;
 
@@ -275,6 +279,7 @@ export function createBotReplies({
       replyRun = null,
       signal = null,
       holdEnding = "",
+      resumes = 0,
       call
     }
   ) {
@@ -356,7 +361,9 @@ export function createBotReplies({
     // whose server stopped before any step finished is started over by another server, not lost. One that keeps its
     // steps on a row of its own (a connect follow-up's) is carried on from there, so nothing of it goes on the run.
     const onRun = checkpointed && !checkpoint && !briefOnly?.save;
-    const runInput = { prompt, human, goalTurn, timeZone, language, answers: asked, followUp, ...(holdEnding ? { holdEnding } : {}) };
+    // How many times a server carried it on after its own stopped (replyHandover.js resumeRun), so the next take-over knows.
+    const kept = { ...(holdEnding ? { holdEnding } : {}), ...(resumes ? { resumes } : {}) };
+    const runInput = { prompt, human, goalTurn, timeZone, language, answers: asked, followUp, ...kept };
     // A person's reply keeps them through its hold on its run (runReply), which refuses once another server holds it; a
     // goal round's go on its run as before.
     const keepOnRun = (steps) => (replyRun ? replyRun.save(steps, runInput) : chatHistory.runs.save(seat.chat_bot_id, steps, runInput));
@@ -670,7 +677,9 @@ export function createBotReplies({
    */
   async function replyOnRun(seat, input, call, held = null, present = null, handing = {}) {
     const { own, lease, replyRun, handOverFailed } = await handover.holdRun(seat, held, handing);
-    let answered = Number(input.asked) || 0;
+    // The person's message it answers: a carried-on reply's is on its run (resume.answers).
+    const asks = Number(input.asked ?? input.resume?.answers) || 0;
+    let answered = asks;
     // Whether this server still holds the follow-up it runs: one another server took over is that server's to end.
     let mine = true;
     let paused = false;
@@ -682,7 +691,8 @@ export function createBotReplies({
       let appended;
       try {
         await working(seat, true, null, call);
-        if (held?.givenUp) throw givenUpError();
+        // A run its servers stopped RUN_LEASE.attempts times while it ran (the start, then each take-over) ends here.
+        if (held?.givenUp || (Number(input.resume?.resumes) || 0) + 1 > RUN_LEASE.attempts) throw givenUpError();
         const prompt = replyPrompt(input);
         // A reply carried on after its server stopped keeps the settings it started with (D-48).
         appended = input.resume
@@ -693,6 +703,7 @@ export function createBotReplies({
             human: true,
             followUp: Boolean(input.resume.followUp),
             holdEnding: input.resume.holdEnding || "",
+            resumes: Number(input.resume.resumes) || 0,
             replyRun,
             call
           })
@@ -722,21 +733,14 @@ export function createBotReplies({
           mine = false;
           appended = [];
         } else {
-          console.error(`Bot ${seat.id}'s reply failed: ${isModelFailure(error) ? modelFailure(error) : error?.message || error}`);
-          const sorry = {
-            kind: "text",
-            role: "bot",
-            body: {
-              text: "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are.",
-              answers: Number(input.asked) || 0
-            }
-          };
+          const failed = replyFailure(seat, error, asks, failures);
           appended = await records.chats.withTransaction(call, async (txOptions) => {
             if (held) mine = Boolean(await held.end({ failed: true }, txOptions));
             // Its run gives up its steps as the sorry is posted, as a reply's does, while the reply still holds it.
             else mine = await own.settle(txOptions);
-            return mine ? say(seat, [sorry], txOptions) : [];
+            return mine ? say(seat, [failed.sorry], txOptions) : [];
           });
+          if (appended.length) failed.record();
         }
       }
       if (!mine) return { messages: [], paused };
@@ -783,7 +787,9 @@ export function createBotReplies({
     if (!fresh?.chat_bot_id || fresh.chat.archived_at || fresh.archived_at) return;
     if (!(await chatHistory.claimReply(fresh, STOPPABLE))) return;
     // The waiting message is what it answers, not the connected app it followed up (connectFollowUps.js) nor a card.
-    const turn = { ...input, connected: null, afterCard: false, waiting: waitingWords(latest), asked: Number(latest.id) };
+    // A new reply: after a carried-on one it keeps that one's settings, but none of its take-overs.
+    const resume = input.resume ? { resume: { ...input.resume, resumes: 0 } } : {};
+    const turn = { ...input, ...resume, connected: null, afterCard: false, waiting: waitingWords(latest), asked: Number(latest.id) };
     const reply = () => handover.runReply(fresh, { ...turn, mayPass: Boolean(entry.mayPass) }, seats.readerOf(fresh), null, present);
     await meter.track(meteredAs(fresh, { asked: latest.id }), reply);
   }
@@ -897,6 +903,28 @@ function inboxOf(records, { seat, heard, present, chatBots, call }) {
 function buildsApps(seat, { isBuilder, human, routineRun, requestTurn, discussion }) {
   return Boolean(isBuilder && human && !routineRun && !requestTurn && !discussion && !seat.chat?.onboarding_step &&
     String(seat.chat?.direct_bot_id ?? "") === seat.id);
+}
+
+/**
+ * A reply's failure (D-312): logged under a new reference, which its sorry names, and recorded (`record`) once the sorry
+ * is posted. A model call's error carries the person's words, so only its account (modelFailure) is kept, no stack.
+ * @param {object} seat
+ * @param {any} error
+ * @param {number} asks the person's message it answers
+ * @param {{ record: (failure: object) => void }} failures the server's record of unexpected failures
+ */
+function replyFailure(seat, error, asks, failures) {
+  const ref = failureRef();
+  const fromModel = isModelFailure(error);
+  const why = fromModel ? modelFailure(error) : String(error?.message || error);
+  console.error(`Bot ${seat.id}'s reply failed (Ref ${ref}): ${why}`);
+  const text = "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are. " +
+    `If it keeps happening, mention Ref ${ref}.`;
+  const entry = { ref, source: "server", code: String(error?.code || ""), message: why, stack: fromModel ? "" : String(error?.stack || "") };
+  return {
+    sorry: { kind: "text", role: "bot", body: { text, ref, answers: asks } },
+    record: () => failures.record(failureEntry({ ...entry, route: "bot reply", userId: seat.user_id, homeId: seat.workspace_id }))
+  };
 }
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */

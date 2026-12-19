@@ -15,10 +15,12 @@ export const plainText = (message) => message.body.text || [message.body.heading
 
 /**
  * The reference a reply that failed shows ("… mention Ref A7K2."), which its Copy reference copies for reporting the
- * problem: Mercbot's server logged the failure under it (useChatWork.js keeps it as `ref`). "" on a reply that failed
+ * problem: Mercbot's server logged the failure under it. The page's error line keeps it as `ref` (useChatWork.js); a
+ * bot's sorry for a reply that failed on the server as its `body.ref` (botReplies.js). "" on a reply that failed
  * without one, and on every other message.
  */
-export const referenceOf = (message) => (message?.kind === "error" && message.ref) || "";
+export const referenceOf = (message) =>
+  (message?.kind === "error" && message.ref) || (message?.kind === "text" && message.role === "bot" && message.body?.ref) || "";
 
 /**
  * A message's right-click menu: Reply and Copy, each with its icon, Copy reference on a reply that failed with one

@@ -366,3 +366,81 @@ test("a reply whose model call fails once its server is stopping is handed over,
   assert.deepEqual(answers.map((message) => message.body.text), ["Carried on after the restart."]);
   assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "freed by the server that answered");
 });
+
+const SORRY = "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are.";
+
+/** The failures a reply hands to the server's record (`fastify.failures`, D-312), as the test keeps them. */
+function keptFailures() {
+  const kept = [];
+  return { kept, failures: { record: (failure) => kept.push(failure) } };
+}
+
+test("a reply that fails ends with its sorry and a reference, which the failure is logged and recorded under", async (context) => {
+  const logged = context.mock.method(console, "error", () => {});
+  const { kept, failures } = keptFailures();
+  let mine = null;
+  const { knex, as, userId, bot, service, drain, seatId } = await setup(context, async (current) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    throw new Error("The disk is full.");
+  }, { failures });
+  mine = bot.id;
+  const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `e-${Date.now()}` }, as(userId));
+  await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  await drain(10000);
+  const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
+  const ref = kept[0]?.ref;
+  assert.match(String(ref), /^[A-HJKMNP-Z2-9]{4}$/u);
+  assert.deepEqual(answers.map((message) => [message.body.text, message.body.ref]), [[`${SORRY} If it keeps happening, mention Ref ${ref}.`, ref]]);
+  assert.deepEqual(kept.map(({ source, message, route, userId: who, homeId }) => ({ source, message, route, userId: who, homeId })), [
+    { source: "server", message: "The disk is full.", route: "bot reply", userId: String(userId), homeId: String(bot.workspace_id) }
+  ]);
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments).filter(([line]) => String(line).includes("reply failed")), [
+    [`Bot ${bot.id}'s reply failed (Ref ${ref}): The disk is full.`]
+  ]);
+  assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined);
+});
+
+test("a reply carried on after its server stopped counts on its run how many times it was carried on", async (context) => {
+  let mine = null;
+  let input = null;
+  const { knex, userId, bot, service, drain, seatId } = await setup(context, async (current) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    input = (await knex("agent_runs").where({ conversation_id: seatId }).first())?.input;
+    return { text: "You have notes.txt.", transcript: [] };
+  });
+  mine = bot.id;
+  const [asked] = await knex("messages").insert({ workspace_id: bot.workspace_id, author_user_id: userId, conversation_id: bot.conversation_id, kind: "text", role: "user", body: { text: "What files do I have?" } }).returning("*");
+  await knex("agent_runs").insert(leftBehind(knex, {
+    conversation_id: seatId, bot_id: bot.id, user_id: userId, steps,
+    input: { prompt: "", human: true, goalTurn: false, timeZone: "UTC", language: "", answers: Number(asked.id), resumes: 1 }
+  }));
+  await service.resumeStalled();
+  await drain(10000);
+  assert.equal(input?.resumes, 2);
+});
+
+test("a reply whose servers stopped while it ran three times isn't carried on again: it ends with its sorry and a reference", async (context) => {
+  context.mock.method(console, "error", () => {});
+  const { kept, failures } = keptFailures();
+  let mine = null;
+  let passes = 0;
+  const { knex, userId, bot, service, drain, seatId } = await setup(context, async (current) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    passes += 1;
+    return { text: "You have notes.txt.", transcript: [] };
+  }, { failures });
+  mine = bot.id;
+  const [asked] = await knex("messages").insert({ workspace_id: bot.workspace_id, author_user_id: userId, conversation_id: bot.conversation_id, kind: "text", role: "user", body: { text: "What files do I have?" } }).returning("*");
+  // Started once and carried on twice, each time its server stopped: this take-over would be its fourth try.
+  await knex("agent_runs").insert(leftBehind(knex, {
+    conversation_id: seatId, bot_id: bot.id, user_id: userId, steps,
+    input: { prompt: "", human: true, goalTurn: false, timeZone: "UTC", language: "", answers: Number(asked.id), resumes: 2 }
+  }));
+  await service.resumeStalled();
+  await drain(10000);
+  const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
+  const ref = kept[0]?.ref;
+  assert.deepEqual([passes, answers.map((message) => message.body.text), kept.map((failure) => failure.message)],
+    [0, [`${SORRY} If it keeps happening, mention Ref ${ref}.`], ["its server stopped 3 times while it ran"]]);
+  assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
+});

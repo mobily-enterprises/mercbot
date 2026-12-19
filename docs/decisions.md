@@ -13522,6 +13522,15 @@ Decided:
   changes nothing. Mercbot alone only logs them.
 - **Not the files gateway.** Its 500 answers a bot's own data command, mostly the bot's own mistakes, which no person
   reads: it keeps its words and no reference.
+- **The chat's wait says nothing (amended by the owner, 2026-12-19).** A reply still going after the page's 20 minutes
+  showed "Couldn't get a reply. Try again" while the work carried on and finished. The page's timer never shows a
+  failure now: it stops asking quietly, the reply comes with the chat's news, and the working line and Stop stay while
+  the server says a bot works (`useChatWork.js`). The chat's error line comes only from the server's answer: a refusal,
+  or Mercbot's own 500 with its reference, shown at once. A reply that dies on the server says so in the chat: one that
+  throws posts the bot's sorry with a new reference (`body.ref`, which Copy reference copies), logged and handed to the
+  recorder; one its servers stopped three times while it ran is given up with that sorry instead of carried on again.
+  Proved by `tests/client/chatReplyWaits.vitest.js`, `tests/client/chatErrorReference.vitest.js` and
+  `tests/server/replyCheckpoints.integration.test.js`.
 
 Proved by `tests/server/failureReference.test.js`, `tests/server/productionStart.integration.test.js` (the whole
 server in production), `tests/server/failureRecorder.test.js`, `tests/server/browserFailures.test.js`,
