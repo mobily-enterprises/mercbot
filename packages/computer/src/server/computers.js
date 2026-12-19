@@ -221,7 +221,7 @@ function desktopApps({ placeOf, botPlaceOf }, env, files, boxes) {
       const box = boxes.get(String(computerId));
       if (!box) throw new Error("The computer's desktop isn't running.");
       // The file fetched to this server first: the computer's folders are this server's copy of the chat's files, pulled
-      // as it woke, so a file a bot made since on another server is here only once fetched (seen on mercbot.ai, 19 Dec).
+      // as it woke, so a file a bot made since on another server is here only once fetched (seen 19 Dec, with several servers).
       if (virtualPath) await fileOnComputer({ files, placeOf })(computerId, virtualPath);
       // The office apps not installed on this server (scripts/install-tools.sh): said as the step that failed (D-23).
       if (!app || !existsSync(path.join(toolsDir(env), "apps"))) {

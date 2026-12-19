@@ -7,7 +7,7 @@ import { __testables } from "../../packages/computer/src/server/computers.js";
 
 // A computer's folders are its server's copy of the chat's files, pulled as it woke (D-197): a file a bot made since, on
 // another server, isn't on the computer until it's fetched. "Edit on computer" fetches the file to the computer's server
-// first (existingFile pulls the folders again when it's missing), so its app finds it. Seen on mercbot.ai, 19 Dec: the
+// first (existingFile pulls the folders again when it's missing), so its app finds it. Seen 19 Dec, on a copy with several servers: the
 // desktop's check refused a spreadsheet the bot had just made, in 0.16 s, and the app never opened.
 test("opening a file on a computer fetches it to the computer's server before its app's command is made", async (context) => {
   const tools = await mkdtemp(path.join(os.tmpdir(), "mercbot-open-fetch-"));

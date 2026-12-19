@@ -279,7 +279,7 @@ view in control. The chat's leader opens a file there the same way with its `ope
 `ask_for_help`: its instructions say `use_app` works without a window and `open_on_screen` puts a file in its app on the
 screen (a bot told the apps had no window said it couldn't, 19 Dec). The server running the computer fetches the file first (`desktopApps.command`, `fileOnComputer`):
 its folders are its copy of the chat's and the home's files, pulled as the computer woke, so a file a bot made since on
-another server is there only once fetched (on mercbot.ai, 19 Dec, the desktop's check refused such a spreadsheet). The
+another server is there only once fetched (on 19 Dec, on a copy with several servers, the desktop's check refused such a spreadsheet). The
 desktop's check refusing a file is said as it is, 409 `computer_open_refused`. A failure that isn't a refusal says which step failed, with `computer_open_failed`: "The computer
 didn't start.", "There's no app for this file on the computer." (the office apps aren't installed on that server) or
 "The app didn't start.", the real reason going to the server's log. Archiving or deleting a bot never puts a chat's computer to sleep (D-197: where it led, the next bot
