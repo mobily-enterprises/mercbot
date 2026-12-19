@@ -42,7 +42,8 @@ are one screen, whose rows switch the section in place, and the bar's Up is that
 the same way (JSKIT's account settings; a Done shows only when the way back is another site). It wears the home's look however the person
 came, a fresh load included (`accountTheme.js`): the home's colours, which JSKIT applies only inside a home
 (`config/public.js` `workspaceSettings`: its primary, near-black in light and near-white in dark, white surfaces, a grey
-surface-variant and secondary), its dialogs and menus too. JSKIT's account settings take their parts' look from
+surface-variant and secondary, and a person's initials, with no picture, in the neutral colour the home draws them
+in), its dialogs and menus too. JSKIT's account settings take their parts' look from
 Mercbot's Vuetify defaults (`src/theme/index.js` `withAccountLook`): compact rows with plain icons and the 8px corners
 of the home's own rows, the open section marked by its `secondary-container` row as a home marks the open chat, and
 each section's form flat on the page under its icon and title. Profile and Preferences draw no card of their own:

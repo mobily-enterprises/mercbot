@@ -18,7 +18,10 @@ export function accountThemeColors({ base, dark }) {
     "on-primary": base["inverse-on-surface"],
     secondary: home.secondaryColor,
     surface: home.surfaceColor,
-    "surface-variant": home.surfaceVariantColor
+    "surface-variant": home.surfaceVariantColor,
+    // A person's initials in the header, with no picture, sit on primary-container: neutral, as the home draws them.
+    "primary-container": base["surface-container-highest"],
+    "on-primary-container": base["on-surface-variant"]
   };
 }
 

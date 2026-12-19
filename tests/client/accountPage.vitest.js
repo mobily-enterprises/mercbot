@@ -170,6 +170,13 @@ describe("Your account's look", () => {
     expect([colors.primary, colors["on-primary"]]).toEqual(["#1C1C1C", "#f0f0f7"]);
   });
 
+  // The account's header shows a person's initials, with no picture, in primary-container, which the seed makes light
+  // blue: the page draws it neutral, as the home draws people's initials.
+  it("draws a person's initials neutral, as the home does, never in the seed's light blue", async () => {
+    const colors = await worn();
+    expect([colors["primary-container"], colors["on-primary-container"]]).toEqual(["#e2e2e9", "#44474e"]);
+  });
+
   // Each visit to Your account mounts the page again (the list and each section are pages of their own). Its look never
   // changes, so it is added to Vuetify once: adding it again would make Vuetify work out every theme the app has again,
   // and redraw what reads one.
