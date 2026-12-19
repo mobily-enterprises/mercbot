@@ -43,3 +43,23 @@ export function withFieldCorners(options) {
     }
   };
 }
+
+/**
+ * Vuetify's options with Your account drawn as Mercbot draws its own lists and forms (docs/ui-style.md, sections 2, 4
+ * and 6): JSKIT's account settings take their parts' props from these named defaults. The person's name in the type of
+ * the home's headers beside a 40px avatar, compact rows with plain icons and the 8px corners of the home's own rows,
+ * and each section's form flat on the page under a plain icon and title.
+ * @param {{ defaults: Record<string, object> }} options createMaterialVuetifyOptions' answer
+ */
+export function withAccountLook(options) {
+  return {
+    ...options,
+    defaults: {
+      ...options.defaults,
+      AccountSettingsHeader: { avatarSize: 40, nameClass: "text-title-medium", emailClass: "text-body-medium" },
+      AccountSettingsList: { density: "compact" },
+      AccountSettingsListItem: { radius: 8, minHeight: 48, iconTile: false },
+      AccountSettingsForm: { headingClass: "text-title-medium", iconTile: false, flat: true }
+    }
+  };
+}

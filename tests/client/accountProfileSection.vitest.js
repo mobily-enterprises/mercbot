@@ -47,3 +47,13 @@ describe("the profile's email", () => {
     expect([html.includes("Can't be changed here"), html.includes("sign-in")]).toEqual([true, false]);
   });
 });
+
+// Your account draws each section's form flat on the page (theme/index.js withAccountLook), so Profile has no card of
+// its own, and shows the picture beside its buttons with no developer's size line under it.
+describe("the profile's form", () => {
+  it("sits flat on the page, with no card and no preview size", async () => {
+    const { html } = await rendered("Mia Rossi");
+    expect([html.includes("v-sheet"), html.includes("Preview size")]).toEqual([false, false]);
+  });
+});
+

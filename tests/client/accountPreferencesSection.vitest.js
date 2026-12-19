@@ -25,3 +25,13 @@ describe("Account details → Preferences", () => {
     expect(text).not.toMatch(/\bTheme\b|Accent colour/u);
   });
 });
+
+// Your account draws each section's form flat on the page (theme/index.js withAccountLook), and Preferences puts two
+// fields to a row from a small window up, so "Language / locale" and the rest are read whole.
+describe("Account details → Preferences' form", () => {
+  it("sits flat on the page, its fields two to a row", async () => {
+    const { html } = await rendered(AccountSettingsPreferencesSection, { runtime });
+    expect([html.includes("v-sheet"), html.includes("v-col--cols-md-4"), html.includes("v-col--cols-sm-6")]).toEqual([false, false, true]);
+  });
+});
+

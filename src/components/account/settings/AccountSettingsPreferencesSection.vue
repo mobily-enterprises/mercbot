@@ -15,102 +15,107 @@ const props = defineProps({
 
 const preferences = props.runtime.preferences;
 const busy = computed(() => preferences.isSaving.value || preferences.isRefreshing.value);
+
+// The form saves in place: its submit's default, reloading the page, is prevented here rather than by a .prevent
+// modifier, which the server's render of a form drawn first in its section leaves out.
+function save(event) {
+  event.preventDefault();
+  preferences.submit(event);
+}
 </script>
 
 <template>
-  <v-sheet rounded="lg" color="surface-container-low">
-    <div class="pa-4">
-      <v-form @submit.prevent="preferences.submit" novalidate>
-        <v-row>
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="preferences.form.locale"
-              label="Language / locale"
-              :items="preferences.options.locale"
-              item-title="title"
-              item-value="value"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.locale"
-            />
-          </v-col>
+  <div>
+    <v-form novalidate @submit="save">
+      <v-row>
+        <v-col cols="12" sm="6">
+          <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
+          <v-select
+            v-model="preferences.form.locale"
+            label="Language / locale"
+            :items="preferences.options.locale"
+            item-title="title"
+            item-value="value"
+            variant="outlined"
+            density="comfortable"
+            :disabled="busy"
+            :error-messages="preferences.fieldErrors.locale"
+          />
+        </v-col>
 
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="preferences.form.timeZone"
-              label="Time zone"
-              :items="preferences.options.timeZone"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.timeZone"
-            />
-          </v-col>
+        <v-col cols="12" sm="6">
+          <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
+          <v-select
+            v-model="preferences.form.timeZone"
+            label="Time zone"
+            :items="preferences.options.timeZone"
+            variant="outlined"
+            density="comfortable"
+            :disabled="busy"
+            :error-messages="preferences.fieldErrors.timeZone"
+          />
+        </v-col>
 
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="preferences.form.dateFormat"
-              label="Date format"
-              :items="preferences.options.dateFormat"
-              item-title="title"
-              item-value="value"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.dateFormat"
-            />
-          </v-col>
+        <v-col cols="12" sm="6">
+          <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
+          <v-select
+            v-model="preferences.form.dateFormat"
+            label="Date format"
+            :items="preferences.options.dateFormat"
+            item-title="title"
+            item-value="value"
+            variant="outlined"
+            density="comfortable"
+            :disabled="busy"
+            :error-messages="preferences.fieldErrors.dateFormat"
+          />
+        </v-col>
 
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="preferences.form.numberFormat"
-              label="Number format"
-              :items="preferences.options.numberFormat"
-              item-title="title"
-              item-value="value"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.numberFormat"
-            />
-          </v-col>
+        <v-col cols="12" sm="6">
+          <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
+          <v-select
+            v-model="preferences.form.numberFormat"
+            label="Number format"
+            :items="preferences.options.numberFormat"
+            item-title="title"
+            item-value="value"
+            variant="outlined"
+            density="comfortable"
+            :disabled="busy"
+            :error-messages="preferences.fieldErrors.numberFormat"
+          />
+        </v-col>
 
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="preferences.form.currencyCode"
-              label="Currency"
-              :items="preferences.options.currency"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.currencyCode"
-            />
-          </v-col>
+        <v-col cols="12" sm="6">
+          <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
+          <v-select
+            v-model="preferences.form.currencyCode"
+            label="Currency"
+            :items="preferences.options.currency"
+            variant="outlined"
+            density="comfortable"
+            :disabled="busy"
+            :error-messages="preferences.fieldErrors.currencyCode"
+          />
+        </v-col>
 
-          <v-col cols="12" md="3">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model.number="preferences.form.avatarSize"
-              label="Avatar size"
-              :items="preferences.options.avatarSize"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.avatarSize"
-            />
-          </v-col>
-        </v-row>
+        <v-col cols="12" sm="6">
+          <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
+          <v-select
+            v-model.number="preferences.form.avatarSize"
+            label="Avatar size"
+            :items="preferences.options.avatarSize"
+            variant="outlined"
+            density="comfortable"
+            :disabled="busy"
+            :error-messages="preferences.fieldErrors.avatarSize"
+          />
+        </v-col>
+      </v-row>
 
-        <MercbotPill type="submit" tone="dark" :disabled="busy">
-          {{ preferences.isSaving.value ? "Saving preferences…" : "Save preferences" }}
-        </MercbotPill>
-      </v-form>
-    </div>
-  </v-sheet>
+      <MercbotPill type="submit" tone="dark" :disabled="busy">
+        {{ preferences.isSaving.value ? "Saving preferences…" : "Save preferences" }}
+      </MercbotPill>
+    </v-form>
+  </div>
 </template>

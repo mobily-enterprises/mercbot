@@ -164,11 +164,6 @@ describe("Your account's look", () => {
     expect([colors.primary, colors["on-primary"]]).toEqual(["#1C1C1C", "#f0f0f7"]);
   });
 
-  it("draws its section tiles neutral, as the home draws people's initials, not in the seed's blue", async () => {
-    const colors = await worn();
-    expect([colors["primary-container"], colors["on-primary-container"]]).toEqual(["#e2e2e9", "#44474e"]);
-  });
-
   it("draws them as the home does in dark too: its dark surfaces, and its near-white primary", () => {
     const base = materialThemes(theme.seed, theme.colors).dark.colors;
     const colors = accountThemeColors({ base, dark: true });

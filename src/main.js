@@ -8,7 +8,7 @@ import "@jskit-ai/material-web/client/material.css";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { provideShellUi } from "@jskit-ai/shell-web/client/ui";
-import { theme, withFieldCorners } from "./theme/index.js";
+import { theme, withAccountLook, withFieldCorners } from "./theme/index.js";
 import "./styles/mercbot.css";
 import App from "./App.vue";
 import { shellUi } from "./shellUi.js";
@@ -54,7 +54,7 @@ const { router, fallbackRoute } = createShellRouter({
   }
 });
 
-const vuetify = createVuetify(withFieldCorners(createMaterialVuetifyOptions(theme)));
+const vuetify = createVuetify(withAccountLook(withFieldCorners(createMaterialVuetifyOptions(theme))));
 // Follow System / Light / Dark. The choice is kept on the device under "jskit.themePreference"; JSKIT applies the
 // account's only once the app's data arrives, so the one kept here applies at startup, and live system changes are
 // followed here.

@@ -7,9 +7,7 @@ import { config } from "../../../config/public.js";
  * Your account's colours in one scheme, the home's look (docs/ui-style.md, section 1): JSKIT themes a home from its
  * colours (config/public.js `workspaceSettings`: a near-black or near-white primary, white surfaces, a grey
  * surface-variant and secondary) only inside a home, so outside one the page would wear the seed's scheme, blue and
- * lavender. On the primary, the label the home shows on it with no bot open: the scheme's inverse-on-surface. JSKIT's
- * account settings' tiles, drawn in primary-container, are neutral, as the home draws people's initials
- * (surface-container-highest).
+ * lavender. On the primary, the label the home shows on it with no bot open: the scheme's inverse-on-surface.
  * @param {{ base: Record<string, string>, dark: boolean }} options `base` is the scheme's colours
  */
 export function accountThemeColors({ base, dark }) {
@@ -20,9 +18,7 @@ export function accountThemeColors({ base, dark }) {
     "on-primary": base["inverse-on-surface"],
     secondary: home.secondaryColor,
     surface: home.surfaceColor,
-    "surface-variant": home.surfaceVariantColor,
-    "primary-container": base["surface-container-highest"],
-    "on-primary-container": base["on-surface-variant"]
+    "surface-variant": home.surfaceVariantColor
   };
 }
 
