@@ -223,7 +223,8 @@ function celebrate(message) {
 // the person is still on the screen it was said on: the one its button left them on (a Finish's go to its lesson), never
 // a screen they moved to after, where a lesson's "4 of 4 right" would read as the next lesson's score.
 const lastSaid = ref("");
-// Whether the button that said it is moving the person on, so the next move is to the screen it was said on.
+// Whether the button that said it is moving the person on to another screen, so the next move is to the one it was said
+// on; a go to the screen already open changes no address, so the next move is the person's own.
 let saidWithMove = false;
 function movedOn() {
   if (saidWithMove) saidWithMove = false;
@@ -244,7 +245,8 @@ function carryOut(result, made) {
   for (const effect of effects) {
     if (effect.notify || effect.celebrate) {
       lastSaid.value = String(effect.notify || effect.celebrate);
-      saidWithMove = effects.some((each) => each.go);
+      const go = effects.find((each) => each.go)?.go;
+      saidWithMove = Boolean(go) && screenLocation(go.screen, go.params).path !== route.fullPath.split("?")[0];
     }
     if (effect.confirmConnected) confirming.value = [...confirming.value, effect.confirmConnected];
     // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here; from

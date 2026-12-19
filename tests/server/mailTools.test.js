@@ -381,6 +381,32 @@ test("Outlook: sorting by search words lists the newest matches' ids, as many as
   assert.deepEqual(asked, [0, 1]);
 });
 
+test("Outlook: sorting by search words says more match when its pages hold exactly as many as asked and Graph names a next page", async (context) => {
+  // 4 pages of 25, every one kept: 100, organise_email's most, with more behind them.
+  const asked = graphSearch(context, { pages: 1000, unread: () => true });
+  assert.deepEqual(await microsoft.emailIds(KEY, "invoice", 100), { ids: Array.from({ length: 100 }, (_, index) => `m${index}`), more: true });
+  assert.deepEqual(asked, [0, 1, 2, 3]);
+});
+
+test("Outlook: sorting by search words calls the matches whole when its last page ends them", async (context) => {
+  graphSearch(context, { pages: 4, unread: () => true });
+  assert.deepEqual(await microsoft.emailIds(KEY, "invoice", 100), { ids: Array.from({ length: 100 }, (_, index) => `m${index}`), more: false });
+});
+
+test("Outlook: sorting by search words looks in the inbox unless the words name a folder, never in Sent, Deleted Items or Junk", async (context) => {
+  const asked = [];
+  installFetch(context, async (url) => {
+    asked.push(decodeURIComponent(new URL(String(url)).pathname + new URL(String(url)).search));
+    return Response.json({ value: [{ id: "m1", receivedDateTime: "2026-11-30T00:00:00Z", isRead: false }] });
+  });
+  await microsoft.emailIds(KEY, "invoice", 100);
+  await microsoft.emailIds(KEY, "in:archive invoice", 100);
+  assert.deepEqual(asked, [
+    '/v1.0/me/mailFolders/inbox/messages?$search="invoice"&$top=25&$select=id,receivedDateTime,isRead',
+    '/v1.0/me/mailFolders/archive/messages?$search="invoice"&$top=25&$select=id,receivedDateTime,isRead'
+  ]);
+});
+
 /** Gmail's and Outlook's drafts as stand-ins: each mailbox holds `count` drafts, newest first, listed as each pages them. */
 function draftsOf(context, count) {
   installFetch(context, withGmailBatches(async (url) => {

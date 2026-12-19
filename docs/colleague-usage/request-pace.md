@@ -45,7 +45,7 @@ What each app publishes as its limit for one account, and what each pace sends a
 
 A single bot action usually takes one to a few requests: reading a Sedna message takes three to six, listing recent
 Sedna mail up to fifteen or so, a Gmail search one plus one per message found. Sorting emails takes one or two however
-many it sorts (up to 100 at a time), and a bot tidying a mailbox sorts by a search's words ("archive everything from the
+many it sorts (up to 100 at a time), except Gmail's bin, one per email (up to 50 at a time), and a bot tidying a mailbox sorts by a search's words ("archive everything from the
 shop still in the inbox") rather than looking at each email first: at Gentle, a tidy of a few searches and a few
 hundred emails sorted takes a minute or two. At Gentle, Calendly and Google Contacts allow only a couple of actions a
 minute; choose Normal for them if bots use them often.

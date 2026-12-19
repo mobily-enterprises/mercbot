@@ -398,7 +398,8 @@ async function matching(key, query, { most, select }) {
     found.push(...(answer.value || []).filter(kept));
     next = answer["@odata.nextLink"] || "";
   }
-  return { found: found.slice(0, most), stopped: found.length > most || (Boolean(next) && found.length < most) };
+  // Past `most` kept, or a next page Graph names, more may match: even `most` exactly, with a page behind them.
+  return { found: found.slice(0, most), stopped: found.length > most || Boolean(next) };
 }
 
 /**
@@ -420,12 +421,28 @@ export async function searchEmail(key, query = "") {
 
 /**
  * The ids of the newest `most` messages Gmail's search words match (`matching`), for sorting them all by the words
- * (organise_email's query), and whether more may match (`more`).
+ * (organise_email's query), and whether more may match (`more`). In the inbox unless the words name a folder: Outlook's
+ * search of the whole mailbox reaches Sent Items, Deleted Items and Junk too, which a sort by words never means (an
+ * undo that moves back to the inbox would bring them in), as Gmail's list leaves the bin and spam out.
  */
 export async function emailIds(key, query, most) {
-  const { found, stopped } = await matching(key, query, { most, select: "id,receivedDateTime,isRead" });
+  const where = /(^|\s)in:/iu.test(query) ? query : `${query} in:inbox`;
+  const { found, stopped } = await matching(key, where, { most, select: "id,receivedDateTime,isRead" });
   return { ids: found.map((message) => message.id), more: stopped };
 }
+
+/**
+ * The most emails one sort by search words takes, where fewer than organise_email's own (googleApps.js): none here, as
+ * Outlook's slowest pace lets 500 calls go at once, so 100 sorted (20 a $batch) never wait past a request's turn.
+ */
+export const sortMost = () => null;
+
+/**
+ * Words for the emails a sort by search words would leave as they are (googleApps.js): none yet, as Outlook's words,
+ * as matching reads them, have no "not flagged" or "not in a category", so starring or labelling by words here takes
+ * every match.
+ */
+export const unsortedWords = () => "";
 
 /**
  * The mail that arrived in the inbox since `since` (a Date), newest first, up to 10: each one's id,

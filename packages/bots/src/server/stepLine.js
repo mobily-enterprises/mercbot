@@ -88,6 +88,8 @@ export function stepWords(tool, input, seen = { site: "" }) {
       return words(`Signing in${hostOf(input?.site) ? ` to ${hostOf(input.site)}` : ""}…`, { after: "Looking at the page…" });
     case "fillSignInCode":
       return words("Typing in the sign-in code…", { after: "Looking at the page…" });
+    case "openOnScreen":
+      return words(`Opening ${fileName(input?.path) || "a file"} on its screen…`);
     case "askForLogin":
     case "askForHelp":
       return words("Asking you for a hand with its screen…");

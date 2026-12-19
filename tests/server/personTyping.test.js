@@ -102,3 +102,16 @@ test("a login's value is typed into its field a key at a time with a pause of 40
   assert.deepEqual(keys.map(([, key]) => key), ["s", "a", "m"]);
   assert.deepEqual(keys.slice(1).map(([, , at], index) => at - keys[index][2]), [60, 120]);
 });
+
+// A carriage return on its own is a key too (Enter), which a chat box takes as Send: it breaks the line as \n does,
+// with Shift+Enter, never pressed as Enter in the middle of the text.
+test("a carriage return on its own breaks the line with Shift+Enter, never pressing Enter", async (context) => {
+  const page = pageWithBox();
+  await onClock(context, [0], () => typeInto(stagehand, page, "the box", "ab\rc\r\nd"));
+  const keys = page.did.filter(([kind]) => ["type", "down", "up", "insert", "press"].includes(kind)).map(([kind, key]) => [kind, key]);
+  assert.deepEqual(keys, [
+    ["down", "Control"], ["press", "End"], ["up", "Control"],
+    ["type", "a"], ["type", "b"], ["down", "Shift"], ["press", "Enter"], ["up", "Shift"], ["type", "c"],
+    ["down", "Shift"], ["press", "Enter"], ["up", "Shift"], ["type", "d"]
+  ]);
+});

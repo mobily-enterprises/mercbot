@@ -15,8 +15,9 @@ import { useAccountTheme } from "./accountTheme.js";
 // settings draw the list and the open section (AccountSettingsClientElement): beside each other on a wide window, the
 // list then one section at a time on a phone. The way out is JSKIT's: the bar's Up arrow, back to the home the person
 // came from (or Mercbot's start, which opens the home they used last, or their first), or to the list from a section
-// open alone; beside the open section on a wide window, where Up has nothing to return to, its Done in the bar's
-// actions, to the start. The bar is this page's, so it calls useShellAppBar (the account surface has no layout).
+// open alone; on a wide window, where the list and the open section are one screen, the same button is its close (X),
+// which leaves that screen the same way. The bar is this page's, so it calls useShellAppBar (the account surface has
+// no layout).
 useShellAppBar();
 const route = useRoute();
 const { isExpanded, isLarge } = useShellWindowSizeClass();

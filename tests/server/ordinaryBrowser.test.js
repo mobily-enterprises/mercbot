@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { __testables as manager } from "../../packages/computer/src/server/computerManager.js";
 import { __testables as sandbox } from "../../packages/computer/src/server/desktopSandbox.js";
-import { __testables as computers } from "../../packages/computer/src/server/computers.js";
+import { __testables as computers, createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
+import { BASICS, useProcessEnv } from "../support/programEnv.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // D-310: the bot's browser is an ordinary person's browser, browsing for its own home. It runs in the home's time zone
 // and says its language as a person's Chrome does, and its command line carries no testing switch a page could notice
@@ -69,4 +73,45 @@ test("a computer with no home, or whose home's time zone can't be read, starts o
     computers.homeTimeZone(null, systemContext)(42),
     computers.homeTimeZone(failing, systemContext)(42)
   ]), ["UTC", "UTC", "UTC"]);
+});
+
+// The person, 18 Dec: a computer showed the server's time, not its home's. What a computer starts with is its own home's
+// zone, read for the home its chat is in, both in the desktop sandbox (TZ, which Chrome's pages read) and for the bars
+// outside it. gVisor's runsc is a stand-in that does nothing, and the computers' own desktops are stand-ins.
+test("a computer starts its desktop in its own home's time zone, read for the home its chat is in", async (context) => {
+  const dir = await tempFolder(context, "mb-home-zone-");
+  const scratch = path.join(dir, "tmp");
+  const toolbox = path.join(dir, "toolbox");
+  const runsc = path.join(dir, "runsc");
+  await Promise.all([mkdir(scratch), mkdir(path.join(dir, "profile")), mkdir(path.join(toolbox, "opt", "chrome"), { recursive: true })]);
+  await writeFile(path.join(toolbox, "opt", "chrome", "chrome"), "");
+  await writeFile(runsc, "#!/bin/sh\nexit 0\n");
+  await chmod(runsc, 0o755);
+  const env = { ...BASICS, TMPDIR: scratch, MERCBOT_RUNSC: runsc, MERCBOT_TOOLS_DIR: path.join(dir, "tools"), MERCBOT_TOOLBOX_DIR: toolbox };
+  useProcessEnv(context, env);
+  const asked = [];
+  let given = null;
+  createComputers({
+    resources: {},
+    systemContext: (reason) => ({ forWorkspace: (homeId) => ({ reason, homeId }) }),
+    directory: { computerOf: async (computerId) => ({ workspaceId: "42", chatId: computerId, chatKind: "public" }) },
+    chats: {},
+    messages: {},
+    env,
+    notices: {},
+    files: { store: { placeFor: () => null } },
+    meter: {},
+    placement: PLACE_HERE,
+    homeZone: { zoneOf: async (options) => (asked.push(options.context.homeId), "Australia/Perth") },
+    createManager: (options) => {
+      given = options;
+      return {};
+    }
+  });
+  context.after(() => given.apps.closed("5"));
+  const started = await given.browser("5", { display: 98, profile: path.join(dir, "profile") });
+  const [made] = (await readdir(scratch)).filter((name) => name.startsWith(`mbd-${process.pid}-`));
+  const spec = JSON.parse(await readFile(path.join(scratch, made, "config.json"), "utf8"));
+  assert.deepEqual([asked, spec.process.env.filter((entry) => entry.startsWith("TZ=")), started.timeZone],
+    [["42"], ["TZ=Australia/Perth"], "Australia/Perth"]);
 });

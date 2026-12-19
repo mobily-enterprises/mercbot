@@ -3,7 +3,7 @@
 // the hub's bridge; either way the calls go straight from this server to Google.
 
 import { ConnectedAppError, batchDone, hasDotSegment, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
-import { batchCalls, batchGet, call } from "./googleApi.js";
+import { BATCH_MOST, batchCalls, batchGet, call } from "./googleApi.js";
 
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
 /** Gmail's calls, by their path (a batch names them so) and as an address. */
@@ -276,6 +276,31 @@ export async function searchEmail(key, query) {
 export async function emailIds(key, query, most) {
   const { messages = [], nextPageToken } = await call(key, `${GMAIL}/messages?${new URLSearchParams({ q: query, maxResults: String(most) })}`);
   return { ids: messages.map(({ id }) => id), more: Boolean(nextPageToken) };
+}
+
+/**
+ * The most emails one sort by search words takes in Gmail, where it's fewer than organise_email's own: the bin (and its
+ * undo) is a trash call for each email, BATCH_MOST a batch request, and each call a turn of the Request pace (D-96), so
+ * a second batch can be further off than a request waits and be refused after the first went. One batch goes whole or
+ * not at all, and the bot sorts again for the rest.
+ * @param {string} action
+ */
+export const sortMost = (action) => (action === "bin" ? BATCH_MOST : null);
+
+/**
+ * Gmail's search words for the emails a sort by search words would leave as they are, taken out so its undo changes
+ * back only what it changed: starring takes what isn't starred yet, labelling what hasn't the label yet. (Archiving,
+ * moving and marking read are narrowed for every provider in mailTools.js; Gmail's list already leaves the bin and spam
+ * out.)
+ * @param {string} action
+ * @param {string} [label]
+ */
+export function unsortedWords(action, label) {
+  if (action === "star") return "-is:starred";
+  // A label's name as Gmail's words take it: quoted only when it has a space or bracket, so a card reads it plainly.
+  const name = String(label || "").replace(/"/gu, "");
+  if (action === "label") return /[\s()]/u.test(name) ? `-label:"${name}"` : `-label:${name}`;
+  return "";
 }
 
 /**

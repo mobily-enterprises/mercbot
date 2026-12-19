@@ -57,6 +57,21 @@ test("the Monday running-low note reads only what's still on the list, however l
   assert.equal(calls.filter((call) => call.operation === "list" && call.args[0] === "shopping_wants").length, 1, "one read of the list, never the ticked-off pages");
 });
 
+test("the Monday running-low note names what runs out past a hundred things long stopped", async () => {
+  // 100 things bought weekly until August, long overdue (stopped), are due before the milk running out today: the 100
+  // soonest due of one read are all stopped ones.
+  const records = {
+    shopping_items: [...range(100, (index) => ({ name: `Old ${String(index + 1).padStart(3, "0")}`, section: "Pantry" })), { name: "Milk", section: "Dairy" }],
+    shopping_purchases: [
+      ...range(100, (index) => [{ item: String(index + 1), amount: 1, bought_on: "2026-08-01" }, { item: String(index + 1), amount: 1, bought_on: "2026-08-08" }]).flat(),
+      { item: "101", amount: 1, bought_on: "2026-11-15" },
+      { item: "101", amount: 1, bought_on: "2026-11-22" }
+    ]
+  };
+  const { value } = await runTemplateScript(pool, "shopping_list", "running_low_weekly", { today: TODAY, input: {}, records, notify: { member: { ok: true } } });
+  assert.deepEqual(value, { text: "Running low: Milk runs out today" });
+});
+
 test("Binned keeps the day it was binned, and Binned lately lists the latest binned first, with that day", async () => {
   const records = { shopping_items: [{ name: "Cauliflower", section: "Fruit and veg" }], shopping_purchases: [{ item: "1", amount: 1, used_up: false, bought_on: "2026-11-01" }] };
   const { value, calls } = await runTemplateScript(pool, "shopping_list", "binned", { today: TODAY, input: { id: "1" }, records });
@@ -90,7 +105,7 @@ test("the List names every shop of each thing on it, past a hundred links to sho
     shopping_wants: range(51, (index) => ({ name: `Thing ${String(index + 1).padStart(2, "0")}`, item: String(index + 1), amount: 1, added: TODAY, done: false, removed: false }))
   };
   const { value } = await runTemplateScript(pool, "shopping_list", "list_rows", { today: TODAY, input: {}, records });
-  assert.deepEqual(value.filter((row) => row.shops !== "①Coles · ②Aldi").map((row) => [row.name, row.shops]), []);
+  assert.deepEqual([value.length, value.filter((row) => row.shops !== "①Coles · ②Aldi").map((row) => [row.name, row.shops])], [51, []]);
 });
 
 test("To set up lists every item with no shop, past five hundred items", async () => {

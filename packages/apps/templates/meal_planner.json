@@ -71,7 +71,7 @@
       "kind": "action",
       "summary": "Adds one typed line (\"2 courgettes\") to the home's shopping list, for the meal when one is given; a new name becomes a new item.",
       "settings": {},
-      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in params.names\", params: { names: foldings(name) }, limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as Shopping's how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  // At most 100 characters, whole ones: an emoji is never cut in two.\n  const text = [...String(typed || \"\").replace(/\\s+/g, \" \").trim()].slice(0, 100).join(\"\");\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
+      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in params.names\", params: { names: foldings(name) }, limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as Shopping's how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\n// A weight or volume before a name (\"500g mince\", \"1.5 kilos of potatoes\", \"250 ml cream\") is how much, in its unit,\n// and the name is the thing alone. A recipe's spoonful or pinch (\"2 tbsp olive oil\", \"a pinch of salt\") is no amount\n// to buy: only the thing goes on. A unit is a whole word, so \"2 lemons\" is 2 of Lemons.\nconst MEASURES = { g: \"g\", gr: \"g\", gram: \"g\", grams: \"g\", kg: \"kg\", kgs: \"kg\", kilo: \"kg\", kilos: \"kg\", kilogram: \"kg\", kilograms: \"kg\", mg: \"mg\", ml: \"ml\", millilitre: \"ml\", millilitres: \"ml\", milliliter: \"ml\", milliliters: \"ml\", cl: \"cl\", l: \"L\", litre: \"L\", litres: \"L\", liter: \"L\", liters: \"L\", oz: \"oz\", lb: \"lb\", lbs: \"lb\" };\nconst measured = new RegExp(\"^(\\\\d+(?:[.,]\\\\d+)?)\\\\s*(\" + Object.keys(MEASURES).sort((a, b) => b.length - a.length).join(\"|\") + \")\\\\.?\\\\s+(?:of\\\\s+)?(\\\\S.*)$\", \"i\");\nconst RECIPE = \"pinch|pinches|dash|dashes|splash|splashes|handful|handfuls|sprig|sprigs|clove|cloves|tbsp|tbsps|tsp|tsps|tablespoons?|teaspoons?|cups?\";\nconst recipe = new RegExp(\"^(?:an?\\\\s+|\\\\d+(?:[.,/]\\\\d+)?\\\\s*)(?:\" + RECIPE + \")\\\\.?\\\\s+(?:of\\\\s+)?(\\\\S.*)$\", \"i\");\n\nfunction parse(typed) {\n  // At most 100 characters, whole ones: an emoji is never cut in two.\n  const text = [...String(typed || \"\").replace(/\\s+/g, \" \").trim()].slice(0, 100).join(\"\");\n  const weighed = measured.exec(text);\n  if (weighed) return { amount: number(weighed[1]), unit: MEASURES[weighed[2].toLowerCase()], name: weighed[3].trim() };\n  const spoonful = recipe.exec(text);\n  if (spoonful) return { amount: null, name: spoonful[1].trim() };\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  // How many is in the weight typed, else in the item's own unit.\n  const unitName = parsed.unit || (unit ? unit.name : null);\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unitName || \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount, ...((listed.unit || null) !== unitName ? { unit: unitName } : {}) } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unitName || \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unitName,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
       "tests": [
         {
           "name": "a known item, for the meal",
@@ -427,6 +427,366 @@
           "expect": {
             "notify": "Added A🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛🥛, new to your items: say where to buy it in Shopping."
           }
+        },
+        {
+          "name": "a number then a name is how many of it",
+          "input": {
+            "text": "2 spaghetti",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Spaghetti (2), new to your items: say where to buy it in Shopping."
+          }
+        },
+        {
+          "name": "a weight before a name is its amount, not part of the name",
+          "input": {
+            "text": "500g mince",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Mince (500 g), new to your items: say where to buy it in Shopping."
+          }
+        },
+        {
+          "name": "a weight in words, with of, is its amount",
+          "input": {
+            "text": "1.5 kilos of potatoes",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Potatoes (1.5 kg), new to your items: say where to buy it in Shopping."
+          }
+        },
+        {
+          "name": "a volume before a name is its amount",
+          "input": {
+            "text": "250 ml cream",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Cream (250 ml), new to your items: say where to buy it in Shopping."
+          }
+        },
+        {
+          "name": "a weight for a known item is said in the weight",
+          "input": {
+            "text": "500g lasagne sheets",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Lasagne sheets (500 g)."
+          }
+        },
+        {
+          "name": "a weight for one already on the list replaces its amount",
+          "input": {
+            "text": "400g courgettes",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Courgettes is on the list: now 400 g."
+          }
+        },
+        {
+          "name": "a pinch is no amount to buy",
+          "input": {
+            "text": "a pinch of salt",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Salt, new to your items: say where to buy it in Shopping."
+          }
+        },
+        {
+          "name": "a spoonful is no amount to buy",
+          "input": {
+            "text": "2 tbsp olive oil",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Olive oil, new to your items: say where to buy it in Shopping."
+          }
         }
       ]
     },
@@ -435,7 +795,7 @@
       "kind": "action",
       "summary": "Ticks a thing on the shopping list off as bought today and keeps its purchase.",
       "settings": {},
-      "code": "// Ticked off as bought today: the thing on the list is done, and its purchase kept, so Shopping learns how fast it runs\n// out; where it was bought is Shopping's to say (a shop's way round).\n\nasync function main(input) {\n  const want = await records.get(\"shopping_wants\", String(input && input.id));\n  if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n  if (want.done) return {};\n  const day = today();\n  await records.update(\"shopping_wants\", want.id, { done: true, bought_on: day });\n  await records.create(\"shopping_purchases\", { item: want.item, amount: want.amount || 1, bought_on: day });\n  return { notify: \"Got \" + want.name + \".\" };\n}",
+      "code": "// Ticked off as bought today: the thing on the list is done, and its purchase kept, so Shopping learns how fast it runs\n// out; where it was bought is Shopping's to say (a shop's way round).\n\n// A want in a unit its item isn't kept in (\"500 g\" of Mince, kept in packs or in nothing) was got once: its purchase\n// counts 1, as how fast a thing runs out is counted in the item's own unit, never as 500 packs.\nasync function amountBought(want) {\n  if (!want.unit) return want.amount || 1;\n  const item = await records.get(\"shopping_items\", String(want.item));\n  const unit = item && item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  return unit && unit.name === want.unit ? want.amount || 1 : 1;\n}\n\nasync function main(input) {\n  const want = await records.get(\"shopping_wants\", String(input && input.id));\n  if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n  if (want.done) return {};\n  const day = today();\n  await records.update(\"shopping_wants\", want.id, { done: true, bought_on: day });\n  await records.create(\"shopping_purchases\", { item: want.item, amount: await amountBought(want), bought_on: day });\n  return { notify: \"Got \" + want.name + \".\" };\n}",
       "tests": [
         {
           "name": "bought today, its purchase kept",
@@ -522,6 +882,141 @@
           },
           "expect": {
             "notify": "That's no longer on the list."
+          }
+        },
+        {
+          "name": "a weight its item isn't kept in counts as one bought",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "done": false,
+                "removed": false,
+                "name": "Lasagne sheets",
+                "item": "1",
+                "amount": 500,
+                "unit": "g",
+                "section": "Pantry"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Got Lasagne sheets."
+          }
+        },
+        {
+          "name": "a weight for an item kept in no unit counts as one bought",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "done": false,
+                "removed": false,
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 500,
+                "unit": "g",
+                "section": "Fruit and veg"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Got Courgettes."
+          }
+        },
+        {
+          "name": "how many in its item's own unit is what's bought",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "done": false,
+                "removed": false,
+                "name": "Lasagne sheets",
+                "item": "1",
+                "amount": 2,
+                "unit": "box",
+                "section": "Pantry"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Got Lasagne sheets."
           }
         }
       ]

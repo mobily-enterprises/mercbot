@@ -52,7 +52,9 @@ test("a held computer's bot gets a turn of its own to keep what's on its screen,
     "reply, such as a draft's words, or keep it with keep_notes. Tell the person briefly that your screen goes to sleep in " +
     "5 minutes, what you kept, and that you'll set it up again whenever they ask.)");
   assert.ok(passes[0].tools.includes("openWebPage"), "it can still read its screen");
-  assert.ok(!passes[0].tools.includes("askForHelp"), "and can't hold its computer for another hour");
+  // Nor open a file on the screen for the person (open_on_screen), whose answer says to hand the screen over again.
+  assert.deepEqual(["askForHelp", "openOnScreen"].filter((tool) => passes[0].tools.includes(tool)), [],
+    "and can't hold its computer for another hour, nor set up a hand-over");
   assert.deepEqual((await said()).map((message) => message.body.text), [KEPT], "what it says is what the person sees");
 });
 

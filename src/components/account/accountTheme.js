@@ -25,11 +25,14 @@ export function accountThemeColors({ base, dark }) {
 /**
  * Registers Your account's light and dark themes with Vuetify and names the one to wear, the person's light or dark.
  * The page wraps itself in it, so it looks the same on a fresh load as when reached from a home, whose shell changes
- * the global theme's accent as it goes.
+ * the global theme's accent as it goes. The shell changes only the primary and its label, which the page sets itself,
+ * so the themes never change: they are registered once, as a page is mounted at each visit and Vuetify works out every
+ * theme again whenever one is set.
  */
 export function useAccountTheme() {
   const vuetify = useTheme();
   for (const mode of ["light", "dark"]) {
+    if (vuetify.themes.value[`mercbot-account-${mode}`]) continue;
     const base = vuetify.themes.value[mode];
     vuetify.themes.value[`mercbot-account-${mode}`] = {
       dark: mode === "dark",

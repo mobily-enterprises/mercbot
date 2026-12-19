@@ -173,7 +173,7 @@ The theme and accent colour, your bots' rules and this month's spending are in *
 
 Mercbot doesn't send product, activity or security emails yet, so there are no email switches.
 
-The bar at the top says **Your account**. Its back arrow returns to your home (on a wide window, where the list of sections shows beside the open one, **Done** does). On a phone the list comes first, and each section opens on its own page, with the back arrow returning to the list.
+The bar at the top says **Your account**. Its back arrow returns to your home (on a wide window, where the list of sections shows beside the open one, the **×** in its place does). On a phone the list comes first, and each section opens on its own page, with the back arrow returning to the list.
 
 ## Notifications
 

@@ -19,8 +19,12 @@ const ASK_WITH_OPTIONS_INPUT = z.object({
 });
 
 // A question that calls itself a placeholder, or tells the person to ignore it ("Placeholder — ignore.", "Ignore this"):
-// no question at all, but a bot trying the tool out, whose card the person would still get.
-const PLACEHOLDER = /\b(?:placeholder|dummy|lorem ipsum)\b|^\W*ignore\b|\bignore(?: (?:this|it|me))?\W*$/iu;
+// no question at all, but a bot trying the tool out, whose card the person would still get. Only the question naming
+// itself so: "Placeholder", "Dummy question?", "Test: …", lorem ipsum, or a closing "(please) ignore (this)" of its own
+// (at its start or after a stop, a comma or a dash, never asked: "Ignore it?" is a question). A real question about
+// ignoring something ("Which senders should I ignore?") or about placeholders or dummy data is asked.
+const PLACEHOLDER =
+  /\blorem ipsum\b|^\W*(?:placeholder|dummy|test)(?:\s+(?:question|card|options?|prompt))?(?:[^\w\s]*$|\s*[—–:-])|(?:^\W*|[.,;:!—–-]\s*)(?:please\s+)?ignore(?:\s+(?:this|it|me)(?:\s+(?:question|card|one))?)?[^\w?]*$/iu;
 const NOT_A_QUESTION = "That isn't a real question: ask_with_options shows the person a card to answer, so never use it to try something out. " +
   "Ask a real question with real answers, or none.";
 

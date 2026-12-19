@@ -473,6 +473,19 @@ export async function emailIds(key, query, most) {
   });
 }
 
+/**
+ * The most emails one sort by search words takes, where fewer than organise_email's own (googleApps.js): none here, as
+ * IMAP sorts a folder's matches in one command, by a range of their uids.
+ */
+export const sortMost = () => null;
+
+/**
+ * Words for the emails a sort by search words would leave as they are (googleApps.js): none yet, as an email account's
+ * words, as matching reads them, have no "not flagged" or "not in a folder" (Gmail's own server takes Gmail's words, but
+ * its labels are folders here), so starring or labelling by words here takes every match.
+ */
+export const unsortedWords = () => "";
+
 /** The mail that arrived in the inbox since `since` (a Date), newest first, up to 10. */
 export async function recentEmails(key, since) {
   return withMailbox(key, async (client) => {

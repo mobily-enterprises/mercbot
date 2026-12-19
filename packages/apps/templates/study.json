@@ -1631,7 +1631,7 @@
           "condition": "=\"plan\" in changed && row.plan != \"\""
         }
       },
-      "code": "// The bot's plan for a unit made into its lessons, each to be written (write_lessons hears them), after the unit's last,\n// as build_course makes a course's; the unit is then ready. Only a unit still planning is built, so an answer that\n// comes after the unit was built is never made into lessons twice.\nconst LESSONS_MAX = 6;\nconst COURSE_MAX = 100;\n\nfunction parsePlan(text) {\n  const lessons = [];\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^LESSON\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", goal = \"\", parts = \"\"] = found[1].split(\"|\").map((part) => part.trim());\n    if (title) lessons.push({ title: title.slice(0, 200), goal: goal.slice(0, 300), parts: parts.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n  }\n  return lessons.slice(0, LESSONS_MAX);\n}\n\n// A run's 200 record calls (a job's): at most 25 units are built a run, each with its 6 lessons at most and its own\n// update, beside the reads (a hundred a read) and one write putting the rest to Problem (each record a call).\nconst UNITS_A_RUN = 25;\n\n// The records of a table with these ids: one read for each 100 of them.\nasync function byId(table, wanted) {\n  const found = [];\n  const unique = [...new Set(wanted.filter(Boolean).map(String))];\n  for (let at = 0; at < unique.length; at += 100) {\n    found.push(...await records.list(table, { where: \"=id in params.ids\", params: { ids: unique.slice(at, at + 100) }, limit: 100 }));\n  }\n  return found;\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const order = new Map(ids.map((id, index) => [id, index]));\n  const waiting = (await byId(\"study_units\", ids)).filter((unit) => unit.plan && unit.status === \"Planning\");\n  waiting.sort((a, b) => order.get(a.id) - order.get(b.id));\n  const problems = waiting.slice(UNITS_A_RUN).map((unit) => ({ id: unit.id, values: { status: \"Problem\", note: \"I built the other units planned with it first: press Plan its lessons again to build this one.\" } }));\n  const units = waiting.slice(0, UNITS_A_RUN);\n  // How many lessons each course has room for (a course holds 100), counted down as each unit's are made.\n  const room = new Map((await byId(\"study_courses\", units.map((unit) => unit.course))).map((course) => [course.id, COURSE_MAX - (course.lessons || 0)]));\n  const built = [];\n  for (const unit of units) {\n    const course = String(unit.course);\n    // A unit whose course was put away meanwhile is left as it is.\n    if (!room.has(course)) continue;\n    const lessons = parsePlan(unit.plan);\n    if (!lessons.length) {\n      problems.push({ id: unit.id, values: { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan its lessons again.\" } });\n      continue;\n    }\n    const left = room.get(course);\n    if (left <= 0) {\n      problems.push({ id: unit.id, values: { status: \"Problem\", note: \"This course has 100 lessons, as many as a course holds: put one away, then press Plan its lessons again.\" } });\n      continue;\n    }\n    const made = lessons.slice(0, left);\n    room.set(course, left - made.length);\n    // After the unit's last lesson (one added by hand while it was planned), else first in its place.\n    const first = unit.lessons > 0 ? unit.last_lesson + 1 : unit.position * 100 + 1;\n    for (let step = 0; step < made.length; step += 1) {\n      await records.create(\"study_lessons\", { course, unit: unit.id, position: first + step, title: made[step].title, goal: made[step].goal, parts: made[step].parts, status: \"Writing\" });\n    }\n    await records.update(\"study_units\", unit.id, { status: \"Ready\", note: \"\" });\n    built.push({ unit: unit.id, writing: made.length });\n  }\n  if (problems.length) await records.updateMany(\"study_units\", problems);\n  return { built, problems: problems.map((entry) => entry.id) };\n}\n",
+      "code": "// The bot's plan for a unit made into its lessons, each to be written (write_lessons hears them), after the unit's last,\n// as build_course makes a course's; the unit is then ready. Only a unit still planning is built, so an answer that\n// comes after the unit was built is never made into lessons twice.\nconst LESSONS_MAX = 6;\nconst COURSE_MAX = 100;\n\nfunction parsePlan(text) {\n  const lessons = [];\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^LESSON\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", goal = \"\", parts = \"\"] = found[1].split(\"|\").map((part) => part.trim());\n    if (title) lessons.push({ title: title.slice(0, 200), goal: goal.slice(0, 300), parts: parts.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n  }\n  return lessons.slice(0, LESSONS_MAX);\n}\n\n// A run's 200 record calls (a job's), for a batch of at most 100 units (a watch hands a run 100 changes): each unit built\n// costs its 6 lessons at most and its own update, and each of the rest its update to Problem (one write, each record a\n// call), beside the 2 reads: 16 built and 84 put to Problem cost 2 + 16 * 7 + 84 = 198.\nconst UNITS_A_RUN = 16;\n\n// The records of a table with these ids: one read for each 100 of them.\nasync function byId(table, wanted) {\n  const found = [];\n  const unique = [...new Set(wanted.filter(Boolean).map(String))];\n  for (let at = 0; at < unique.length; at += 100) {\n    found.push(...await records.list(table, { where: \"=id in params.ids\", params: { ids: unique.slice(at, at + 100) }, limit: 100 }));\n  }\n  return found;\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const order = new Map(ids.map((id, index) => [id, index]));\n  const waiting = (await byId(\"study_units\", ids)).filter((unit) => unit.plan && unit.status === \"Planning\");\n  waiting.sort((a, b) => order.get(a.id) - order.get(b.id));\n  const problems = waiting.slice(UNITS_A_RUN).map((unit) => ({ id: unit.id, values: { status: \"Problem\", note: \"I built the other units planned with it first: press Plan its lessons again to build this one.\" } }));\n  const units = waiting.slice(0, UNITS_A_RUN);\n  // How many lessons each course has room for (a course holds 100), counted down as each unit's are made.\n  const room = new Map((await byId(\"study_courses\", units.map((unit) => unit.course))).map((course) => [course.id, COURSE_MAX - (course.lessons || 0)]));\n  const built = [];\n  for (const unit of units) {\n    const course = String(unit.course);\n    // A unit whose course was put away meanwhile is left as it is.\n    if (!room.has(course)) continue;\n    const lessons = parsePlan(unit.plan);\n    if (!lessons.length) {\n      problems.push({ id: unit.id, values: { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan its lessons again.\" } });\n      continue;\n    }\n    const left = room.get(course);\n    if (left <= 0) {\n      problems.push({ id: unit.id, values: { status: \"Problem\", note: \"This course has 100 lessons, as many as a course holds: put one away, then press Plan its lessons again.\" } });\n      continue;\n    }\n    const made = lessons.slice(0, left);\n    room.set(course, left - made.length);\n    // After the unit's last lesson (one added by hand while it was planned), else first in its place.\n    const first = unit.lessons > 0 ? unit.last_lesson + 1 : unit.position * 100 + 1;\n    for (let step = 0; step < made.length; step += 1) {\n      await records.create(\"study_lessons\", { course, unit: unit.id, position: first + step, title: made[step].title, goal: made[step].goal, parts: made[step].parts, status: \"Writing\" });\n    }\n    await records.update(\"study_units\", unit.id, { status: \"Ready\", note: \"\" });\n    built.push({ unit: unit.id, writing: made.length });\n  }\n  if (problems.length) await records.updateMany(\"study_units\", problems);\n  return { built, problems: problems.map((entry) => entry.id) };\n}\n",
       "tests": [
         {
           "name": "a unit's plan answers its 2 lessons to write",
@@ -1671,6 +1671,49 @@
               {
                 "unit": "1",
                 "writing": 2
+              }
+            ],
+            "problems": []
+          }
+        },
+        {
+          "name": "a unit's plan of 8 lessons answers its first 6 to write",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Ready",
+                "lessons": 3
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Roots",
+                "position": 2,
+                "status": "Planning",
+                "plan": "LESSON: 🌱 Step 1 | What step 1 teaches | \nLESSON: 🌱 Step 2 | What step 2 teaches | \nLESSON: 🌱 Step 3 | What step 3 teaches | \nLESSON: 🌱 Step 4 | What step 4 teaches | \nLESSON: 🌱 Step 5 | What step 5 teaches | \nLESSON: 🌱 Step 6 | What step 6 teaches | \nLESSON: 🌱 Step 7 | What step 7 teaches | \nLESSON: 🌱 Step 8 | What step 8 teaches | "
+              }
+            ]
+          },
+          "expect": {
+            "built": [
+              {
+                "unit": "1",
+                "writing": 6
               }
             ],
             "problems": []

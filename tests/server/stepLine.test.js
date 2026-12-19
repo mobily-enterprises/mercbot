@@ -264,3 +264,42 @@ test("a step held up by a connected app says so, naming it: the app asking to wa
   ], "a wait under a second isn't worth a change of words");
   await line.stop();
 });
+
+// open_on_screen (D-23's Edit on computer, for the bot): its line named the tool ("Using open on screen…").
+test("opening a file on the computer's screen names the file, never the tool", () => {
+  assert.deepEqual(stepWords("openOnScreen", { path: "/files/chat/homework-notes.docx" }), {
+    doing: "Opening homework-notes.docx on its screen…",
+    waiting: "Still opening homework-notes.docx on its screen",
+    after: LINE_WORDS.next
+  });
+  assert.equal(stepWords("openOnScreen", {}).doing, "Opening a file on its screen…");
+});
+
+// Two turns run side by side on one server, each step waiting on its own app: a wait is told to the step whose work it
+// is (appWaits.js keeps the listener with the work, not in the module), never to the step that started last.
+test("an app's wait is told to the turn whose step waits, never to another turn running at the same time", async (context) => {
+  moduleClock(context, "stepLine.js");
+  const [said, other] = [[], []];
+  const [line, otherLine] = [createStepLine(async (words) => said.push(words)), createStepLine(async (words) => other.push(words))];
+  let letGo = () => {};
+  const going = new Promise((resolve) => (letGo = resolve));
+  /** A step that waits until the other turn's step has started, then waits on `app`. */
+  const waitsOn = (app, before) => ({
+    description: "held",
+    execute: async () => {
+      await before;
+      appWaiting(app, "busy", 5000);
+      return { status: "done", result: { ids: [] } };
+    }
+  });
+  const mail = line.wrap({ searchEmail: waitsOn("Gmail", going) }).searchEmail.execute({ query: "in:inbox" });
+  const calendar = otherLine.wrap({ calendarEvents: waitsOn("Outlook", Promise.resolve()) }).calendarEvents.execute({});
+  await calendar;
+  letGo();
+  await mail;
+  await flush();
+  assert.deepEqual([said.filter((words) => / is slowing /u.test(words)), other.filter((words) => / is slowing /u.test(words))],
+    [["Gmail is slowing us down…"], ["Outlook is slowing us down…"]]);
+  await line.stop();
+  await otherLine.stop();
+});

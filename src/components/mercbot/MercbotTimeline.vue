@@ -43,7 +43,7 @@ import { authorOf, hasSeveral, isLabelled, mayReact, myReaction, reactionsOf, si
 import { mentionParts } from "./mentions.js";
 import { screenshotUrl } from "./computerApi.js";
 import { fileKind, fileUrl, formatSize } from "./filesApi.js";
-import { renderRichText } from "./richText.js";
+import { pageNamed, renderRichText } from "./richText.js";
 import { tinyCloudMarkup } from "./tinyCloud.js";
 import { closestElement, pageMatchesMedia } from "@/browser.js";
 import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, pictureMenuItems, plainText, referenceOf, savePictureAsFile } from "./messageMenus.js";
@@ -288,12 +288,19 @@ const fileOf = (message, path, download = false) => fileUrl(botOf(message), path
 const shotOf = (name) => screenshotUrl(chatId.value, name);
 const openPage = (message, path) => emit("open-page", { path, botId: botOf(message), chatId: chatId.value });
 
-// A skill link in a bot reply opens that skill; a page named by its path opens the page (D-74).
+// A skill link in a bot reply opens that skill; a page named by its path opens the page (D-74), as does one named
+// without its folder, found among the chat's pages (richText.js pageNamed).
 function clickRich(event, message) {
   const page = closestElement(event.target, "[data-page]");
   if (page) {
     event.preventDefault();
     openPage(message, page.dataset.page);
+    return;
+  }
+  const named = closestElement(event.target, "[data-page-name]");
+  if (named) {
+    event.preventDefault();
+    openPage(message, pageNamed(named.dataset.pageName, props.messages));
     return;
   }
   const link = closestElement(event.target, "[data-skill]");

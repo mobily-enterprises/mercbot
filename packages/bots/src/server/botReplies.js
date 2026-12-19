@@ -680,19 +680,20 @@ export function createBotReplies({
     // The person's message it answers: a carried-on reply's is on its run (resume.answers).
     const asks = Number(input.asked ?? input.resume?.answers) || 0;
     let answered = asks;
+    const resumes = takeOvers(input, held ? null : replyRun.saved?.input, asks);
     // Whether this server still holds the follow-up it runs: one another server took over is that server's to end.
     let mine = true;
-    let paused = false;
-    let stopped = false;
+    let [paused, stopped] = [false, false];
     try {
+      const timeZone = validTimeZone(input.timeZone) ? input.timeZone : "UTC";
+      if (!held && !input.resume && !replyRun.saved?.input) await keepStart(replyRun, input, { timeZone, asks });
       // A bot the message doesn't call decides first (D-129): a pass ends here, unseen, and the bot is free as after a reply.
       if (input.mayPass && !(await joiningIn.replies(seat, input.asked, present.bots))) return { messages: [], paused };
-      const timeZone = validTimeZone(input.timeZone) ? input.timeZone : "UTC";
       let appended;
       try {
         await working(seat, true, null, call);
         // A run its servers stopped RUN_LEASE.attempts times while it ran (the start, then each take-over) ends here.
-        if (held?.givenUp || (Number(input.resume?.resumes) || 0) + 1 > RUN_LEASE.attempts) throw givenUpError();
+        if (held?.givenUp || resumes + 1 > RUN_LEASE.attempts) throw givenUpError();
         const prompt = replyPrompt(input);
         // A reply carried on after its server stopped keeps the settings it started with (D-48).
         appended = input.resume
@@ -703,7 +704,7 @@ export function createBotReplies({
             human: true,
             followUp: Boolean(input.resume.followUp),
             holdEnding: input.resume.holdEnding || "",
-            resumes: Number(input.resume.resumes) || 0,
+            resumes,
             replyRun,
             call
           })
@@ -717,6 +718,7 @@ export function createBotReplies({
             present,
             checkpoint: held,
             holdEnding: input.holdEnding || "",
+            resumes,
             replyRun,
             call
           });
@@ -925,6 +927,42 @@ function replyFailure(seat, error, asks, failures) {
     sorry: { kind: "text", role: "bot", body: { text, ref, answers: asks } },
     record: () => failures.record(failureEntry({ ...entry, route: "bot reply", userId: seat.user_id, homeId: seat.workspace_id }))
   };
+}
+
+/**
+ * How many times a person's reply was carried on after its server stopped (its run's `input.resumes`). The resumer
+ * counted its own take-over (replyHandover.js resumeRun, `resume.resumes`); a page's ask claims a run gone stale too
+ * (claimReply), and counts one more on what that run had saved (`left`) when it was a reply to the same message.
+ * @param {object} input
+ * @param {{ human?: boolean, answers?: number, resumes?: number } | null | undefined} left
+ * @param {number} asks the person's message it answers
+ */
+function takeOvers(input, left, asks) {
+  if (input.resume) return Number(input.resume.resumes) || 0;
+  return left?.human && Number(left.answers) === asks ? (Number(left.resumes) || 0) + 1 : 0;
+}
+
+/**
+ * A person's new reply's start, on its run from its first moment (replyOnRun), as replyTurn keeps it (runInput): a server
+ * that stops while the turn is still being set up (its join-in decision, its tools, the chat read) leaves a reply the
+ * resumer carries on (replyHandover.js), never a claimed run no server takes up and no word. replyTurn keeps its own
+ * once it has read the chat; a failure here leaves it to that.
+ * @param {{ save: (steps: object[], input: object) => Promise<void> }} replyRun
+ * @param {object} input
+ * @param {{ timeZone: string, asks: number }} start
+ */
+async function keepStart(replyRun, input, { timeZone, asks }) {
+  const start = {
+    prompt: replyPrompt(input),
+    human: true,
+    goalTurn: false,
+    timeZone,
+    language: languageName(input.language),
+    answers: asks,
+    followUp: Boolean(input.followUp || input.mayPass),
+    ...(input.holdEnding ? { holdEnding: input.holdEnding } : {})
+  };
+  await replyRun.save([], start).catch((error) => console.warn(`Keeping a reply's start on its run failed; its turn keeps it instead (${error?.message || error}).`));
 }
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { z } from "zod";
 import { buildMailTools } from "../../packages/bots/src/server/mailTools.js";
 import { accessOf } from "../support/appKey.mjs";
 import { routeFetch } from "../support/routeFetch.mjs";
@@ -58,6 +59,25 @@ test("organise_email sorts by ids or by search words, refusing both or neither b
   assert.deepEqual(await tools.organiseEmail.execute({ action: "archive" }), said);
   assert.deepEqual(await tools.organiseEmail.execute({ action: "archive", ids: ["m1234"], query: "in:inbox" }), said);
   assert.deepEqual([attempts, reached], [[], []]);
+});
+
+test("organise_email undoes up to 100 emails by the ids a sort by words answered, but sorts at most 25 by ids, and Gmail's bin 50", async (context) => {
+  const { tools, attempts, reached } = mailTools(context);
+  const ids = (count) => Array.from({ length: count }, (_, index) => `m${1000 + index}`);
+  // The input a model's call is checked against, with the shared fields as a turn gives them.
+  const { inputSchema } = buildMailTools({
+    appFor: () => ({}), attempt: async () => ({}), removed: [], failed: () => ({}), untrustedMail: (text) => text,
+    account: () => z.string().optional(), statusLine: z.string().optional(), personAsked: z.boolean().optional()
+  }).organiseEmail;
+  assert.deepEqual([100, 101].map((count) => inputSchema.safeParse({ action: "archive", undo: true, ids: ids(count) }).success), [true, false]);
+  assert.deepEqual(await tools.organiseEmail.execute({ action: "archive", undo: true, ids: ids(100) }), { status: "asked" });
+  assert.deepEqual(await tools.organiseEmail.execute({ action: "archive", ids: ids(26) }), {
+    error: "Sort at most 25 emails by ids; to sort more, sort them by query (search_email's words). An undo takes up to 100."
+  });
+  assert.deepEqual(await tools.organiseEmail.execute({ action: "bin", undo: true, ids: ids(51) }), {
+    error: "Undo at most 50 emails at a time here: give the rest in another call."
+  });
+  assert.deepEqual([attempts.map(([id, args]) => [id, args.ids.length, args.undo]), reached], [[["organise_email.archive", 100, true]], []]);
 });
 
 test("organise_email moves emails back to the inbox with undo, which needs no label", async (context) => {

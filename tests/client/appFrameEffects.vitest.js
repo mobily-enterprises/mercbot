@@ -201,6 +201,24 @@ describe("the app's Ask button", () => {
     frame.unmount();
   });
 
+  it("what a button said without a move stays behind at the person's next move", async () => {
+    const frame = await openFrame({ answer: WITH_BOT });
+    frame.setup.carryOut({ effects: [{ notify: "Saved." }] }, frame.setup.runtime);
+    await moveTo("/w/home/apps/shop/list/1");
+    expect(frame.setup.onScreen({ shown: false }).notice).toBeUndefined();
+    frame.unmount();
+  });
+
+  // A go to the screen already open changes no address, so the person's next move is their own, to another screen.
+  it("what a button said with a move to the screen already open stays behind at the person's next move", async () => {
+    const frame = await openFrame({ answer: WITH_BOT });
+    await moveTo("/w/home/apps/shop/list");
+    frame.setup.carryOut({ effects: [{ celebrate: "Lesson done! 4 of 4 right" }, { go: { screen: "list", params: {} } }] }, frame.setup.runtime);
+    await moveTo("/w/home/apps/shop/list/2");
+    expect(frame.setup.onScreen({ shown: false }).notice).toBeUndefined();
+    frame.unmount();
+  });
+
   it("news of its chat while the chat is open leaves it read", async () => {
     const frame = await openFrame({ answer: WITH_BOT });
     frame.setup.chatting = true;

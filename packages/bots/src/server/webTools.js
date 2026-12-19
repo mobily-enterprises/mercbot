@@ -1,4 +1,5 @@
 import { createTool } from "@jskit-ai/agent/server";
+import { appFor } from "@local/files/office-apps";
 import { z } from "zod";
 import { APPROVAL_OPTIONS } from "./botActions.js";
 import { pictureTold } from "./pictureTold.js";
@@ -127,6 +128,8 @@ function typeAgain(instruction) {
  *   the browser last said it had in this reply (D-186), which the reply's check reads
  * @param {(error: unknown) => Promise<object | null>} shared.asked a step refused with an ask, as the turn answers it
  *   (askCards.js createTurnAsks, D-281); null for any other error
+ * @param {(virtualPath: string) => Promise<object>} shared.existingFile one of the turn's files, as the file store finds
+ *   it in the turn's place, or a 404 or 400 FilesError when it isn't one (open_on_screen's check before the computer wakes)
  */
 export function buildWebTools({
   turns,
@@ -144,7 +147,8 @@ export function buildWebTools({
   untrusted,
   inTime,
   browser = { tabs: null, finished: false },
-  asked
+  asked,
+  existingFile
 }) {
   const tools = {};
   /**
@@ -415,8 +419,22 @@ export function buildWebTools({
     if (/^\/files\/bot(\/|$)/u.test(path)) {
       return { error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then open it from there." };
     }
+    // Waking the computer takes time and counts it (D-73): a file no office app opens, or one that isn't there, is
+    // refused first, as the person's Edit on computer refuses it (registerRoutes.js), and the computer stays as it is.
+    if (!appFor(path)) {
+      return { error: `No office app opens ${path}: open_on_screen opens documents, spreadsheets, presentations and PDFs.` };
+    }
     try {
-      await inTime(computer.open(String(computerId), path), "Opening the file");
+      await existingFile(path);
+    } catch (error) {
+      if (error?.statusCode === 404 || error?.statusCode === 400) {
+        return { error: `There's no file ${path}: check its path with list_files, or make it there first (a blank one with use_app or run_command).` };
+      }
+      return { error: failed("Couldn't open it on your screen", error) };
+    }
+    try {
+      // The bot's own open, refused while a person has control of the computer (D16), unlike the person's Edit on computer.
+      await inTime(computer.botOpen(String(computerId), path), "Opening the file");
       return {
         status: "open",
         note: `${path} is open in its app on your screen. Call ask_for_help now so the person can take over and work in it; what they save goes into that file.`

@@ -113,7 +113,9 @@ page-only address carries no session.
 - `useOpenPage.js`: the open page is in the address, `?page=<path>&pageBot=<bot>` (and `pageChat` for an older
   Markdown page in a chat's folder), so it survives a reload; opening another chat closes it. The
   card, a reply's inline link to the page's path (`richText.js`, `data-page`), the Library and search
-  open it.
+  open it. A link naming a page without its folder (`Pages/plan.html`, as replies saved before a link's target kept its
+  whole path hold it, `data-page-name`) opens the chat's newest page card ending in it, or a private chat's page waiting
+  on its Share it card, else the bot's `/files/bot/<name>` (`pageNamed`); it never opens as an address of the app's.
 - `MercbotPageView.vue` replaces the chat (the chat stays where it was, hidden, under it; the composer
   stays): Close, the title, Share and a ⋯ menu with Versions (a page at a time, Older versions adding the next, each row "Version N · who") and Download a copy. A
   Restore in Versions asks "Restore version N?" first, as a view's does, and is sent once, saying Restoring… while the others wait; a doorway's app that can't open, or Share's refused read (in the

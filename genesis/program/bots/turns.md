@@ -407,9 +407,11 @@ task:
 - **Stopping short:** a reply under 600 characters that ends by announcing its next step, with no result, carries on
   once from its own steps; with a goal active, the goal's next round does instead.
 - **Saved steps:** a reply or a goal round writes its steps to `agent_runs.steps` as each finishes, and what started
-  it (`agent_runs.input`) from before its first step; one whose server stopped is resumed from them by a page retry or
+  it (`agent_runs.input`) from before its first step, a person's reply as soon as it holds its run, before its turn is
+  set up (`botReplies.js` `keepStart`), so a server stopping then leaves a reply any server takes up; one whose server stopped is resumed from them by a page retry or
   by the resumer every server runs, unless the person has written since, and one stopped before any step finished
-  starts over. Each take-over is counted on the run (`input.resumes`); a reply its servers stopped three times while
+  starts over. Each take-over is counted on the run (`input.resumes`), the resumer's and a page retry's alike (a
+  retry claims a run gone stale as the resumer does: `botReplies.js` `takeOvers`); a reply its servers stopped three times while
   it ran (RUN_LEASE.attempts: its start and two take-overs) isn't carried on again but ends with its sorry and
   reference, as a routine's or a task's run is given up (`replyHandover.js` `resumeRun`, `botReplies.js` `replyOnRun`). The transaction that posts a reply clears its steps and input, so a reply posted by a server that
   stopped before freeing its run is never posted again. A routine's, an app task's or a request's run keeps its steps
@@ -536,7 +538,7 @@ the person its hand-over waits on (the card's `for`), only while that hand-over 
 hand-over card in the chat still `pending` and its seat's `waiting_task` set. Its prompt says the computer goes to
 sleep in 5 minutes and everything open on it (tabs, what's typed into forms, that page) goes with it, to read what it
 needs from the screen now and keep it in its reply or with `keep_notes`, and to tell the person briefly. The turn has
-no `ask_for_help` (`turnTools`' `handsOver`), so the hold can't start over; its reply is what the person sees, and its
+no `ask_for_help` and no `open_on_screen` (`turnTools`' `handsOver`, `botTools.js` `HAND_OVER_TOOLS`), so the hold can't start over; its reply is what the person sees, and its
 card stays as it was. A bot still replying in that chat is asked again 30 seconds later, while the hold lasts; an
 ordinary idle sleep, with nothing waiting, starts no turn.
 

@@ -834,7 +834,11 @@ export function createComputers({
 
   const hold = (computerId, held) => run("hold", computerId, held);
 
+  /** A person's Edit on computer (D-23): it goes on while they, or another person, have control. */
   const open = (computerId, virtualPath) => run("open", computerId, virtualPath);
+
+  /** The bot opening a file on the screen (its open_on_screen tool): the bot acting, so refused while a person has control. */
+  const botOpen = bots("open");
 
   /**
    * A coding tool on the computer, where the computer runs: see computerManager's code. Signing in and starting a run
@@ -937,6 +941,7 @@ export function createComputers({
     screenshot,
     hold,
     open,
+    botOpen,
     code,
     onCodingEnd,
     onHoldEnding: holdEnds.onHoldEnding,

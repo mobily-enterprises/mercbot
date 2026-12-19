@@ -394,7 +394,8 @@ export async function typeInto(stagehand, page, field, text, { replace = false }
   await page.keyboard.up("Control");
   if (replace) await page.keyboard.press("Backspace");
   const keyed = text.length <= KEYED_MAX;
-  for (const [index, line] of text.split(/\r?\n/u).entries()) {
+  // A carriage return alone breaks the line too: typed as a key it would be Enter, a chat box's Send.
+  for (const [index, line] of text.split(/\r\n|\r|\n/u).entries()) {
     if (index) {
       await page.keyboard.down("Shift");
       await page.keyboard.press("Enter");

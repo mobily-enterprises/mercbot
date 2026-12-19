@@ -174,7 +174,9 @@ memo is still on its way. Try again in a moment." and plays nothing.
 **Web work on the chat's computer** (D14, D-197, `webTools.js`, the leader's alone; the computer is
 `genesis/program/computer/bot-computer.md`):
 `open_web_page`, `use_web_page` (an irreversible step asks first), `ask_for_help` (hands the screen to the person with
-a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153) and the sign-ins.
+a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153), `open_on_screen`
+(one of the chat's files in its office app on the screen, as Edit on computer opens it, for the person to work in after
+`ask_for_help`; `/files/bot` refused, and refused while a person has control: `bot-computer.md`) and the sign-ins.
 Every bot's rules say that anything it leaves on its screen for the person to check, finish or send (drafts, a filled
 form, a page ready to submit) ends with `ask_for_help`, not a plain message, and a reply saying it left work there
 without the card is sent back once (`replyChecks.js`, `turns.md`). A reply that used the web
@@ -336,13 +338,20 @@ through Graph's `$batch`, 20 calls a request (`graphApi.js` `graphBatch`, `micro
 reads every message's categories in one batch and changes them in another), and `organise_email` always sorts its
 emails together (`mailTools.js`, every mail provider's `organiseEmails`). A batch takes one turn of the account's
 Request pace for each call it carries (integrations' `appRequests.js`, `init.turns`, D-96), since the service counts
-each. `organise_email` sorts either the ids a search gave (25 at most) or every email its `query` matches (search
-words, the newest 100 at a time, `SORT_MOST`): the matches' ids are listed in one request (each provider's `emailIds`:
+each. `organise_email` sorts either the ids a search gave (25 at most; an undo takes up to 100, the ids a sort by words
+answered, or what its app takes in one go: Gmail's bin 50, and the tool says to undo by ids, never by the words) or every email its `query` matches (search
+words, the newest 100 at a time, `SORT_MOST`, or 50 for Gmail's bin, whose trash calls take a turn each, so a second
+batch could be refused after the first went: `googleApps.js` `sortMost`, one batch, whole or not at all): the matches' ids are listed in one request (each provider's `emailIds`:
 Gmail's list, Graph's search or folder list, IMAP's SEARCH), never each one read, then sorted as ids are, so tidying
 a mailbox costs a search or two to look and a request or two a sort, however many emails it sorts (2026-12-19:
 archiving 46 matches is 2 turns of the pace, where looking at them 10 a search took 55). Archiving or moving by words
 takes only what's still in the inbox (`in:inbox` added unless the words name a folder), so its undo never brings
-archived mail in; its card and event line say the words ("Shall I archive 46 emails (those matching …)?"), and more
+archived mail in, and marking read by words only what's still unread (`is:unread` added unless the words say read or
+unread), so its undo never marks unread what the person had read; in Gmail, starring or labelling by words takes only
+what isn't starred or labelled yet (`-is:starred`, `-label:<name>`, `googleApps.js` `unsortedWords`), while Outlook's
+and IMAP's words have no such negation yet, so there they take every match. In Outlook a sort by words looks in the
+inbox unless the words name a folder (`microsoftApps.js` `emailIds`), as Graph's search of the whole mailbox reaches
+Sent Items, Deleted Items and Junk, and an undo moving back to the inbox would bring them in; its card and event line say the words ("Shall I archive 46 emails (those matching …)?"), and more
 matches than 100 are said (`more`). Both ids and a query, or neither, are refused before the mailbox is asked. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s changes) is read only when
 it is that calendar's or book's own Graph delta address, else `expired` with nothing sent (`microsoftApps.js`
 `isDeltaOf`), and a watched calendar's id that could leave its calendar in the subscription's path is refused; ids a

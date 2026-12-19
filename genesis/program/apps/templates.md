@@ -400,8 +400,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Planning (`study_units.status`, with its `note` and `plan`), `plan_unit` asks the bot for that unit's lessons alone
   (one batch, at most 25 units a run, the rest put to Problem saying to plan them again), from the course's goal, level
   and title, its other units and their lessons (not to be taught twice) and the book's parts, as `plan_course` asks for
-  a course's, and `build_unit` makes the bot's `LESSON:` lines (at most 6, as many as the course's 100 have room for)
-  into lessons after the unit's last, Writing, so `write_lessons` writes them, then marks the unit Ready; a unit no
+  a course's, and `build_unit` makes the bot's `LESSON:` lines (at most 6, as many as the course's 100 have room for;
+  at most 16 units a run, the rest of its batch of 100 put to Problem, so its 200 record calls always fit) into lessons
+  after the unit's last, Writing, so `write_lessons` writes them, then marks the unit Ready; a unit no
   longer Planning is never built again, so a late answer makes no lessons twice. The unit's page says while its lessons
   are planned (its lesson list and empty line hidden until one shows) and, when planning failed (the bot couldn't, the
   plan came back in a shape it can't use, the course is full, or the run had no room), why, with Plan its lessons
@@ -447,13 +448,15 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   they miss, each with the shops that sell it in its order of preference, `elsewhere`, shown as "Sold at …"; the bot,
   told someone is at one shop, asks it for that shop beside `shop_route`, so it says where to get the rest), `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, then areas without a
   distance, unplaced after; then what was got at that shop today, "Got here today") and `add({ text })` (writes; "2
-  milk", "2x milk", "milk x2", a new name a new item; a number joined to a name, "7up", is the name; a running-low
-  Add's text is the whole name; a line keeps its first 100 characters, whole ones, so an emoji is never cut in two, and
+  milk", "2x milk", "milk x2", a new name a new item; a number joined to a name, "7up", is the name; a weight or volume
+  before a name, "500g mince", is how much in its unit and a recipe's pinch or spoonful puts only the thing on, as in
+  Meal planner's `add_to_list`; a running-low Add's text is the whole name; a line keeps its first 100 characters, whole ones, so an emoji is never cut in two, and
   names are looked for as a read's params, never written into its where, as in `import_old_list` and Meal planner's
   `add_to_list`). Its scripts read the home's day from `today()` (scripts.md). Its screens
   are Material 3's parts (D-167), one purpose each: the list is a quick-add box, the wants as a `list` under section
   headings (`list_rows`, each row with its item's shops ranked "①Coles · ②Corner shop", or "Any shop"), a leading
-  checkbox ticking (`bought`, at the shop picked with the List's chips, else asking Which shop?, D-308) and its undo
+  checkbox ticking (`bought`, at the shop picked with the List's chips, else asking Which shop?, D-308; a want in a
+  unit its item isn't kept in, 500 g of Mince kept in packs, is kept as one purchase) and its undo
   putting back (`put_back`), a tap opening How many (a dialog over `state.picked`, never a purchase) and a swipe
   (`take_off` by the row's id, its Undo `keep_on_list`); Running low from `to_buy`, each ticked onto the list (`add`,
   unticked `take_off`), leaving out what's overdue by more than twice its usual gap between purchases (how long what was last bought
@@ -503,10 +506,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   past its day, on its last day or one day from it, read as the Kitchen reads it (the 100 longest there and, past them,
   the 100 opened and bought most lately), shown at the top of the List as a warning `notice`; the jobs
   `due_first_daily` (every day at 07:30) and `running_low_weekly` (Mondays at 07:30, reading only the list's wants still
-  to get) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), its notices switched
+  to get, and what runs out as `to_buy` reckons it, past things stopped) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), its notices switched
   on as an owner or admin installs it (D-309; else by one in its Logic tab, as its `needs` says); `unset` lists, on the To set up screen (Settings), items with no shop, with no keeping days,
   places with no aisle and items with no section; an item's and a shop's places come off with Remove and Undo (D-232).
-  Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
+  Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` (a weight or volume before a name, "500g
+  mince", "1.5 kilos of potatoes", is how much in its unit, Mince with 500 g in the want's `unit`, never an item named
+  "500g mince"; a recipe's pinch or spoonful, "a pinch of salt", "2 tbsp olive oil", puts only the thing on;
+  2026-12-19) and ticks off with its own `bought` (a want in a unit its item isn't kept in, 500 g of Mince kept in
+  packs or in nothing, is kept as one purchase, as how fast a thing runs out counts the item's own unit): its
   meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
   today, unticking to its own `put_back`.
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);

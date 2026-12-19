@@ -3,12 +3,20 @@ import test from "node:test";
 import { refuseWork } from "../../packages/account/src/server/meter.js";
 import { buildWebTools } from "../../packages/bots/src/server/webTools.js";
 import { createTurnAsks } from "../../packages/bots/src/server/askCards.js";
+import { buildTools } from "../../packages/bots/src/server/botTools.js";
+import { turnDoubles } from "../support/botDoubles.mjs";
 
 // The web tools' own rules (webTools.js, D14, D-186, D-187), each on its own, with a stand-in for the chat's computer
 // (`computer`) answering as computerService does: what the bot is told, and the cards left under the reply.
 const marked = (text) => `[${text}]`;
 
-function tools({ computer = {}, decide = "allow", openLogins = async () => [], workingRequestId = null } = {}) {
+/** A file of the chat's, as the file store finds it: every path is one unless `missing` names it. */
+const filesThere = (...missing) => async (virtualPath) => {
+  if (missing.includes(virtualPath)) throw Object.assign(new Error("That file isn't there any more."), { statusCode: 404, code: "files_file_gone" });
+  return { virtualPath };
+};
+
+function tools({ computer = {}, decide = "allow", openLogins = async () => [], workingRequestId = null, existingFile = filesThere() } = {}) {
   const after = [];
   const screenshots = [];
   const signIns = [];
@@ -30,7 +38,8 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
     untrusted: marked,
     inTime: (work) => work,
     browser,
-    asked: createTurnAsks({ names: async () => new Map(), after })
+    asked: createTurnAsks({ names: async () => new Map(), after }),
+    existingFile
   });
   return { ...built, after, screenshots, signIns, decided, browser };
 }
@@ -179,7 +188,7 @@ test("a browser step refused without an ask says the refusal as it is, and leave
 // D-23), rather than saying its office apps have no window (seen 19 Dec).
 test("open_on_screen opens one of the chat's files in its app on the computer's screen and says to hand the screen over", async () => {
   const opened = [];
-  const { openOnScreen } = tools({ computer: { open: async (computerId, path) => (opened.push([computerId, path]), { state: "awake" }) } });
+  const { openOnScreen } = tools({ computer: { botOpen: async (computerId, path) => (opened.push([computerId, path]), { state: "awake" }) } });
   assert.deepEqual([await openOnScreen.execute({ path: "/files/chat/homework-notes.docx" }), opened], [
     {
       status: "open",
@@ -191,7 +200,7 @@ test("open_on_screen opens one of the chat's files in its app on the computer's 
 
 test("open_on_screen refuses a file in /files/bot, which the chat's computer doesn't have, and opens nothing", async () => {
   const opened = [];
-  const { openOnScreen } = tools({ computer: { open: async (computerId, path) => opened.push(path) } });
+  const { openOnScreen } = tools({ computer: { botOpen: async (computerId, path) => opened.push(path) } });
   assert.deepEqual([await openOnScreen.execute({ path: "/files/bot/notes.docx" }), opened], [
     { error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then open it from there." },
     []
@@ -199,10 +208,70 @@ test("open_on_screen refuses a file in /files/bot, which the chat's computer doe
 });
 
 test("open_on_screen that the computer refuses says why", async () => {
-  const open = async () => {
+  const botOpen = async () => {
     throw new Error("There's no app for this file on the computer.");
   };
-  const { openOnScreen } = tools({ computer: { open } });
-  assert.deepEqual(await openOnScreen.execute({ path: "/files/chat/song.mp3" }),
+  const { openOnScreen } = tools({ computer: { botOpen } });
+  assert.deepEqual(await openOnScreen.execute({ path: "/files/chat/notes.docx" }),
     { error: "Couldn't open it on your screen: There's no app for this file on the computer." });
+});
+
+// Waking the computer takes time and counts it (D-73): a file that no office app opens, or that isn't there, is refused
+// in words first, as the person's Edit on computer refuses it, and the computer isn't woken for it.
+test("open_on_screen refuses a file no office app opens, and doesn't wake the computer for it", async () => {
+  const opened = [];
+  const { openOnScreen } = tools({ computer: { botOpen: async (computerId, path) => opened.push(path) } });
+  assert.deepEqual([await openOnScreen.execute({ path: "/files/chat/song.mp3" }), opened], [
+    { error: "No office app opens /files/chat/song.mp3: open_on_screen opens documents, spreadsheets, presentations and PDFs." },
+    []
+  ]);
+});
+
+test("open_on_screen refuses a file that isn't there, and doesn't wake the computer for it", async () => {
+  const opened = [];
+  const { openOnScreen } = tools({
+    computer: { botOpen: async (computerId, path) => opened.push(path) },
+    existingFile: filesThere("/files/chat/blank.docx")
+  });
+  assert.deepEqual([await openOnScreen.execute({ path: "/files/chat/blank.docx" }), opened], [
+    { error: "There's no file /files/chat/blank.docx: check its path with list_files, or make it there first (a blank one with use_app or run_command)." },
+    []
+  ]);
+});
+
+// While a person has control of the chat's computer, the bot doesn't act on it (D16): open_on_screen is the bot's own
+// open, held off as its other steps are, never the person's Edit on computer, which goes on while they have it.
+test("open_on_screen while a person has control of the computer opens nothing and says who has it", async () => {
+  const opened = [];
+  const open = async (computerId, path) => (opened.push(path), { state: "awake" });
+  const botOpen = async () => {
+    throw Object.assign(new Error("Pat has control of this chat's computer. Wait until they hand it back."), {
+      statusCode: 409, code: "computer_person_in_control"
+    });
+  };
+  const { openOnScreen } = tools({ computer: { open, botOpen } });
+  assert.deepEqual([await openOnScreen.execute({ path: "/files/chat/notes.docx" }), opened], [
+    { error: "Couldn't open it on your screen: Pat has control of this chat's computer. Wait until they hand it back." },
+    []
+  ]);
+});
+
+// A turn's open_on_screen looks for its file among that turn's own files (its place), before the computer is woken.
+test("a turn's open_on_screen looks for its file in the turn's files before waking the computer", async () => {
+  const looked = [];
+  const opened = [];
+  const place = Object.freeze({ chat: "/data/chat-14", shared: "/data/home-11" });
+  const existingFile = async (where, virtualPath) => {
+    looked.push([where, virtualPath]);
+    throw Object.assign(new Error("That file isn't there any more."), { statusCode: 404, code: "files_file_gone" });
+  };
+  const run = buildTools(turnDoubles({
+    seat: Object.freeze({ id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "9", chat: { id: "14", kind: "private" } }),
+    place,
+    files: { store: { existingFile } },
+    computer: { botOpen: async (computerId, path) => opened.push(path), status: async () => null }
+  }));
+  const answer = await run.tools.openOnScreen.execute({ path: "/files/chat/blank.docx" });
+  assert.deepEqual([answer.error?.startsWith("There's no file /files/chat/blank.docx"), looked, opened],
+    [true, [[place, "/files/chat/blank.docx"]], []]);
 });

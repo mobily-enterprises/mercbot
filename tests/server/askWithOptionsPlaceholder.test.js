@@ -27,3 +27,21 @@ test("a real question that only mentions ignoring something still gets its card"
   assert.equal(asked.status, "waiting_for_answer");
   assert.equal(after.length, 1);
 });
+
+test("a real question about ignoring something, or about placeholders or dummy data, still gets its card", async () => {
+  const questions = [
+    "Which of these senders should I ignore?",
+    "Should I keep it or ignore it?",
+    "Ignore newsletters from now on?",
+    "Ignore it?",
+    "Should the demo use dummy data or real data?",
+    "Use a placeholder image until you send the photo?",
+    "Test run first, or go live?"
+  ];
+  for (const question of questions) {
+    const after = [];
+    const { askWithOptions } = buildCardTools({ integrations: {}, after, call: {} });
+    assert.equal((await askWithOptions.execute({ question, options: ["Yes", "No"] })).status, "waiting_for_answer", question);
+    assert.equal(after.length, 1, question);
+  }
+});

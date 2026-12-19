@@ -33,6 +33,9 @@ const APP_HOSTS = {
 
 // A page is kept in the chat's folder, the bot's or the home's (D-112 R6).
 const PAGE_PATH = /^\/files\/(chat|bot|shared)\/(?:[^?#]+\/)?Pages\/[^/?#]+\.(html|md)$/u;
+// A page named without its folder ("Pages/plan.html"), as replies saved before a link kept its whole path hold it
+// (2026-12-18), and as a bot reading them may write it: no address of the app's, so it's found among the chat's pages.
+const PAGE_NAME = /^(?![/\\])(?![a-z][a-z\d+.-]*:)(?!(?:.*\/)?\.\.?\/)(?:[^?#:]+\/)?Pages\/[^/?#]+\.(html|md)$/iu;
 function decodeLink(href) {
   try {
     return decodeURI(String(href || ""));
@@ -49,6 +52,8 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
   // A page the bot saved, named by its path (D-74): opens the page in place of the chat.
   const page = PAGE_PATH.exec(decodeLink(token.attrGet("href")));
   if (page) return `<a class="mb-link mb-page-link" href="#" data-page="${escapeHtml(page[0])}">`;
+  const named = PAGE_NAME.exec(decodeLink(token.attrGet("href")));
+  if (named) return `<a class="mb-link mb-page-link" href="#" data-page-name="${escapeHtml(named[0])}">`;
   token.attrSet("target", "_blank");
   token.attrSet("rel", "noopener noreferrer");
   token.attrJoin("class", "mb-link");
@@ -79,6 +84,22 @@ function linkHost(href) {
   } catch {
     return "";
   }
+}
+
+/**
+ * The page a reply names without its folder ("Pages/plan.html"): the newest page card in the chat whose path ends in it,
+ * or a private chat's page waiting on its Share it card (its file in the chat's folder); else the bot's folder, where
+ * a page is saved.
+ * @param {string} name
+ * @param {{ kind: string, body?: any }[]} messages the open chat's
+ */
+export function pageNamed(name, messages) {
+  const tail = `/${name}`;
+  for (const message of [...messages].reverse()) {
+    const path = message.kind === "page" ? message.body?.path : message.body?.purpose === "share-file" ? message.body.share?.from : null;
+    if (typeof path === "string" && path.endsWith(tail)) return path;
+  }
+  return `/files/bot/${name}`;
 }
 
 export function renderRichText(text) {

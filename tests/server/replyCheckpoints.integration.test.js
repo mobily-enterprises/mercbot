@@ -444,3 +444,69 @@ test("a reply whose servers stopped while it ran three times isn't carried on ag
     [0, [`${SORRY} If it keeps happening, mention Ref ${ref}.`], ["its server stopped 3 times while it ran"]]);
   assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
 });
+
+// The page asks again every 30 seconds while it waits (useChatWork.js), and its ask claims a run gone stale as the
+// resumer does: a take-over from the page counts the same, or a reply that keeps stopping its servers is carried on
+// for as long as a page stays open.
+test("a reply whose servers stopped while it ran three times isn't carried on by the page's ask either", async (context) => {
+  context.mock.method(console, "error", () => {});
+  const { kept, failures } = keptFailures();
+  let mine = null;
+  let passes = 0;
+  const { knex, as, userId, bot, service, drain, seatId } = await setup(context, async (current) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    passes += 1;
+    return { text: "You have notes.txt.", transcript: [] };
+  }, { failures });
+  mine = bot.id;
+  const [asked] = await knex("messages").insert({ workspace_id: bot.workspace_id, author_user_id: userId, conversation_id: bot.conversation_id, kind: "text", role: "user", body: { text: "What files do I have?" } }).returning("*");
+  await knex("agent_runs").insert(leftBehind(knex, {
+    conversation_id: seatId, bot_id: bot.id, user_id: userId, steps,
+    input: { prompt: "", human: true, goalTurn: false, timeZone: "UTC", language: "", answers: Number(asked.id), resumes: 2 }
+  }));
+  await service.chat.reply(bot.conversation_id, { afterMessageId: asked.id }, undefined, as(userId));
+  await drain(10000);
+  const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
+  const ref = kept[0]?.ref;
+  assert.deepEqual([passes, answers.map((message) => message.body.text), answers.map((message) => message.body.answers)],
+    [0, [`${SORRY} If it keeps happening, mention Ref ${ref}.`], [Number(asked.id)]]);
+});
+
+// The owner: a reply that dies on the server says so, never silence. A server can stop in a reply's first moments, its
+// run claimed and its turn still being set up (its tools, the chat read): the run must already say what started it,
+// or no server takes it up and the person's message stays unanswered with no word.
+test("a reply whose server stopped as it began, before its turn was set up, is started over by any server", async (context) => {
+  const passes = [];
+  let mine = null;
+  let left = null;
+  let readRun = null;
+  const notices = {
+    publishEach: async (_channel, _people, event) => {
+      // The chat hears the bot start working as its reply begins: the run as it is then is what a server stopping
+      // there leaves behind.
+      if (event.type === "working" && event.working && !event.status && String(event.botId) === String(mine) && !left) {
+        left = await readRun();
+      }
+    }
+  };
+  const { knex, as, userId, bot, service, drain, seatId } = await setup(context, async (current, _history, _tools, _state, prompt) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    passes.push({ prompt });
+    // Like the stopped server, the first pass posts nothing.
+    if (passes.length === 1) return { text: "", transcript: [] };
+    return { text: "You have notes.txt.", transcript: [] };
+  }, { notices });
+  readRun = () => knex("agent_runs").where({ conversation_id: seatId }).first();
+  mine = bot.id;
+  const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `b-${Date.now()}` }, as(userId));
+  await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  await drain(10000);
+  assert.ok(left, "the run, as its reply began");
+  await knex("agent_runs").insert(leftBehind(knex, left));
+  await service.resumeStalled();
+  await drain(10000);
+  const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
+  assert.deepEqual([passes.length, answers.map((message) => [message.body.text, message.body.answers])],
+    [2, [["You have notes.txt.", Number(sent.messages[0].id)]]]);
+  assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "and frees its run");
+});

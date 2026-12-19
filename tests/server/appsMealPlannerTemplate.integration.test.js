@@ -61,9 +61,20 @@ async function eggsOnTheList(context, slug) {
     omelette,
     press: (screen, path, more = {}) => runtime.action(ctx, { ...at(screen, more.params), path, ...more }),
     toGet: async () => (await runtime.query(ctx, { ...at("shopping"), query: "toGet" })).records.map((row) => [row.name, row.amount]),
-    needs: async () => (await runtime.query(ctx, { ...at("meal", { id: String(omelette.id) }), query: "needs" })).records.map((row) => row.name)
+    needs: async () => (await runtime.query(ctx, { ...at("meal", { id: String(omelette.id) }), query: "needs" })).records.map((row) => row.name),
+    needed: async () => (await runtime.query(ctx, { ...at("meal", { id: String(omelette.id) }), query: "needs" })).records.map((row) => [row.name, row.amount, row.unit])
   };
 }
+
+// A weight typed before a name on a meal's page (the person's "500g mince", 19 Dec) is how much, in grams: the thing
+// goes on the shopping list as Mince with 500 g, never as an item named "500g mince".
+test("a weight typed for a meal puts the thing on the list with the weight as its amount", async (context) => {
+  const { omelette, press, needed } = await eggsOnTheList(context, "meals-weight");
+  const params = { id: String(omelette.id) };
+  const added = await press("meal", "content/6/onEnter", { typed: "500g mince", params });
+  assert.deepEqual(added.effects, [{ notify: "Added Mince (500 g), new to your items: say where to buy it in Shopping." }]);
+  assert.deepEqual(await needed(), [["Eggs", 2, "box"], ["Mince", 500, "g"]]);
+});
 
 // add_to_list on a thing already on the list: a typed amount replaces the one it had, and says so.
 test("typing an amount for a thing already on the shopping list changes its amount", async (context) => {

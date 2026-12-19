@@ -4,19 +4,19 @@ import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { runTemplateScript } from "../support/templateScripts.mjs";
 
-// What Shopping's, Study's and Learn to program's scripts do in their own tests' cases. A stored script test compares
-// only what the script answers (scriptChecks.js runTests), so each of those is titled by what that answer says; what the
-// script writes in that same case (each record call, in order) and what it asks of the app's bot, the computer, the
-// person's files and the chat is read here, from the calls it makes, with what it answers. Each test here is titled by
-// what the stored test's case does. A moment a script takes itself (new Date() in the sandbox) is the sandbox's clock,
-// which no test clock reaches: it is checked to be the run's own moment, between the clock read before the run and
-// after it, and written "<the run's moment>".
+// What Shopping's, Meal planner's, Study's and Learn to program's scripts do in their own tests' cases. A stored script
+// test compares only what the script answers (scriptChecks.js runTests), so each of those is titled by what that answer
+// says; what the script writes in that same case (each record call, in order) and what it asks of the app's bot, the
+// computer, the person's files and the chat is read here, from the calls it makes, with what it answers. Each test here
+// is titled by what the stored test's case does. A moment a script takes itself (new Date() in the sandbox) is the
+// sandbox's clock, which no test clock reaches: it is checked to be the run's own moment, between the clock read before
+// the run and after it, and written "<the run's moment>".
 const pool = createScriptPool({ warm: 1, size: 1 });
 test.after(() => pool.close());
 
 const WRITES = new Set(["create", "update", "markObsolete", "createMany", "updateMany", "markObsoleteMany"]);
 const MOMENTS = new Set(["writing_started", "at", "trained"]);
-const LABEL = {"shopping_list":"Shopping","study":"Study","learn_to_program":"Learn to program"};
+const LABEL = {"shopping_list":"Shopping","meal_planner":"Meal planner","study":"Study","learn_to_program":"Learn to program"};
 
 /**
  * A host call as these tests read it: the bot's work by its field and each item's record and text (its task, the same
@@ -62,9 +62,14 @@ const CASES = [
   {"key":"shopping_list","script":"add","stored":"a new name says it's new to your items","claim":"a new name becomes a new item","writes":[["create","shopping_items",{"name":"Rice"}],["create","shopping_wants",{"name":"Rice","item":"1001","amount":3,"unit":null,"section":null,"added":"2026-11-29","done":false,"removed":false}]],"host":[]},
   {"key":"shopping_list","script":"add","stored":"a running-low suggestion tapped says its amount","claim":"a running-low suggestion tapped brings its amount","writes":[["create","shopping_wants",{"name":"Coffee","item":"2","amount":2,"unit":"bag","section":"Pantry","added":"2026-11-29","done":false,"removed":false}]],"host":[]},
   {"key":"shopping_list","script":"add","stored":"one already on the list says its new amount","claim":"one already on the list gets the new amount","writes":[["update","shopping_wants","1",{"amount":3}]],"host":[]},
+  {"key":"shopping_list","script":"add","stored":"a weight before a name is its amount, not part of the name","claim":"a weight before a name goes on the list as its amount and unit, the name without it","writes":[["create","shopping_items",{"name":"Mince"}],["create","shopping_wants",{"name":"Mince","item":"1001","amount":500,"unit":"g","section":null,"added":"2026-11-29","done":false,"removed":false}]],"host":[]},
+  {"key":"shopping_list","script":"add","stored":"a weight for one already on the list replaces its amount","claim":"a weight for one already on the list replaces its amount and unit","writes":[["update","shopping_wants","1",{"amount":2,"unit":"L"}]],"host":[]},
+  {"key":"shopping_list","script":"add","stored":"a pinch is no amount to buy","claim":"a pinch puts the thing on the list with no amount","writes":[["create","shopping_items",{"name":"Salt"}],["create","shopping_wants",{"name":"Salt","item":"1001","amount":null,"unit":null,"section":null,"added":"2026-11-29","done":false,"removed":false}]],"host":[]},
   {"key":"shopping_list","script":"add","stored":"one already on the list without an amount says it's there already","claim":"one already on the list without an amount stays as it is","writes":[],"host":[]},
   {"key":"shopping_list","script":"take_off","stored":"a thing on the list says it's taken off","claim":"a thing on the list comes off it","writes":[["update","shopping_wants","1",{"removed":true}]],"host":[]},
   {"key":"shopping_list","script":"take_off","stored":"a thing on a list of more than a hundred says it's taken off","claim":"a thing on a list of more than a hundred comes off it","writes":[["update","shopping_wants","101",{"removed":true}]],"host":[]},
+  {"key":"shopping_list","script":"bought","stored":"a weight its item isn't kept in counts as one bought","claim":"a weight its item isn't kept in is kept as one purchase, not 2 of the item's unit","writes":[["update","shopping_wants","1",{"done":true,"bought_on":"2026-11-29"}],["create","shopping_purchases",{"item":"1","shop":"1","amount":1,"bought_on":"2026-11-29"}]],"host":[]},
+  {"key":"shopping_list","script":"bought","stored":"how many in its item's own unit is what's bought","claim":"how many in its item's own unit is the purchase's amount","writes":[["update","shopping_wants","1",{"done":true,"bought_on":"2026-11-29"}],["create","shopping_purchases",{"item":"1","shop":"1","amount":2,"bought_on":"2026-11-29"}]],"host":[]},
   {"key":"shopping_list","script":"bought","stored":"a thing taken off the list says it's no longer on it","claim":"a thing taken off the list isn't bought","writes":[],"host":[]},
   {"key":"shopping_list","script":"bought","stored":"an item no longer there says so","claim":"an item no longer there isn't got","writes":[],"host":[]},
   {"key":"shopping_list","script":"put_back","stored":"a thing ticked says it's back on the list","claim":"a thing ticked goes back on the list, that day's purchase put away","writes":[["markObsolete","shopping_purchases","1"],["update","shopping_wants","1",{"done":false,"bought_on":null}]],"host":[]},
@@ -132,7 +137,15 @@ const CASES = [
   {"key":"learn_to_program","script":"llm_train","stored":"without a book it answers none trained","claim":"without a book it trains nothing","writes":[["update","llm_learners","1",{"status":"Problem","note":"Add a book first: a text, Word or PDF file."}]],"host":[]},
   {"key":"learn_to_program","script":"llm_clear_chat","stored":"a chat cleared says so","claim":"puts away the person's messages","writes":[["markObsolete","llm_messages","1"],["markObsolete","llm_messages","2"]],"host":[]},
   {"key":"learn_to_program","script":"rewrite","stored":"with none, it says there's nothing to write again","claim":"with none, nothing to write","writes":[],"host":[]},
-  {"key":"study","script":"remove_unit","stored":"says the unit and its lessons are put away, and opens the course","claim":"puts the unit's lessons away, then the unit, and opens the course","writes":[["update","study_lessons","1",{"status":"Put away"}],["update","study_lessons","2",{"status":"Put away"}],["markObsolete","study_units","1"]],"host":[]}
+  {"key":"study","script":"remove_unit","stored":"says the unit and its lessons are put away, and opens the course","claim":"puts the unit's lessons away, then the unit, and opens the course","writes":[["update","study_lessons","1",{"status":"Put away"}],["update","study_lessons","2",{"status":"Put away"}],["markObsolete","study_units","1"]],"host":[]},
+  {"key":"meal_planner","script":"add_to_list","stored":"a weight before a name is its amount, not part of the name","claim":"a weight before a name goes on the list as its amount and unit, the name without it","writes":[["create","shopping_items",{"name":"Mince"}],["create","shopping_wants",{"name":"Mince","item":"1001","amount":500,"unit":"g","section":null,"added":"2026-11-29","done":false,"removed":false,"meal":"1"}]],"host":[]},
+  {"key":"meal_planner","script":"add_to_list","stored":"a weight for a known item is said in the weight","claim":"a weight for a known item goes on the list in the weight, not the item's own unit","writes":[["create","shopping_wants",{"name":"Lasagne sheets","item":"1","amount":500,"unit":"g","section":"Pantry","added":"2026-11-29","done":false,"removed":false,"meal":"1"}]],"host":[]},
+  {"key":"meal_planner","script":"add_to_list","stored":"a weight for one already on the list replaces its amount","claim":"a weight for one already on the list replaces its amount and unit","writes":[["update","shopping_wants","1",{"amount":400,"unit":"g","meal":"1"}]],"host":[]},
+  {"key":"meal_planner","script":"add_to_list","stored":"a pinch is no amount to buy","claim":"a pinch puts the thing on the list with no amount","writes":[["create","shopping_items",{"name":"Salt"}],["create","shopping_wants",{"name":"Salt","item":"1001","amount":null,"unit":null,"section":null,"added":"2026-11-29","done":false,"removed":false,"meal":"1"}]],"host":[]},
+  {"key":"meal_planner","script":"bought","stored":"a weight its item isn't kept in counts as one bought","claim":"a weight its item isn't kept in is kept as one purchase, not 500 of the item's unit","writes":[["update","shopping_wants","1",{"done":true,"bought_on":"2026-11-29"}],["create","shopping_purchases",{"item":"1","amount":1,"bought_on":"2026-11-29"}]],"host":[]},
+  {"key":"meal_planner","script":"bought","stored":"a weight for an item kept in no unit counts as one bought","claim":"a weight for an item kept in no unit is kept as one purchase","writes":[["update","shopping_wants","1",{"done":true,"bought_on":"2026-11-29"}],["create","shopping_purchases",{"item":"2","amount":1,"bought_on":"2026-11-29"}]],"host":[]},
+  {"key":"meal_planner","script":"bought","stored":"how many in its item's own unit is what's bought","claim":"how many in its item's own unit is the purchase's amount","writes":[["update","shopping_wants","1",{"done":true,"bought_on":"2026-11-29"}],["create","shopping_purchases",{"item":"1","amount":2,"bought_on":"2026-11-29"}]],"host":[]},
+  {"key":"meal_planner","script":"bought","stored":"bought today, its purchase kept","claim":"how many with no unit is the purchase's amount","writes":[["update","shopping_wants","1",{"done":true,"bought_on":"2026-11-29"}],["create","shopping_purchases",{"item":"2","amount":2,"bought_on":"2026-11-29"}]],"host":[]}
 ];
 
 for (const entry of CASES) {

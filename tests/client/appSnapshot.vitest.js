@@ -107,6 +107,15 @@ describe("what's on screen in an app, as its bot is sent it", () => {
     expect(screenSnapshot({ ...where, runtime: runtimeWith({ code: CODE }), main }).shown).toEqual(["0 of 4\nRight answers in the quiz", "New"]);
   });
 
+  it("reads a record's head as shown, its title and the words beside it", () => {
+    const parts = [element("Lesson 2: Doubles\nUnit 1", { type: "header" })];
+    const main = {
+      querySelectorAll: (selector) => parts.filter((part) => selector.includes(`[data-app-type="${part.dataset.appType}"]`)),
+      querySelector: () => null
+    };
+    expect(screenSnapshot({ ...where, runtime: runtimeWith({ code: CODE }), main }).shown).toEqual(["Lesson 2: Doubles\nUnit 1"]);
+  });
+
   it("keeps a field whole up to its limit and everything to the total, cut with a note", () => {
     expect([ON_SCREEN_LIMITS.field, ON_SCREEN_LIMITS.total]).toEqual([20000, 60000]);
     const long = "x".repeat(ON_SCREEN_LIMITS.field + 5);

@@ -580,6 +580,8 @@ test("a person who takes over a chat's computer holds its bot off until it's han
     ["fill", () => computers.fill(computerId, { site: "mail.example.com", username: "sam", password: "secret" })],
     ["screenshot", () => computers.screenshot(computerId)],
     ["startSignIn", () => computers.startSignIn(computerId, "https://example.com/sign-in")],
+    // The bot opening a file on the screen (open_on_screen) is the bot acting; the person's own Edit on computer isn't.
+    ["the bot opening a file", () => computers.botOpen(computerId, "/files/chat/notes.docx")],
     ["a coding tool's sign-in", () => computers.code(computerId, { action: "signIn", tool: "codex" })],
     ["a coding run", () => computers.code(computerId, { action: "start", tool: "codex", folder: "/files/chat/website", brief: "Fix the menu." })]
   ]) await assert.rejects(work(), heldOff, what);

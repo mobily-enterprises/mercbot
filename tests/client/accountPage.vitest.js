@@ -1,7 +1,9 @@
-import { defineComponent, h, reactive, shallowRef } from "vue";
+import { createSSRApp, defineComponent, h, reactive, shallowRef, watch } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
 import { matchedRouteKey, routeLocationKey, routerKey } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
-import { materialThemes } from "@jskit-ai/material-web/client";
+import { createMaterialVuetifyOptions, materialThemes } from "@jskit-ai/material-web/client";
 import { theme } from "../../src/theme/index.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 import { wordsIn } from "./ssrRendered.js";
@@ -9,9 +11,9 @@ import { wordsIn } from "./ssrRendered.js";
 // Your account (/account and /account/<section>): Mercbot's own bar, titled Your account, over JSKIT's account settings,
 // whose sections are the `settings.sections` placements, so another part adds one by placing it; the list beside the open
 // section on a wide window, the list then a section on a phone. The way back to the homes is the bar's Up arrow, to
-// Mercbot's start (which opens the home the person used last, or their first), and beside the open section on a wide
-// window, where the list's pane already shows and Up has nothing to return to, the bar's Done, to the start as well.
-// Stand-ins: the router, the shell's navigation (which takes Up to its target and holds the page's title), the
+// Mercbot's start (which opens the home the person used last, or their first); on a wide window, where the list and the
+// open section are one screen, the bar's close (X) in its place, which leaves that screen for the start as well.
+// Stand-ins: the router, the shell's navigation (which takes Up to its target and holds the page's title and close), the
 // placements and the settings' runtime (Mia Rossi's account, read already), each given where JSKIT finds it.
 vi.mock("../../node_modules/@jskit-ai/users-web/src/client/composables/useAccountSettingsRuntime.js", async () => {
   const { computed, reactive: reactiveValue, ref } = await import("vue");
@@ -31,7 +33,7 @@ vi.mock("../../node_modules/@jskit-ai/users-web/src/client/composables/useAccoun
 });
 
 const { default: MercbotAccountPage } = await import("../../src/components/account/MercbotAccountPage.vue");
-const { accountThemeColors } = await import("../../src/components/account/accountTheme.js");
+const { accountThemeColors, useAccountTheme } = await import("../../src/components/account/accountTheme.js");
 
 /** A section's form, drawn as its words. */
 const form = (words) => defineComponent({ name: "SectionForm", render: () => h("p", { class: "section-form" }, words) });
@@ -57,25 +59,28 @@ const LIST = [{ meta: { jskit: { title: "Your account", parent: { surface: "star
 const SECTION = [{ meta: { jskit: { title: "Your account", parent: "/" } } }];
 
 /**
- * The page at /account/`section` (the list's page with none), on a window `width` wide; `besideList` when the shell
- * holds the list's pane in view beside the open section, as a wide window's does once the page shows. Its HTML, what it
- * drew, where Up went and the title the page gave the shell.
+ * The page at /account/`section` (the list's page with none), on a window `width` wide. Its HTML, what it drew, where
+ * Up went, where the bar's close (X) finished and the title the page gave the shell. The shell's navigation answers as
+ * JSKIT's does: a page's close is the bar's while it lives, and a parent pane is in view only when a list-detail says so.
  */
-async function opened({ section = "", width, besideList = false }) {
+async function opened({ section = "", width }) {
   const route = reactive({ path: section ? `/account/${section}` : "/account", params: section ? { section } : {}, query: {}, matched: section ? SECTION : LIST });
   const went = [];
+  const finished = [];
   const title = shallowRef(null);
+  const pageClose = shallowRef(null);
+  const visibleParentPanes = shallowRef(0);
   const navigation = {
     trail: shallowRef([]),
     pageTitleSource: title,
-    pageClose: shallowRef(null),
-    visibleParentPanes: shallowRef(besideList ? 1 : 0),
+    pageClose,
+    visibleParentPanes,
     up: async (target) => { went.push(target); },
-    finish: async () => {},
+    finish: async (target) => { finished.push(target); },
     pageUnavailable: () => false,
     setPageTitle: (source) => { title.value = source; return () => {}; },
-    setPageClose: () => () => {},
-    showParentPane: () => () => {},
+    setPageClose: (close) => { pageClose.value = close; return () => { pageClose.value = null; }; },
+    showParentPane: () => { visibleParentPanes.value += 1; return () => { visibleParentPanes.value -= 1; }; },
     attachShell: () => () => {}
   };
   const page = await renderedWithPresses(MercbotAccountPage, {}, {
@@ -88,7 +93,7 @@ async function opened({ section = "", width, besideList = false }) {
       "jskit.shell-web.runtime.navigation.client": navigation
     }
   });
-  return { ...page, went, title: typeof title.value === "function" ? title.value() : "" };
+  return { ...page, went, finished, title: typeof title.value === "function" ? title.value() : "" };
 }
 
 const listed = (html) => wordsIn(html, /id="settings-section-[a-z-]+-title"/u);
@@ -108,7 +113,7 @@ describe("Your account", () => {
   });
 
   it("shows the open section beside the list on a wide window", async () => {
-    const { html } = await opened({ section: "preferences", width: 1280, besideList: true });
+    const { html } = await opened({ section: "preferences", width: 1280 });
     expect([listShows(html), listed(html), forms(html)]).toEqual([true, ["Profile", "Preferences", "Security"], ["Preferences form"]]);
   });
 
@@ -136,10 +141,11 @@ describe("the way back from Your account", () => {
     expect(went).toEqual(["/account"]);
   });
 
-  it("is the bar's Done beside the open section on a wide window, to Mercbot's start, with no Up arrow", async () => {
-    const { drawn, html } = await opened({ section: "preferences", width: 1280, besideList: true });
-    const done = drawn.filter((each) => each.name === "ShellPageAction").map((each) => [each.props.label, each.props.to]);
-    expect([done, html.includes('data-testid="jskit-shell-back"')]).toEqual([[["Done", "/"]], false]);
+  it("is the bar's close (X) beside the open section on a wide window, to Mercbot's start, with no Done", async () => {
+    const { drawn, finished, went } = await opened({ section: "preferences", width: 1280 });
+    await pressOf(drawn, "VBtn", "Close")();
+    const done = drawn.filter((each) => each.name === "ShellPageAction");
+    expect([finished, went, done]).toEqual([["/"], [], []]);
   });
 });
 
@@ -162,6 +168,23 @@ describe("Your account's look", () => {
   it("takes the home's own primary, its near-black, with the label the home shows on it, on a fresh load", async () => {
     const colors = await worn();
     expect([colors.primary, colors["on-primary"]]).toEqual(["#1C1C1C", "#f0f0f7"]);
+  });
+
+  // Each visit to Your account mounts the page again (the list and each section are pages of their own). Its look never
+  // changes, so it is added to Vuetify once: adding it again would make Vuetify work out every theme the app has again,
+  // and redraw what reads one.
+  it("adds its look to Vuetify once, so opening it again works out no theme again", async () => {
+    const vuetify = createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true });
+    const visit = async () => {
+      const app = createSSRApp({ render: () => h(defineComponent({ setup: () => { useAccountTheme(); return () => null; } })) });
+      app.use(vuetify);
+      await renderToString(app);
+    };
+    await visit();
+    let workedOut = 0;
+    watch(() => vuetify.theme.computedThemes.value, () => { workedOut += 1; }, { flush: "sync" });
+    await visit();
+    expect([workedOut, Boolean(vuetify.theme.themes.value["mercbot-account-light"])]).toEqual([0, true]);
   });
 
   it("draws them as the home does in dark too: its dark surfaces, and its near-white primary", () => {

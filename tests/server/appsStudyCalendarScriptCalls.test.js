@@ -118,6 +118,40 @@ test("Study's build_course builds the courses of a batch its 200 record calls fi
   assert.ok(result.cost <= JOB_CALLS);
 });
 
+/** `units` units added by hand, all planned and waiting to be built, the first `inFirst` in one course, the rest in another. */
+const unitsPlanned = (units, inFirst) => ({
+  study_courses: [{ goal: "Plants", title: "Plants", status: "Ready" }, { goal: "Trees", title: "Trees", status: "Ready" }],
+  study_units: range(units, (index) => ({
+    course: index < inFirst ? "1" : "2",
+    title: `Unit ${index + 1}`,
+    position: index + 1,
+    status: "Planning",
+    plan: range(6, (step) => `LESSON: 🌱 Step ${step + 1} | What step ${step + 1} teaches | `).join("\n")
+  }))
+});
+
+test("Study's plan_unit asks the bot for the 25 units of a batch of 100 a run plans, and puts the rest to Problem to plan again", async () => {
+  // 100 units added by hand to one course (a watch hands a run at most 100 changes).
+  const records = { study_courses: [{ goal: "Plants", title: "Plants", status: "Ready" }], study_units: range(100, (index) => ({ course: "1", title: `Unit ${index + 1}`, position: index + 1, status: "Planning" })) };
+  const result = await run("study", "plan_unit", { input: { changes: changesOf(100) }, records, ai: { work: {}, picture: {} } });
+  assert.deepEqual(result.value, { planning: range(25, (index) => String(index + 1)) });
+  const [later, cleared] = result.writes.map((call) => call.args[1]);
+  assert.deepEqual([later.length, later[0], cleared.length], [75, { id: "26", values: { status: "Problem", note: "I planned the other units added with it first: press Plan its lessons again to plan this one." } }, 25]);
+  assert.ok(result.cost <= JOB_CALLS);
+});
+
+test("Study's build_unit builds the units of a batch of 100 its 200 record calls fit, and puts the rest to Problem to plan again", async () => {
+  // A watch hands a run at most 100 changes. 16 units of 6 lessons in one course, the rest in another: each unit built
+  // costs its 6 lessons and its update, each left for later its update.
+  const result = await run("study", "build_unit", { input: { changes: changesOf(100) }, records: unitsPlanned(100, 16) });
+  assert.deepEqual([result.value.built.length, result.value.problems.length], [16, 84]);
+  assert.deepEqual(writesOf(result), { "create study_lessons": 96, "update study_units": 16, "updateMany study_units": 84 });
+  const problem = result.writes.find((call) => call.operation === "updateMany");
+  assert.deepEqual(problem.args[1][0], { id: "17", values: { status: "Problem", note: "I built the other units planned with it first: press Plan its lessons again to build this one." } });
+  assert.equal(result.cost, 2 + 16 * 7 + 84);
+  assert.ok(result.cost <= JOB_CALLS);
+});
+
 // ---- Study: books ----
 
 /** `books` books put away, each with `parts` parts. */

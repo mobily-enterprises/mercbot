@@ -7,6 +7,8 @@ their personal preferences and their notifications.
 
 - Main: `src/pages/account/index.vue`
 - `src/components/account/MercbotAccountPage.vue`
+- `src/components/account/accountTheme.js`
+- `src/theme/index.js`
 - `src/pages/account/[section].vue`
 - `src/components/mercbot/MercbotAccountMenu.vue`
 - `src/placement.js`
@@ -35,13 +37,16 @@ settings (`AccountSettingsClientElement`). Each section is a page of its own, `/
 section list at `/account`: on a phone or a medium window the list leads to one section, titled by the section, and
 Up returns to the list; a wide window shows the list beside the open section, or beside the first section on the
 list's own page. The list's own parent is Mercbot's start, which opens the home the person used last, or their first
-(D-36): Up on the list goes back the way the person came, else there; beside the open section on a wide window, where
-Up has nothing to return to, the bar's Done goes there instead (D-64). It wears the home's look however the person
+(D-36): Up on the list goes back the way the person came, else there. On a wide window the list and the open section
+are one screen, whose rows switch the section in place, and the bar's Up is that screen's close (X), which leaves it
+the same way (JSKIT's account settings; a Done shows only when the way back is another site). It wears the home's look however the person
 came, a fresh load included (`accountTheme.js`): the home's colours, which JSKIT applies only inside a home
 (`config/public.js` `workspaceSettings`: its primary, near-black in light and near-white in dark, white surfaces, a grey
-surface-variant and secondary), and neutral section tiles (`surface-container-highest`) in place of JSKIT's blue ones;
-the open section stays marked by its `secondary-container` row and its tile in the primary, as a home marks the open
-chat.
+surface-variant and secondary), its dialogs and menus too. JSKIT's account settings take their parts' look from
+Mercbot's Vuetify defaults (`src/theme/index.js` `withAccountLook`): compact rows with plain icons and the 8px corners
+of the home's own rows, the open section marked by its `secondary-container` row as a home marks the open chat, and
+each section's form flat on the page under its icon and title. Profile and Preferences draw no card of their own:
+Profile shows the avatar beside its buttons, and Preferences two fields to a row from a small window up.
 
 The sections are `settings.sections` placements (`src/placement.js`: Profile, Your homes, Preferences, Notifications,
 in that order), so another part adds one by placing it, in its `order`, and it shows in the list and as its own page

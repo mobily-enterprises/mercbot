@@ -275,7 +275,10 @@ window closed at once. `tests/server/xtermWindow.test.js` starts one there with 
 where it runs (the `open` operation is forwarded like the others) and opens that
 file in its app; the viewer's "Edit on computer" calls it, then opens the live
 view in control. The chat's leader opens a file there the same way with its `open_on_screen` tool (`webTools.js`,
-`computer.open`; a `/files/bot` path refused, as the chat's computer hasn't it), then hands the screen over with
+`computer.botOpen`: `open`, refused as the leader's other computer actions are while a person has control, D16, where
+the person's own Edit on computer goes on; a `/files/bot` path refused, as the chat's computer hasn't it, and a file
+no office app opens or that isn't among the turn's files refused in words before the computer is woken for it), then hands
+the screen over with
 `ask_for_help`: its instructions say `use_app` works without a window and `open_on_screen` puts a file in its app on the
 screen (a bot told the apps had no window said it couldn't, 19 Dec). The server running the computer fetches the file first (`desktopApps.command`, `fileOnComputer`):
 its folders are its copy of the chat's and the home's files, pulled as the computer woke, so a file a bot made since on

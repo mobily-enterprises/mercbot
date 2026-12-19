@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { doorwayLocation, readPageMessage } from "../../src/components/mercbot/pageMessages.js";
-import { renderRichText } from "../../src/components/mercbot/richText.js";
+import { pageNamed, renderRichText } from "../../src/components/mercbot/richText.js";
 
 // What a sealed page may tell Mercbot (D-74): each message is checked for exactly its own shape and
 // copied, so nothing else the page sends gets through; the doorway opens only an app the server lets
@@ -103,5 +103,36 @@ describe("a page named in a reply", () => {
     expect(renderRichText("[x](/files/shared/Pages/x.html)")).toContain('data-page="/files/shared/Pages/x.html"');
     expect(renderRichText("[x](/files/bot/notes.html)")).not.toContain("data-page");
     expect(renderRichText("[x](/files/mine/Pages/plan.html)"), "a person's own folder is gone").not.toContain("data-page");
+  });
+
+  // A reply saved before a page's link kept its whole path holds it as "Pages/x.html" (2026-12-18), and a bot reading those
+  // replies can write one so itself: followed as an address, it opened /w/Pages/x.html, a "Not found." tab.
+  it("named by its path without its folder, as an older reply keeps it, opens the page too, never an address of the app's", () => {
+    expect(renderRichText("Shared [Sunday in Perth](Pages/sunday-in-perth.html) and [notes](Trips/Pages/notes.md)."))
+      .toBe('<p>Shared <a class="mb-link mb-page-link" href="#" data-page-name="Pages/sunday-in-perth.html">Sunday in Perth</a> and ' +
+        '<a class="mb-link mb-page-link" href="#" data-page-name="Trips/Pages/notes.md">notes</a>.</p>\n');
+    expect(renderRichText("[x](https://example.com/Pages/x.html)"), "a web page stays a web link").not.toContain("data-page");
+    expect(renderRichText("[x](Reports/plan.pdf)"), "a file that isn't a page").not.toContain("data-page");
+    expect(renderRichText("[x](../Pages/x.html) [y](./Pages/y.html)"), "no way out of a folder").not.toContain("data-page");
+  });
+});
+
+describe("a page named without its folder", () => {
+  const card = (id, path) => ({ id, kind: "page", body: { path, title: "Sunday" } });
+  const shareCard = (id, from, to) => ({ id, kind: "choice", body: { purpose: "share-file", share: { from, to, page: { title: "Sunday" } } } });
+
+  it("is the chat's newest page card ending in it", () => {
+    const messages = [card("1", "/files/chat/Pages/sunday.html"), { id: "2", kind: "text", body: { text: "Hi" } }, card("3", "/files/bot/Pages/sunday.html"), card("4", "/files/bot/Pages/other.html")];
+    expect(pageNamed("Pages/sunday.html", messages)).toBe("/files/bot/Pages/sunday.html");
+    expect(pageNamed("Pages/sunday.html", messages.slice(0, 2))).toBe("/files/chat/Pages/sunday.html");
+    expect(pageNamed("Pages/day.html", messages), "a name ends at a folder").toBe("/files/bot/Pages/day.html");
+  });
+
+  it("is a private chat's page waiting on its Share it card, from the chat's folder", () => {
+    expect(pageNamed("Pages/sunday.html", [shareCard("1", "/files/chat/Pages/sunday.html", "/files/bot/Pages/sunday.html")])).toBe("/files/chat/Pages/sunday.html");
+  });
+
+  it("is in the bot's folder, where pages are saved, when no card in the chat names it", () => {
+    expect(pageNamed("Pages/sunday.html", [])).toBe("/files/bot/Pages/sunday.html");
   });
 });

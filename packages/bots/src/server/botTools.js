@@ -72,6 +72,9 @@ export const PERSONS_OWN_TOOLS = Object.freeze([
   "start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding", "save_skill", "delete_skill"
 ]);
 
+/** The tools that set up a hand-over of the computer's screen, which a held computer's warning turn hasn't (D-153). */
+const HAND_OVER_TOOLS = Object.freeze(["ask_for_help", "open_on_screen"]);
+
 /**
  * Of those, the ones every kind of turn offers among its shared tools (D-270): changing the person's own skills, which a
  * routine's run and an app's task offer too, word for word, and refuse in words as work another bot asked for does
@@ -246,7 +249,7 @@ const NOTHING_NEW_INPUT = z.object({});
  *   the apps the call reaches a connected account of; `removed`, what the home switched off for every one of them, which
  *   is offered and refused when called
  * @param {boolean} [options.handsOver] false for a held computer's warning turn, which can't hand its screen over again
- *   (D-153): it has no ask_for_help
+ *   (D-153): it has no ask_for_help, nor open_on_screen
  * @param {(text: string) => Promise<string>} [options.withoutSecrets] a status line with the Vault's values blanked (D-263),
  *   "" when they can't be read: the line then isn't posted (botTurns.js withoutSecrets)
  */
@@ -504,7 +507,9 @@ export function buildTools({
       signedIn,
       browser,
       // A step refused with what a person has to do first: their card under the reply, once (D-281).
-      asked: createTurnAsks({ names: (ids) => records.chats.names(ids, call), after })
+      asked: createTurnAsks({ names: (ids) => records.chats.names(ids, call), after }),
+      // open_on_screen's file, found among the turn's files before the computer wakes for it.
+      existingFile: (virtualPath) => files.store.existingFile(place, virtualPath)
     })
     : {};
   Object.assign(
@@ -782,8 +787,9 @@ export function buildTools({
     homeTools,
     knowledgeTools
   );
-  // A held computer's warning turn can't hand its screen over again (D-153).
-  if (!handsOver) for (const [key, tool] of Object.entries(tools)) if (tool.id === "ask_for_help") delete tools[key];
+  // A held computer's warning turn can't hand its screen over again (D-153), nor open a file there for the person to
+  // work in, which is only ever done to hand it over.
+  if (!handsOver) for (const [key, tool] of Object.entries(tools)) if (HAND_OVER_TOOLS.includes(tool.id)) delete tools[key];
   for (const tool of Object.values(tools)) {
     refusingOutsideTheirTurn(tool, { viaBot, appsVia, routineRun });
     refusingSwitchedOff(tool, toolSwitches.removed);
