@@ -439,6 +439,9 @@ export function createBotReplies({
           [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body.text || "the person's request";
         await goals.openFor(seat, request, { timeZone, language });
       }
+      // Its rounds carry it on, so no check sends it back for a second pass: one would start the job over beside its
+      // goal, holding the chat so no round starts, often without its own steps (they're past the history's budget).
+      const sendsBack = !decided && !(unfinished && checkpointed);
       // A reply carried on from a stopped server's steps keeps the note it read there, so it replays as it was (D-190).
       transcript = [...resumed, ...(resumedNote ? [{ role: "user", content: resumedNote }] : []), ...transcript];
       /**
@@ -456,8 +459,8 @@ export function createBotReplies({
         return { ...next, transcript: [...steps, { role: "user", content: asked }, ...next.transcript] };
       };
       // Cut off by the provider: written again, whole, once. Then each claim its tools don't back sends it back once.
-      if (!decided && cut) ({ text: replyText, transcript, account = "" } = await again(CUT_CHECK));
-      if (!decided) {
+      if (sendsBack && cut) ({ text: replyText, transcript, account = "" } = await again(CUT_CHECK));
+      if (sendsBack) {
         const about = turnAbout(history.slice(-8), seat.id);
         for (const claimCheck of CLAIM_CHECKS) {
           const check = claimCheck(run, replyText, about);
@@ -471,13 +474,13 @@ export function createBotReplies({
       };
       // Raw model markup in the reply (a tool call written out as text, DeepSeek's own tokens)
       // means a malformed step: it carries on once, told that nothing in the markup ran (D-48).
-      if (!decided && Object.keys(run.tools).length && LEAKED_MARKUP.test(replyText)) {
+      if (sendsBack && Object.keys(run.tools).length && LEAKED_MARKUP.test(replyText)) {
         await carryOn(CHECKS.markup);
       } else if (
         // A reply that stopped at "let me…" carries on once (D-47), for any bot with tools (D-48).
         // With a goal active, its next round carries on instead. The engine's own account of a reply
         // that stopped early is never sent back, nor one whose card (an approval) waits for the person.
-        !decided &&
+        sendsBack &&
         Object.keys(run.tools).length &&
         !account && !run.showsCard() &&
         stoppedShort(replyText.trim()) &&
@@ -487,12 +490,12 @@ export function createBotReplies({
       }
       // A reply that says files are attached when no card will show sends them, or says plainly
       // what it couldn't find (D-48).
-      if (!decided && run.tools.sendFiles && claimsFiles(replyText, run.showsCard()) && !(await run.fileCards()).length) {
+      if (sendsBack && run.tools.sendFiles && claimsFiles(replyText, run.showsCard()) && !(await run.fileCards()).length) {
         await carryOn(FILES_CHECK);
       }
       // The final-reply check (D-48): a reply that says it did something is compared with what its
       // tools did; a claim they don't support sends it back once to do it or say otherwise.
-      if (!decided && !carriedOn && checkClaims && Object.keys(run.tools).length && reportsActions(replyText)) {
+      if (sendsBack && !carriedOn && checkClaims && Object.keys(run.tools).length && reportsActions(replyText)) {
         const events = run.before.filter((message) => message.kind === "event").map((message) => message.body.detail || message.body.text);
         const unsupported = await checkClaims(replyText, toolRecord(transcript, events, "Mercbot"));
         if (unsupported.length) await carryOn(CHECKS.unsupported(unsupported));

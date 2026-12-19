@@ -259,7 +259,9 @@ The desktop (D-23, `desktop.js`) is written fresh into
 yellow and green buttons on the left, apps opening maximised), the wallpaper set
 by `hsetroot`, and two `tint2` bars, started once `hsetroot` has ended (5 seconds at most), as they copy the wallpaper
 to look through it: a translucent top bar ("Mercbot", the open
-windows, a clock) and a centred dock with Browser (a new window of the computer's
+windows, a clock in the home's time zone, D-310: the bars run outside the sandbox and get its `TZ` themselves, with
+`TZDIR`, the server's or else `/usr/share/zoneinfo`, where a store's glibc finds the zones: `programEnv.js`) and a
+centred dock with Browser (a new window of the computer's
 Chrome) and the office apps, and a Terminal. Right-clicking the desktop shows the same apps. The
 office apps run in the desktop sandbox. The Terminal is an xterm attached to the
 leader's command-line session in the chat (`files/shell.md`, `botPlaceOf`), attached and ended by the leader's seat
@@ -272,7 +274,10 @@ window closed at once. `tests/server/xtermWindow.test.js` starts one there with 
 `POST …/computer/open` (`{path}`, a path in the chat's or the home's files) wakes the computer
 where it runs (the `open` operation is forwarded like the others) and opens that
 file in its app; the viewer's "Edit on computer" calls it, then opens the live
-view in control. The server running the computer fetches the file first (`desktopApps.command`, `fileOnComputer`):
+view in control. The chat's leader opens a file there the same way with its `open_on_screen` tool (`webTools.js`,
+`computer.open`; a `/files/bot` path refused, as the chat's computer hasn't it), then hands the screen over with
+`ask_for_help`: its instructions say `use_app` works without a window and `open_on_screen` puts a file in its app on the
+screen (a bot told the apps had no window said it couldn't, 19 Dec). The server running the computer fetches the file first (`desktopApps.command`, `fileOnComputer`):
 its folders are its copy of the chat's and the home's files, pulled as the computer woke, so a file a bot made since on
 another server is there only once fetched (on mercbot.ai, 19 Dec, the desktop's check refused such a spreadsheet). The
 desktop's check refusing a file is said as it is, 409 `computer_open_refused`. A failure that isn't a refusal says which step failed, with `computer_open_failed`: "The computer
@@ -664,6 +669,8 @@ for Stagehand's AI.
 - `tests/server/gateway.test.js`
 - `tests/server/toolbox/codingSandbox.toolbox.js`
 - `tests/server/codingHandoff.test.js`
+- `tests/server/webToolChecks.test.js` and `tests/server/botAgentContent.test.js` (a bot opens a file on its screen with
+  `open_on_screen`, and is never told its office apps have no window)
 - `tests/server/chatComputers.integration.test.js`
 - `tests/server/computerPlaces.integration.test.js`
 - `tests/server/chatComputersPort.integration.test.js`

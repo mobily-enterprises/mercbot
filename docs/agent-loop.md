@@ -146,7 +146,9 @@ and 8th identical tool call** in a row gets a reminder in its result.
 ## 9. Truthful replies
 
 Each check below can send a reply back **once**, carrying on from its own steps (the second pass
-sees the first one's work, so nothing is redone).
+sees the first one's work, so nothing is redone). A reply that ran out of steps or time and carries
+on in goal rounds is never sent back: its rounds carry it on, and a second pass would start the job
+over beside its goal and hold the chat so no round could start.
 
 | Check | Catches | Since |
 |---|---|---|

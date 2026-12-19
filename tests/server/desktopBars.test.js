@@ -8,6 +8,9 @@ import { startDesktop } from "../../packages/computer/src/server/desktop.js";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { within } from "../support/within.mjs";
 
+// Where a system keeps its time zones (tzdata), which the desktop's programs are told when the server names none.
+const SYSTEM_ZONES = "/usr/share/zoneinfo";
+
 // A computer's desktop (desktop.js startDesktop): its two bars (tint2) copy the wallpaper to look through it, so they
 // start once hsetroot has set it and ended; one that hangs holds them up 5 seconds at most. The programs are stand-ins:
 // hsetroot says it started and sets the wallpaper once the test opens its gate (a file it looks for), and each bar says
@@ -33,7 +36,7 @@ async function desktopPrograms(context) {
   const bin = path.join(dir, "tools", "desktop", "usr", "bin");
   const seen = {
     started: path.join(dir, "hsetroot-started"), set: path.join(dir, "wallpaper-set"), bars: path.join(dir, "bars"), gate: path.join(dir, "gate"),
-    pid: path.join(dir, "hsetroot-pid"), zones: path.join(dir, "zones")
+    pid: path.join(dir, "hsetroot-pid"), zones: path.join(dir, "zones"), zoneFolders: path.join(dir, "zone-folders")
   };
   context.after(async () => {
     const pid = Number(await readFile(seen.pid, "utf8").catch(() => ""));
@@ -46,7 +49,8 @@ async function desktopPrograms(context) {
   await standIn(
     path.join(bin, "tint2"),
     `if [ -e '${seen.set}' ]; then echo "$2 after the wallpaper"; else echo "$2 before the wallpaper"; fi >> '${seen.bars}'\n` +
-      `echo "$2 $TZ" >> '${seen.zones}'`
+      `echo "$2 $TZ" >> '${seen.zones}'\n` +
+      `echo "$2 $TZDIR" >> '${seen.zoneFolders}'`
   );
   const env = { PATH: process.env.PATH, MERCBOT_TOOLS_DIR: path.join(dir, "tools"), MERCBOT_OPENBOX: path.join(dir, "openbox") };
   const started = (children) => Promise.all(children.map((child) => new Promise((resolve) => (child.exitCode === null ? child.once("exit", resolve) : resolve()))));
@@ -54,7 +58,9 @@ async function desktopPrograms(context) {
   const bars = () => lines(seen.bars);
   /** Each bar's time zone, its clock's (`TZ`), as it started. */
   const zones = () => lines(seen.zones);
-  return { dir, seen, env, started, bars, zones };
+  /** Where each bar was told the time zones are (`TZDIR`), as it started. */
+  const zoneFolders = () => lines(seen.zoneFolders);
+  return { dir, seen, env, started, bars, zones, zoneFolders };
 }
 
 test("a desktop's bars start once hsetroot has set the wallpaper, however long it takes within its 5 seconds", async (context) => {
@@ -94,4 +100,24 @@ test("a desktop's bars run on UTC for a home whose time zone isn't one", async (
   await writeFile(seen.gate, "");
   await started(await startDesktop({ dir: path.join(dir, "desktop"), display: 99, env, launchers: [], timeZone: "Mars/Olympus" }));
   assert.deepEqual(await zones(), ["/desktop/dock.tint2rc UTC", "/desktop/top.tint2rc UTC"]);
+});
+
+// The person, 19 Dec: after that fix the top bar's clock still showed UTC on a host whose programs come from a Nix store.
+// The store's glibc looks for time zones only in its own store folder, which has none, so the bars got the home's zone
+// and couldn't read it. They're told where the zones are: the server's TZDIR, else the system's own folder.
+test("a desktop's bars are told where the server's time zones are, so their clock can read the home's", async (context) => {
+  const { dir, seen, env, started, zoneFolders } = await desktopPrograms(context);
+  await writeFile(seen.gate, "");
+  const zoneinfo = "/nix/store/tzdata/share/zoneinfo";
+  await started(await startDesktop({ dir: path.join(dir, "desktop"), display: 99, env: { ...env, TZDIR: zoneinfo }, launchers: [], timeZone: "Australia/Perth" }));
+  assert.deepEqual(await zoneFolders(), [`/desktop/dock.tint2rc ${zoneinfo}`, `/desktop/top.tint2rc ${zoneinfo}`]);
+});
+
+test("without a TZDIR, a desktop's bars are told the system's time zones, where the machine keeps them", {
+  skip: existsSync(SYSTEM_ZONES) ? false : `${SYSTEM_ZONES} isn't on this machine: covered by \`npm test\` on one that has it, as every Mercbot server does`
+}, async (context) => {
+  const { dir, seen, env, started, zoneFolders } = await desktopPrograms(context);
+  await writeFile(seen.gate, "");
+  await started(await startDesktop({ dir: path.join(dir, "desktop"), display: 99, env, launchers: [], timeZone: "Australia/Perth" }));
+  assert.deepEqual(await zoneFolders(), [`/desktop/dock.tint2rc ${SYSTEM_ZONES}`, `/desktop/top.tint2rc ${SYSTEM_ZONES}`]);
 });

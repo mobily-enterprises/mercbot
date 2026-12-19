@@ -261,7 +261,9 @@ export async function searchEmail(key, query) {
       date: header(message, "Date"),
       // Gmail leaves it out for an email with no text: empty, never "undefined" in what the bot reads.
       snippet: message.snippet || "",
-      unread: message.labelIds?.includes("UNREAD")
+      unread: message.labelIds?.includes("UNREAD"),
+      // A search reaches archived mail too: whether it's still in the inbox, so archived mail isn't archived again.
+      inInbox: Boolean(message.labelIds?.includes("INBOX"))
     };
   });
 }

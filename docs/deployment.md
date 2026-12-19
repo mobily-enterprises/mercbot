@@ -113,6 +113,9 @@ release about 2.2 GB smaller than one built for an Ubuntu host, and its build ab
 - Bots' commands check https sites against root certificates: `MERCBOT_TOOLBOX_CERTIFICATES` names a bundle in the
   store, nixpkgs' `cacert`'s `etc/ssl/certs/ca-bundle.crt`, which the toolbox puts where the store's programs read it
   (D-126). Without it the start says commands can't check https sites.
+- The computers' top-bar clock shows each home's time zone (D-310): the store's glibc looks for time zones only in its
+  own store folder, so the desktop's programs are given `TZDIR`, the server's own or else `/usr/share/zoneinfo` where the
+  machine has it. A host with neither shows UTC whatever the home's zone: give it tzdata, or set `TZDIR`.
 - The computers' own launchers are written while Mercbot runs and started as programs: the browser's (`chrome.sh` in
   the temporary folder, `TMPDIR`) and the dock's (`launch-*.sh` under `MERCBOT_DATA_DIR`). Both folders must be
   writable and allow programs; on a host where only one work folder does, put them and `MERCBOT_TOOLBOX_DIR` there.

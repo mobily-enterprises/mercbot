@@ -402,7 +402,7 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
       Object.freeze({
         id: "organise_email",
         description:
-          "Sort one or more emails in a connected mailbox, by the ids search_email gave: archive, bin (to the bin), spam, mark_read, star (Outlook: flag), label (Gmail label; Outlook category), move (to a label or folder by name). With undo, the reverse: back to the inbox, out of the bin, not spam, unread, unstarred, label off. All of these can be undone.",
+          "Sort one or more emails in a connected mailbox, by the ids search_email gave: archive (only what's still in the inbox: find it with in:inbox), bin (to the bin), spam, mark_read, star (Outlook: flag), label (Gmail label; Outlook category), move (to a label or folder by name). With undo, the reverse: back to the inbox, out of the bin, not spam, unread, unstarred, label off. All of these can be undone.",
         inputSchema: inputOnce(`organise_email:${sortActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(sortActions),
           acknowledgement: statusLine,

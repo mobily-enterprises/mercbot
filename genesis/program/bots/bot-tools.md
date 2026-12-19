@@ -309,8 +309,8 @@ reversible; sending, forwarding, deleting a draft or label, sharing, comments an
 when the person asked for exactly that, otherwise they ask first. A vague request ("sort out", "get … sorted") is never
 that, and an invitation counts as asked for only when the person's latest message names each address; in a calendar
 someone else in the home connected, every change asks first, as do sending and forwarding from a mailbox they
-connected, even with auto-review off or a rule allowing it; a calendar's card names the account and who connected it
-(D-311). Reading a mailbox someone else in the home
+connected, even with auto-review off or a rule allowing it; a calendar's card, and the event line after the change
+(`botActions.js` `calendarLine`), name the account and who connected it (D-311). Reading a mailbox someone else in the home
 connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidden]", "[sign-in link hidden]", with
 `signInHidden` telling the bot why), erring towards hiding; such an email is never forwarded (`mailTools.js`
 `forwardable`, refused before the card and again when it runs), and a forward's event line hides its subject when the

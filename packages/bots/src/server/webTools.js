@@ -84,6 +84,13 @@ const ASK_FOR_LOGIN_INPUT = z.object({
   site: z.string().min(3).max(200).describe("The site, e.g. example.com"),
   kind: z.enum(["login", "code"]).describe("A username and password, or a one-time code")
 });
+const OPEN_ON_SCREEN_INPUT = z.object({
+  path: z
+    .string()
+    .regex(/^\/files\//u)
+    .max(1000)
+    .describe("The file to open: a document, spreadsheet, presentation or PDF in /files/chat/… or /files/shared/…, as list_files shows it")
+});
 const ASK_FOR_HELP_INPUT = z.object({ task: z.string().min(3).max(160).describe("What they should do, e.g. Sign in to example.com") });
 
 /**
@@ -400,6 +407,33 @@ export function buildWebTools({
         "Post a secure form so the person can enter a login (or a one-time code) for the site open in your browser. Only private values go through it; you never see them, and Mercbot types them into the page. Open the sign-in page first. Then stop and wait; closing the form means no.",
       inputSchema: ASK_FOR_LOGIN_INPUT,
       execute: (input, options) => askForLogin(input, options)
+    })
+  );
+  /** One of the chat's files in its office app on the computer's screen, as the viewer's "Edit on computer" opens it (D-23). */
+  async function openOnScreen({ path }) {
+    // The chat's computer has the chat's files and the home's, never one bot's own (D-197).
+    if (/^\/files\/bot(\/|$)/u.test(path)) {
+      return { error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then open it from there." };
+    }
+    try {
+      await inTime(computer.open(String(computerId), path), "Opening the file");
+      return {
+        status: "open",
+        note: `${path} is open in its app on your screen. Call ask_for_help now so the person can take over and work in it; what they save goes into that file.`
+      };
+    } catch (error) {
+      return (await asked(error)) ?? { error: failed("Couldn't open it on your screen", error) };
+    }
+  }
+  tools.openOnScreen = createTool(
+    Object.freeze({
+      id: "open_on_screen",
+      description:
+        "Open one of the chat's files in its office app (WordCraft for documents, GridCraft for spreadsheets, DeckCraft for presentations, PdfCraft for PDFs) in a window on your computer's screen, " +
+        "for the person to work in: type, paste, edit, save. Then call ask_for_help so they can take over. For a blank one, make the empty file in /files/chat first (use_app or run_command). " +
+        "Your own changes to a file go through use_app, not this.",
+      inputSchema: OPEN_ON_SCREEN_INPUT,
+      execute: (input, options) => openOnScreen(input, options)
     })
   );
   async function askForHelp({ task }) {

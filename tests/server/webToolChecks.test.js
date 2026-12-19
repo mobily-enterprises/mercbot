@@ -174,3 +174,35 @@ test("a browser step refused without an ask says the refusal as it is, and leave
   const { useWebPage, after } = tools({ computer: { act } });
   assert.deepEqual([await useWebPage.execute({ instruction: "Click Next", final: false }), after], [{ error: "That didn't work: This home's work is paused." }, []]);
 });
+
+// A bot asked to put a document on its screen for the person opens it there as "Edit on computer" does (computer.open,
+// D-23), rather than saying its office apps have no window (seen 19 Dec).
+test("open_on_screen opens one of the chat's files in its app on the computer's screen and says to hand the screen over", async () => {
+  const opened = [];
+  const { openOnScreen } = tools({ computer: { open: async (computerId, path) => (opened.push([computerId, path]), { state: "awake" }) } });
+  assert.deepEqual([await openOnScreen.execute({ path: "/files/chat/homework-notes.docx" }), opened], [
+    {
+      status: "open",
+      note: "/files/chat/homework-notes.docx is open in its app on your screen. Call ask_for_help now so the person can take over and work in it; what they save goes into that file."
+    },
+    [["14", "/files/chat/homework-notes.docx"]]
+  ]);
+});
+
+test("open_on_screen refuses a file in /files/bot, which the chat's computer doesn't have, and opens nothing", async () => {
+  const opened = [];
+  const { openOnScreen } = tools({ computer: { open: async (computerId, path) => opened.push(path) } });
+  assert.deepEqual([await openOnScreen.execute({ path: "/files/bot/notes.docx" }), opened], [
+    { error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then open it from there." },
+    []
+  ]);
+});
+
+test("open_on_screen that the computer refuses says why", async () => {
+  const open = async () => {
+    throw new Error("There's no app for this file on the computer.");
+  };
+  const { openOnScreen } = tools({ computer: { open } });
+  assert.deepEqual(await openOnScreen.execute({ path: "/files/chat/song.mp3" }),
+    { error: "Couldn't open it on your screen: There's no app for this file on the computer." });
+});

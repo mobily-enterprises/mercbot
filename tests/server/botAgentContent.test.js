@@ -129,3 +129,13 @@ test("a bot asked about \"my\" calendar when the only calendar account isn't the
     "ask with ask_with_options: check that person's anyway, connect my own, or skip, and for a calendar also the home's Calendar app."
   ));
 });
+
+// The office apps open on the computer's screen too, as "Edit on computer" opens them: a bot told they have no window
+// said it couldn't put a document there for the person to paste into (19 Dec).
+test("a bot is told it can open a file in its office app on its screen for the person, never that the apps have no window", () => {
+  const instructions = instructionsFor();
+  assert.deepEqual([instructions.includes("They work without a window"), instructions.includes(
+    "use_app works on your folders without a window. To put a file on your computer's screen in its app for the person to work in (type, paste, edit), " +
+      "open it with open_on_screen (when you lead the chat), then call ask_for_help; for a blank one, make the empty file in /files/chat first."
+  )], [false, true]);
+});

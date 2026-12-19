@@ -199,6 +199,18 @@ test("an email Gmail gives no snippet for is listed with an empty one", async (c
   assert.deepEqual([found.subject, found.snippet], ["(photo)", ""]);
 });
 
+// Gmail's search reaches archived mail too: each email says whether it's still in the inbox, so a bot tidying the inbox
+// doesn't archive again what's already out of it.
+test("a Gmail search says of each email whether it's still in the inbox", async (context) => {
+  fakeApis(context, {
+    "/messages?": [200, { messages: [{ id: "m3" }, { id: "m4" }] }],
+    "/messages/m3?format=metadata": [200, { labelIds: ["INBOX", "CATEGORY_UPDATES"], payload: { headers: [] } }],
+    "/messages/m4?format=metadata": [200, { labelIds: ["CATEGORY_UPDATES"], payload: { headers: [] } }]
+  });
+  const found = await searchEmail(appKey("key"), "from:notices");
+  assert.deepEqual(found.map((email) => [email.id, email.inInbox]), [["m3", true], ["m4", false]]);
+});
+
 test("a refused key says to sign in again", async (context) => {
   fakeApis(context, { "/calendarList": [401, { error: { message: "Invalid Credentials" } }] });
   await assert.rejects(calendarEvents(appKey("old"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), {

@@ -12,7 +12,7 @@ import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 // scripted replies in place of the model: a bot that stops short is sent another round until it
 // marks the goal complete; "blocked" needs real attempts; the cap ends it; only the person opens one.
 
-async function setup(context, reply, { onEvent = async () => {} } = {}) {
+async function setup(context, reply, { onEvent = async () => {}, ...turnsOptions } = {}) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").orderBy("id").first())?.id;
   const bot = await testBot(knex, userId, { name: `Goal ${Date.now().toString(36)}` });
@@ -29,7 +29,7 @@ async function setup(context, reply, { onEvent = async () => {} } = {}) {
       await onEvent(event);
     }
   };
-  const { turns: service, drain } = await startChatTurns(context, { reply, notices });
+  const { turns: service, drain } = await startChatTurns(context, { reply, notices, ...turnsOptions });
   const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
   async function ask(text) {
     const sent = await service.chat.sendMessage(bot.conversation_id, { text, clientId: `g-${Date.now()}-${Math.random()}` }, as(userId));
@@ -168,6 +168,26 @@ test("a reply that runs out of steps carries on by itself, without the person as
   assert.equal(goal.status, "complete", "and its round finished the job");
   assert.equal(prompts[0].carriesOn, true, "the first reply was told it carries on by itself");
   assert.match(prompts[1].prompt, /<goal_round>/u, "carried on in a round, not by the person");
+});
+
+test("a reply out of time carries on in goal rounds, never sent back to redo its steps with none of them", async (context) => {
+  const prompts = [];
+  const { knex, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
+    prompts.push(prompt);
+    if (!prompt) {
+      const account = "I've made the School label and archived 40 notices; I'm carrying on by myself.";
+      return { text: account, account, transcript: [], unfinished: "I ran out of time" };
+    }
+    await tools.updateGoal.execute({ action: "complete" });
+    return { text: "All done.", transcript: [] };
+  }, {
+    // The final-reply check finds the account's claims unsupported, as a long run's cut record can.
+    checkClaims: async (text) => (/archived 40/u.test(text) ? ["archived 40 notices"] : [])
+  });
+  await ask("Tidy my inbox");
+  assert.equal((await goalOf(knex, bot)).status, "complete", "its goal's round finished the job");
+  assert.equal(prompts.length, 2, "the person's reply, then the goal's round, and no second pass between them");
+  assert.match(prompts[1], /<goal_round>/u, "carried on in a round");
 });
 
 test("a job stops at its cost limit and says so, its objective's own full stop not doubled", async (context) => {

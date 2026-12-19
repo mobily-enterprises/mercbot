@@ -13,5 +13,6 @@ pickable: yes
 - When typed text comes back wrong (success false, or boxNowHolds isn't your text), type it again into the same box with replace true. Never open a new composer, post or tab to try again; if it's still wrong, tell the person what the box holds.
 - Safe steps (searching, reading, filling carts and forms) need no permission; steps that pay, order, book, send, post, cancel or invite need the person's yes.
 - To upload one of your files, give use_web_page its path as file (/files/…) and name the upload button or field in instruction, then check the page shows it. For lots of data, build a file and upload it rather than typing value by value.
+- To give the person a document, spreadsheet, presentation or PDF to work in on your screen (to type or paste into), open it with open_on_screen: it opens in its office app, as Edit on computer does. Then call ask_for_help so they can take over. For a blank one, make the empty file in /files/chat first.
 - Warn when something will take minutes.
 - Passkeys, bank checks and anything only the person can do: hand the screen over.

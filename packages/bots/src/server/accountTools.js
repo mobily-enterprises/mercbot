@@ -300,7 +300,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "search_email",
       description:
-        "Search the person's connected email (Gmail or Outlook; every connected mailbox unless you name one) with Gmail-style search words: from:, subject:, is:unread, newer_than:2d. Returns the newest 10 per mailbox with sender, subject, date and a snippet.",
+        "Search the person's connected email (Gmail or Outlook; every connected mailbox unless you name one) with Gmail-style search words: from:, subject:, is:unread, newer_than:2d, in:inbox. Returns the newest 10 per mailbox with sender, subject, date and a snippet. A search also finds archived mail: to tidy or archive the inbox, search with in:inbox, so you only see what's still there.",
       inputSchema: SEARCH_EMAIL_INPUT,
       execute: (input, options) => searchEmail(input, options)
     })

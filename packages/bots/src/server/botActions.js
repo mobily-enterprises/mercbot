@@ -83,7 +83,7 @@ async function calendarAccount({ integrations, call, skip }, account) {
 const calendarEffect = (kind, summary, entry, details) => ({ kind, summary, details: { calendar: entry.account, ...details } });
 
 /**
- * The chat's event row ("Added to your calendar", with a link to open the event), and what the
+ * The chat's event row (calendarLine's "Added to your calendar: Lunch", with a link to open the event), and what the
  * bot is told to report: times in the calendar's zone, the link, and each guest's answer.
  */
 const calendarEvent = (text, detail, { link: given, ...event }, app) => {
@@ -157,6 +157,12 @@ const calendarWords = ({ mine, account, connectedBy }) =>
   mine === false ? `${account} (connected by ${connectedBy || "someone else in the home"})` : "your calendar";
 /** The same, for the person's rules: the person's calendar, or one someone else connected. */
 const calendarFor = ({ mine, account }) => (mine === false ? `${account}, a calendar someone else connected` : "the person's calendar");
+/**
+ * The chat's event line after a calendar change, naming the calendar as its card did (calendarWords): "Added to your
+ * calendar: Lunch", or "Added "Lunch" to Google Calendar: sam@example.com (connected by Sam)" in one someone else connected.
+ */
+const calendarLine = (args, [done, onYours, onTheirs], title) =>
+  args.mine === false ? `${done} "${title}" ${onTheirs} ${calendarWords(args)}` : `${done} ${onYours} your calendar: ${title}`;
 
 // The bot's actions. Each write goes through approvals.decide() first: when the
 // answer is "ask", the action is parked on a proceed / don't-proceed card instead of running.
@@ -181,7 +187,7 @@ export const ACTIONS = {
         () => CALENDARS[entry.pluginId].addCalendarEvent(entry.key, args),
         () => ({ title: args.title, start: args.start, end: args.end, timeZone: args.timeZone, guests: guests.map((email) => ({ email })) })
       );
-      return calendarEvent(`Added to your calendar: ${event.title}`, `Added "${event.title}" to ${entry.account}.`, event, app);
+      return calendarEvent(calendarLine(args, ["Added", "to", "to"], event.title), `Added "${event.title}" to ${entry.account}.`, event, app);
     }
   },
   change_calendar_event: {
@@ -220,7 +226,7 @@ export const ACTIONS = {
           };
         }
       );
-      return calendarEvent(`Changed on your calendar: ${event.title}`, `Changed "${event.title}" in ${entry.account}.`, event, app);
+      return calendarEvent(calendarLine(args, ["Changed", "on", "in"], event.title), `Changed "${event.title}" in ${entry.account}.`, event, app);
     }
   },
   delete_calendar_event: {
@@ -240,7 +246,7 @@ export const ACTIONS = {
       return {
         kind: "event",
         role: "system",
-        body: { text: `Removed from your calendar: ${args.title}`, detail: `Removed "${args.title}" from ${entry.account}.${told}` },
+        body: { text: calendarLine(args, ["Removed", "from", "from"], args.title), detail: `Removed "${args.title}" from ${entry.account}.${told}` },
         result: { removed: true, guestsSentCancellation: Boolean(args.guests) }
       };
     }

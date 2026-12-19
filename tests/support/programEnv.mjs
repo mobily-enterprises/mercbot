@@ -12,7 +12,10 @@ import path from "node:path";
 const OWN = mkdtempSync(path.join(os.tmpdir(), "mb-program-env-"));
 process.once("exit", () => rmSync(OWN, { recursive: true, force: true }));
 
-/** What every program is given: the machine's basics, locale, temporary folders and where fonts and Mesa's EGL are. */
+/**
+ * What every program is given: the machine's basics, locale, temporary folders and where the time zones, fonts and
+ * Mesa's EGL are.
+ */
 export const BASICS = Object.freeze({
   PATH: process.env.PATH,
   HOME: OWN,
@@ -20,6 +23,7 @@ export const BASICS = Object.freeze({
   LC_ALL: "C.UTF-8",
   LC_CTYPE: "C.UTF-8",
   TZ: "Australia/Perth",
+  TZDIR: path.join(OWN, "zoneinfo"),
   TMPDIR: OWN,
   XDG_RUNTIME_DIR: path.join(OWN, "runtime"),
   FONTCONFIG_FILE: "/etc/fonts/fonts.conf",
