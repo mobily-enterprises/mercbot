@@ -37,14 +37,15 @@ function providers() {
     async run(_call, request) {
       asked.push(request);
       const { app, action, input } = request;
-      if (action !== "calendar_info") throw new Error(`unexpected ${action}`);
-      if (input.action === "calendars") {
+      const [tool, sub] = action.split(".");
+      if (tool !== "calendar_info") throw new Error(`unexpected ${action}`);
+      if (sub === "calendars") {
         return app === "outlook"
           ? { accounts: [{ account: "pat@work.example", calendars: [{ id: "cal-1", name: "Work", primary: true, access: "writer", colour: "#e74856" }] }] }
           : { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner", colour: "#9fe1e7" }] }] };
       }
-      if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2030-03-11T00:00:00.000Z" };
-      if (input.action === "changes") return { expired: false, events, nextPageToken: "", syncToken: "t1" };
+      if (sub === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2030-03-11T00:00:00.000Z" };
+      if (sub === "changes") return { expired: false, events, nextPageToken: "", syncToken: "t1" };
       return { stopped: true };
     }
   };
@@ -126,7 +127,7 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   const [calendar] = (await read("calendars")).map((record) => ({ id: String(record.id), ...byKey("calendars", record) }));
   assert.deepEqual([calendar.name, calendar.provider, calendar.account, calendar.external_id, calendar.colour, calendar.cursor, String(calendar.linked_by.id)], ["Family", "Google", "pat@example.com", "family@group", "#9fe1e7", "t1", String(userId)]);
   assert.deepEqual((await read("events")).map((record) => byKey("events", record).title).sort(), ["Fair", "Swim"]);
-  const watch = google.asked.find((request) => request.input.action === "watch");
+  const watch = google.asked.find((request) => request.action === "calendar_info.watch");
   // The platform's address for this calendar's notices (D-254), not an app's; the calendar is on the layers' schedule.
   assert.equal(watch.input.address.split(".").slice(0, -1).join("."), `https://copy.test/api/hooks/layers/${home.workspaceId}.${calendar.id}`);
   assert.equal(await knex("app_webhooks").where({ app_id: app.id }).count("* as n").then(([row]) => Number(row.n)), 0);
@@ -155,7 +156,7 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
 
   // An Outlook calendar's notices come to its own sealed address on the platform; a forged one, or another home's, is no address.
   await press("link_one", { provider: "Outlook", account: "pat@work.example", id: "cal-1", name: "Work" });
-  const outlook = google.asked.findLast((request) => request.app === "outlook" && request.input.action === "watch").input.address;
+  const outlook = google.asked.findLast((request) => request.app === "outlook" && request.action === "calendar_info.watch").input.address;
   const tokenOf = (address) => address.split("/api/hooks/layers/")[1];
   assert.deepEqual(schedule.addressed(tokenOf(outlook)), { workspaceId: home.workspaceId, calendarId: tokenOf(outlook).split(".")[1] });
   assert.equal(schedule.addressed(`${tokenOf(outlook)}x`), null, "a forged seal");

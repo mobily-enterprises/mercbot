@@ -23,3 +23,12 @@ export function mentionParts(text, mentions = [], skills = [], people = []) {
   if (at < String(text || "").length) parts.push({ text: text.slice(at) });
   return parts;
 }
+
+/**
+ * The text as plain words, each mention as the name the message keeps (`mentionParts`): where a message's words go
+ * without its chips (a reply's quote, the chat list's preview, Copy, a call's caption and speech).
+ */
+export function namedText(text, mentions = [], skills = [], people = []) {
+  return mentionParts(text, mentions, skills, people).map((part) => part.text
+    ?? (part.bot ? `@${part.bot.name}` : part.person ? `@${part.person.name}` : part.app ? `@${part.app}` : part.skill ? `/${part.skill}` : "@everyone")).join("");
+}

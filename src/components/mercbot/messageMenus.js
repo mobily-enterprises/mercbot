@@ -1,5 +1,6 @@
 import { appFetch } from "@jskit-ai/http-runtime/client";
 import { serverUrl } from "@jskit-ai/http-web/client";
+import { namedText } from "./mentions.js";
 
 // Acting on a message in the chat: the reactions a bot's message offers, and the
 // right-click menus of a message and of a picture.
@@ -10,8 +11,9 @@ export const MORE_REACTIONS = Object.freeze(["🙌", "👀", "🔥", "🙏", "�
 /** The row of six at the top of a bot message's right-click menu. */
 export const MENU_REACTIONS = Object.freeze([...QUICK_REACTIONS, "🙏"]);
 
-/** A message as plain text, for Copy: its text, or a list's heading and bullets. */
-export const plainText = (message) => message.body.text || [message.body.heading, ...(message.body.bullets || [])].filter(Boolean).join("\n");
+/** A message as plain text, for Copy: its text, its mentions as names, or a list's heading and bullets. */
+export const plainText = ({ body }) => namedText(body.text, body.mentions, body.skills, body.mentionedPeople)
+  || [body.heading, ...(body.bullets || [])].filter(Boolean).join("\n");
 
 /**
  * The reference a reply that failed shows ("… mention Ref A7K2."), which its Copy reference copies for reporting the

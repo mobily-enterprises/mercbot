@@ -140,16 +140,21 @@ export async function searchFiles(key, words, limit = 15) {
   return listed(key, `(name contains ${quoted(words)} or fullText contains ${quoted(words)})`, limit);
 }
 
-/** A folder by its id or name; "" is the top of the Drive. */
+/**
+ * A folder by its id or name; "" is the top of the Drive. Its `name` is the one found by name ("" for the top), or
+ * null when it was given by its id.
+ */
 async function folderOf(key, folder) {
-  if (!folder || /^(root|my drive|top)$/iu.test(folder)) return "root";
+  if (!folder || /^(root|my drive|top)$/iu.test(folder)) return { id: "root", name: "" };
   const [byName] = await listed(key, `mimeType = '${FOLDER}' and name = ${quoted(folder)}`, 1).catch(unlessBusy([]));
-  return byName?.id || folder;
+  return byName ? { id: byName.id, name: byName.name } : { id: folder, name: null };
 }
+/** Just the folder's id, where a change puts something. */
+const folderIdOf = async (key, folder) => (await folderOf(key, folder)).id;
 
 /** A folder's first `limit` files, folders first, then the newest. */
 export async function listFolder(key, folder = "", limit = 50) {
-  return listed(key, `${quoted(await folderOf(key, folder))} in parents`, limit);
+  return listed(key, `${quoted(await folderIdOf(key, folder))} in parents`, limit);
 }
 
 export async function fileDetails(key, id) {
@@ -268,7 +273,7 @@ export async function shareFile(key, id, { email, role = "view", notify = true }
 export async function createFolder(key, { name, folder = "" }) {
   const made = await call(key, `${DRIVE}?fields=${FILE_FIELDS}`, {
     method: "POST",
-    body: JSON.stringify({ name, mimeType: FOLDER, parents: [await folderOf(key, folder)] })
+    body: JSON.stringify({ name, mimeType: FOLDER, parents: [await folderIdOf(key, folder)] })
   });
   return toFile(made);
 }
@@ -285,7 +290,7 @@ export async function createFile(key, { name, text, folder = "" }) {
         : "text/plain";
   const body =
     `--${boundary}\r\nContent-Type: application/json; ` +
-    `charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [await folderOf(key, folder)] })}\r\n--${boundary}\r\nContent-Type: ` +
+    `charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [await folderIdOf(key, folder)] })}\r\n--${boundary}\r\nContent-Type: ` +
     `${type}; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
   const made = await call(key, `${UPLOAD}?uploadType=multipart&fields=${FILE_FIELDS}`, {
     method: "POST",
@@ -319,23 +324,29 @@ export async function updateFile(key, id, { text, description }) {
   return fileDetails(key, id);
 }
 
-/** Moving into a folder, renaming, or both. */
+/**
+ * Moving into a folder, renaming, or both. A move says its folder's name (`folder`, "" for the top of the Drive): the
+ * one its lookup found, or one read of a folder given by its id, left out when that read fails.
+ */
 export async function moveFile(key, id, { folder, name }) {
   const query = new URLSearchParams({ fields: FILE_FIELDS });
+  let folderName;
   if (folder !== undefined) {
     const { parents = [] } = await call(key, `${fileUrl(id)}?fields=parents`);
-    query.set("addParents", await folderOf(key, folder));
+    const place = await folderOf(key, folder);
+    query.set("addParents", place.id);
     query.set("removeParents", parents.join(","));
+    folderName = place.name ?? (await call(key, `${fileUrl(place.id)}?fields=name`).catch(unlessBusy({}))).name;
   }
   const moved = await changing(() =>
     call(key, `${fileUrl(id)}?${query}`, { method: "PATCH", body: JSON.stringify(name ? { name } : {}) }));
-  return toFile(moved);
+  return { ...toFile(moved), ...(folderName !== undefined ? { folder: folderName } : {}) };
 }
 
 export async function copyFile(key, id, { name, folder }) {
   const copy = await call(key, `${fileUrl(id)}/copy?fields=${FILE_FIELDS}`, {
     method: "POST",
-    body: JSON.stringify({ ...(name ? { name } : {}), ...(folder !== undefined ? { parents: [await folderOf(key, folder)] } : {}) })
+    body: JSON.stringify({ ...(name ? { name } : {}), ...(folder !== undefined ? { parents: [await folderIdOf(key, folder)] } : {}) })
   });
   return toFile(copy);
 }

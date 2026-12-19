@@ -110,23 +110,41 @@ export const csvPrint = (csv) => createHash("sha256").update(String(csv)).digest
 
 /**
  * A change of many records as its card and the person's rules read it (D-311): "add 8 records to Shopping: Milk, Eggs,
- * Bread, Rice, Tea and 3 more", "take 3 records off To-dos, 2 added by Julian: …, leaving it empty", "change 6 records
+ * Bread, Rice, Tea and 3 more", "take 3 things off To-dos, 2 added by Julian: …, leaving it empty", "change 6 records
  * of Deals, 3 added by Julian and 1 by Sam: …".
- * @param {{ tableName?: string, table: string, changes?: Array<{ title: string, obsolete?: boolean }>, csv?: { kind: string, rows: number },
+ * @param {{ tableName?: string, table: string, changes?: Array<{ title: string, obsolete?: boolean, takeOff?: boolean }>,
+ *   csv?: { kind: string, rows: number, away?: number },
  *   titles?: string[], whose?: Array<{ name: string, records: number }>, empties?: boolean }} args
  */
 function manyRecordsWords(args) {
   const name = args.tableName || args.table;
-  const count = args.changes ? args.changes.length : args.csv.rows;
-  const titles = args.changes ? args.changes.map((change) => change.title) : args.titles || [];
+  const { changes } = args;
+  const count = changes ? changes.length : args.csv.rows;
+  const titles = changes ? changes.map((change) => change.title) : args.titles || [];
   const records = `${count} record${count === 1 ? "" : "s"}`;
-  const away = args.changes ? args.changes.every((change) => change.obsolete) : false;
-  const what = args.csv?.kind === "import" ? `add ${records} to ${name}` : away ? `take ${records} off ${name}` : `change ${records} of ${name}`;
+  // Put away, or a list's take-off field ticked (appTools.js manyRecords, D-311): things taken off, one by one or a file's
+  // every row.
+  const away = changes ? changes.every((change) => change.obsolete || change.takeOff) : args.csv.away === count;
+  const what = args.csv?.kind === "import"
+    ? `add ${records} to ${name}`
+    : away ? `take ${count} thing${count === 1 ? "" : "s"} off ${name}` : `change ${records} of ${name}`;
   const shown = titles.slice(0, 5);
   const more = count - shown.length;
   const named = shown.length ? `: ${more > 0 ? `${shown.join(", ")} and ${more} more` : listInWords(shown)}` : "";
   const whose = (args.whose || []).map(({ name: by, records: added }, index) => `${added} ${index ? "by" : "added by"} ${by}`);
-  return `${what}${whose.length ? `, ${listInWords(whose)}` : ""}${named}${args.empties ? `, leaving ${name} empty` : ""}`;
+  return `${what}${whose.length ? `, ${listInWords(whose)}` : ""}${named}${args.empties ? ", leaving it empty" : ""}`;
+}
+
+/**
+ * What a many-records card adds after its question (appTools.js manyRecords): the records the reply changed before it
+ * passed the line, which stay changed (" 5 others of Shopping were changed a moment ago and stay changed.").
+ */
+function manyRecordsAfter(args) {
+  const earlier = Number(args.earlier) || 0;
+  if (!earlier) return "";
+  const name = args.tableName || args.table;
+  return ` ${earlier} other${earlier === 1 ? "" : "s"} of ${name} ${earlier === 1 ? "was" : "were"} changed a moment ago and ` +
+    `${earlier === 1 ? "stays" : "stay"} changed.`;
 }
 
 /** Whether `error` is a refusal of one record's change (the data gate's, in its words), not the server's own failure. */
@@ -456,7 +474,8 @@ export const ACTIONS = {
   // A command one of the person's own rules stopped for their OK, run once they said yes on its card (D-311).
   ...COMMAND_ACTIONS,
   // More than 5 records of a table the home shares changed in one reply, or a list emptied (appTools.js): only once its
-  // person said yes on a card listing them, even when they asked for exactly that (D-311). Made as the bot that asked,
+  // person said yes on a card listing them, even when they asked for exactly that (D-311). Nothing it lists was made
+  // before, so its no changes nothing. Made as the bot that asked,
   // in the reach of everyone in the card's chat: one by one, as the bot would have (`changes`), or a CSV file as the
   // card counted it (`csv`), refused when the file changed since.
   change_many_records: {
@@ -464,7 +483,7 @@ export const ACTIONS = {
     alwaysAsks: true,
     reversible: () => false,
     describe: (args) => manyRecordsWords(args),
-    question: (args) => `Shall I ${manyRecordsWords(args)}?`,
+    question: (args) => `Shall I ${manyRecordsWords(args)}?${manyRecordsAfter(args)}`,
     async run({ apps, call, chatReaders, files, place }, args) {
       const ctx = { ...tableCtx(call, args.as), ...(chatReaders ? { chatReaders } : {}) };
       const name = args.tableName || args.table;

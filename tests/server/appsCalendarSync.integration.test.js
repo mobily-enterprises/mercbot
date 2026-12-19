@@ -76,7 +76,7 @@ function heldGoogle(runs, knex) {
     choices: async () => [{ id: "google-calendar", name: "Google Calendar" }],
     actions: async () => [],
     async run(_call, request) {
-      if (request.action !== "calendar_info" || request.input.action !== "changes") throw new Error(`unexpected ${request.action}`);
+      if (request.action !== "calendar_info.changes") throw new Error(`unexpected ${request.action}`);
       asked += 1;
       if (asked >= runs) release();
       else void watchForWaiting();

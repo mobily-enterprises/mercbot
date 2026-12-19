@@ -25,7 +25,7 @@
       {
         "id": "link",
         "label": "Calendar link",
-        "secret": true,
+        "kind": "link",
         "maxLength": 2000,
         "hint": "Starts with https:// or webcal://"
       }

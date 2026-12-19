@@ -1,5 +1,5 @@
 import type { Knex } from "knex";
-import { HOME, connectTestDb, expect, homeApi, test, type Page } from "./harness";
+import { HOME, connectTestDb, expect, homeApi, keepShot, shotPath, test, type Page } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
 // Study's quizzes (its template, installed once for the file and published at once, D-293; each test makes its own
@@ -134,6 +134,36 @@ test("after a lesson's quiz is finished, Up goes back to its unit, not into the 
     await expect(page.getByRole("heading", { name: "First knots", level: 1 })).toBeVisible();
   } finally {
     // Off the app first, so it isn't left open while the next test's records come or the app goes.
+    await page.goto("about:blank");
+  }
+});
+
+// A course's top tile names the next lesson to do on a big course as on a small one (bug 59: on a course of 4 units and
+// 16 lessons it showed "—", its formula having run past the app's limit of named-formula calls).
+test("a course of 4 units and 16 lessons, its first lesson done, names the next lesson in its top tile", async ({ page }, testInfo) => {
+  try {
+    const api = await homeApi(page);
+    const create = async (table: string, values: Record<string, unknown>) => {
+      const answer = await api.post(`/app-data/tables/${table}/records`, { values });
+      return answer.record ?? answer;
+    };
+    const course = await create("study_courses", { goal: "Sailing", title: "Sailing", status: "Ready" });
+    const lessons: Array<{ id: string }> = [];
+    for (const unit of [1, 2, 3, 4]) {
+      const made = await create("study_units", { course: course.id, position: unit, title: `Unit ${unit}` });
+      for (const step of [1, 2, 3, 4]) {
+        lessons.push(await create("study_lessons", { course: course.id, unit: made.id, position: step, title: `Lesson ${unit}.${step}`, goal: `Learn ${unit}.${step}`, status: "New", text: `Lesson ${unit}.${step}'s words.` }));
+      }
+    }
+    // The person's own progress (a personal table): the first lesson done.
+    await create("study_progress", { course: course.id, lesson: lessons[0].id, done: true });
+
+    await page.goto(`${HOME}/apps/${app.slug}/course/${course.id}`);
+    const tile = page.getByRole("main").locator(".app-focus").filter({ visible: true });
+    await expect(tile.locator(".app-focus__value")).toHaveText("Lesson 1.2");
+    await expect(tile.locator(".app-focus__label")).toHaveText("Carry on where you left off");
+    await keepShot(page, shotPath(testInfo, "study-course-tile.png"));
+  } finally {
     await page.goto("about:blank");
   }
 });

@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
+import { elements, rendered, textOf } from "./ssrRendered.js";
 
 // An Email account's form (plan item 14): "How to set it up" opens on the provider of the address typed, and Test tries
 // what's typed with the servers once at a time, its steps shown as they answered, or what stopped it in words; Save
 // waits for a test to end. The route is a stand-in whose answer each test releases; v-pending is a browser's.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
-vi.mock("vuetify", () => ({ useDisplay: () => ({ width: { value: 1280 } }) }));
+vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
 const held = vi.hoisted(() => ({ calls: [] }));
 const hold = (name) => (...args) => new Promise((resolve, reject) => held.calls.push({ name, args, resolve, reject }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { enterCredentials: hold("enterCredentials"), testCredentials: hold("testCredentials") } }));
@@ -212,5 +213,31 @@ describe("the setup guide's providers", () => {
     ]);
     expect(focused).toEqual(["fastmail", "icloud", "other", "icloud", "other", "fastmail"]);
     guide.unmount();
+  });
+});
+
+// A calendar feed's link (plan item 11) is typed into a field the person sees, as a web address, and saved with "Save
+// link"; a secret field stays hidden, as a password is, and its form saves with "Save credentials". The server keeps
+// both sealed whichever the field.
+describe("a credentials form's fields and its Save", () => {
+  const FEED = () => {
+    const plugin = JSON.parse(readFileSync(new URL("../../plugins/ics-feed/plugin.json", import.meta.url), "utf8"));
+    return { ...plugin, credentials: { help: "", ...plugin.credentials } };
+  };
+  const formOf = async (plugin) => {
+    const { html } = await rendered(MercbotCredentialsForm, { plugin, account: { id: "7" } });
+    return {
+      inputs: elements(html, /^<input\b/u).filter((input) => input.type !== "hidden").map((input) => input.type),
+      buttons: [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => textOf(inside))
+    };
+  };
+
+  it("shows a calendar feed's link as a web address, saved with Save link", async () => {
+    expect(await formOf(FEED())).toEqual({ inputs: ["url"], buttons: ["How to set it up", "Save link", "Cancel"] });
+  });
+
+  it("hides a secret field, saved with Save credentials", async () => {
+    expect(await formOf({ id: "email", name: "Email", credentials: { help: "", fields: [{ id: "password", label: "App password", secret: true }] } }))
+      .toEqual({ inputs: ["password"], buttons: ["Save credentials", "Cancel"] });
   });
 });

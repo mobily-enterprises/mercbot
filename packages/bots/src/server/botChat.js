@@ -1,9 +1,9 @@
 import { refusalOf, untracked } from "@local/account/meter";
 import { findSkill, pickable } from "./skills.js";
-import { withMentions } from "./mentions.js";
+import { plainMentions, withMentions } from "./mentions.js";
 import { mayAnswerCard } from "./botCards.js";
 import { BotsError } from "./botsError.js";
-import { messageBody, toMessage } from "./botRows.js";
+import { messageBody, plainText, toMessage } from "./botRows.js";
 import { answerAsBot, reactionTo } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { addressedBots } from "./addressedBots.js";
@@ -159,9 +159,13 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     if (isMessageId(replyToId)) {
       const target = await history.messageIn(chat.id, replyToId, options);
       if (target) {
+        // The quote reads as the chat list's line does: its mentions as the names kept on it (D-114), one plain line;
+        // a message that is only code, which leaves no plain line, keeps its words as written.
+        const { text, heading, mentions, mentionedPeople } = target.body;
+        const quoted = plainText(text || heading, mentions, mentionedPeople) || plainMentions(text, mentions, mentionedPeople);
         body.replyTo = {
           id: String(target.id),
-          text: String(target.body.text || target.body.heading || "").slice(0, 200),
+          text: quoted.slice(0, 200),
           ...(target.author_bot_id ? { botId: String(target.author_bot_id) } : {})
         };
       }

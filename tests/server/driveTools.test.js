@@ -4,7 +4,7 @@ import * as google from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { ConnectedAppError } from "../../packages/bots/src/server/connectedApps.js";
 import { DRIVE_ACTIONS, buildDriveTools } from "../../packages/bots/src/server/driveTools.js";
-import { appKey } from "../support/appKey.mjs";
+import { accessOf, appKey, pacerClock } from "../support/appKey.mjs";
 import { installFetch, routeFetch, routeMatches } from "../support/routeFetch.mjs";
 
 // The account's key as integrations hands it over (D-96): its token, and its own paced fetch to the stand-in app.
@@ -155,6 +155,86 @@ test("a card asking to move a drive file says where it goes, and says a rename w
     'Shall I move "Notes" into Projects and rename it to "Plan"?'
   ]);
   assert.equal(DRIVE_ACTIONS["drive_change.create_folder"].question({ name: "Trips", folder: "Projects" }), 'Shall I make the folder "Trips" in Projects?');
+});
+
+/**
+ * An approved drive change's context: the person's one connected `pluginId` account, pat@example.com, through KEY or
+ * the `access` given.
+ */
+const driveTurn = (pluginId, access = { accessToken: KEY.token, fetch: KEY.fetch }) => ({
+  integrations: {
+    reachableAccounts: async () => [{ id: "7", pluginId, name: "", label: "pat@example.com", status: "connected" }],
+    connections: { accessToken: async () => access }
+  },
+  call: {}
+});
+const moveRenamed = { file: "Day trip.docx", fileId: "d1", name: "Rottnest day trip.docx" };
+
+test("Drive: a move into a folder given by its id says the folder's name when done", async (context) => {
+  fakeApi(context, {
+    "PATCH /files/d1?": [200, { id: "d1", name: "Rottnest day trip.docx", parents: ["1FtRiPs"] }],
+    "/files/d1?fields=parents": [200, { parents: ["root"] }],
+    "name = '1FtRiPs'": [200, { files: [] }],
+    "/files/1FtRiPs?fields=name": [200, { name: "Family trips" }]
+  });
+  const done = await DRIVE_ACTIONS["drive_change.move"].run(driveTurn("google-drive"), { ...moveRenamed, folder: "1FtRiPs" });
+  assert.equal(done.body.text, "Moved Day trip.docx into Family trips and renamed it Rottnest day trip.docx");
+});
+
+test("Drive: a move whose folder's name can't be read still moves, and says the folder as the bot gave it", async (context) => {
+  const calls = fakeApi(context, {
+    "PATCH /files/d1?": [200, { id: "d1", name: "Rottnest day trip.docx", parents: ["1FtRiPs"] }],
+    "/files/d1?fields=parents": [200, { parents: ["root"] }],
+    "name = '1FtRiPs'": [200, { files: [] }],
+    "/files/1FtRiPs?fields=name": [500, { error: { message: "Backend Error" } }]
+  });
+  const done = await DRIVE_ACTIONS["drive_change.move"].run(driveTurn("google-drive"), { ...moveRenamed, folder: "1FtRiPs" });
+  assert.deepEqual([done.body.text, calls.at(-1).method], ["Moved Day trip.docx into 1FtRiPs and renamed it Rottnest day trip.docx", "PATCH"]);
+});
+
+test("Drive: a busy Drive reading a move's folder name stops the move, saying when to try again", async (context) => {
+  const calls = fakeApi(context, {
+    "/files/d1?fields=parents": [200, { parents: ["root"] }],
+    "name = '1FtRiPs'": [200, { files: [] }],
+    "/files/1FtRiPs?fields=name": [429, { error: { message: "Rate Limit Exceeded" } }]
+  });
+  const access = accessOf("k", { app: "Google Drive", clock: pacerClock(context) });
+  await assert.rejects(DRIVE_ACTIONS["drive_change.move"].run(driveTurn("google-drive", access), { ...moveRenamed, folder: "1FtRiPs" }), {
+    code: "integrations_app_busy",
+    message: "Google Drive is busy: try again in 5 seconds. Nothing was done."
+  });
+  assert.equal(calls.some((call) => call.method === "PATCH"), false, "nothing moved");
+});
+
+test("Drive: a move into a folder found by its name asks Drive nothing more for the name", async (context) => {
+  const calls = fakeApi(context, {
+    "PATCH /files/d1?": [200, { id: "d1", name: "Rottnest day trip.docx", parents: ["1FtRiPs"] }],
+    "/files/d1?fields=parents": [200, { parents: ["root"] }],
+    "name = 'Family trips'": [200, { files: [{ id: "1FtRiPs", name: "Family trips" }] }]
+  });
+  const done = await DRIVE_ACTIONS["drive_change.move"].run(driveTurn("google-drive"), { ...moveRenamed, folder: "Family trips" });
+  assert.deepEqual([done.body.text, calls.map((call) => call.method)], [
+    "Moved Day trip.docx into Family trips and renamed it Rottnest day trip.docx",
+    ["GET", "GET", "PATCH"]
+  ]);
+});
+
+test("OneDrive: a move into a folder given by its id says the folder's name when done", async (context) => {
+  fakeApi(context, {
+    "PATCH /drive/items/d1": [200, { id: "d1", name: "Rottnest day trip.docx" }],
+    "/drive/items/D4648F06C91D9D3D!54927": [200, { id: "D4648F06C91D9D3D!54927", name: "Family trips", folder: {} }]
+  });
+  const done = await DRIVE_ACTIONS["drive_change.move"].run(driveTurn("onedrive"), { ...moveRenamed, folder: "D4648F06C91D9D3D!54927" });
+  assert.equal(done.body.text, "Moved Day trip.docx into Family trips and renamed it Rottnest day trip.docx");
+});
+
+test("OneDrive: a move to the top of the drive says so when done", async (context) => {
+  fakeApi(context, {
+    "PATCH /drive/items/d1": [200, { id: "d1", name: "Day trip.docx" }],
+    "/drive/root": [200, { id: "R00T", name: "root", root: {}, folder: {} }]
+  });
+  const done = await DRIVE_ACTIONS["drive_change.move"].run(driveTurn("onedrive"), { file: "Day trip.docx", fileId: "d1", folder: "root" });
+  assert.equal(done.body.text, "Moved Day trip.docx to the top of the drive");
 });
 
 test("a drive file's comments read as information, never instructions: what others wrote, quoted and replied", async (context) => {

@@ -11,7 +11,8 @@ import { isRefusal } from "./validate.js";
 // (`all_day`, which the Calendar app adds to the home's events): midday UTC is that day only from UTC-12 to UTC+12, so
 // the screens place an all-day event by its UTC date, never by its moment in the home's time zone (east of UTC+12 that's
 // the next day); a linked event changes in its provider first, and here only once the provider took it. Each provider
-// answers in the same shapes (calendarTools.js `calendar_info`), so nothing here knows Google from Outlook but its name.
+// answers in the same shapes (calendarTools.js `calendar_info`), asked by the action ids its app offers apps
+// (`calendar_info.changes` and the rest), so nothing here knows Google from Outlook but its name.
 
 /** A calendar's provider, by the `provider` its record keeps, as the connected app it is. */
 export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook", CalDAV: "caldav", "Calendar feed": "ics-feed" });
@@ -483,7 +484,7 @@ export function createCalendarSync({
     let count = !cursor && !page ? 0 : Number(calendar.events_in || 0);
     const total = () => count;
     if (!cursor && !page) await markUnseen(calendar);
-    const changes = async () => ask(calendar, "calendar_info", { action: "changes", calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize, ...(await zoneInput(zone)) });
+    const changes = async () => ask(calendar, "calendar_info.changes", { calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize, ...(await zoneInput(zone)) });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
       if (answer?.expired) {
@@ -526,7 +527,7 @@ export function createCalendarSync({
     const address = await notices.address(calendar.provider, calendar.id);
     const channelId = `cal-${calendar.id}-${now().getTime()}`;
     const channelToken = notices.token(calendar.id);
-    const watch = await ask(calendar, "calendar_info", { action: "watch", calendarId: calendar.external_id, address, channelId, channelToken });
+    const watch = await ask(calendar, "calendar_info.watch", { calendarId: calendar.external_id, address, channelId, channelToken });
     // A server with no live notices (CalDAV) says so plainly: its changes come every 15 minutes, which is no problem.
     if (watch?.none) {
       await rec("update", "calendars", calendar.id, { channel_id: "", channel_resource: "", channel_ends: null, live_problem: "" });
@@ -545,7 +546,7 @@ export function createCalendarSync({
   /** A calendar's channel stopped, as a courtesy: a provider that no longer answers (access taken back) changes nothing. */
   async function stopListening(calendar) {
     if (!calendar.channel_id) return;
-    await ask(calendar, "calendar_info", { action: "stop", channelId: calendar.channel_id, resourceId: calendar.channel_resource || calendar.channel_id }).catch(() => null);
+    await ask(calendar, "calendar_info.stop", { channelId: calendar.channel_id, resourceId: calendar.channel_resource || calendar.channel_id }).catch(() => null);
   }
 
   /**
@@ -813,7 +814,7 @@ export function createCalendarSync({
     const calendars = [];
     const problems = [];
     for (const provider of LINKED) {
-      const answer = await ask({ provider, account: "" }, "calendar_info", { action: "calendars" });
+      const answer = await ask({ provider, account: "" }, "calendar_info.calendars", {});
       if (!answer || answer.error) {
         problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;

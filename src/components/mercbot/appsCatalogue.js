@@ -190,6 +190,12 @@ export function removeAppQuestion(plugin, homeName) {
   return `Remove ${plugin.name} from ${homeName}${going}? Everyone's bots stop using it.`;
 }
 
+/** Whether an app's credentials are links alone (a calendar feed's): its form saves with "Save link", its account changes with "Change link". */
+export function linksOnly(plugin) {
+  const fields = plugin?.credentials?.fields || [];
+  return fields.length > 0 && fields.every((field) => field.kind === "link");
+}
+
 /**
  * What saving an app's API credentials says (D-93): the account's label, who in the home it found by email address, and
  * how many past those it looked up it didn't check (`more`: Sedna's people past its first 50, a number; false for a kind

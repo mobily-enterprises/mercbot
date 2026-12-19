@@ -106,6 +106,11 @@ describe("a message", () => {
     const said = fromBen({ text: "Yes, walnut.", replyTo: { id: "3", text: "Oak or walnut?" } });
     expect(each(item(await timeline([said]), said.id), "blockquote").map((entry) => entry.words)).toEqual(["Oak or walnut?"]);
   });
+
+  it("quotes a reply stored before quotes were made plain with its mentions as words, never their markers", async () => {
+    const said = fromBen({ text: "Yes.", replyTo: { id: "3", text: "<@person:9> oak or walnut, <@everyone>?" } });
+    expect(each(item(await timeline([said]), said.id), "blockquote").map((entry) => entry.words)).toEqual(["@someone oak or walnut, @everyone?"]);
+  });
 });
 
 describe("a card to connect an app", () => {

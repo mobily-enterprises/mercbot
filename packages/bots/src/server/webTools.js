@@ -108,7 +108,8 @@ function typeAgain(instruction) {
 /**
  * Web work on the chat's computer (D14): one screenshot per page it worked on (none of a page that answered an error),
  * signing in without secrets passing through the bot, and handing the screen to the person. A saved login is the home's
- * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line (`signedIn`).
+ * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line once a page shows the site
+ * accepted it (`signIns`, bug 60).
  * @param {object} shared
  * @param {import("./types.js").TurnRepository} shared.turns records.turns
  * @param {{ openLogins: (site: string, options: object) => Promise<object[]> }} shared.account the account capability (the home's vault)
@@ -118,7 +119,8 @@ function typeAgain(instruction) {
  * @param {string} shared.computerId
  * @param {string} shared.chatId
  * @param {string} shared.userId the person the turn works for, whose words alone give a password
- * @param {(signIn: { label: string, kind: string }) => Promise<void>} shared.signedIn D14's line and the computer's note
+ * @param {ReturnType<typeof import("./signInCodes.js").signInsWaiting>} shared.signIns the turn's typed sign-ins, each
+ *   said once a page a step shows says the site accepted it
  * @param {string | null} shared.workingRequestId
  * @param {object[]} shared.after
  * @param {{ name: string, caption: string }[]} shared.screenshots
@@ -140,7 +142,7 @@ export function buildWebTools({
   computerId,
   chatId,
   userId,
-  signedIn,
+  signIns,
   workingRequestId,
   after,
   screenshots,
@@ -223,6 +225,7 @@ export function buildWebTools({
         };
       }
       pictured(page);
+      await signIns.seen(page);
       return {
         url: page.url,
         title: untrusted(page.title || ""),
@@ -250,7 +253,10 @@ export function buildWebTools({
   async function browserTabs({ action, tab, from = 0 }) {
     try {
       const answered = await inTime(computer.tabs(String(computerId), { action, tab, from }), "The tabs");
-      if (action === "switch") pictured(answered);
+      if (action === "switch") {
+        pictured(answered);
+        await signIns.seen(answered);
+      }
       const page = action === "switch"
         ? { url: answered.url, title: untrusted(answered.title || ""), ...pageText(answered, untrusted), ...coveredBy(answered), ...pictureTold(answered) }
         : {};
@@ -328,13 +334,25 @@ export function buildWebTools({
       const result = await inTime(computer.act(String(computerId), instruction, given), "That step");
       pictured(result);
       if (final && result.success) browser.finished = true;
+      // A step that pressed on (not one typing or uploading) on a page still asking for a login typed in: the bot is told.
+      const signIn = await signIns.seen(result, { pressed: !given });
       // What the box holds after typing is the page's, shown so the bot says only what's really in it.
       const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};
       // Text that came back wrong is fixed in the box that holds it, never by opening another composer or tab, as a bot
       // did post after post on 1 Dec (D-187).
       const again = text && box.boxNowHolds && !result.success ? { next: typeAgain(instruction) } : {};
       // What Stagehand says it did and the page's title are the page's words, marked as such like its text.
-      return { success: result.success, detail: untrusted(result.message || ""), url: result.url, title: untrusted(result.title || ""), ...box, ...again, ...coveredBy(result), ...pictureTold(result) };
+      return {
+        success: result.success,
+        detail: untrusted(result.message || ""),
+        url: result.url,
+        title: untrusted(result.title || ""),
+        ...box,
+        ...again,
+        ...signIn,
+        ...coveredBy(result),
+        ...pictureTold(result)
+      };
     } catch (error) {
       return (await asked(error)) ?? { error: failed("That didn't work", error) };
     }
@@ -368,7 +386,8 @@ export function buildWebTools({
       // The screenshot's caption and the bot's note say what happened: filled in, or a page with no sign-in form.
       const found = result.filled.length > 0;
       if (result.screenshot) screenshots.push({ name: result.screenshot, caption: found ? "Login filled in" : "No sign-in form found" });
-      if (result.filled.includes("password")) await signedIn({ label: site, kind: "site" });
+      // Typed in only: the chat hears the computer signed in once a page shows the site accepted it (bug 60).
+      if (result.filled.includes("password")) signIns.typed({ site, url: result.url });
       return {
         status: found ? "filled" : "no sign-in form found",
         filled: result.filled,

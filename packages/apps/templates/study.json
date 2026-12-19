@@ -189,7 +189,7 @@
         {
           "key": "to_write",
           "type": "number",
-          "label": "Lessons to write"
+          "label": "Lessons this planning round writes"
         },
         {
           "key": "units",
@@ -220,6 +220,17 @@
             "from": "study_lessons",
             "link": "course",
             "measure": "count"
+          }
+        },
+        {
+          "key": "course_lessons",
+          "type": "number",
+          "label": "Lessons in the course",
+          "rollup": {
+            "from": "study_lessons",
+            "link": "course",
+            "measure": "count",
+            "where": "=status != \"Put away\""
           }
         },
         {
@@ -3935,7 +3946,7 @@
     }
   ],
   "definition": {
-    "brief": "You're the tutor in Study. Help the person learn from their books and the course they're taking: explain the lesson they have open in simple words with a small example, give a hint before an answer, never answer a quiz question for them before they've tried, and say what to study next. For how they're doing, read their own progress.",
+    "brief": "You're the tutor in Study. Help the person learn from their books and the course they're taking: explain the lesson they have open in simple words with a small example, give a hint before an answer, never answer a quiz question for them before they've tried, and say what to study next. For how they're doing, read their own progress. A course's lesson total is its `course_lessons` (its lessons not put away); its `to_write` is only what its last planning round writes, never the total.",
     "suggestions": {
       "learn": [
         "What should I study next?",
@@ -4137,10 +4148,16 @@
       "next_unit": {
         "params": [
           "units",
-          "lessons",
-          "mine"
+          "next"
         ],
-        "formula": "=units.filter(u, next_lessons(lessons, mine).exists(l, l.unit == u.id))"
+        "formula": "=units.filter(u, next.exists(l, l.unit == u.id))"
+      },
+      "in_first_unit": {
+        "params": [
+          "next",
+          "found"
+        ],
+        "formula": "=size(found) > 0 ? next.filter(l, l.unit == found[0].id) : next"
       },
       "next_in_order": {
         "params": [
@@ -4148,7 +4165,7 @@
           "lessons",
           "mine"
         ],
-        "formula": "=size(next_unit(units, lessons, mine)) > 0 ? next_lessons(lessons, mine).filter(l, l.unit == next_unit(units, lessons, mine)[0].id) : next_lessons(lessons, mine)"
+        "formula": "=in_first_unit(next_lessons(lessons, mine), next_unit(units, next_lessons(lessons, mine)))"
       }
     },
     "screens": {

@@ -9,7 +9,7 @@ import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { RUN_LEASE, RunTakenOver, givenUpError } from "./runLease.js";
 import { failureEntry, failureRef } from "@local/account/failures";
 import { createReplyHandover } from "./replyHandover.js";
-import { mentionMarkers, peopleNamed, withMentions } from "./mentions.js";
+import { mentionMarkers, peopleNamed, plainMentions, withMentions } from "./mentions.js";
 import { addressedBots, addressedFor } from "./addressedBots.js";
 import { briefAnswerer, mentionedNext, pastTalkLimit } from "./botTalk.js";
 import { replyPrompt } from "./replyPrompts.js";
@@ -439,11 +439,11 @@ export function createBotReplies({
       // A follow-up with nothing to add stays quiet (R3): nothing is posted, and nothing it made is shown.
       if (passed) return [];
       await line.writing();
-      // Out of steps or time with the job not done: it carries on by itself in goal rounds
-      // (D-48), never waiting for the person to say "carry on". A goal round's own goal goes on.
+      // Out of steps or time with the job not done: it carries on by itself in goal rounds (D-48), never waiting for the
+      // person to say "carry on". A goal round's own goal goes on. The request reads its mentions as names (D-114).
       if (unfinished && checkpointed && !(await goals.openGoal(seat.chat_bot_id))) {
-        const request =
-          [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body.text || "the person's request";
+        const asked = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body;
+        const request = plainMentions(asked?.text, asked?.mentions, asked?.mentionedPeople) || "the person's request";
         await goals.openFor(seat, request, { timeZone, language });
       }
       // Its rounds carry it on, so no check sends it back for a second pass: one would start the job over beside its

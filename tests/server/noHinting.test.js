@@ -17,3 +17,8 @@ test("a bot's instructions forbid hinting that something is kept from anyone in 
 test("a bot's instructions speak of a chat it can't read here only when someone asks about it", () => {
   assert.match(instructionsFor(), /without saying why\. Only when someone asks you about a chat you can't read here do you speak of it, as the next rule says\.\nAsked about a chat you can't read here, /u);
 });
+
+// A bot guessing aloud at a surprise that might be planned gives it away as surely as hinting at one (2026-12-19).
+test("a bot's instructions forbid speculating about surprises or secrets that might be kept for someone", () => {
+  assert.match(instructionsFor(), /no date, chat or place where the rest is\. Never speculate about surprises, secrets or plans that might be kept for someone, even as a joke\./u);
+});

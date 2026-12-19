@@ -60,7 +60,8 @@ test("Shopping installed by an owner or admin sends its morning notice to the ho
   await home.apps.gate.create(ctx, "shopping_purchases", { item: milk.id, amount: 1, bought_on: daysAgo(6), opened_on: daysAgo(5), used_up: false });
   await earlierTransactionsEnded(knex);
   await home.apps.apps.publish(actor, app.slug, {}, options);
-  await knex("app_scripts").where({ workspace_id: workspaceId, key: "due_first_daily", draft: false }).update({ next_run_at: new Date(Date.now() - 1000) });
+  // Due on the database's clock, which the due jobs' claim reads (now()), not the test's noon: before noon it is ahead.
+  await knex("app_scripts").where({ workspace_id: workspaceId, key: "due_first_daily", draft: false }).update({ next_run_at: knex.raw("now() - interval '1 second'") });
   await home.apps.scripts.runDue({ matchChanges: async () => [] });
   assert.deepEqual(notices, [{ userIds: [home.userId], text: "From Shopping: Use first: Milk 2 days past" }]);
 });

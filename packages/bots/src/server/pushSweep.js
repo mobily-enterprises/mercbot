@@ -1,4 +1,5 @@
 import { startWakeLoop } from "@local/notices/server/wakeLoop";
+import { plainText } from "./botRows.js";
 import { PUSH_DELAY_MS } from "./records/pushQueueRepository.js";
 
 // Sending people the notifications their chats queued (D-133): when one's time comes, a serving server takes those
@@ -16,10 +17,14 @@ const TEXT_CHARS = 160;
 /** What a notification says when its text isn't shown, or a message has none, by its kind. */
 export const WITHOUT_TEXT = Object.freeze({ results: "New result from a routine or watch", waiting: "Waiting for your answer", messages: "New message" });
 
-/** A message's words for a notification: its text, its question or its line, on one line and short. */
+/**
+ * A message's words for a notification: its text, its question or its line, on one line and short. A text's mentions
+ * are markers, read as the names kept on the message, as the chat list reads them (D-114); the other fields never hold one.
+ */
 export function noteText(message) {
   const body = message.body || {};
-  const words = [body.text, body.question, body.title, body.name, body.detail].find((value) => typeof value === "string" && value.trim());
+  const words = [plainText(body.text, body.mentions, body.mentionedPeople), body.question, body.title, body.name, body.detail]
+    .find((value) => typeof value === "string" && value.trim());
   const line = String(words || "").replace(/\s+/gu, " ").trim();
   return line.length > TEXT_CHARS ? `${line.slice(0, TEXT_CHARS - 1)}…` : line;
 }

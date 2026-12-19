@@ -547,15 +547,16 @@ the status says `canUnlink`, and Settings asks before unlinking. Settings' "This
 home's Activity trail through `mercbot.apps`' `activity.record` (via `settings`, `changes.unlinkedCopy`).
 
 **Apps connected with a home's API credentials** (D-93): a plugin's `credentials` block names its `kind`
-(`credentials.js`; Sedna's is `sednaCredentials.js`), the `fields` of its form (`id`, `label`, `secret`, `prefix`,
-`suffix`, `hint`, `optional`, `maxLength`), `help`, a `page` link (`{tenant}` filled from the typed address) and
+(`credentials.js`; Sedna's is `sednaCredentials.js`), the `fields` of its form (`id`, `label`, `secret`, `kind`
+(`link`: a visible web-address field), `prefix`, `suffix`, `hint`, `optional`, `maxLength`), `help`, a `page` link (`{tenant}` filled from the typed address) and
 `home: true`, which makes its credentials the whole home's. Only owners and admins add such an app (`POST …/plugins/:pluginId/install`
 answers a member 403 `integrations_home_app_forbidden`, and makes one home account however many add it, even at the
 same moment: the partial unique index `ix_plugin_accounts_home_app_unlabelled` on `(workspace_id, plugin_id)` where
 `name` is empty, for these apps only (D-110; other apps' home accounts may all go unlabelled), makes the second add
 lose the insert race and find the first, D-94), add its accounts (a second one needs a label, 400
 `integrations_account_label_missing`, also when two unlabelled adds come at once: the second finds the first's), enter its credentials (403 `integrations_home_app_forbidden` for anyone else) and
-remove it with its bin, which forgets its people matches too; **Change credentials** enters new ones.
+remove it with its bin, which forgets its people matches too; **Change credentials** enters new ones (**Save link** and
+**Change link** when every field is a link, as a calendar feed's is).
 - `POST …/plugin-accounts/:accountId/credentials {fields…}` checks the values with the app before saving anything:
   each declared field (400 `integrations_credentials_field_missing`, `_long`), the kind's `normalize` (Sedna: the
   tenant one DNS label, 400 `integrations_sedna_tenant_invalid`), a key (`mint`: 400 `integrations_credentials_refused`

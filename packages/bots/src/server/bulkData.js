@@ -46,6 +46,8 @@ const FORMULA_START = /^[=+\-@\t\r]/u;
 const csvCell = (cell) => (typeof cell === "string" && FORMULA_START.test(cell) ? `'${cell}` : cell);
 const fromCsvCell = (cell) => (typeof cell === "string" && cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell);
 const cellName = (cell) => String(cell ?? "").trim().toLowerCase();
+/** Whether a CSV cell says yes ("yes", "y", "true" or "1", any case). */
+export const yesCell = (cell) => YES.has(cellName(cell));
 
 /** A refusal of a bulk action, in the bot's words; `status` is the HTTP status a command's request answers with. */
 export class BulkError extends Error {
@@ -162,7 +164,7 @@ export function csvRowsOf(csv) {
   const names = header.map(cellName);
   return rows.map((line) => {
     const cells = Object.fromEntries(names.map((name, index) => [name, String(line[index] ?? "").trim()]));
-    return { id: cells.id || "", obsolete: YES.has(cellName(cells.obsolete)), cells };
+    return { id: cells.id || "", obsolete: yesCell(cells.obsolete), cells };
   });
 }
 
@@ -202,10 +204,10 @@ export function commandDataHandler(bulk) {
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
  * @param {() => Promise<object>} dependencies.ctx the gate ctx the bot works in (botGateCtx), with its chat's readers
  * @param {import("./types.js").CallOptions} dependencies.call
- * @param {(table: object, change: { kind: "import" | "change", count: number, away: string[] }, write: () => Promise<object>) =>
+ * @param {(table: object, change: { kind: "import" | "change", count: number, rows?: object[] }, write: () => Promise<object>) =>
  *   Promise<object>} [dependencies.writes] how a file's records are written (`write`): `count` of them added or changed,
- *   those of `away` put away. A command's are counted with the reply's other changes of the table, which may refuse them
- *   (appTools.js manyRecords, D-311); a check is never passed through it
+ *   a change's `rows` given ({ id, obsolete, values }, its cells by field id). A command's are counted with the reply's
+ *   other changes of the table, which may refuse them (appTools.js manyRecords, D-311); a check is never passed through it
  */
 export function createBulkData({ apps, ctx, call, writes = (_table, _change, write) => write() }) {
   const { registry, gate } = apps;
@@ -333,7 +335,7 @@ export function createBulkData({ apps, ctx, call, writes = (_table, _change, wri
     const importing = { ...context, via: { kind: "import", file: String(file).slice(0, 200) } };
     const records = rowsFromSheet(rows, columns);
     const write = () => gate.importRecords(importing, table.id, records, { dryRun, firstRow: 2 });
-    const { imported, errors } = await (dryRun ? write() : writes(table, { kind: "import", count: records.length, away: [] }, write));
+    const { imported, errors } = await (dryRun ? write() : writes(table, { kind: "import", count: records.length }, write));
     return { table: table.key, ...(dryRun && !errors.length ? { checked: records.length } : { imported }), errors, ignored, calculated };
   }
 
@@ -352,15 +354,14 @@ export function createBulkData({ apps, ctx, call, writes = (_table, _change, wri
     const { columns, ignored, calculated } = matchColumns(table, header.map((cell, index) => (index === idAt || index === obsoleteAt ? "" : cell)));
     const rows = lines.map((line) => ({
       id: String(line[idAt] ?? "").trim(),
-      obsolete: obsoleteAt >= 0 && YES.has(cellName(line[obsoleteAt])),
+      obsolete: obsoleteAt >= 0 && yesCell(line[obsoleteAt]),
       values: rowsFromSheet([line], columns)[0]
     }));
     const unnamed = rows.flatMap((row, index) => (row.id ? [] : [{ row: index + 2, message: "It has no id." }]));
     if (unnamed.length) return { table: table.key, changed: 0, obsolete: 0, errors: unnamed.slice(0, 20), ignored, calculated };
     const changing = { ...context, via: { kind: "import", file: String(file).slice(0, 200) } };
     const write = () => gate.changeRecords(changing, table.id, rows, { dryRun, firstRow: 2 });
-    const away = rows.filter((row) => row.obsolete).map((row) => row.id);
-    const { changed, obsolete, errors } = await (dryRun ? write() : writes(table, { kind: "change", count: rows.length, away }, write));
+    const { changed, obsolete, errors } = await (dryRun ? write() : writes(table, { kind: "change", count: rows.length, rows }, write));
     return {
       table: table.key,
       ...(dryRun && !errors.length ? { checked: rows.length } : { changed, obsolete }),

@@ -50,10 +50,11 @@ const CHANGES = {
         .filter(Boolean)
         .join(" and "),
     run: (app, key, args) => app.moveFile(key, args.fileId, args),
-    // A move that renames too says both.
+    // A move that renames too says both. The folder is named as the drive found it (the bot may have given its id),
+    // or as the bot wrote it when the drive's name isn't known.
     done: (args, moved) =>
       args.folder !== undefined
-        ? `Moved ${args.name ? args.file : moved.name}${into(args.folder)}${args.name ? ` and renamed it ${moved.name}` : ""}`
+        ? `Moved ${args.name ? args.file : moved.name}${into(moved.folder ?? args.folder)}${args.name ? ` and renamed it ${moved.name}` : ""}`
         : `Renamed ${args.file} to ${moved.name}`
   },
   copy: {

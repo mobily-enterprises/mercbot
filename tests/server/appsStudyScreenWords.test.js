@@ -56,6 +56,29 @@ test("Study's course tile says Every lesson done once the person has done each l
   assert.deepEqual(tile([{ lesson: "11", done: true }]), ["Light", "Carry on where you left off"]);
 });
 
+test("Study's course tile names the next lesson to do on a course of 4 units and 16 lessons", () => {
+  const { focus } = coursePage();
+  const units = [1, 2, 3, 4].map((position) => ({ id: String(position), title: `Unit ${position}`, position }));
+  const lessons = units.flatMap((unit) => [1, 2, 3, 4].map((step) => ({ id: `${unit.id}${step}`, unit: unit.id, title: `Lesson ${unit.id}.${step}`, status: "New" })));
+  const data = { units, lessons, mine: [{ lesson: "11", done: true }] };
+  assert.deepEqual(
+    [said(focus.value, { row: {}, data }), said(focus.label, { row: {}, data }), said(focus.tone, { row: {}, data })],
+    ["Lesson 1.2", "Carry on where you left off", "primary"]
+  );
+});
+
+test("Study's course tile takes the next lesson from the first unit, in the units' order, that has one left", () => {
+  const { focus } = coursePage();
+  // Units in their order (Roots, then Leaves) and lessons in theirs (Leaves' first): Roots' lesson left is the next one.
+  const units = [{ id: "2", title: "Roots", position: 1 }, { id: "1", title: "Leaves", position: 2 }];
+  const lessons = [
+    { id: "11", unit: "1", title: "Veins", status: "New" },
+    { id: "21", unit: "2", title: "Soil", status: "New" },
+    { id: "22", unit: "2", title: "Water", status: "New" }
+  ];
+  assert.equal(said(focus.value, { row: {}, data: { units, lessons, mine: [{ lesson: "21", done: true }] } }), "Water");
+});
+
 test("Study's unit lists each lesson as being written, new or done, with how many of its questions the person got right", () => {
   const list = partOf("unit", (part) => part.type === "list" && String(part.supporting || "").includes("lesson_state"));
   const line = (row, mine) => said(list.supporting, { row, data: { mine } });

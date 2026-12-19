@@ -2,9 +2,11 @@
 import { computed, onMounted, ref, useId, watch } from "vue";
 import { formatSize, internetApi } from "./filesApi.js";
 import { homeChanges } from "./homesApi.js";
+import { currentLanguage, currentTimeZone } from "./shellPreferences.js";
 
-// Settings → Spending: what the home's bot commands used of the internet today (UTC), of the most they may in a day,
-// and each command's and each bot's own limits (D-127). The day's budget is the whole home's, so everyone sees it.
+// Settings → Spending: what the home's bot commands used of the internet today (a UTC day, its restart said in the
+// person's time zone), of the most they may in a day, and each command's and each bot's own limits (D-127). The day's
+// budget is the whole home's, so everyone sees it.
 const emit = defineEmits(["failure"]);
 // The section is named by its heading, "Internet today".
 const titleId = useId();
@@ -12,6 +14,19 @@ const today = ref(null);
 const used = computed(() => (today.value ? today.value.received + today.value.sent : 0));
 const share = computed(() => (today.value ? Math.min(100, Math.round((used.value / today.value.homeDay) * 100)) : 0));
 const spent = computed(() => Boolean(today.value) && used.value >= today.value.homeDay);
+
+// When the day starts again (midnight UTC, from the server), as the time it is where the person is, "tomorrow" when
+// that's another day there: "at 8:00 am", "tomorrow at 8:00 am"; "at midnight" where it is midnight there (UTC's own
+// zone, London in winter), never "tomorrow at 0:00".
+const startsAgain = computed(() => {
+  if (!today.value) return "";
+  const at = new Date(today.value.startsAgainAt);
+  const timeZone = currentTimeZone();
+  const dayIn = (moment) => moment.toLocaleDateString("en-CA", { timeZone });
+  if (dayIn(at) !== dayIn(new Date(at.getTime() - 60_000))) return "at midnight";
+  const time = at.toLocaleTimeString(currentLanguage(), { timeZone, hour: "numeric", minute: "2-digit" });
+  return `${dayIn(at) === dayIn(new Date()) ? "" : "tomorrow "}at ${time}`;
+});
 
 // The read failed: said in place, with Try again.
 const failed = ref(false);
@@ -54,7 +69,7 @@ watch(homeChanges, load);
         />
         <p class="mb-internet__note" data-testid="internet-ways">
           Received {{ formatSize(today.received) }}, sent {{ formatSize(today.sent) }}.
-          {{ spent ? "Used up: commands reach the internet again" : "It starts again" }} at midnight UTC.
+          {{ spent ? "Used up: commands reach the internet again" : "It starts again" }} {{ startsAgain }}.
         </p>
       </div>
       <p class="mb-internet__hint">

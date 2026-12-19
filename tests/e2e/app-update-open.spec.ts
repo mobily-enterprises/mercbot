@@ -1,5 +1,5 @@
-import { HOME, connectTestDb, expect, homeApi, openShell, test, type Page } from "./harness";
-import { KEPT, bar } from "./appBar";
+import { HOME, connectTestDb, expect, homeApi, keepShot, openShell, shotPath, test, type Page } from "./harness";
+import { KEPT, bar, kept } from "./appBar";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 import type { Knex } from "knex";
 
@@ -146,4 +146,23 @@ test("an open app hidden behind the chats loses its frame, and the next tap on i
   await expect(bar(page).getByTestId("switcher-chats"), "at 1280px").toHaveAttribute("aria-current", "page");
   await bar(page).getByTestId(`switcher-${app.slug}`).click();
   await expect(named("Bins"), "at 1280px").toBeVisible();
+});
+
+// The bar shows an open app as the home's apps now are (bug 61: renamed, it kept the name it was opened with). Renamed
+// through the API as its Rename does, then the page loaded again, which reads the home's apps: the bar's button and what
+// the device keeps wear the new name. The app's own name is put back afterwards, as the other tests read it.
+test("an open app renamed shows its new name in the bar once the home's apps are read again", async ({ page }, testInfo) => {
+  const { api } = await openApp(page);
+  const button = bar(page).getByTestId(`switcher-${app.slug}`);
+  await expect(button).toHaveAttribute("aria-label", `${app.name}. Press and hold for more`);
+  const renamed = `${app.name} at home`;
+  try {
+    await api.put(`/apps/${app.slug}/name`, { name: renamed });
+    await page.reload();
+    await expect(button).toHaveAttribute("aria-label", `${renamed}. Press and hold for more`);
+    await expect.poll(async () => (await kept(page)).apps.map((open: { name: string }) => open.name)).toEqual([renamed]);
+    await keepShot(page, shotPath(testInfo, "app-bar-renamed.png"));
+  } finally {
+    await api.put(`/apps/${app.slug}/name`, { name: app.name });
+  }
 });

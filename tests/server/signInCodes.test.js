@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseDomain, buildSignInCodeTools, namesSite, SIGN_IN_CODE_ACTIONS, signInCodeIn } from "../../packages/bots/src/server/signInCodes.js";
+import { baseDomain, buildSignInCodeTools, namesSite, SIGN_IN_CODE_ACTIONS, signInCodeIn, signInLine, signInsWaiting } from "../../packages/bots/src/server/signInCodes.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
@@ -126,17 +126,26 @@ function signInTool({
     messages: async (chatId, filters) => {
       assert.equal(chatId, "5");
       return written.filter((message) => !filters.authorUserId || message.by === filters.authorUserId).map(({ text }) => ({ body: { text } }));
-    }
+    },
+    // No card typed anything before this turn.
+    latestMessage: async () => null
   };
+  // The turn's typed sign-ins, said (`signIns`) once a page shows the site accepted them (bug 60).
+  const waiting = signInsWaiting({
+    signedIn: async (signIn) => {
+      signIns.push(signIn);
+    },
+    turns,
+    chatId: "5",
+    call
+  });
   const tools = buildSignInCodeTools({
     appFor,
     computer,
     computerId: "11",
     chatId: "5",
     userId: "7",
-    signedIn: async (signIn) => {
-      signIns.push(signIn);
-    },
+    signIns: waiting,
     turns,
     call,
     inTime: (work) => work,
@@ -148,7 +157,7 @@ function signInTool({
   });
   // The approved card's action runs for the person who answered it, on the same computer (botCards.answerChoice).
   const approve = (args) => SIGN_IN_CODE_ACTIONS.fill_sign_in_code.run({ integrations, call, computer, computerId: "11" }, args);
-  return { tool: tools.tools.fillSignInCode, start: tools.tools.startSignIn, finished: tools.finished, approve, computer, typed, before, after, read, started, ended, signIns };
+  return { tool: tools.tools.fillSignInCode, start: tools.tools.startSignIn, finished: tools.finished, approve, computer, typed, before, after, read, started, ended, signIns, waiting };
 }
 
 test("a code the site emailed is typed into its page from the person's own inbox, never shown, and only the site's own mail counts", async (context) => {
@@ -183,7 +192,7 @@ test("a code the site emailed is typed into its page from the person's own inbox
   assert.deepEqual(before.map((message) => message.body.text), ["Typed in the sign-in code from your email"]);
   assert.ok(!JSON.stringify(before).includes("604217"), "nor does the chat");
   assert.deepEqual(read, ["1"], "only the mailbox the person connected is opened, never one someone else connected");
-  assert.deepEqual(signIns, [{ label: "example.com", kind: "site" }], "the chat is told its computer is signed in (D14)");
+  assert.deepEqual(signIns, [], "typed in only: the site hasn't accepted it yet (bug 60)");
   assert.ok(!calls.some((call) => call.url.includes("m-phish?format=full")), "mail from another domain isn't read");
   assert.equal(Number(/after%3A(\d+)/u.exec(calls[0].url)?.[1]), Math.floor((now - 10 * 60_000) / 1000), "only the last ten minutes' mail");
 });
@@ -314,7 +323,7 @@ test("a page the sign-in didn't lead to gets a card with its full address and th
   const said = await outside.approve(card.body.action.args);
   assert.equal(said.body.text, "Typed in the sign-in code from your email");
   assert.equal(said.body.detail, `Typed in the sign-in code someone@example.com emailed to Gmail: Pat · pat@example.org, without showing it, into ${url}, ` +
-    "as they said yes. Signed in to example.com on this chat's computer. Everyone who can open this chat can use it.", "the sign-in is the chat's (D14)");
+    "as they said yes.", "typed in only: the bot's next turn says it signed in once the site accepts it (bug 60)");
   assert.deepEqual(outside.typed, [{ site: "example.com", code: "111222", onlyAt: url }]);
   assert.ok(!JSON.stringify(said).includes("111222"));
   // A yes for one sender never types another sender's code from the same site.
@@ -400,4 +409,63 @@ test("sign-in codes and coding are offered to the chat's leader on the person's 
   // each, doing nothing (botsWorkRefusals.test.js).
   assert.deepEqual(offered({ viaBot: true }), ["startSignIn", "fillSignInCode", "startCoding"], "work another bot asked for: offered, and refused");
   assert.deepEqual(offered({ leadsChat: false }), [], "a bot that doesn't lead the chat: only the leader uses its computer (D-197)");
+});
+
+// Bug 60: a code typed in is a sign-in only once the site accepts it, which a page the bot is shown afterwards says.
+/** The code from example.com's own mail, typed into the sign-in's page: the turn's tools, waiting on the site. */
+async function codeTyped(context) {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  const turn = signInTool();
+  assert.equal((await turn.tool.execute({ site: "example.com" })).status, "filled");
+  return turn;
+}
+
+test("a code typed in, then a page that moved on with no password or code field, says the computer signed in once", async (context) => {
+  const { waiting, signIns } = await codeTyped(context);
+  const home = { url: "https://example.com/account", login: { password: false, code: false, refused: false } };
+  await waiting.seen(home, { pressed: true });
+  await waiting.seen({ ...home, url: "https://example.com/bills" });
+  assert.deepEqual(signIns, [{ label: "example.com", kind: "site" }]);
+});
+
+test("a code typed in, then a page still asking for it, says nothing signed in and tells the bot the site didn't accept it", async (context) => {
+  const { waiting, signIns } = await codeTyped(context);
+  const told = await waiting.seen({ url: "https://example.com/verify", login: { password: false, code: true, refused: true } }, { pressed: true });
+  assert.deepEqual(signIns, []);
+  assert.deepEqual(told, {
+    signIn: "The site didn't accept that sign-in: its page still asks for the code. Tell the person and ask them for the right one; " +
+      "never look for another way past the sign-in."
+  });
+});
+
+test("a code typed in and accepted in one turn isn't said signed in again in the next", async (context) => {
+  const { waiting, signIns, before } = await codeTyped(context);
+  const home = { url: "https://example.com/account", login: { password: false, code: false, refused: false } };
+  await waiting.seen(home, { pressed: true });
+  // The chat as the turn left it: its signed-in line, posted as the page showed it, then the lines kept for before the
+  // reply (botReplies.js), the code's among them.
+  const at = new Date(now).toISOString();
+  const chat = [
+    { kind: "event", body: { text: signInLine("example.com") } },
+    ...before
+  ].map((message, index) => ({ ...message, id: String(index + 1), createdAt: at }));
+  const latestMessage = async (_chatId, { kind, bodyStatus, textHas, afterId, createdSince }) => chat.findLast((message) =>
+    message.kind === kind && (!bodyStatus || message.body.status === bodyStatus) && (!textHas || message.body.text.includes(textHas)) &&
+      (!afterId || Number(message.id) > Number(afterId)) && (!createdSince || message.createdAt >= createdSince)) ?? null;
+  const said = [];
+  const next = signInsWaiting({ signedIn: async (signIn) => said.push(signIn), turns: { latestMessage }, chatId: "5", call: {} });
+  await next.seen({ ...home, url: "https://example.com/bills" });
+  assert.deepEqual([signIns, said], [[{ label: "example.com", kind: "site" }], []]);
+});
+
+test("a login typed in this turn is the one said signed in, over a card's typed into the same site before it", async () => {
+  // The secure form typed YouTube's login into Google's sign-in before this turn; this turn typed Google's own there.
+  const form = { id: "40", kind: "secure_form", body: { site: "youtube.com", status: "submitted", filled: ["username", "password"], typedAt: "https://accounts.google.com/signin" } };
+  const latestMessage = async (_chatId, { kind }) => (kind === "secure_form" ? form : null);
+  const said = [];
+  const turn = signInsWaiting({ signedIn: async (signIn) => said.push(signIn), turns: { latestMessage }, chatId: "5", call: {} });
+  turn.typed({ site: "google.com", url: "https://accounts.google.com/signin" });
+  await turn.seen({ url: "https://myaccount.google.com/", login: { password: false, code: false, refused: false } });
+  assert.deepEqual(said, [{ label: "google.com", kind: "site" }]);
 });

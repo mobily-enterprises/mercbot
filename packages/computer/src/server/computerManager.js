@@ -20,8 +20,8 @@ import { UNRECORDED_START, startRecorded } from "./computerStarts.js";
 import { createComputerRoom } from "./computerRoom.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import {
-  OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, isPlainHttpOfPublicSite, loginFields, openOn, readPage, readable,
-  settled, siteName, typeInto, typeValues, attachFile
+  OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, isPlainHttpOfPublicSite, loginFields, loginShown, openOn, readPage,
+  readable, settled, siteName, typeInto, typeValues, attachFile
 } from "./webPage.js";
 
 // An awake computer nobody has used for 5 minutes goes to sleep, unless it's busy (computerRoom.js busy).
@@ -179,9 +179,12 @@ const openAgain = (computer, argv) => openOnScreen(computer, argv).catch((error)
  */
 const pictured = (name) => (name ? { screenshot: name } : { screenshot: null, stillLoading: true });
 
-/** A step's result with `shown`, the page in front after it: its address, title, what covers it and its screenshot. */
+/**
+ * A step's result with `shown`, the page in front after it: its address, title, what covers it, what it shows of a
+ * sign-in (loginShown) and its screenshot.
+ */
 async function stepResult(shown, result, screenshot) {
-  const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown) };
+  const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown), login: await loginShown(shown) };
   return { ...result, ...about, ...pictured(await screenshot(shown)) };
 }
 

@@ -59,8 +59,9 @@ export function layerRecords(gate, ctx, tables) {
 
 /**
  * A provider's call for a calendar or an address book (`owner`: its provider and account), as the person `actorOf(owner)`
- * of the home, through the bots' connected apps; a refusal comes as `{ error }`. `personAsked`: the change is that
- * person's own; otherwise it waits for the yes their approval rules ask for.
+ * of the home, through the bots' connected apps; a refusal comes as `{ error, code }`, its code when it has one, as a
+ * script's calendars and address books answer it (scriptCalendars.js). `personAsked`: the change is that person's own;
+ * otherwise it waits for the yes their approval rules ask for.
  * @param {{ connected: () => { run: Function }, systemContext: Function }} parts
  * @param {{ workspaceId: string, actorOf: (owner: object) => string, providers: Record<string, string>, personAsked?: boolean,
  *   missing: string }} how `missing`: the words when no one is kept to act as
@@ -74,7 +75,7 @@ export function layerAsk({ connected, systemContext }, { workspaceId, actorOf, p
     try {
       return await connected().run(call, request, "button", { made: [], waiting: [] });
     } catch (error) {
-      return { error: String(error?.message || error) };
+      return { error: String(error?.message || error), ...(error?.code ? { code: String(error.code) } : {}) };
     }
   };
 }

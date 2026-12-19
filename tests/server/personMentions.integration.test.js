@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { contentOf } from "../../packages/bots/src/server/botAgent.js";
 import { previewOf } from "../../packages/bots/src/server/botRows.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
@@ -10,7 +11,8 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // place's `mentioned`) until they read the chat; a later mention keeps the first one's time. Only the chat's other
 // people are mentioned: the author, someone of the home who isn't in the chat, anyone of another home and an id that
 // is no one mark nobody and read as "@someone". The writes are one UPDATE whoever is mentioned, and the chat list reads
-// the "@" with its places. Against the disposable test database; no bot is asked to answer.
+// the "@" with its places. A reply's quote of a message reads its mentions as names, as the chat list does, in the chat
+// and to the bots. Against the disposable test database; no bot is asked to answer.
 
 /** A home of Anna, Ben, Carla and Dario, Anna's bot Chef, and the turns. */
 async function setup(context) {
@@ -119,4 +121,23 @@ test("a mention's writes are one statement whoever is named, and the list reads 
   const quiet = await queriesDuring(knex, () => chats.list({}, as(anna)));
   const mentioned = await queriesDuring(knex, () => chats.list({}, as(ben)));
   assert.equal(mentioned, quiet);
+});
+
+test("a reply's quote reads the quoted message's mentions as names, in the chat and to its bots", async (context) => {
+  const { knex, homeId, anna, ben, say, turns, as } = await setup(context);
+  const kitchen = (await seedChat(knex, { homeId, kind: "public", title: "Kitchen", people: [anna, ben] })).id;
+  const asked = await say(kitchen, anna, `<@person:${ben}> **oak** or walnut?`);
+
+  const reply = (await turns.chat.sendMessage(kitchen, { text: "Walnut", replyTo: { id: asked.id } }, as(ben))).messages.at(-1);
+  assert.deepEqual(reply.body.replyTo, { id: asked.id, text: "@Ben oak or walnut?" });
+  assert.equal(contentOf(reply), "(Replying to: \"@Ben oak or walnut?\")\nWalnut");
+});
+
+test("a reply's quote of a message that is only code keeps its words as written", async (context) => {
+  const { knex, homeId, anna, ben, say, turns, as } = await setup(context);
+  const kitchen = (await seedChat(knex, { homeId, kind: "public", title: "Kitchen", people: [anna, ben] })).id;
+  const asked = await say(kitchen, anna, "```\nnpm run build\n```");
+
+  const reply = (await turns.chat.sendMessage(kitchen, { text: "Done", replyTo: { id: asked.id } }, as(ben))).messages.at(-1);
+  assert.deepEqual(reply.body.replyTo, { id: asked.id, text: "```\nnpm run build\n```" });
 });

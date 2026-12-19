@@ -1,11 +1,13 @@
 import { ref } from "vue";
 import { chatsApi } from "./chatsApi.js";
 import { toChatRow } from "./chatDirectory.js";
+import { namedText } from "./mentions.js";
 
 const previewOf = (message) => {
   if (message.kind === "choice") return message.body.question;
   if (message.kind === "connect") return `Connect ${message.body.app}`;
-  return message.body.text || message.body.heading || "";
+  const { text, heading, mentions, skills, mentionedPeople } = message.body;
+  return namedText(text, mentions, skills, mentionedPeople) || heading || "";
 };
 
 /**

@@ -136,8 +136,8 @@ export function usePinnedApps({ appChats }) {
       pins.value = result.pins;
       canGetApps.value = result.canManage === true;
       // An open app the home no longer has (removed, or a slug this device kept that it never had) leaves the bar (D-202);
-      // one opened while the read ran (made then, so not in it) stays.
-      openApps.keepKnown(result.apps.map((app) => app.slug), asked);
+      // one opened while the read ran (made then, so not in it) stays. The rest show their name and picture as read.
+      openApps.keepKnown(result.apps, asked);
       problem.value = "";
     } catch (error) {
       if (turn === reads) problem.value = errorText(error, "The home's apps couldn't load.");

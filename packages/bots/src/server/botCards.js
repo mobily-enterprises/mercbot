@@ -9,7 +9,6 @@ import { sendSednaMessage } from "./sednaActions.js";
 import { SednaUncertainError } from "./sednaApi.js";
 import { BotsError } from "./botsError.js";
 import { SHARE_YES, sharedOnCard } from "./fileTools.js";
-import { signInLine } from "./signInCodes.js";
 import { GITHUB_ALWAYS, GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 
 /** Every email address in a draft's To or Cc, as it's sent to. */
@@ -345,8 +344,8 @@ export function createBotCards({
   /**
    * The person's answer on a secure form: their login or code is typed straight into the bot's page on the chat's
    * computer and, if they ticked the box, saved to the home's vault; the bot never sees it. What it signs in to is the
-   * chat's (D14), which the chat is told in one line. Closing the form means no. Either way the card is settled, and the
-   * page asks the bot to carry on.
+   * chat's (D14), which the chat is told in one line once the site accepts it (bug 60). Closing the form means no.
+   * Either way the card is settled, and the page asks the bot to carry on.
    */
   async function settleSecureForm(chatId, messageId, input = {}, options) {
     const formClosed = () => new BotsError(409, "That form has already been dealt with.", { code: "bots_form_closed" });
@@ -355,7 +354,6 @@ export function createBotCards({
     const me = answerer(message, await records.chats.get(String(chatId), options), options);
     const seat = await seatFor(String(chatId), message, me, options);
     let body = { ...message.body, status: "closed" };
-    const lines = [];
     if (input.action === "submit") {
       const values = message.body.form === "code"
         ? { code: String(input.code || "").slice(0, 64) }
@@ -387,14 +385,15 @@ export function createBotCards({
           return null;
         })
         : null;
-      body = { ...message.body, status: "submitted", filled: result.filled, ...(saved ? { vaultItem: saved.label } : {}) };
-      const line = signInLine(message.body.site);
-      lines.push({ kind: "event", role: "bot", body: { text: line, detail: line } });
+      // Typed in only: the bot's next turn tells the chat its computer signed in once a page shows the site accepted it
+      // (signInCodes.js signInsWaiting, bug 60), from the page it went into, `typedAt`.
+      body = { ...message.body, status: "submitted", filled: result.filled, typedAt: result.url || "", ...(saved ? { vaultItem: saved.label } : {}) };
     }
     // Closing claims the form as it closes it; a submitted one was claimed before it was filled.
     if (input.action !== "submit" && !(await messages.claimBody(message.id, "pending", body, options))) throw formClosed();
     const settled = await messages.setBody(message.id, body, options);
-    return { messages: [settled, ...await posted(seat, lines, options)], chat: await chatOf(seat.chat_id, options) };
+    await seats.tell(seat.chat_id, { type: "messages" }, options);
+    return { messages: [settled], chat: await chatOf(seat.chat_id, options) };
   }
 
   /**

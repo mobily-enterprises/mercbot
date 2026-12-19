@@ -56,12 +56,18 @@ export const besideChats = (state, slug) => (state.apps.some((each) => each.slug
 export const backToBar = (state) => ({ ...state, beside: "" });
 
 /**
- * Only the open apps the home still has (`slugs`, its apps and views, as read from `since`): one removed, or never the
+ * Only the open apps the home still has (`read`, its apps and views, as read from `since`): one removed, or never the
  * home's, goes. One opened or shown at `since` or later stays, as it may be newer than the read (made while it ran).
+ * Each one read wears the name, icon, colour and picture it was read with (bug 61), a blank one too (a picture taken
+ * away), keeping its place, its screen and its uses.
  */
-export function knownOnly(state, slugs, since = Infinity) {
-  const known = new Set(slugs);
-  const apps = state.apps.filter((each) => known.has(each.slug) || each.usedAt >= since);
+export function knownOnly(state, read, since = Infinity) {
+  const known = new Map(read.map((app) => [app.slug, app]));
+  const apps = state.apps.flatMap((each) => {
+    const app = known.get(each.slug);
+    if (!app) return each.usedAt >= since ? [each] : [];
+    return [{ ...each, name: app.name || app.slug, icon: app.icon || "", color: app.color || "", picture: app.picture || "" }];
+  });
   const kept = new Set(apps.map((each) => each.slug));
   return {
     apps,
@@ -151,11 +157,11 @@ const presses = new Map();
 /**
  * A home's open apps on this device, shared by everything that shows or opens them: `state` ({ apps, active, beside })
  * and `open`, `close`, `show`, `hide`, `beside` (keep one beside the chats), `back` (to the bar), `at` (a screen or a
- * title an app told), `keepKnown` (the home's apps as read), and `live()`. `press` (app, path) as a row or the bar's
- * button is pressed, before its click opens or shows it, and `letGo` (slug) when that press won't be a click (the
- * browser took it for a scroll): `pressing` is the app pressed, as it will open, whose frame the bar starts then, so its
- * page loads during the press (Speed pass); the click opens it at the press's moment, so it is that same frame. A press
- * that isn't a click within PRESS_MS lets it go: no frame stays for an app that wasn't opened.
+ * title an app told), `keepKnown` (the home's apps as read, with their look), and `live()`. `press` (app, path) as a
+ * row or the bar's button is pressed, before its click opens or shows it, and `letGo` (slug) when that press won't be a
+ * click (the browser took it for a scroll): `pressing` is the app pressed, as it will open, whose frame the bar starts
+ * then, so its page loads during the press (Speed pass); the click opens it at the press's moment, so it is that same
+ * frame. A press that isn't a click within PRESS_MS lets it go: no frame stays for an app that wasn't opened.
  * @param {string} home the home's slug
  */
 export function useOpenApps(home) {
@@ -198,8 +204,8 @@ export function useOpenApps(home) {
     beside: (slug) => set(besideChats(state, slug)),
     back: () => set(backToBar(state)),
     at: (slug, change) => set(told(state, slug, change)),
-    // The home's apps as read from `since` (`slugs`): the bar keeps only those, and any opened since.
-    keepKnown: (slugs, since) => set(knownOnly(state, slugs, since)),
+    // The home's apps as read from `since` (their rows): the bar keeps only those, as they are now, and any opened since.
+    keepKnown: (read, since) => set(knownOnly(state, read, since)),
     live: () => liveSlugs(state)
   };
 }

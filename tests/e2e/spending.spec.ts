@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator } from "@playwright/test";
-import { cleanupAfterEach, connectTestDb, deleteBot, expect, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { cleanupAfterEach, connectTestDb, deleteBot, expect, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot, shotPath } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it, and a use whose cost its provider didn't report
@@ -139,6 +139,7 @@ async function expectLine(report: Locator, name: string, parts: string[]) {
 
 // A figure of money as the page writes one: "$1.88", "<$0.01".
 const MONEY = /\$\d/u;
+const GB = 1024 ** 3;
 const fitsTheWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
 test("the person sees what the home's work cost by kind, bot and person, and no bot shows a price", async ({ page }, testInfo) => {
@@ -302,37 +303,69 @@ test("the person reads what was spent by month, day and week, and an older month
   await keepShot(page, testInfo.outputPath("phone-report.png"));
 });
 
-test("the person sees how much of the home's internet its bots' commands used today, and when it starts again", async ({ page }, testInfo) => {
-  // What the home's commands received and sent today (UTC), as their gateways write it (D-127): 1.5 GB in and 512 MB
-  // out of the 20 GB a home may use in a day, then the whole day.
-  const home = await ownHome(page);
-  const knex = connectTestDb();
-  const row = await knex("workspaces").where({ slug: home.slice("/w/".length) }).first();
-  const today = new Date().toISOString().slice(0, 10);
-  const GB = 1024 ** 3;
-  cleanup.after(async () => {
-    await knex("internet_days").where({ workspace_id: row.id }).del();
-    await knex.destroy();
-  });
-  await knex("internet_days").insert({ workspace_id: row.id, day: today, bytes_in: 1.5 * GB, bytes_out: 0.5 * GB, connections: 40 });
-  await openShell(page, "", home);
-  let settings = await openSpending(page);
-  const internet = settings.getByRole("region", { name: "Internet today" });
-  await expect(internet.getByTestId("internet-today")).toHaveText("2.0 GB of 20.0 GB");
-  await expect(internet.getByRole("progressbar", { name: "2.0 GB of 20.0 GB of internet used today" })).toHaveAttribute("aria-valuenow", "10");
-  await expect(internet.getByTestId("internet-ways")).toHaveText("Received 1.5 GB, sent 512.0 MB. It starts again at midnight UTC.");
-  await expect(internet.getByText("Each command may receive 2.0 GB and send 200.0 MB, and each bot may open 120 new connections a minute. A bot whose command goes past one is told why in its output.", { exact: true })).toBeVisible();
-  await internet.scrollIntoViewIfNeeded();
-  await keepShot(page, testInfo.outputPath("internet-today.png"));
+// Internet today says when the day (a UTC day, D-127) starts again as the time it is where the person is (their time
+// zone, chosen in Settings or else the browser's): "at midnight" where it is midnight then, else the time there, with
+// "tomorrow" when that is another day there. Each test pins the zone it reads it in.
+test.describe("Internet today", () => {
+  // The browser's zone, which the person's is while they choose none: UTC, where the day starts again at midnight.
+  test.use({ timezoneId: "UTC" });
 
-  // The whole day used: the bar is full, and it says when commands reach the internet again.
-  await knex("internet_days").where({ workspace_id: row.id, day: today }).update({ bytes_in: 19.5 * GB, bytes_out: 0.5 * GB });
-  await openShell(page, "", home);
-  settings = await openSpending(page);
-  await expect(settings.getByTestId("internet-today")).toHaveText("20.0 GB of 20.0 GB");
-  await expect(settings.getByTestId("internet-ways")).toHaveText("Received 19.5 GB, sent 512.0 MB. Used up: commands reach the internet again at midnight UTC.");
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await fitsTheWidth(page)).toBe(true);
+  /** Today's internet use of the file's home (UTC), as its gateways write it, taken away when the test ends: its row. */
+  async function usedToday(page: Page, bytesIn: number, bytesOut: number) {
+    const home = await ownHome(page);
+    const knex = connectTestDb();
+    const row = await knex("workspaces").where({ slug: home.slice("/w/".length) }).first();
+    const today = new Date().toISOString().slice(0, 10);
+    cleanup.after(async () => {
+      await knex("internet_days").where({ workspace_id: row.id }).del();
+      await knex.destroy();
+    });
+    await knex("internet_days").insert({ workspace_id: row.id, day: today, bytes_in: bytesIn, bytes_out: bytesOut, connections: 40 });
+    return { home, knex, row, today };
+  }
+
+  test("the person sees how much of the home's internet its bots' commands used today, and when it starts again", async ({ page }, testInfo) => {
+    // What the home's commands received and sent today (UTC), as their gateways write it (D-127): 1.5 GB in and 512 MB
+    // out of the 20 GB a home may use in a day, then the whole day.
+    const { home, knex, row, today } = await usedToday(page, 1.5 * GB, 0.5 * GB);
+    await openShell(page, "", home);
+    let settings = await openSpending(page);
+    const internet = settings.getByRole("region", { name: "Internet today" });
+    await expect(internet.getByTestId("internet-today")).toHaveText("2.0 GB of 20.0 GB");
+    await expect(internet.getByRole("progressbar", { name: "2.0 GB of 20.0 GB of internet used today" })).toHaveAttribute("aria-valuenow", "10");
+    await expect(internet.getByTestId("internet-ways")).toHaveText("Received 1.5 GB, sent 512.0 MB. It starts again at midnight.");
+    await expect(internet.getByText("Each command may receive 2.0 GB and send 200.0 MB, and each bot may open 120 new connections a minute. A bot whose command goes past one is told why in its output.", { exact: true })).toBeVisible();
+    await internet.scrollIntoViewIfNeeded();
+    await keepShot(page, shotPath(testInfo, "internet-today.png"));
+
+    // The whole day used: the bar is full, and it says when commands reach the internet again.
+    await knex("internet_days").where({ workspace_id: row.id, day: today }).update({ bytes_in: 19.5 * GB, bytes_out: 0.5 * GB });
+    await openShell(page, "", home);
+    settings = await openSpending(page);
+    await expect(settings.getByTestId("internet-today")).toHaveText("20.0 GB of 20.0 GB");
+    await expect(settings.getByTestId("internet-ways")).toHaveText("Received 19.5 GB, sent 512.0 MB. Used up: commands reach the internet again at midnight.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await fitsTheWidth(page)).toBe(true);
+  });
+
+  test("the person who chose Perth's time zone reads that the internet starts again tomorrow at 8:00 am", async ({ page }, testInfo) => {
+    const { home, today } = await usedToday(page, 1.5 * GB, 0.5 * GB);
+    // The person chose Australia/Perth (UTC+8, no summer time) and Australian English in Settings, on this device; their
+    // account's zone was already checked here, so the page leaves it as it is. It is noon UTC today: 8 pm in Perth, so
+    // the next midnight UTC is 8:00 am tomorrow there.
+    await page.addInitScript(() => {
+      const key = "mercbot.shell";
+      const kept = JSON.parse(localStorage.getItem(key) || "{}");
+      localStorage.setItem(key, JSON.stringify({ ...kept, timeZone: "Australia/Perth", language: "en-AU", accountZoneChecked: true }));
+    });
+    await page.clock.install({ time: new Date(`${today}T12:00:00Z`) });
+    await openShell(page, "", home);
+    const settings = await openSpending(page);
+    const internet = settings.getByRole("region", { name: "Internet today" });
+    await expect(internet.getByTestId("internet-ways")).toHaveText("Received 1.5 GB, sent 512.0 MB. It starts again tomorrow at 8:00 am.");
+    await internet.scrollIntoViewIfNeeded();
+    await keepShot(page, shotPath(testInfo, "internet-today-perth.png"));
+  });
 });
 
 // A reply's call whose provider reports no cost is recorded as of unknown cost, never $0 (replyUsage.integration.test.js,

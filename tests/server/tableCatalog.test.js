@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CATALOG, catalogMatch, catalogProblems, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
+import { CATALOG, catalogMatch, catalogProblems, listOf, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
 
 // The shared tables' catalog (D-130) is checked as the server starts: every file here passes, and each kind of broken
 // file is named. Names people use find their table, singular or plural.
@@ -44,6 +44,21 @@ test("each kind of broken catalog file is named, table by table", () => {
   assert.deepEqual(problems({ ...base, managed: ["name"] }), ['Catalog table "things": it names fields a layer keeps, but no layer.']);
   assert.deepEqual(problems({ ...base, seed: [{ colour: "red" }] }), ['Catalog table "things": a seed row names field "colour", which it lacks.']);
   assert.deepEqual(problems({ ...base, fields: [{ key: "name", type: "text" }, { key: "name", type: "text" }] }), ['Catalog table "things": field "name" appears twice.']);
+  // A list's fields (D-311): its own yes/no fields, as a take-off or a finished one.
+  const listed = { ...base, fields: [...base.fields, { key: "gone", type: "yesno" }, { key: "note", type: "text" }] };
+  assert.deepEqual(problems({ ...listed, list: { takeOff: "lost" } }), ['Catalog table "things": its list\'s takeOff is "lost", which isn\'t one of its yes/no fields.']);
+  assert.deepEqual(problems({ ...listed, list: { finished: "note" } }), ['Catalog table "things": its list\'s finished is "note", which isn\'t one of its yes/no fields.']);
+  assert.deepEqual(problems({ ...listed, list: { hidden: "gone" } }), ['Catalog table "things": its list names "hidden", which is neither takeOff nor finished.']);
+  assert.deepEqual(problems({ ...listed, list: { takeOff: "gone" } }), []);
+});
+
+// Bug 64: Shopping's list takes a thing off by ticking "removed" and marks it bought with "done"; a simple list's items
+// are only marked done, and put away to take them off.
+test("the shopping list names its take-off and finished fields, and a simple list its finished field alone", () => {
+  assert.deepEqual(listOf("shopping_wants"), { takeOff: "removed", finished: "done" });
+  assert.deepEqual(listOf("list_items"), { finished: "done" });
+  assert.equal(listOf("todos"), null);
+  assert.equal(listOf("not_a_catalog_table"), null);
 });
 
 test("a name finds its shared table by key, label or alias, singular or plural, and nothing else", () => {

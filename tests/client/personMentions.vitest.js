@@ -8,12 +8,14 @@ import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatD
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { hasSeveral } from "../../src/components/mercbot/messageAuthors.js";
 import { mentionParts } from "../../src/components/mercbot/mentions.js";
+import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { nextTurn } from "./settle.js";
 
 // @-mentioning people in chats (D-114, B3): in a chat of several, @ offers the chat's other people (never the person
 // writing) before its bots, a chosen person is sent as <@person:ID>, a message shows a person it mentions by name (the
 // person reading marked when it's them, "@someone" for anyone the message doesn't name), and a chat whose place says
-// `mentioned` shows an "@" on its row and its tile in place of the unread dot. The skills and apps routes are stand-ins:
+// `mentioned` shows an "@" on its row and its tile in place of the unread dot. A message arriving makes its chat's
+// preview with its mentions as names. The skills and apps routes are stand-ins:
 // the person has Gmail, connected.
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { skills: async () => ({ skills: [] }) } }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
@@ -118,6 +120,18 @@ describe("a message that mentions people", () => {
       .filter(([classes]) => classes.includes("mb-bubble__mention--person"))
       .map(([classes, name]) => `${name}${classes.includes("mb-bubble__mention--me") ? " (me)" : ""}`);
     expect(chips).toEqual(["@Anna Rossi (me)", "@Ben Rossi"]);
+  });
+});
+
+describe("a chat's preview as a message arrives", () => {
+  it("reads the message's mentions as names, never their markers", () => {
+    const chats = ref([toChatRow({ ...KITCHEN, place: { pinPosition: null }, latest: null })]);
+    const store = useChatMessages({ chats, currentChatId: () => "" });
+    store.appendMessages("5", [{
+      id: "41", kind: "text", role: "user", authorUserId: "3", createdAt: "2026-11-22T10:00:00.000Z",
+      body: { text: "<@person:2> Also, the bread?", mentionedPeople: [{ id: "2", name: "Ben Rossi" }] }
+    }]);
+    expect(chats.value[0].preview).toBe("@Ben Rossi Also, the bread?");
   });
 });
 

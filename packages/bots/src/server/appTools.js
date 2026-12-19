@@ -11,9 +11,10 @@ import {
 } from "@local/apps/shared";
 import { readFile } from "node:fs/promises";
 import { listInWords } from "@local/account/list-in-words";
+import { listOf } from "@local/apps/server/tableCatalog";
 import { buildBuilderTools } from "./builderTools.js";
 import { ACTIONS, csvPrint } from "./botActions.js";
-import { BULK_LIMITS, BulkError, botGateCtx, calculatedNamed, createBulkData, csvRowsOf, wherePlan } from "./bulkData.js";
+import { BULK_LIMITS, BulkError, botGateCtx, calculatedNamed, createBulkData, csvRowsOf, wherePlan, yesCell } from "./bulkData.js";
 import { buildViewTools } from "./viewTools.js";
 import { buildTableTools } from "./tableTools.js";
 import { buildLayerTools } from "./layerTools.js";
@@ -26,6 +27,9 @@ const MAX_RECORDS = 50;
 const DEFAULT_RECORDS = 20;
 // The most records of one shared table a reply changes without asking first (D-311).
 const MANY_RECORDS = 5;
+// What the tools changing one record say of changing several, so one reply's changes count together (bug 64).
+const SEVERAL = "To change or put away several records, use one data_change_many call: " +
+  `more than ${MANY_RECORDS} records of a shared table, or emptying a list others added to, asks the person first.`;
 
 /**
  * The server's own failure, never a refusal of the data gate or an app (its words, a script's error): a fault in the code
@@ -253,6 +257,21 @@ export function buildAppTools({
 
   const dataTables = () => bulk.tables();
 
+  /**
+   * A shared table's records as the bot reads them, each with who added it (added_by): "you" for the person the bot
+   * works for, else their name, from one read for the page (bug 64). A personal table's (D-145) say nobody's, and a
+   * record no person added says none.
+   */
+  async function withMakers(context, table, records) {
+    if (isPersonal(table) || !records.length) return records;
+    const makers = await gate.makers(context, table.id, records.map((record) => record.id));
+    return records.map((record) => {
+      const maker = makers.get(String(record.id));
+      if (!maker) return record;
+      return { ...record, added_by: String(maker.id) === String(userId) ? "you" : maker.name };
+    });
+  }
+
   async function dataQuery({ table: name, where, sort, limit }) {
     try {
       const context = await ctx();
@@ -281,26 +300,33 @@ export function buildAppTools({
           : sortKey && keyToId.get(sortKey) ? [{ field: keyToId.get(sortKey), desc: sort.startsWith("-") }] : [],
         page: { size: limit || DEFAULT_RECORDS }
       });
-      return { table: table.key, total: result.total, records: dataOnly(result.records.map((record) => byName(table, record))) };
+      const records = result.records.map((record) => byName(table, record));
+      return { table: table.key, total: result.total, records: dataOnly(await withMakers(context, table, records)) };
     } catch (error) {
       return failed(error);
     }
   }
+  // Every write of a bot's records is asked of the reply's counter first (D-311), which decides how it counts: a record
+  // added one at a time counts nothing towards the line, as it changes nobody's records.
   async function dataCreate({ table, values }) {
+    const asked = many.ask({ added: true });
     try {
       const info = await tableHere(table);
       return { status: "added", record: byName(info, await gate.create(await ctx(), table, values)) };
     } catch (error) {
+      asked.drop();
       return failed(error);
     }
   }
   async function dataUpdate({ table, id, values }) {
+    // Counted before anything is awaited, so calls of one reply at once count each other (D-311).
+    const asked = many.ask({ id: String(id), values });
     try {
       const info = await tableHere(table);
-      const waiting = await many.one(info, { id: String(id), values });
-      if (waiting) return waiting;
-      return { status: "changed", record: byName(info, await gate.update(await ctx(), table, id, values)) };
+      const answer = await many.one(info, asked, async () => gate.update(await ctx(), table, id, values));
+      return answer.waiting ?? { status: "changed", record: byName(info, answer.made) };
     } catch (error) {
+      asked.drop();
       return failed(error);
     }
   }
@@ -310,24 +336,31 @@ export function buildAppTools({
       error: "That file is in this private chat, and a record's files are the whole home's. Copy it to /files/shared with transfer_file first, which asks the person, then attach the copy."
     };
     if (privateChat && /^\/files\/chat(?:\/|$)/u.test(String(wanted))) return privateFile;
+    // A file put on a record changes it: counted as data_update's change is (D-311).
+    const asked = many.ask({ id: String(id), attach: field });
     try {
       const info = await tableHere(table);
       // Where the file really is decides, whatever its path says ("..", or a link to the chat's folder).
       const { real, folder } = await fileAt(wanted);
-      if (privateChat && folder === "chat") return privateFile;
+      if (privateChat && folder === "chat") {
+        asked.drop();
+        return privateFile;
+      }
       const upload = { source: real, name: wanted.split("/").pop(), type: "application/octet-stream" };
-      return { status: "attached", record: byName(info, await gate.attachFile(await ctx(), table, id, field, upload)) };
+      const answer = await many.one(info, asked, async () => gate.attachFile(await ctx(), table, id, field, upload));
+      return answer.refused ? { error: answer.refused } : { status: "attached", record: byName(info, answer.made) };
     } catch (error) {
+      asked.drop();
       return failed(error);
     }
   }
   async function dataMarkObsolete({ table, id }) {
+    const asked = many.ask({ id: String(id), obsolete: true });
     try {
-      const waiting = await many.one(await tableHere(table), { id: String(id), obsolete: true });
-      if (waiting) return waiting;
-      await gate.markObsolete(await ctx(), table, id);
-      return { status: "marked obsolete" };
+      const answer = await many.one(await tableHere(table), asked, async () => gate.markObsolete(await ctx(), table, id));
+      return answer.waiting ?? { status: "marked obsolete" };
     } catch (error) {
+      asked.drop();
       return failed(error);
     }
   }
@@ -357,12 +390,15 @@ export function buildAppTools({
    * they're many of a shared table (D-311).
    */
   async function fromFile(kind, { table, path: wanted, check_only: dryRun = false }) {
+    // Asked before anything is awaited, so the step's other changes wait for its rows, known once the file is read (D-311).
+    const asked = dryRun ? null : many.ask({ file: true });
     try {
       const csv = await csvAt(wanted);
       const operation = kind === "import" ? bulk.importCsv : bulk.changeCsv;
       const file = wanted.split("/").pop();
       if (dryRun) return await operation({ table, csv, file, dryRun });
       return await many.fromFile(await tableHere(table), {
+        entry: asked,
         kind,
         path: wanted,
         csv,
@@ -370,6 +406,7 @@ export function buildAppTools({
         write: () => operation({ table, csv, file })
       });
     } catch (error) {
+      asked?.drop();
       return failed(error);
     }
   }
@@ -461,7 +498,7 @@ export function buildAppTools({
     dataUpdate: createTool(
       Object.freeze({
         id: "data_update",
-        description: "Change fields of one record. Only the fields given change. A file or picture field is set with data_attach_file.",
+        description: `Change fields of one record. Only the fields given change. A file or picture field is set with data_attach_file. ${SEVERAL}`,
         inputSchema: DATA_UPDATE_INPUT,
         execute: (input, options) => dataUpdate(input, options)
       })
@@ -479,7 +516,7 @@ export function buildAppTools({
     dataMarkObsolete: createTool(
       Object.freeze({
         id: "data_mark_obsolete",
-        description: "Mark a record obsolete: it's hidden but kept, and can be restored. Records are never deleted.",
+        description: `Mark a record obsolete: it's hidden but kept, and can be restored. Records are never deleted. ${SEVERAL}`,
         inputSchema: DATA_MARK_OBSOLETE_INPUT,
         execute: (input, options) => dataMarkObsolete(input, options)
       })
@@ -613,14 +650,43 @@ function moreOf(whose, more) {
 }
 
 /**
+ * A shared list's own fields (the catalog's `list`, D-311) as the table has them, each a live yes/no field or null:
+ * `takeOff`, ticking which takes a thing off the list as putting the record away does, and `finished` (bought or done).
+ * Ticking the finished field is an ordinary change, but a thing finished is no longer on the list, as the app shows it.
+ */
+function listFieldsOf(table) {
+  const list = listOf(table.key) || {};
+  const live = (key) => (key && table.fields.find((field) => !field.obsolete && field.key === key && field.type === "yesno")) || null;
+  return { takeOff: live(list.takeOff), finished: live(list.finished) };
+}
+/** Whether a change's values (by field key or id) tick the take-off field `field`: yes, as the gate takes it; never no. */
+const ticksOff = (field, values) => Boolean(field && values) && [true, "true"].includes(values[field.key] ?? values[field.id]);
+/**
+ * The ids of a file's `rows` taking their thing off the table's list: put away, or with the take-off field's cell
+ * (`cellOf(row, field)`) saying yes, as the gate reads a file's yes.
+ */
+function takenOff(table, rows, cellOf) {
+  const field = listFieldsOf(table).takeOff;
+  return rows.filter((row) => row.obsolete || Boolean(field && yesCell(cellOf(row, field)))).map((row) => String(row.id));
+}
+
+/** "was" or "were", and the like, for `count` records. */
+const was = (count, one, many) => (count === 1 ? one : many);
+
+/**
  * A reply's changes of many records of a table the home shares (D-311): more than MANY_RECORDS of one in a reply, or
- * every open record of one put away when someone else added some of them (a list emptied of others' things), wait for
- * the person's OK on a card listing them and saying how many someone else added, even when they asked for exactly that
- * and whatever their rules or Auto-review say. A table each person has their own rows of (D-145)
- * isn't shared, and an app's own scripts (app_call) are its behaviour, so neither is counted. Changes are counted the
- * moment they're asked, before anything is awaited, so calls of one reply made at once count each other. Once a table's
- * card is asked for, the reply's further changes of it one by one join that card; once its person's rules let them
- * through, they go ahead. A command can't show a card, so its changes past the count are refused instead.
+ * every open record of one taken off when someone else added some of them (a list emptied of others' things), wait for
+ * the person's OK on one card listing them and saying whose they are, even when they asked for exactly that and
+ * whatever their rules or Auto-review say. A table each person has their own rows of (D-145) isn't shared, and an app's
+ * own scripts (app_call) are its behaviour, so neither is counted.
+ *
+ * Counted before anything is written, never put back afterwards (bug 64). Each change is asked the moment its tool
+ * starts (`ask`, before anything is awaited), and decided at its write on the reply's total for the table, once every
+ * change asked so far knows its table and, a file's, its rows. The AI SDK runs a step's tool calls together once the
+ * model's answer has ended (`ai` executeToolsFromStream), so every call of a step has asked before any decides: 8
+ * put-aways at once all wait on one card, read together, and none is made. Once a change waits, every later change of
+ * the table in the reply joins that card; a command, which can't show a card, is refused. What an earlier step of the
+ * reply already changed stays changed, and the bot's note and the card say so.
  * @param {object} turn
  * @param {object} turn.gate the data gate
  * @param {() => Promise<object>} turn.ctx the gate's context for this bot
@@ -630,140 +696,371 @@ function moreOf(whose, more) {
  * @param {string | null} turn.userId the person the bot works for, whose own records a card doesn't name
  */
 export function manyRecords({ gate, ctx, actor, after, waitsForOk, userId }) {
-  // Per table id: the records counted in this reply, the ids put away in it, and the card its further changes join
-  // (a promise, set before anything is awaited, so changes made at once all find it; null once its rules allowed them).
-  const changed = new Map();
-  const putAway = new Map();
+  // Every change asked in this reply, and per table id the card its further changes wait on (a promise, set before
+  // anything is awaited, so changes deciding at once all find it).
+  const asks = [];
   const cards = new Map();
-  /** `count` more records of the table counted (fewer, when negative), answering the reply's total. */
-  const counted = (table, count) => changed.set(table.id, (changed.get(table.id) || 0) + count).get(table.id);
-  const awayIn = (table) => putAway.get(table.id) ?? putAway.set(table.id, new Set()).get(table.id);
-  const titleOf = async (table, id) => {
-    const record = await gate.get(await ctx(), table.id, id).catch(() => null);
-    return String(record?.[table.titleFieldId] ?? "").trim() || `#${id}`;
-  };
-  /** Whether every open record of the table is among those put away in this reply. */
-  const leavesEmpty = async (table) => {
+
+  /**
+   * A change asked in this reply: of `count` records of the table `tableId`, of which the ids `away` are put away, and
+   * `wrote` of them changed once it's made. It's known (`known`) once its tool has read its table, and a file its rows
+   * (`know`), or once it's dropped: every decision waits until all are, so a step's calls count each other whichever
+   * is first to read its table.
+   */
+  function asked(count, away, more = {}) {
+    let known = null;
+    const entry = { tableId: null, count, away, wrote: 0, known: new Promise((resolve) => (known = resolve)), ...more };
+    entry.know = (table, counts = {}) => known(Object.assign(entry, { tableId: table.id }, counts));
+    entry.drop = () => known(Object.assign(entry, { count: 0, away: [], wrote: 0 }));
+    asks.push(entry);
+    return entry;
+  }
+  /**
+   * A write asked, counted now, before its tool awaits anything: one record's change (`{ id, values }`), put-away
+   * (`{ id, obsolete: true }`) or file put on it (`{ id, attach }`); a file's rows (`{ file: true }`), counted once it's
+   * read; or one record added (`{ added: true }`), which counts none.
+   */
+  function ask(change) {
+    const entry = asked(change.added || change.file ? 0 : 1, change.obsolete ? [change.id] : [], change.file ? {} : { change });
+    // One record added counts nothing, so nothing waits for its table.
+    if (change.added) entry.drop();
+    return entry;
+  }
+  /** Once every change asked in the reply so far is known: a step's calls all are before any of them decides. */
+  const allKnown = () => Promise.all(asks.map((entry) => entry.known));
+  const ofTable = (table) => asks.filter((entry) => entry.tableId === table.id);
+  /** The records of the table this reply has asked to change. */
+  const counted = (table) => ofTable(table).reduce((sum, entry) => sum + entry.count, 0);
+  /** The records of the table this reply already changed: they stay changed, whatever the card. */
+  const changedIn = (table) => ofTable(table).reduce((sum, entry) => sum + entry.wrote, 0);
+  const awayIn = (table) => new Set(ofTable(table).flatMap((entry) => entry.away));
+  /** The table's records `ids`, in one read: a Map by id, without those it can't read. */
+  const recordsOf = async (table, ids) => gate.getMany(await ctx(), table.id, ids).catch(() => new Map());
+  /** A record's title as a card lists it, from `records` (recordsOf), or its id. */
+  const titleIn = (table, records, id) => String(records.get(String(id))?.[table.titleFieldId] ?? "").trim() || `#${id}`;
+  // What the reply's take-offs of a table leave, read once for each set of them: a step's calls, deciding on the same
+  // set, share one read.
+  const reads = new Map();
+  function readOnce(what, table, read) {
+    const key = `${what} ${table.id} ${[...awayIn(table)].sort().join(",")}`;
+    if (!reads.has(key)) {
+      reads.set(key, read().catch((error) => {
+        reads.delete(key);
+        throw error;
+      }));
+    }
+    return reads.get(key);
+  }
+  /**
+   * The ids of the table's open records when this reply takes off every one of them, else null. A list's open things
+   * are those not put away, nor ticked off or finished (its catalog's fields), as its app lists them, filtered in the query.
+   */
+  const emptied = (table) => readOnce("empty", table, async () => {
     const away = awayIn(table);
-    const open = await gate.read(await ctx(), table.id, { page: { size: Math.min(away.size + 1, 50) } });
-    return open.total > 0 && open.records.length === open.total && open.records.every((record) => away.has(String(record.id)));
-  };
+    const ticked = Object.values(listFieldsOf(table)).filter(Boolean).map((field) => `${field.key} != true`);
+    const where = ticked.length ? wherePlan(table, ticked.join(" && ")).plan : null;
+    const open = await gate.read(await ctx(), table.id, { ...(where ? { where } : {}), page: { size: Math.min(away.size + 1, 50) } });
+    const all = open.total > 0 && open.records.length === open.total && open.records.every((record) => away.has(String(record.id)));
+    return all ? open.records.map((record) => String(record.id)) : null;
+  });
+  const leavesEmpty = async (table) => Boolean(await emptied(table));
   /** Who else added these records, with how many each, most first, in one read: the person the bot works for isn't named. */
   async function othersOf(table, ids) {
     const others = [...(await gate.makers(await ctx(), table.id, ids)).values()].filter((maker) => String(maker.id) !== String(userId));
     return moreOf([], others.map((maker) => ({ name: maker.name, records: 1 })));
   }
   /**
-   * Whether this reply's changes put away every open record of the table and some were added by someone else: only
-   * emptying a list of others' records asks, not ticking off the last things the person added themselves.
+   * Whether this reply's changes take off every open record of the table and someone else added some of those: only
+   * emptying a list of others' records asks, not ticking off the last things the person added themselves, nor ticking
+   * again a thing already off it.
    */
-  const emptiesOthers = async (table) => (await leavesEmpty(table)) && (await othersOf(table, [...awayIn(table)])).length > 0;
+  const emptiesOthers = (table) => readOnce("others", table, async () => {
+    const open = await emptied(table);
+    return Boolean(open) && (await othersOf(table, open)).length > 0;
+  });
+  /**
+   * Why the reply's changes of the table wait for the person: "count" or "empties", or null when they don't. Emptying a
+   * list holds every change of it in the reply, not only its put-aways.
+   */
+  async function tipped(table) {
+    if (counted(table) > MANY_RECORDS) return "count";
+    return awayIn(table).size && (await emptiesOthers(table)) ? "empties" : null;
+  }
+  const nameOf = (table) => table.label || table.key;
+  const reasonWords = (table, reason) =>
+    reason === "count" ? `more than ${MANY_RECORDS} records of ${nameOf(table)} in one reply` : `it would empty ${nameOf(table)}, a list others added to`;
+  /** "Nothing", or "Nothing else" when the reply already changed records of the table. */
+  const nothing = (table) => (changedIn(table) ? "Nothing else" : "Nothing");
+  /** "the 5 changed earlier in this reply stay changed", or "" when the reply changed none of the table yet. */
+  const staysWords = (table) => {
+    const earlier = changedIn(table);
+    return earlier ? `the ${earlier} changed earlier in this reply ${was(earlier, "stays", "stay")} changed` : "";
+  };
+  /** "Nothing (else) is changed: <why>", and what the reply changed earlier, which stays. */
+  const nothingWords = (table, reason) => {
+    const stays = staysWords(table);
+    return `${nothing(table)} is changed: ${reasonWords(table, reason)}${stays ? `; ${stays}` : ""}`;
+  };
+  /** What the bot is told of a change waiting on the card: nothing (else) changed, why, and what became of its own. */
+  const waitingFor = (waiting, table, reason, own = "") => ({
+    ...waiting,
+    note: `${nothingWords(table, reason)}${own}. ` +
+      "The user has one card to approve or decline them all; tell them briefly what you'd do and that it's waiting for their OK."
+  });
   const cardOf = (table) => after.findLast((message) =>
     message.body?.purpose === "approval" && message.body.action?.id === "change_many_records" && message.body.action.args.table === table.key);
-  /** A card's arguments: its table, what changes, whose records they are when someone else added any, and the bot. */
+  /**
+   * A card's arguments: its table, what changes, whose records they are when someone else added any, how many the reply
+   * already changed (`earlier`, which stay changed), and the bot.
+   */
   const cardArgs = async (table, { whose, ...more }) => ({
     table: table.key,
-    tableName: table.label || table.key,
+    tableName: nameOf(table),
     ...more,
     ...(whose.length ? { whose } : {}),
+    ...(changedIn(table) ? { earlier: changedIn(table) } : {}),
     as: await actor()
   });
 
-  /** `write` made, counting the records it really made in place of the `reserved` counted for it. */
-  async function written(table, reserved, write) {
+  /** `write` made, changed in this reply from the moment it's decided, counting the records it really made. */
+  async function written(entry, write) {
     let done = null;
+    entry.wrote = entry.count;
     try {
       done = await write();
       return done;
     } finally {
-      counted(table, madeBy(done) - reserved);
+      entry.count = madeBy(done);
+      entry.wrote = entry.count;
     }
   }
-
-  /** One record's change (`{ id, values }` or `{ id, obsolete: true }`): null to make it now, else what the bot is told. */
-  async function one(table, change) {
-    if (isPersonal(table)) return null;
-    const count = counted(table, 1);
-    if (change.obsolete) awayIn(table).add(change.id);
-    if (!cards.has(table.id)) {
-      const empties = count <= MANY_RECORDS && Boolean(change.obsolete) && (await emptiesOthers(table));
-      // Another change of the table may have asked meanwhile: this one joins its card.
-      if (!cards.has(table.id)) {
-        if (count <= MANY_RECORDS && !empties) return null;
-        const asking = (async () => {
-          const [title, whose] = await Promise.all([titleOf(table, change.id), othersOf(table, [change.id])]);
-          const args = await cardArgs(table, { changes: [{ ...change, title }], whose, ...(empties ? { empties: true } : {}) });
-          const waiting = await waitsForOk("change_many_records", args);
-          return waiting ? { waiting, card: cardOf(table) } : null;
-        })();
-        cards.set(table.id, asking);
-        return (await asking)?.waiting ?? null;
-      }
-    }
-    const held = await cards.get(table.id);
-    if (!held) return null;
-    const args = held.card.body.action.args;
-    const again = args.changes.some((listed) => listed.id === change.id);
-    const [title, whose] = await Promise.all([titleOf(table, change.id), again ? [] : othersOf(table, [change.id])]);
-    args.changes.push({ ...change, title });
-    if (whose.length) args.whose = moreOf(args.whose || [], whose);
-    if (change.obsolete && (await leavesEmpty(table))) args.empties = true;
-    held.card.body.question = ACTIONS.change_many_records.question(args);
-    return held.waiting;
+  /** One record's change made now, changed in this reply from the moment it's decided (the tool drops it should it fail). */
+  async function makeNow(entry, make) {
+    entry.wrote = 1;
+    return { made: await make() };
   }
 
   /**
-   * A file's records added (`kind` "import") or changed ("change"), from the file at `path`: written now (`write`), or,
-   * when they're many, the card, or the check's errors when a row would be refused, so nothing is asked that can't be
-   * made. The card's yes reads the file again (botActions.js).
+   * `work` done, answering what it answers: should it fail (the server's fault), `ready` is given the failure, so the
+   * changes waiting on that card are told it, never left waiting.
    */
-  async function fromFile(table, { kind, path: wanted, csv, check, write }) {
-    if (isPersonal(table)) return write();
+  async function settling(ready, work) {
+    try {
+      return await work();
+    } catch (error) {
+      ready({ failed: error });
+      throw error;
+    }
+  }
+
+  /**
+   * The table's card, being asked for: set before anything is awaited, so the changes deciding meanwhile wait on it.
+   * Answers how it's settled (`ready`: what heldBy answers, or `{ failed }`).
+   */
+  function asking(table) {
+    let ready = null;
+    cards.set(table.id, new Promise((resolve) => (ready = resolve)));
+    return ready;
+  }
+
+  /**
+   * The table's card, held: its waiting answer, card and reason, or null when the person's rules let its changes
+   * through; a file's card (`file`) holds no single change.
+   */
+  async function heldBy(table) {
+    const held = await cards.get(table.id);
+    if (held?.failed) throw held.failed;
+    return held ?? null;
+  }
+
+  /**
+   * The changes asked as `entries` put on a card's arguments (`args.changes`, `args.whose`, `args.empties`): their titles,
+   * whose records they are (a record already on it counted once) and whether the list is left empty, each read once for
+   * them all.
+   */
+  async function list(table, args, entries) {
+    const ids = entries.map((entry) => String(entry.change.id));
+    const fresh = [...new Set(ids)].filter((id) => !args.changes.some((listed) => String(listed.id) === id));
+    const [records, whose, empties] = await Promise.all([
+      recordsOf(table, ids),
+      fresh.length ? othersOf(table, fresh) : [],
+      awayIn(table).size ? leavesEmpty(table) : false
+    ]);
+    for (const { change } of entries) args.changes.push({ ...change, title: titleIn(table, records, change.id) });
+    if (whose.length) args.whose = moreOf(args.whose || [], whose);
+    if (empties) args.empties = true;
+  }
+
+  /**
+   * The table's card, asked for by the change that passed the line, listing with it every change of the table the
+   * reply asked and hasn't decided: the rest of its step, read together. Should the card not ask (its action always
+   * does, ACTIONS.change_many_records.alwaysAsks), the change goes ahead, as do those joining it.
+   */
+  function startCard(table, entry, reason, make) {
+    const ready = asking(table);
+    const step = ofTable(table).filter((each) => each.change && !each.change.attach && each.count && !each.wrote && !each.listed);
+    for (const each of step) each.listed = true;
+    return settling(ready, async () => {
+      const changes = { changes: [], whose: [] };
+      await list(table, changes, step);
+      const waiting = await waitsForOk("change_many_records", await cardArgs(table, changes));
+      if (!waiting) {
+        ready(null);
+        return makeNow(entry, make);
+      }
+      ready({ waiting, card: cardOf(table), reason });
+      return { waiting: waitingFor(waiting, table, reason) };
+    });
+  }
+
+  /** A change joining the table's card: listed on it, unless its step's card already lists it. */
+  async function join(table, entry, make) {
+    const held = await heldBy(table);
+    // The person's rules let the table's changes through.
+    if (!held) return makeNow(entry, make);
+    // A file's card lists its file alone: this change waits for the person's answer to it.
+    if (held.file) {
+      return { waiting: waitingFor(held.waiting, table, held.reason, "; this change isn't on its card: ask again for it once the person has answered") };
+    }
+    if (!entry.listed) {
+      entry.listed = true;
+      const args = held.card.body.action.args;
+      await list(table, args, [entry]);
+      held.card.body.question = ACTIONS.change_many_records.question(args);
+    }
+    return { waiting: waitingFor(held.waiting, table, held.reason, "; this change joins the same card") };
+  }
+
+  /**
+   * One record's change, asked with `ask`: made now (`make`), answering `{ made }`, or `{ waiting }` with what the bot
+   * is told of the card it waits on. Decided here, at the write, on the reply's total for the table, once every change
+   * asked so far is known: every call of the step has been (D-311).
+   */
+  async function one(table, entry, make) {
+    if (isPersonal(table)) {
+      entry.drop();
+      return { made: await make() };
+    }
+    // Ticking a list's take-off field takes the thing off it, as putting it away does (D-311).
+    const off = ticksOff(listFieldsOf(table).takeOff, entry.change.values);
+    entry.know(table, off ? { away: [entry.change.id], change: { ...entry.change, takeOff: true } } : {});
+    await allKnown();
+    if (entry.change.attach) return attached(table, entry, make);
+    if (cards.has(table.id)) return join(table, entry, make);
+    const reason = await tipped(table);
+    // Another change of the table may have asked for the card meanwhile: this one joins it.
+    if (cards.has(table.id)) return join(table, entry, make);
+    if (!reason) return makeNow(entry, make);
+    return startCard(table, entry, reason, make);
+  }
+
+  /**
+   * A file put on a record (data_attach_file), counted as a change: made within the line; past it, or once the table's
+   * changes wait on a card, refused (`{ refused }`), since a card can't attach a file.
+   */
+  async function attached(table, entry, make) {
+    const held = cards.has(table.id) ? await heldBy(table) : null;
+    const reason = held?.reason ?? (await tipped(table));
+    if (!reason) return makeNow(entry, make);
+    entry.drop();
+    return {
+      refused: `${nothingWords(table, reason)}. A card can't attach a file, so this one isn't attached: tell the person, and attach it in a later reply.`
+    };
+  }
+
+  /**
+   * What the bot is told of a file's change when the table's changes already wait on a card: it isn't made, and isn't
+   * on that card; null when there's no card, or the person's rules let its changes through.
+   */
+  async function fileHeld(table, entry) {
+    if (!cards.has(table.id)) return null;
+    const held = await heldBy(table);
+    if (!held) return null;
+    entry.drop();
+    return waitingFor(held.waiting, table, held.reason, "; this file isn't on its card: ask again for it once the person has answered");
+  }
+
+  /**
+   * A file's records added (`kind` "import") or changed ("change"), from the file at `path`, asked as `entry`: written
+   * now (`write`), or, when they're many, the card, or the check's errors when a row would be refused, so nothing is
+   * asked that can't be made. The card's yes reads the file again (botActions.js). Its rows are counted once the file is
+   * read, and decided on the reply's total. Once the table's changes wait on a card, a file waits for that answer.
+   */
+  async function fromFile(table, { entry, kind, path: wanted, csv, check, write }) {
+    if (isPersonal(table)) {
+      entry.drop();
+      return write();
+    }
     const rows = csvRowsOf(csv);
-    const count = counted(table, rows.length);
-    const away = kind === "change" ? rows.filter((row) => row.obsolete) : [];
-    for (const row of away) awayIn(table).add(row.id);
-    const empties = away.length > 0 && (await emptiesOthers(table));
-    if (count <= MANY_RECORDS && !empties) return written(table, rows.length, write);
+    // A row's take-off cell is in the column named by the field's key or label.
+    const away = kind === "change"
+      ? takenOff(table, rows, (row, field) => row.cells[field.key.toLowerCase()] ?? row.cells[String(field.label || "").toLowerCase()])
+      : [];
+    entry.know(table, { count: rows.length, away });
+    await allKnown();
+    const waitingAlready = await fileHeld(table, entry);
+    if (waitingAlready) return waitingAlready;
+    const reason = await tipped(table);
+    const waitingNow = await fileHeld(table, entry);
+    if (waitingNow) return waitingNow;
+    if (!reason) return written(entry, write);
     const checked = await check();
     if (checked.errors.length) {
-      counted(table, -rows.length);
+      entry.drop();
       return checked;
     }
-    const title = table.fields.find((field) => field.id === table.titleFieldId);
-    const cellOf = (row) => (title ? row.cells[String(title.key).toLowerCase()] || row.cells[String(title.label || "").toLowerCase()] : "");
-    const [titles, whose] = await Promise.all([
-      Promise.all(rows.slice(0, 5).map(async (row, index) => cellOf(row) || (kind === "change" ? titleOf(table, row.id) : `row ${index + 2}`))),
-      kind === "change" ? othersOf(table, rows.map((row) => row.id)) : []
-    ]);
-    const args = await cardArgs(table, {
-      csv: { kind, path: wanted, print: csvPrint(csv), rows: rows.length },
-      titles,
-      whose,
-      ...(empties ? { empties: true } : {})
+    const waitingChecked = await fileHeld(table, entry);
+    if (waitingChecked) return waitingChecked;
+    const ready = asking(table);
+    return settling(ready, async () => {
+      const title = table.fields.find((field) => field.id === table.titleFieldId);
+      const cellOf = (row) => (title ? row.cells[String(title.key).toLowerCase()] || row.cells[String(title.label || "").toLowerCase()] : "");
+      const shown = rows.slice(0, 5);
+      const unnamed = kind === "change" ? shown.filter((row) => !cellOf(row)).map((row) => String(row.id)) : [];
+      const [records, whose] = await Promise.all([
+        unnamed.length ? recordsOf(table, unnamed) : new Map(),
+        kind === "change" ? othersOf(table, rows.map((row) => row.id)) : []
+      ]);
+      const titles = shown.map((row, index) => cellOf(row) || (kind === "change" ? titleIn(table, records, row.id) : `row ${index + 2}`));
+      const args = await cardArgs(table, {
+        csv: { kind, path: wanted, print: csvPrint(csv), rows: rows.length, ...(away.length ? { away: away.length } : {}) },
+        titles,
+        whose,
+        ...(away.length > 0 && (await leavesEmpty(table)) ? { empties: true } : {})
+      });
+      const waiting = await waitsForOk("change_many_records", args);
+      if (!waiting) {
+        ready(null);
+        return written(entry, write);
+      }
+      ready({ waiting, card: cardOf(table), reason, file: true });
+      return waitingFor(waiting, table, reason);
     });
-    return (await waitsForOk("change_many_records", args)) ?? written(table, rows.length, write);
   }
 
   /**
    * A command's file of records (`mercbot-data import` or `change`, bulkData.js `writes`), counted with the reply's
-   * other changes of the table: refused when they're many, since only a card asks the person, and a command shows none.
+   * other changes of the table: refused when they're many, or the table's changes already wait on a card, since only a
+   * card asks the person, and a command shows none. The refusal says what the reply already changed, which stays.
    */
-  async function fromCommand(table, { kind, count, away }, write) {
+  async function fromCommand(table, { kind, count, rows = [] }, write) {
     if (isPersonal(table)) return write();
-    const total = counted(table, count);
-    for (const id of away) awayIn(table).add(String(id));
-    if (total > MANY_RECORDS || (away.length > 0 && (await emptiesOthers(table)))) {
-      counted(table, -count);
-      throw new BulkError(
-        `Nothing was changed: more than ${MANY_RECORDS} records of ${table.label || table.key} in one reply, or emptying it, ` +
-          "wait for the person's OK on a card, which a command can't show. Save the file in /files/chat and use " +
-          `${kind === "import" ? "data_import" : "data_change_many"} with it.`,
-        409
-      );
-    }
-    return written(table, count, write);
+    // A row's values are the file's cells by field id.
+    const entry = asked(count, takenOff(table, rows, (row, field) => row.values?.[field.id]));
+    entry.know(table);
+    await allKnown();
+    const held = cards.has(table.id) ? await heldBy(table) : null;
+    const reason = held?.reason ?? (await tipped(table));
+    if (!reason) return written(entry, write);
+    entry.drop();
+    const stays = staysWords(table);
+    throw new BulkError(
+      `${nothing(table)} was changed: more than ${MANY_RECORDS} records of ${nameOf(table)} in one reply, or emptying it, wait for the ` +
+        `person's OK on a card, which a command can't show. Save the file in /files/chat and use ${kind === "import" ? "data_import" : "data_change_many"} with it.` +
+        (stays ? ` ${stays[0].toUpperCase()}${stays.slice(1)}.` : ""),
+      409
+    );
   }
 
-  return { one, fromFile, fromCommand };
+  return { ask, one, fromFile, fromCommand };
 }

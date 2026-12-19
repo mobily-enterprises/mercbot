@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test, { after, before, describe, mock } from "node:test";
 import { botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { homeWithBot } from "../support/studyHomes.mjs";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
 
 // Study, reshaped onto the platform's pieces and theme: an app made from the old template (courses on a list, a
 // quiz of coloured buttons) takes the new version with Has updates and keeps its books, courses, lessons and the
@@ -54,4 +57,38 @@ describe("an app on the old Study", () => {
     assert.deepEqual((await read("quiz", "choices", { lesson: light.id, id: question.id })).records, [{ letter: "A", text: "Sunlight" }, { letter: "B", text: "Rain" }, { letter: "D", text: "Snow" }]);
     assert.deepEqual((await read("course", "done", { id: course.id })).totals.map((group) => group.count), [1], "the person's progress is kept");
   });
+});
+
+// Learner, asked how a course is going, read the course's "Lessons to write" as its total: build_course sets it to that
+// planning round's lessons, and a unit added later (build_unit) adds lessons without changing it, so a course of 19
+// lessons was said to have 15. Its brief names the course's field that counts the lessons not put away.
+test("Study's brief points Learner at the course's lesson total, which counts a unit's lessons added after planning and not the ones put away", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-total");
+  const { gate, apps, scripts, registry } = home.apps;
+  const actor = { type: "person", id: home.userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
+  assert.deepEqual(errors, []);
+  // A course planned with 15 lessons in 3 units, one more lesson put away, and a fourth unit added since, its plan back.
+  const course = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants", status: "Ready", to_write: 15 });
+  for (const position of [1, 2, 3]) {
+    const unit = await gate.create(ctx, "study_units", { course: course.id, title: `Unit ${position}`, position });
+    await gate.createMany(ctx, "study_lessons", [1, 2, 3, 4, 5].map((step) => ({ course: course.id, unit: unit.id, position: position * 100 + step, title: `Lesson ${position}.${step}`, status: "New" })));
+  }
+  const old = await gate.create(ctx, "study_units", { course: course.id, title: "Old unit", position: 5 });
+  await gate.create(ctx, "study_lessons", { course: course.id, unit: old.id, position: 501, title: "Left out", status: "Put away" });
+  const added = await gate.create(ctx, "study_units", { course: course.id, title: "Roots", position: 4, status: "Planning", plan: ["Soil", "Water", "Air", "Food"].map((title) => `LESSON: ${title} | About ${title.toLowerCase()} | `).join("\n") });
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, home.options);
+
+  const built = await scripts.runNamed("job", app.id, "build_unit", { changes: [{ action: "update", changed: ["plan"], record: { id: String(added.id) } }] }, { kind: "watch" }, null, home.job);
+  assert.deepEqual(built, { built: [{ unit: String(added.id), writing: 4 }], problems: [] });
+  const { brief } = __testables.TEMPLATES.find((template) => template.key === "study").definition;
+  const total = /total is its `([a-z_]+)`/.exec(brief)?.[1];
+  const fields = (await registry.loadTables(home.options)).find((table) => table.key === "study_courses").fields;
+  const valueOf = async (key) => (await gate.get(ctx, "study_courses", course.id))[fields.find((field) => field.key === key)?.id];
+  assert.deepEqual([total, await valueOf(total), await valueOf("to_write")], ["course_lessons", 19, 15]);
 });

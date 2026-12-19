@@ -124,3 +124,13 @@ test("save_to_drive refuses a file over 25 MB by its size, without reading it or
   assert.deepEqual(answer, { error: "That file is over 25 MB, too big to copy." });
   assert.deepEqual(calls, []);
 });
+
+// "The inbox" was searched as all mail, archived mail included (2026-12-19): the tool tells the bot to add in:inbox, and
+// its example search shows it.
+test("search_email tells the bot that the inbox is in:inbox, and all mail only when the person asks for it", async (context) => {
+  const { tools } = await toolsWith(context);
+  assert.ok(tools.searchEmail.description.endsWith(
+    "When the person asks about their inbox, add in:inbox; search all mail only when they ask for all of it."
+  ));
+  assert.equal(tools.searchEmail.inputSchema.shape.query.description, "e.g. in:inbox from:airline newer_than:30d");
+});

@@ -214,13 +214,39 @@ export async function covering(page) {
   }).catch(() => "");
 }
 
+/**
+ * What a page shows of a sign-in, so a login typed into it is said to have signed in only once the site accepted it
+ * (bug 60): `password`, a password field shown; `code`, a field shown for a one-time code; `refused`, a sign-in error
+ * shown (a field the site marked invalid, or an alert saying it's wrong). Null when the page couldn't be read.
+ * @param {import("puppeteer-core").Page} page
+ * @returns {Promise<{ password: boolean, code: boolean, refused: boolean } | null>}
+ */
+export function loginShown(page) {
+  return bounded(page.evaluate(() => {
+    const shown = (element) => {
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+    };
+    const inputs = [...document.querySelectorAll("input")].filter(shown);
+    const wrong = /\b(incorrect|invalid|wrong|not recogni[sz]ed|(?:didn'?t|doesn'?t|does not|did not) match|couldn'?t sign|unable to (?:sign|log)|try again)\b/iu;
+    const alerts = [...document.querySelectorAll("[role=alert], [aria-live=assertive]")].filter(shown);
+    return {
+      password: inputs.some((element) => element.type === "password"),
+      code: inputs.some((element) => element.autocomplete === "one-time-code"),
+      refused: inputs.some((element) => element.getAttribute("aria-invalid") === "true") ||
+        alerts.some((element) => wrong.test(element.innerText || ""))
+    };
+  }), LOOK_MS, "").catch(() => null);
+}
+
 /** How much of a page's text one read answers. */
 const PAGE_TEXT = 8000;
 
 /**
- * What the bot reads of a page: its address, title and text, what covers it, and the HTTP status its document answered
- * with (Navigation Timing's, after any redirects: a missing page's 404, a redirected page's own 200), null when the
- * browser doesn't say.
+ * What the bot reads of a page: its address, title and text, what covers it, what it shows of a sign-in (loginShown), and
+ * the HTTP status its document answered with (Navigation Timing's, after any redirects: a missing page's 404, a
+ * redirected page's own 200), null when the browser doesn't say.
  */
 export async function readPage(page, from = 0) {
   const title = await page.title();
@@ -232,7 +258,8 @@ export async function readPage(page, from = 0) {
   // knows there's more and where to read on.
   const start = Math.max(0, Math.min(Number(from) || 0, text.length));
   const part = text.slice(start, start + PAGE_TEXT);
-  return { url: page.url(), title, text: part, from: start, length: text.length, status, covering: await covering(page) };
+  const about = { covering: await covering(page), login: await loginShown(page) };
+  return { url: page.url(), title, text: part, from: start, length: text.length, status, ...about };
 }
 
 /** A page address's host without "www.", or "" for one that isn't an address. */

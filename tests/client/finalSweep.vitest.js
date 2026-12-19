@@ -67,6 +67,15 @@ describe("new messages while scrolled up", () => {
 });
 
 describe("right-click menus on messages and pictures", () => {
+  it("copies a message's mentions as names, never their markers", () => {
+    const copied = [];
+    const message = { id: "42", kind: "text", role: "user", body: {
+      text: "<@person:2>, <@bot:7> and <@everyone>: oak?", mentions: [{ id: "7", name: "Chef" }], mentionedPeople: [{ id: "2", name: "Ben" }]
+    } };
+    messageMenuItems(message, { reply: () => {}, copy: (copy) => copied.push(copy) }).find((item) => item.title === "Copy").run();
+    expect(copied).toEqual([{ text: "@Ben, @Chef and @everyone: oak?", what: "Message" }]);
+  });
+
   it("offers Reply and Copy, with six reactions for a bot's message", () => {
     const done = [];
     const message = { id: "41", kind: "text", role: "bot", body: { heading: "Plan", bullets: ["Eggs", "Milk"] } };

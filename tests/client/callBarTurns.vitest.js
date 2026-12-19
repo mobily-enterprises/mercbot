@@ -5,7 +5,8 @@ import { promiseSteps } from "./settle.js";
 
 // A voice conversation's call bar (useDictation's canCall): a call that can't start (no speech in this browser, or a
 // microphone refused) still says "Connecting" until 750 ms from its start, the bar's own wait, on a moved clock; then
-// its turns: silence listens again, words are sent trimmed, a reply of several messages is read as one text, a tap on the
+// its turns: silence listens again, words are sent trimmed, a reply of several messages is read as one text, its
+// mentions as names, a tap on the
 // avatar while it speaks interrupts and listens, and End says how long the call lasted. Whether the browser has speech,
 // the microphone check (answered when the test says), listening and speaking are stand-ins that note what they're asked.
 const voice = vi.hoisted(() => ({ supported: true, checks: [], sessions: [], speeches: [] }));
@@ -121,6 +122,20 @@ describe("a call's turns", () => {
     const after = [started.bar().phase, voice.speeches.map((speech) => speech.text)];
     started.unmount();
     expect(after).toEqual(["speaking", ["Pasta.\n\nWith basil."]]);
+  });
+
+  it("shows and reads a reply's mentions as names, never their markers", async () => {
+    const started = await listening();
+    voice.sessions[0].onEnd("Who's cooking?");
+    started.props.messages = [
+      { id: "41", kind: "text", authorBotId: "7", body: {
+        text: "Ask <@person:2>, or <@bot:7> will.", mentions: [{ id: "7", name: "Chef" }], mentionedPeople: [{ id: "2", name: "Ben" }]
+      } }
+    ];
+    await promiseSteps();
+    const after = [started.bar().caption, voice.speeches.map((speech) => speech.text)];
+    started.unmount();
+    expect(after).toEqual(["Ask @Ben, or @Chef will.", ["Ask @Ben, or @Chef will."]]);
   });
 
   it("stops speaking and listens when the avatar is tapped while it speaks", async () => {

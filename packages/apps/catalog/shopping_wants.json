@@ -7,6 +7,7 @@
     "things to buy",
     "grocery list"
   ],
+  "list": { "takeOff": "removed", "finished": "done" },
   "fields": [
     {
       "key": "name",

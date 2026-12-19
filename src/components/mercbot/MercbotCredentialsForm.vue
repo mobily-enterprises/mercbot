@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { saidByServer } from "./accountApi.js";
-import { keyChoices } from "./appsCatalogue.js";
+import { keyChoices, linksOnly as onlyLinks } from "./appsCatalogue.js";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotSetupGuideDialog from "./MercbotSetupGuideDialog.vue";
 import { pluginsApi } from "./pluginsApi.js";
@@ -13,7 +13,9 @@ import { pluginsApi } from "./pluginsApi.js";
 // in a dialog ("How to set it up"), and one with `test` a Test button: what is typed, tried with the app step by step
 // (an Email account signs in to read and to send, sends a test message and looks for it), nothing saved.
 // A field with `choices` (whose key a key is, D-290) is picked, not typed: the first choice the person may pick is
-// chosen to begin with, and one for the home's owners and admins only isn't offered to anyone else.
+// chosen to begin with, and one for the home's owners and admins only isn't offered to anyone else. A `secret` field is
+// hidden as a password is; a `"kind": "link"` field (a calendar feed's link) is a web address the person sees as typed,
+// and a form of links alone saves with "Save link". The server seals every value whichever the field.
 const props = defineProps({
   plugin: { type: Object, required: true },
   account: { type: Object, required: true },
@@ -67,6 +69,7 @@ const serversNeeded = computed(() => {
 });
 const shownFields = computed(() => props.plugin.credentials.fields.filter((field) => !field.advanced || serversOpen.value || serversNeeded.value));
 const hasAdvanced = computed(() => props.plugin.credentials.fields.some((field) => field.advanced));
+const linksOnly = onlyLinks(props.plugin);
 const filled = computed(() => props.plugin.credentials.fields.every((field) => field.optional || String(values[field.id]).trim()));
 // The app's own page for making credentials, at the address typed: one DNS label only.
 const page = computed(() => {
@@ -141,7 +144,7 @@ async function save() {
         v-model="values[field.id]"
         class="mb-credentials__field"
         :label="field.optional ? `${field.label} (optional)` : field.label"
-        :type="field.secret ? 'password' : 'text'"
+        :type="field.secret ? 'password' : field.kind === 'link' ? 'url' : 'text'"
         :maxlength="field.maxLength || 500"
         :autocomplete="field.secret ? 'new-password' : 'off'"
         spellcheck="false"
@@ -174,7 +177,7 @@ async function save() {
     </div>
     <div class="mb-credentials__actions">
       <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="saveHeld">
-        {{ saving ? "Checking with " + plugin.name + "…" : "Save credentials" }}
+        {{ saving ? "Checking with " + plugin.name + "…" : linksOnly ? "Save link" : "Save credentials" }}
       </MercbotPill>
       <MercbotPill v-if="plugin.credentials.test" v-pending="testing" class="mb-credentials__pill" :disabled="!filled || saving" @click="test">
         {{ testing ? "Testing…" : "Test" }}

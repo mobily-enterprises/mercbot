@@ -21,7 +21,7 @@ import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { canMakePictures } from "./pictureMaker.js";
 import { buildSkillTools } from "./skillTools.js";
 import { buildRoutineTools } from "./routineTools.js";
-import { buildSignInCodeTools, signInLine } from "./signInCodes.js";
+import { buildSignInCodeTools, signInLine, signInsWaiting } from "./signInCodes.js";
 import { buildWebTools } from "./webTools.js";
 import { createTurnAsks } from "./askCards.js";
 import { buildVaultTools } from "./vaultTools.js";
@@ -359,6 +359,8 @@ export function buildTools({
     const line = signInLine(label);
     await post([{ kind: "event", role: "bot", body: { text: line, detail: line } }]);
   }
+  // A login or code typed into a site's page is signed in once a page shows the site accepted it (bug 60).
+  const typedSignIns = signInsWaiting({ signedIn, turns: records.turns, chatId, call });
 
   const { askFirst, asTurnSays, waitsForOk } = turnAsking({ approvals, call, viaBot, routineRun, after, workingRequestId });
 
@@ -504,7 +506,7 @@ export function buildTools({
       screenshots,
       untrusted,
       inTime,
-      signedIn,
+      signIns: typedSignIns,
       browser,
       // A step refused with what a person has to do first: their card under the reply, once (D-281).
       asked: createTurnAsks({ names: (ids) => records.chats.names(ids, call), after }),
@@ -566,7 +568,7 @@ export function buildTools({
       askFirst,
       screenshots,
       untrusted,
-      signedIn
+      signIns: typedSignIns
     })
     : null;
   const signInTools = signIns

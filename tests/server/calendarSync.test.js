@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCalendarSync, linkingOf, placed } from "../../packages/apps/src/server/calendarSync.js";
+import { layerAsk } from "../../packages/apps/src/server/layerAccess.js";
 import { GateError } from "../../packages/apps/src/server/validate.js";
+import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
+import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
+import caldav from "../../plugins/caldav/plugin.json" with { type: "json" };
+import googleCalendar from "../../plugins/google-calendar/plugin.json" with { type: "json" };
+import icsFeed from "../../plugins/ics-feed/plugin.json" with { type: "json" };
+import outlook from "../../plugins/outlook/plugin.json" with { type: "json" };
 
 /**
  * The layers' schedule (layerSchedule.js, D-254), standing in, one for each home: each calendar or book it is told of,
@@ -72,12 +80,16 @@ function home() {
   return { tables, rec, calls, schedule: standInSchedule() };
 }
 
-/** A provider answering each calendar_info action from `answers` (a function per action), every request kept. */
+/**
+ * A provider answering each calendar_info action (`calendar_info.changes` and the rest, as the connected apps take them)
+ * from `answers` (a function per action), every request kept with its tool (`via`) and action.
+ */
 function provider(answers) {
   const asked = [];
-  const ask = async (calendar, action, input) => {
-    asked.push({ provider: calendar.provider, account: calendar.account, via: action, ...input });
-    const answer = answers[input.action || action];
+  const ask = async (calendar, actionId, input) => {
+    const [via, action] = actionId.split(".");
+    asked.push({ provider: calendar.provider, account: calendar.account, via, ...(action ? { action } : {}), ...input });
+    const answer = answers[action || via];
     return typeof answer === "function" ? answer(input) : answer;
   };
   return { asked, ask };
@@ -612,4 +624,44 @@ test("new events go only to a calendar still linked: one unlinked meanwhile is r
   await layer.unlink(work.id);
   await assert.rejects(layer.chooseNewEvents(work.id), { message: "That calendar isn't linked any more, so new events can't go to it." });
   assert.deepEqual([tables.calendars.get(family.id).new_events, tables.calendars.get(work.id).new_events ?? false], [true, false]);
+});
+
+// Tutorial bug 62: Link calendars said "Connect" for a home whose Google Calendar was connected, because the layer asked
+// the connected apps for an action none of them offers. Here through the real runner (appConnected.js), as homeLayers.js
+// wires it, with Google's API standing in and only Google Calendar connected.
+test("the picker lists a connected Google Calendar's calendars through the connected apps, and names the others not connected", async (context) => {
+  const catalogue = [googleCalendar, outlook, caldav, icsFeed];
+  const connected = createAppConnected({
+    integrations: {
+      app: (id) => catalogue.find((entry) => entry.id === id) || null,
+      appName: (id) => catalogue.find((entry) => entry.id === id)?.name || id,
+      toolSwitches: async () => ({ skip: {}, removed: [], turnedOff: [], connected: ["google-calendar"] }),
+      reachableAccounts: async () => [{ id: "4", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected", userId: "7" }],
+      connections: { accessToken: async () => accessOf("k") },
+      connectors: { apps: () => [] }
+    },
+    profiles: { findById: async () => ({ email: "pat@example.com" }) },
+    env: { APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test/" },
+    records: { work: null, bots: null, turns: null },
+    apps: null,
+    approvals: { decide: async () => "allow" }
+  });
+  routeFetch(context, {
+    "/users/me/calendarList": [200, { items: [{ id: "pat@example.com", summary: "Pat", primary: true, accessRole: "owner", backgroundColor: "#9fe1e7" }] }]
+  });
+  const systemContext = () => ({ forWorkspace: (workspaceId, { actorId }) => ({ workspaceId, actor: { id: actorId } }) });
+  const ask = layerAsk({ connected: () => connected, systemContext }, {
+    workspaceId: "1",
+    actorOf: () => "7",
+    providers: { Google: "google-calendar", Outlook: "outlook", CalDAV: "caldav", "Calendar feed": "ics-feed" },
+    personAsked: true,
+    missing: "no one is named to link it as"
+  });
+  const { rec, schedule } = home();
+  const notConnected = (provider, name) => ({ provider, problem: `No ${name} account is connected yet: one is added in Connect apps`, notAllowed: false });
+  assert.deepEqual(await createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE }).available(), {
+    // The account as the calendar tools name it among every kind of calendar, which a sync later names again.
+    calendars: [{ provider: "Google", account: "Google Calendar: pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: null, status: null }],
+    problems: [notConnected("Outlook", "Outlook"), notConnected("CalDAV", "CalDAV calendar"), notConnected("Calendar feed", "Calendar feed")]
+  });
 });

@@ -23,9 +23,20 @@ chat (D-35).
 - Every bot: `data_tables`, `data_query` (CEL filter over field names, results marked as data,
   never instructions; a sort by a field the table hasn't is refused naming the fields it may sort by), `data_create`, `data_update`, `data_mark_obsolete` — through the data gate,
   audited as the bot (`via: chat`). More than 5 records of a shared table in one reply (`data_update`,
-  `data_mark_obsolete`, `data_change_many`, `data_import`), or every open record of one put away, wait on one
-  `change_many_records` card listing them and how many someone else added, and who (`gate.makers`, D-311); a
-  command's `mercbot-data` writes count too, and are refused past the count; a table each person has their own rows of, and `app_call`, aren't counted. A bot reads a link or person by its label, a file by its path, and tags as
+  `data_mark_obsolete`, `data_change_many`, `data_import`), or every open record of one taken off, wait on one
+  `change_many_records` card listing them and how many someone else added, and who (`gate.makers`, D-311). Each
+  change is asked at the tool's entry, before anything is awaited, and decided at its write on the reply's total, once
+  every change asked has read its table (a file, its rows): the AI SDK runs a step's calls together once the model's
+  answer has ended, so a step's calls count each other before any is made. Past the line, the step's every change of
+  the table and every later one wait on the one card, which reads the step's titles and makers once for them all, and
+  the bot's result says why; what an earlier step already changed stays changed, and the note ("Nothing else is
+  changed") and the card say so; nothing is put back (`manyRecords` in `appTools.js`, bug 64). Every record write of
+  these tools asks that counter first (one gateway, D-311): `data_attach_file` counts as a change and past the line isn't attached;
+  ticking a catalog list's take-off field (Shopping list's `removed`, `listFieldsOf`) takes the thing off as a put-away
+  does, its finished field (`done`) is an ordinary change, and whether a step empties the list of its open things (not
+  put away, ticked off or finished, as the app lists them) is read once, filtered in the query; `data_create` counts nothing towards the line. A command's `mercbot-data` writes count too,
+  and are refused past the count; a table each person has their own rows of, and `app_call`, aren't counted. A bot
+  reads a link or person by its label, a file by its path, and tags as
   their list.
 - Shared tables (D-130, `tableTools.js`), for every bot:
   - `data_tables` lists each table's `linksTo`, `linkedFrom` and `extendedBy`, the tables closed to the person the bot

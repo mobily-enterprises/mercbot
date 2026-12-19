@@ -8,8 +8,9 @@ import { cleanValueOf } from "./validate.js";
 // and what the home changes stays here. Each book's entry is a contact of its own, never merged with another (the
 // owner, 4 Dec: "show them as two different contacts"): someone in Google and in Outlook is two contacts, each with its
 // one source, and one the home added by hand stays its own. A contact follows its book, and one the book no longer has
-// is put away. Each provider answers in the same shapes (accountTools.js `contacts_info`), so nothing here knows Google
-// from Outlook but its name. A page's contacts are read and written together: a few calls a page, never a call a contact.
+// is put away. Each provider answers in the same shapes (accountTools.js `contacts_info`), asked by the action ids its
+// app offers apps (`contacts_info.books`, `contacts_info.changes`), so nothing here knows Google from Outlook but its name.
+// A page's contacts are read and written together: a few calls a page, never a call a contact.
 
 /** An address book's provider, by the `provider` its record keeps, as the connected app it is. */
 export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outlook: "outlook", CardDAV: "carddav" });
@@ -233,7 +234,7 @@ export function createContactsSync({
     let count = !cursor && !page ? 0 : Number(book.contacts_in || 0);
     const total = () => count;
     if (!cursor && !page) await markUnseen(book);
-    const changes = () => ask(book, "contacts_info", { action: "changes", bookId: book.external_id, syncToken: cursor, pageToken: page, pageSize });
+    const changes = () => ask(book, "contacts_info.changes", { bookId: book.external_id, syncToken: cursor, pageToken: page, pageSize });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
       if (answer?.expired) {
@@ -320,7 +321,7 @@ export function createContactsSync({
     const books = [];
     const problems = [];
     for (const provider of LINKED_BOOKS) {
-      const answer = await ask({ provider, account: "" }, "contacts_info", { action: "books" });
+      const answer = await ask({ provider, account: "" }, "contacts_info.books", {});
       if (!answer || answer.error) {
         // Every kind is offered, one the app may not use yet named as such (D-259, amended 2026-12-06).
         problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });

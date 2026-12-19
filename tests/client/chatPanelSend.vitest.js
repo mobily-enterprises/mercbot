@@ -8,7 +8,8 @@ import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Sending from the chat panel's composer: a message waits for its files to be up, then goes as its words (mentions as
 // markers), its quotes, each file's name, size, type, path and words, and the message it replies to, and the box is
-// empty after. What another app shares into Mercbot (D-133) goes into the box. The panel's parts with screens of their
+// empty after. A reply's message reads its mentions as names, in the box and in what's sent. What another app shares
+// into Mercbot (D-133) goes into the box. The panel's parts with screens of their
 // own are stand-ins; a file attached here goes up through useComposerFiles, whose addFileList notes what it was given.
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
 const attached = vi.hoisted(() => []);
@@ -92,6 +93,22 @@ describe("a message sent", () => {
   it("leaves the message box empty: no words, mentions, files, quotes or reply", async () => {
     const { drafts, setup } = await sendAll();
     expect([drafts, setup.tokens, setup.attachments, setup.quotes, setup.replyTarget]).toEqual([[""], [], [], [], null]);
+  });
+});
+
+describe("a reply to a message that mentions people and bots", () => {
+  it("shows and sends the message it replies to with its mentions as names, never their markers", async () => {
+    const sent = [];
+    const { html, drawn } = await renderedWithPresses(MercbotChatPanel, panelProps("Walnut", sent, []), { drive: (panel) => {
+      panel.startReply({ id: "41", body: {
+        text: "<@person:2> and <@bot:7>, oak or <@person:3>'s walnut?",
+        mentions: [{ id: "7", name: "Chef" }],
+        mentionedPeople: [{ id: "2", name: "Ben Rossi" }]
+      } });
+    } });
+    pressOf(drawn, "MercbotIconButton", "Send message")();
+    expect([html.match(/<span class="mb-composer__reply-text">([^<]*)<\/span>/u)?.[1], sent[0].replyTo])
+      .toEqual(["@Ben Rossi and @Chef, oak or @someone's walnut?", { id: "41", text: "@Ben Rossi and @Chef, oak or @someone's walnut?" }]);
   });
 });
 

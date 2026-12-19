@@ -74,6 +74,14 @@ export function catalogProblems(entries) {
       if (!fieldKeys.has(key)) problems.push(`${at}: its layer keeps field "${key}", which it lacks.`);
     }
     if ((entry.managed || []).length && entry.layer === undefined) problems.push(`${at}: it names fields a layer keeps, but no layer.`);
+    // A list's fields (D-311): the yes/no field ticking which takes a thing off it, and the one that marks it finished.
+    for (const [role, key] of Object.entries(entry.list || {})) {
+      if (!["takeOff", "finished"].includes(role)) {
+        problems.push(`${at}: its list names "${role}", which is neither takeOff nor finished.`);
+      } else if (!(entry.fields || []).some((field) => field.key === key && field.type === "yesno")) {
+        problems.push(`${at}: its list's ${role} is "${key}", which isn't one of its yes/no fields.`);
+      }
+    }
     for (const row of entry.seed || []) {
       for (const name of Object.keys(row).filter((name) => !fieldKeys.has(name))) problems.push(`${at}: a seed row names field "${name}", which it lacks.`);
     }
@@ -128,6 +136,16 @@ export const LAYER_LINKS = Object.freeze({
 export function layerTableOf(tableKey) {
   const entry = CATALOG.get(String(tableKey));
   return entry?.layer ? { layer: entry.layer, managed: entry.managed || [] } : null;
+}
+
+/**
+ * A shared list's own fields, by the home table's key (D-311, bug 64): `takeOff`, the yes/no field ticking which takes a
+ * thing off the list (Shopping's "removed"), and `finished`, the one marking it done or bought: a bot ticking it takes
+ * nothing off, though the list no longer shows a thing finished. Null for a table the catalog declares no list fields of.
+ * @param {string} tableKey
+ */
+export function listOf(tableKey) {
+  return CATALOG.get(String(tableKey))?.list ?? null;
 }
 
 /**

@@ -10929,6 +10929,8 @@ Outlook are, named as not allowed until an owner or admin allows it.*
   (it must be a calendar; its X-WR-CALNAME labels the account). The Connect app `ics-feed` lists only the calendar
   reads, with a setup guide (a published calendar; Google's secret iCal address and Outlook's published ICS link as
   read-only copies, their own connections recommended to change them; iCloud's public calendar).
+  *Amended 19 Dec: the link is typed into a visible web-address field (`kind: "link"`, not `secret`), and a form whose
+  fields are all links says **Save link** and **Change link**; the server still seals it with the other credentials.*
 - **Provider** (`icsApps.js`, in `CALENDARS`): the feed read whole, its events (each UID's master and exceptions,
   CalDAV's reading shared: `eventsOfParts`) within the span, at most 200, one series to the layer so a gone event is
   cancelled; its hash the sync token; writes refused. `SERIES_MOST` is 200 so a feed's links are read whole.
@@ -13487,6 +13489,59 @@ Decided:
   what it changes is the app's behaviour, under its own rules. A shared table's records are everyone's, so this card
   always asks: no rule, and not Auto-review off, lets the change through (the owner, 19 Dec). Ticking off the last
   things the person added themselves empties a list without asking: only others' things ask.
+- **Counted before writing, never put back (bug 64, 2026-12-19).** Of 8 put-aways a bot sent in one step, the first 5
+  went through and only the last 3 reached the card, which named one of the two people whose things they were: each
+  call was decided as it ran, before the step's later calls had counted. Now each change is asked at the tool's
+  entry, before anything is awaited, and decided at its write on the reply's total for the table, once every change
+  asked so far has read its table (and a file its rows), whichever is read first. A step's calls are known together:
+  the AI SDK (`ai` `executeToolsFromStream`) runs a step's tool calls once the model's answer has ended, all at once,
+  so every call of a step has asked before any decides, and Mercbot changes nothing in the agent loop for it. Past 5
+  records, or emptying a list holding others' things, every change of the table in the step waits on the table's one
+  card, which lists the step's changes together (their titles, makers and the list read once for them all) and which
+  every later change of the table in the reply joins; nothing on it is made, so its yes makes every listed change and
+  its no changes nothing. A card lists one file, or single changes: a step's file past the line beside another file or
+  single changes isn't made either, and the bot is told to ask again for it once the person has answered. The card
+  names everyone whose records are on it and says when the list would be left empty, and the bot is told why
+  ("Nothing is changed: more than 5 records of Shopping list in one reply"). What an earlier step of the reply already
+  changed (single changes within the count, a file's, a command's) stays changed, and both say so: "Nothing else is
+  changed: …; the 5 changed earlier in this reply stay changed", and on the card "5 others of Shopping list were
+  changed a moment ago and stay changed." A command past the line, or after the
+  table's card, is refused, naming what stays changed; a file after the table's card waits for the person's answer to
+  it, and the bot asks again. Nothing is ever put back (the owner, 19 Dec): for that moment the changes are real, so
+  others would see things vanish and come back, the table's rules, scripts and notifications would run and History
+  record both, a put-back could undo someone's change made in between, and putting away an import's new records would
+  remove new data. Undoing a reply's changes is for later.
+- **A list's take-off field (bug 64, the owner's answer, 2026-12-19).** Shopping takes a thing off its list by ticking
+  `removed`, not by putting the record away, and in bug 64 the bot cleared the list so: the emptying rule saw only
+  put-aways, so it missed the very case it was written for, and the card said "change 8 records". A catalog list
+  table now names its own yes/no fields (`"list": { "takeOff": …, "finished": … }`, `tableCatalog.js` `listOf`,
+  checked as the catalog loads): Shopping list's take-off is `removed` and its finished `done`; List items' finished is
+  `done`, and it has no take-off (its items are put away). A bot's change ticking the take-off field (`data_update`, a
+  file's row, a command's row) takes the thing off, exactly as a put-away does: a step that would leave the list empty
+  of others' things changes none of them and asks on one card, "take 8 things off Shopping list, 5 added by … and 2
+  by …: …, leaving it empty". A list's open things are those not put away whose take-off and finished fields aren't
+  ticked (never ticked either way counts as on the list), as the app's own list shows them (Shopping's is
+  `done != true && removed != true`): a thing bought is off it, so things bought earlier never hide that a step empties
+  it. It is filtered in the query and read once for each set of take-offs, so once a step, and only others' things
+  among those open count: ticking again a thing already off the list empties nobody's list. A file whose every row
+  takes its thing off says "take N things off" too. Unticking the take-off field takes nothing off. The finished field
+  is left as any change, under the more-than-5 rule only: "done" means bought or finished, and a bot ticking things off
+  as bought in the shop is normal and mustn't ask each time (the owner). A table the catalog declares no list fields
+  of is as before.
+- **One gateway for a bot's record writes (2026-12-19).** Every tool of a bot that writes a home's records asks the
+  reply's counter (`manyRecords`) before writing, and the counter decides how it counts: `data_update`,
+  `data_mark_obsolete` and `data_attach_file` (a file put on a record changes it) one record each; `data_change_many`
+  and `data_import` their rows; a command's `mercbot-data change` and `import` their rows (refused past the line). A
+  record added one at a time (`data_create`) is asked too but counts nothing towards the line: it changes nobody's
+  records, and bots add records freely (D-35, D-183); a file's added rows still count, as a file can hold thousands
+  unseen. A file attached past the line, or once the table's card is asked, isn't attached, since a card can't attach
+  one: the bot is told so and attaches it in a later reply. No bot tool restores a record. Outside the count, as before:
+  the card's own yes (the person's OK), an app's functions (`app_call`, D-164) and the AI work its scripts queue
+  (D-136), and the Builder moving an app's records by hand on an owner's yes (`app_data_upgrade`, a template's upgrades
+  and sample records, D-169). The other tools that change something write no record of a home's tables. A guard test
+  drives each record-writing tool against a gate that fails a write the counter didn't decide (a record added: wasn't
+  asked about first), and lists every changing tool (`APP_ACTIONS`) as one or the other, so a new one fails until it
+  is counted or named.
 
 Proved by `tests/server/commandToolAnswers.test.js` and `tests/server/approvalsRules.test.js` (commands),
 `tests/server/calendarInviteAsks.test.js` and `tests/server/botRequests.test.js` (calendars and mailboxes) and

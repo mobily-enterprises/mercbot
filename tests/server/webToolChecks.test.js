@@ -3,6 +3,7 @@ import test from "node:test";
 import { refuseWork } from "../../packages/account/src/server/meter.js";
 import { buildWebTools } from "../../packages/bots/src/server/webTools.js";
 import { createTurnAsks } from "../../packages/bots/src/server/askCards.js";
+import { signInsWaiting } from "../../packages/bots/src/server/signInCodes.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
@@ -22,8 +23,10 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
   const signIns = [];
   const decided = [];
   const browser = { tabs: null, finished: false };
+  // No card typed a login before this turn; one typed in it is said once a page shows the site took it (bug 60).
+  const turns = { messages: async () => [], latestMessage: async () => null };
   const built = buildWebTools({
-    turns: { messages: async () => [] },
+    turns,
     account: { openLogins },
     call: {},
     approvals: { decide: async (description) => (decided.push(description), decide) },
@@ -31,7 +34,7 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
     computerId: "14",
     chatId: "14",
     userId: "12",
-    signedIn: async (signIn) => signIns.push(signIn),
+    signIns: signInsWaiting({ signedIn: async (signIn) => signIns.push(signIn), turns, chatId: "14", call: {} }),
     workingRequestId,
     after,
     screenshots,
@@ -149,11 +152,14 @@ test("a final step that worked marks the reply's web work finished; one that did
   assert.deepEqual([await outcome(true, true), await outcome(false, true), await outcome(true, false)], [true, false, false]);
 });
 
-test("a saved login says the chat's computer signed in to the site only once its password was typed", async () => {
+test("a saved login says the chat's computer signed in to the site only once its password was typed and the site took it", async () => {
   const login = { id: "3", label: "example.com", website: "example.com", username: "pat", password: "s3cret!" };
+  const accepted = { success: true, message: "", url: "https://example.com/home", title: "Home", login: { password: false, code: false, refused: false } };
   const signInsFor = async (filled) => {
-    const run = tools({ openLogins: async () => [login], computer: { fill: async () => ({ filled, screenshot: "1.jpg" }) } });
+    const computer = { fill: async () => ({ filled, url: "https://example.com/login", screenshot: "1.jpg" }), act: async () => accepted };
+    const run = tools({ openLogins: async () => [login], computer });
     await run.signInWithSavedLogin.execute({ site: "example.com" });
+    await run.useWebPage.execute({ instruction: "Click Sign in", final: false });
     return run.signIns;
   };
   assert.deepEqual(await signInsFor(["username", "password"]), [{ label: "example.com", kind: "site" }]);

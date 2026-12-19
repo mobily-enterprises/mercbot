@@ -46,15 +46,16 @@ function providers() {
     appBot: async () => null,
     async run(_call, request, mode, outcome) {
       const { app, action, input, account } = request;
-      if (action === "calendar_info") {
-        asked.push({ app, account, ...input });
-        if (input.action === "calendars") {
+      if (action.startsWith("calendar_info.")) {
+        const sub = action.slice("calendar_info.".length);
+        asked.push({ app, account, action: sub, ...input });
+        if (sub === "calendars") {
           return app === "outlook"
             ? { accounts: [{ account: "pat@work.example", calendars: [{ id: "cal-1", name: "Work", primary: true, access: "writer", colour: "#e74856" }] }] }
             : { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner", colour: "#9fe1e7" }] }] };
         }
-        if (input.action === "watch") return { channelId: app === "outlook" ? "sub-1" : input.channelId, resourceId: "res-1", ends: FAR };
-        if (input.action === "changes") return { expired: false, events: stand.events[app], nextPageToken: "", syncToken: stand.syncToken };
+        if (sub === "watch") return { channelId: app === "outlook" ? "sub-1" : input.channelId, resourceId: "res-1", ends: FAR };
+        if (sub === "changes") return { expired: false, events: stand.events[app], nextPageToken: "", syncToken: stand.syncToken };
         return { stopped: true };
       }
       calls.push({ app, action, input, account, mode });

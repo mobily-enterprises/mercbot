@@ -163,8 +163,118 @@ async function newestCode(mailboxes, matches, wait) {
 const unreadLine = (unread) =>
   `Couldn't read ${unread.map(({ account, why }) => `${account} (${why})`).join("; ")}, so the code wasn't looked for there.`;
 
-/** The chat's line for a code typed in: where it came from and where it went, never the code. */
-const typedIn = (detail) => eventMessage("Typed in the sign-in code from your email", detail);
+const CODE_TYPED = "Typed in the sign-in code from your email";
+/**
+ * The chat's line for a code typed in: where it came from and where it went, never the code. `signIn` (the site and the
+ * page it went into) lets a later turn say the computer signed in once the site accepts it (signInsWaiting).
+ */
+const typedIn = (detail, signIn) => {
+  const line = eventMessage(CODE_TYPED, detail);
+  return { ...line, body: { ...line.body, signIn } };
+};
+
+// How long a login or code typed from a card before the turn (a secure form, a code they said yes to) waits for a page
+// showing the site accepted it.
+const CARRIED_MS = 60 * 60 * 1000;
+
+/**
+ * Whether a page a step showed says the site accepted a login or code typed into it (bug 60): "accepted" on the site it
+ * went to with no password field and no sign-in error, and, for a code, moved on from the page it was typed into with
+ * no code field; "asked" when that page still asks for the password (or the code) or says it's wrong; null when it
+ * can't tell yet (another site, a page asking for a code after a password, a page whose sign-in couldn't be read).
+ * @param {{ base: string, url: string, code: boolean }} waiting
+ * @param {{ url?: string, login?: { password: boolean, code: boolean, refused: boolean } | null }} page
+ */
+function signInOutcome(waiting, page) {
+  const login = page?.login;
+  if (!login || siteOf(page.url) !== waiting.base) return null;
+  if (login.password || login.refused || (waiting.code && login.code)) return "asked";
+  if (login.code || (waiting.code && page.url === waiting.url)) return null;
+  return "accepted";
+}
+
+/**
+ * A login or code typed into a site's page waits there until a page the bot is shown says the site accepted it (bug
+ * 60): D14's line is said then, by `signedIn`, never at the typing. One typed in this turn (`typed`), or before it from
+ * a card the person answered (a secure form, a code they said yes to: the chat's newest of each in the last hour, with
+ * no line since saying the computer signed in to its site), read once, when a page first could say so.
+ * @param {object} shared
+ * @param {(signIn: { label: string, kind: string }) => Promise<void>} shared.signedIn D14's line and the computer's note
+ * @param {import("./types.js").TurnRepository} shared.turns records.turns
+ * @param {string} shared.chatId
+ * @param {import("./types.js").CallOptions} shared.call
+ */
+export function signInsWaiting({ signedIn, turns, chatId, call }) {
+  /** By the domain the site is registered as: { label, base, url, code, line }. */
+  const waiting = new Map();
+  let carried = null;
+
+  /** The domain a typed login waits on: the page's it went into, else its site's. */
+  const baseOf = ({ site, url }) => siteOf(/^https?:\/\//iu.test(url) ? url : `https://${site}`) || baseDomain(domainOf(site));
+
+  /**
+   * A typed login waiting, unless it's for a site registered as nothing. `line`, the chat's line for a code typed in this
+   * turn, posted after the reply, carries it on to a later turn until it's said.
+   */
+  function wait({ site, url, code, line = null }) {
+    const base = baseOf({ site, url });
+    if (base) waiting.set(base, { label: site, base, url: String(url || ""), code: Boolean(code), line });
+  }
+
+  /** The chat's newest login or code typed from a card, still waiting, read once a turn. */
+  async function carriedOver() {
+    const createdSince = new Date(Date.now() - CARRIED_MS).toISOString();
+    const [form, code] = await Promise.all([
+      turns.latestMessage(chatId, { kind: "secure_form", bodyStatus: "submitted", createdSince }, call),
+      turns.latestMessage(chatId, { kind: "event", textHas: CODE_TYPED, createdSince }, call)
+    ]);
+    const typedFrom = [
+      form?.body.filled?.some((field) => field === "password" || field === "code")
+        ? { id: form.id, site: form.body.site, url: form.body.typedAt || form.body.url || "", code: !form.body.filled.includes("password") }
+        : null,
+      code?.body.signIn ? { id: code.id, site: code.body.signIn.site, url: code.body.signIn.url, code: true } : null
+    ].filter(Boolean);
+    const said = await Promise.all(typedFrom.map((one) =>
+      turns.latestMessage(chatId, { kind: "event", textHas: signInLine(one.site), afterId: one.id }, call)));
+    // One typed in this turn, on the same site, is the one that waits.
+    typedFrom.forEach((one, index) => {
+      if (!said[index] && !waiting.has(baseOf(one))) wait(one);
+    });
+  }
+
+  return {
+    /** A login (or a code: `code`) typed into `url` for `site` in this turn, with its code's `line` if any. */
+    typed: wait,
+    /**
+     * A page a step showed (its result's page): a waiting sign-in it shows accepted is said, once; one it shows refused
+     * after the bot pressed on (`pressed`) gives the bot words to pass on, `signIn`, and stays waiting for another try.
+     * @param {object} page
+     * @param {{ pressed?: boolean }} [step]
+     * @returns {Promise<{ signIn?: string }>}
+     */
+    async seen(page, { pressed = false } = {}) {
+      if (!page?.login) return {};
+      carried ??= carriedOver().catch((error) => console.warn(`A sign-in typed before this turn couldn't be read: ${error?.message}`));
+      await carried;
+      for (const one of waiting.values()) {
+        const outcome = signInOutcome(one, page);
+        if (outcome === "accepted") {
+          waiting.delete(one.base);
+          // Said in this turn, so its code's line, posted after the reply, leaves a later turn nothing to wait for.
+          if (one.line) delete one.line.body.signIn;
+          await signedIn({ label: one.label, kind: "site" });
+        }
+        if (outcome === "asked" && pressed) {
+          return {
+            signIn: `The site didn't accept that sign-in: its page still asks for the ${one.code ? "code" : "login"}. ` +
+              "Tell the person and ask them for the right one; never look for another way past the sign-in."
+          };
+        }
+      }
+      return {};
+    }
+  };
+}
 
 /** Cards the person answers before the bot goes on, which a sign-in can be waiting for. */
 const WAITING = new Set(["handover", "secure_form", "choice", "connect"]);
@@ -181,7 +291,7 @@ const FILL_SIGN_IN_CODE_INPUT = z.object({ site: z.string().min(3).max(200).desc
  * a turn the person asked for, in any chat (botTools.js, D-77, D14), never for another bot, a routine or an Apps task.
  * Reads only the mailboxes the asker connected (D6: never another's in the home), with read_email's switch, so a mail
  * action switched off in Connect apps stays off; and only what the asker wrote counts as asking. What the computer signs
- * in to is the chat's, said in one line (`signedIn`).
+ * in to is the chat's, said in one line once the site accepts it (`signIns`).
  * @param {object} shared
  * @param {import("./types.js").AppFor} shared.appFor
  * @param {import("@local/computer/server/types").Computer} shared.computer
@@ -197,7 +307,7 @@ const FILL_SIGN_IN_CODE_INPUT = z.object({ site: z.string().min(3).max(200).desc
  *   Posts an approval card under the reply.
  * @param {{ name: string, caption: string }[]} shared.screenshots
  * @param {(text: string) => string} shared.untrusted
- * @param {(signIn: { label: string, kind: string }) => Promise<void>} shared.signedIn D14's line and the computer's note
+ * @param {ReturnType<typeof signInsWaiting>} shared.signIns the turn's typed sign-ins, said once a page shows them accepted
  */
 export function buildSignInCodeTools({
   appFor,
@@ -205,7 +315,7 @@ export function buildSignInCodeTools({
   computerId,
   chatId,
   userId,
-  signedIn,
+  signIns,
   turns,
   call,
   inTime,
@@ -330,10 +440,12 @@ export function buildSignInCodeTools({
     // The event line says where the code came from and went, never the code itself: the bot never sees security codes.
     const { result: _none, ...line } = typedIn(
       `Typed in the sign-in code ${pageSite} emailed to ${found.account}, without showing it, into ${result.url}, ` +
-        `where the sign-in you asked for led from ${page.startedFrom}.`
+        `where the sign-in you asked for led from ${page.startedFrom}.`,
+      { site: pageSite, url: result.url }
     );
     before.push(line);
-    await signedIn({ label: pageSite, kind: "site" });
+    // Signed in only once a page shows the site took it (bug 60).
+    signIns.typed({ site: pageSite, url: result.url, code: true, line });
     return {
       status: "filled",
       from: found.account,
@@ -408,9 +520,10 @@ export const SIGN_IN_CODE_ACTIONS = {
         return couldnt(`${error.message} It was for ${url}.`);
       }
       if (!result.filled.includes("code")) return couldnt(`The page ${url} has no field for a code right now. Open the page that asks for the code, then ask again.`);
+      // The chat is told the computer signed in once a page in the bot's next turn shows the site took it (bug 60).
       return typedIn(
-        `Typed in the sign-in code ${from} emailed to ${found.account}, without showing it, into ${url}, as they said yes. ` +
-          signInLine(site)
+        `Typed in the sign-in code ${from} emailed to ${found.account}, without showing it, into ${url}, as they said yes.`,
+        { site, url: result.url || url }
       );
     }
   }

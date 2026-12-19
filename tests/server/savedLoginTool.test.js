@@ -81,3 +81,70 @@ test("a saved login the Vault can't open now is refused in words the bot passes 
   });
   assert.deepEqual(typed, []);
 });
+
+// Bug 60: filling in a login only types it; the chat is told its computer is signed in (D14) once a page the bot is
+// shown afterwards says the site accepted it, never at the fill.
+const LINE = "Signed in to login.example.com on this chat's computer. Everyone who can open this chat can use it.";
+
+/**
+ * A turn whose vault has example.com's login, whose computer's next step answers `pages` in turn, and whose posted
+ * messages are kept in `posted`.
+ * @param {object[]} pages what each use_web_page step answers, the page after it
+ */
+function turnSigningIn(pages, { records } = {}) {
+  const posted = [];
+  const computer = {
+    fill: async () => ({ filled: ["username", "password"], url: "https://login.example.com/", screenshot: null }),
+    act: async () => pages.shift(),
+    browse: async () => pages.shift(),
+    screenshot: async () => null,
+    status: async () => null
+  };
+  const login = { id: "3", label: "example.com", website: "example.com", username: "pat", password: "s3cret!" };
+  const account = { openLogins: async () => [login], vaultBlanker: vaultHolding([]), saveLogin: async () => null };
+  const post = async (messages) => {
+    posted.push(...messages);
+  };
+  return { run: buildTools(turnDoubles({ computer, account, seat: SEAT, post, ...(records ? { records } : {}) })), posted };
+}
+
+const press = { instruction: "Click the Sign in button", final: false };
+const lines = (posted) => posted.filter((message) => message.kind === "event").map((message) => message.body.text);
+
+test("filling in a saved login posts no line saying the computer is signed in", async () => {
+  const { run, posted } = turnSigningIn([]);
+  assert.equal((await run.tools.signInWithSavedLogin.execute({ site: "login.example.com" })).status, "filled");
+  assert.deepEqual(lines(posted), []);
+});
+
+test("the page after pressing sign in, with no password field, posts the signed-in line once", async () => {
+  const home = { success: true, url: "https://www.example.com/home", title: "Home", login: { password: false, code: false, refused: false } };
+  const { run, posted } = turnSigningIn([home, { ...home }]);
+  await run.tools.signInWithSavedLogin.execute({ site: "login.example.com" });
+  await run.tools.useWebPage.execute(press);
+  await run.tools.useWebPage.execute({ instruction: "Click Orders", final: false });
+  assert.deepEqual(lines(posted), [LINE]);
+});
+
+test("a page still asking for the password posts nothing, and the bot is told the site didn't accept the sign-in", async () => {
+  const again = { success: true, url: "https://login.example.com/", title: "Sign in", login: { password: true, code: false, refused: true } };
+  const { run, posted } = turnSigningIn([again]);
+  await run.tools.signInWithSavedLogin.execute({ site: "login.example.com" });
+  const answer = await run.tools.useWebPage.execute(press);
+  assert.deepEqual(lines(posted), []);
+  assert.equal(answer.signIn,
+    "The site didn't accept that sign-in: its page still asks for the login. Tell the person and ask them for the right one; " +
+      "never look for another way past the sign-in.");
+});
+
+test("a login typed from the secure form before this turn is said signed in once a page shows the site accepted it", async () => {
+  const form = { id: "40", kind: "secure_form", body: { site: "shop.example", form: "login", status: "submitted", filled: ["username", "password"], typedAt: "https://shop.example/login" } };
+  // The chat's newest submitted secure form is this one, and no line says the computer signed in to its site since.
+  const neutral = turnDoubles({ seat: SEAT }).records;
+  const latestMessage = async (chatId, filters) => (chatId === "14" && filters.kind === "secure_form" && filters.bodyStatus === "submitted" ? form : null);
+  const records = { ...neutral, turns: { ...neutral.turns, latestMessage } };
+  const page = { url: "https://shop.example/account", title: "Your account", text: "Welcome back", status: 200, login: { password: false, code: false, refused: false } };
+  const { run, posted } = turnSigningIn([page], { records });
+  await run.tools.openWebPage.execute({ url: "https://shop.example/account" });
+  assert.deepEqual(lines(posted), ["Signed in to shop.example on this chat's computer. Everyone who can open this chat can use it."]);
+});

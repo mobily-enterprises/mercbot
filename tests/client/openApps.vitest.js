@@ -89,8 +89,21 @@ describe("open apps the home no longer has (D-202)", () => {
   // leaves the bar once the home's apps are read, from its screen and from beside the chats too.
   it("leave the bar, and their screen and their place beside the chats", () => {
     const state = besideChats(shown(openAll(["crm", "todos", "trips"]), "todos", 9), "crm");
-    expect(knownOnly(state, ["trips"])).toEqual({ apps: [state.apps[2]], active: "", beside: "" });
-    expect(knownOnly(state, ["crm", "todos", "trips", "other"])).toEqual(state);
+    expect(knownOnly(state, [app("trips")])).toEqual({ apps: [state.apps[2]], active: "", beside: "" });
+    expect(knownOnly(state, ["crm", "todos", "trips", "other"].map(app))).toEqual(state);
+  });
+});
+
+describe("open apps changed since they were opened (bug 61)", () => {
+  // The bar keeps each open app's look from when it was opened; once the home's apps are read, each takes the app's
+  // name, icon, colour and picture as the server has them, a picture taken away included.
+  it("show the name, icon, colour and picture the home's apps were read with", () => {
+    const state = opened(openAll(["crm", "todos"]), { ...app("crm"), picture: "apps/crm/tile.png" }, 3, "/apps/crm/deal/7");
+    const read = [{ slug: "crm", name: "Clients", icon: "handshake", color: "green", picture: null }, app("todos")];
+    expect(knownOnly(state, read).apps.map(({ slug, name, icon, color, picture }) => ({ slug, name, icon, color, picture }))).toEqual([
+      { slug: "crm", name: "Clients", icon: "handshake", color: "green", picture: "" },
+      { slug: "todos", name: "TODOS", icon: "star", color: "blue", picture: "" }
+    ]);
   });
 });
 

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createContactsSync } from "../../packages/apps/src/server/contactsSync.js";
+import { layerAsk } from "../../packages/apps/src/server/layerAccess.js";
 import { GateError, cleanValueOf } from "../../packages/apps/src/server/validate.js";
+import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
+import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
+import carddav from "../../plugins/carddav/plugin.json" with { type: "json" };
+import googleContacts from "../../plugins/google-contacts/plugin.json" with { type: "json" };
+import outlook from "../../plugins/outlook/plugin.json" with { type: "json" };
 
 /**
  * The layers' schedule (layerSchedule.js, D-254), standing in, one for each test: each calendar or book it is told of,
@@ -64,12 +71,16 @@ function home() {
   return { tables, rec, calls, live };
 }
 
-/** A provider answering each contacts_info action from `answers` (a function per action), every request kept. */
+/**
+ * A provider answering each contacts_info action (`contacts_info.books`, `contacts_info.changes`, as the connected apps
+ * take them) from `answers` (a function per action), every request kept with its tool (`via`) and action.
+ */
 function provider(answers) {
   const asked = [];
-  const ask = async (book, action, input) => {
-    asked.push({ provider: book.provider, account: book.account, via: action, ...input });
-    const answer = answers[input.action];
+  const ask = async (book, actionId, input) => {
+    const [via, action] = actionId.split(".");
+    asked.push({ provider: book.provider, account: book.account, via, ...(action ? { action } : {}), ...input });
+    const answer = answers[action || via];
     return typeof answer === "function" ? answer(input) : answer;
   };
   return { asked, ask };
@@ -191,7 +202,7 @@ test("the picker lists each account's books with how a linked one's reading stan
     // Every kind of address book is offered: one the app may not use yet is named as such.
     CardDAV: { error: "this app may not use carddav", code: "apps_connected_not_allowed" }
   };
-  const sync = createContactsSync({ schedule: layerSchedule(), rec, ask: (book, action, input) => (input.action === "books" ? answers[book.provider] : ask(book, action, input)), budget: { pages: 1, pageSize: 50 }, now: NOW });
+  const sync = createContactsSync({ schedule: layerSchedule(), rec, ask: (book, action, input) => (action === "contacts_info.books" ? answers[book.provider] : ask(book, action, input)), budget: { pages: 1, pageSize: 50 }, now: NOW });
   const { book } = await sync.link({ ...GOOGLE, externalId: "contactGroups/work", name: "Work" });
   assert.deepEqual(await sync.available(), {
     books: [
@@ -471,4 +482,43 @@ test("new contacts go only to a book still linked: one unlinked meanwhile is ref
   const { book } = await sync.link(GOOGLE);
   await sync.unlink(book.id);
   await assert.rejects(sync.chooseNewContacts(book.id), { message: "That address book isn't linked any more, so new contacts can't go to it." });
+});
+
+// The same fault as Link calendars' (tutorial bug 62): the layer asked the connected apps for an action none of them
+// offers, so a connected Google Contacts' address books were never listed. Here through the real runner
+// (appConnected.js), as homeLayers.js wires it, with Google's API standing in and only Google Contacts connected.
+test("the picker lists a connected Google Contacts' address books through the connected apps, and names the others not connected", async (context) => {
+  const catalogue = [googleContacts, outlook, carddav];
+  const connected = createAppConnected({
+    integrations: {
+      app: (id) => catalogue.find((entry) => entry.id === id) || null,
+      appName: (id) => catalogue.find((entry) => entry.id === id)?.name || id,
+      toolSwitches: async () => ({ skip: {}, removed: [], turnedOff: [], connected: ["google-contacts"] }),
+      reachableAccounts: async () => [{ id: "4", pluginId: "google-contacts", name: "", label: "pat@example.com", status: "connected", userId: "7" }],
+      connections: { accessToken: async () => accessOf("k") },
+      connectors: { apps: () => [] }
+    },
+    profiles: { findById: async () => ({ email: "pat@example.com" }) },
+    env: { APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test/" },
+    records: { work: null, bots: null, turns: null },
+    apps: null,
+    approvals: { decide: async () => "allow" }
+  });
+  routeFetch(context, {
+    "/contactGroups": [200, { contactGroups: [{ resourceName: "contactGroups/myContacts", formattedName: "My Contacts", memberCount: 3, groupType: "SYSTEM_CONTACT_GROUP" }] }]
+  });
+  const systemContext = () => ({ forWorkspace: (workspaceId, { actorId }) => ({ workspaceId, actor: { id: actorId } }) });
+  const ask = layerAsk({ connected: () => connected, systemContext }, {
+    workspaceId: "1",
+    actorOf: () => "7",
+    providers: { Google: "google-contacts", Outlook: "outlook", CardDAV: "carddav" },
+    personAsked: true,
+    missing: "no one is named to link it as"
+  });
+  const { rec } = home();
+  const notConnected = (provider, name) => ({ provider, problem: `No ${name} account is connected yet: one is added in Connect apps`, notAllowed: false });
+  assert.deepEqual(await createContactsSync({ schedule: layerSchedule(), rec, ask, now: NOW }).available(), {
+    books: [{ provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 3, primary: true, linked: null, status: null }],
+    problems: [notConnected("Outlook", "Outlook"), notConnected("CardDAV", "CardDAV contacts")]
+  });
 });

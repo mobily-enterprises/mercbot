@@ -21,10 +21,11 @@ function googleCalendar() {
     appBot: async () => null,
     async run(_call, request, _mode, outcome) {
       const { app, action, input } = request;
-      if (action === "calendar_info") {
-        if (input.action === "calendars") return { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner", colour: "#9fe1e7" }] }] };
-        if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
-        if (input.action === "changes") return { expired: false, events: [], nextPageToken: "", syncToken: "t1" };
+      if (action.startsWith("calendar_info.")) {
+        const sub = action.slice("calendar_info.".length);
+        if (sub === "calendars") return { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner", colour: "#9fe1e7" }] }] };
+        if (sub === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
+        if (sub === "changes") return { expired: false, events: [], nextPageToken: "", syncToken: "t1" };
         return { stopped: true };
       }
       calls.push({ app, action, title: input.title });

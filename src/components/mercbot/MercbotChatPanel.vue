@@ -6,6 +6,7 @@ import MercbotCallBar from "./MercbotCallBar.vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { mentionBotsOf, mentionPeopleOf, soleBotOf, useComposerTokens } from "./useComposerTokens.js";
 import { hasSeveral, initialsOf } from "./messageAuthors.js";
+import { namedText } from "./mentions.js";
 import { chatSubtitle, chatTitle, directBotOf, directLine, isDirect, kindIcon, kindLabel, kindMeaning, publicNotice, waitingRoutinesLine } from "./chatView.js";
 import { isRoom } from "./chatDirectory.js";
 import { chatQuestion, chatRights } from "./chatMenus.js";
@@ -383,8 +384,10 @@ function takePhoto() {
   return undefined;
 }
 
+// The message replied to, as the box shows it: its mentions as the names kept on it (D-114).
 function startReply(message) {
-  replyTarget.value = { id: message.id, text: message.body.text || message.body.heading || "" };
+  const { text, heading, mentions, skills, mentionedPeople } = message.body;
+  replyTarget.value = { id: message.id, text: namedText(text || heading || "", mentions, skills, mentionedPeople) };
   focusComposer();
 }
 const stopReplying = () => { replyTarget.value = null; };

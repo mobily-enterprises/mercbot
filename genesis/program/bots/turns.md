@@ -104,8 +104,9 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   people as `<@person:ID>`, kept by name in `body.mentionedPeople` (D-114: a marker naming the author, anyone not in
   the chat or no one marks nobody and reads "@someone"; mentioning a person makes no bot speak; the model reads
   "@Name", `botAgent.js` `contentOf`), a skill picked with "/"
-  (`<@skill:ID>`, stored with its name in `body.skills`), and with `replyTo` the quoted message's id, first 200
-  characters and bot. Typing closes the person's own newest open choice card (marked inactive), wherever it is in the
+  (`<@skill:ID>`, stored with its name in `body.skills`), and with `replyTo` the quoted message's id, its words
+  as one plain line of at most 200 characters with mentions as names (its words as written when it is only code), and bot;
+  a quote stored before reads its markers as names when shown. Typing closes the person's own newest open choice card (marked inactive), wherever it is in the
   chat: one for them, or in their one-to-one chat with a bot one naming no one, neither answered nor closed (the
   `openCardFor`/`openOrUnaddressedCardFor` filters, by `ix_messages_open_choice`; R4, amended 2026-12-12); another
   person's card, and the person's older open ones, stay as they are. It moves the welcome chat's steps on
@@ -379,7 +380,9 @@ screenshot couldn't load." in its tile. The composer invites an answer
 while the latest choice card waits for the person looking (`composerPlaceholder.js`).
 
 **Asking first** (architecture §3.7): an action (routines, final steps on a web page, mail, drive, GitHub, Sedna and
-connected-app changes, `change_additions`, a command, more than 5 records of a shared table or a list emptied, D-311) first meets the asker's policy in this home, set in Settings →
+connected-app changes, `change_additions`, a command, more than 5 records of a shared table or a list emptied, D-311: counted
+at each data tool's entry and decided at the write, so a step's changes past the line all wait on one card and none is
+made; an earlier step's changes stay, and the card says so) first meets the asker's policy in this home, set in Settings →
 Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule wins, a matching "Allow without asking"
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
 are matched to the action by a model call that reads only the action and the asker's rules. Asking parks the action

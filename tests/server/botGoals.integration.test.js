@@ -10,7 +10,8 @@ import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 
 // Goal rounds (D-48, after DeepSeek Harness P3–P5), against the disposable test database, with
 // scripted replies in place of the model: a bot that stops short is sent another round until it
-// marks the goal complete; "blocked" needs real attempts; the cap ends it; only the person opens one.
+// marks the goal complete; "blocked" needs real attempts; the cap ends it; only the person opens one, its request's
+// mentions as names.
 
 async function setup(context, reply, { onEvent = async () => {}, ...turnsOptions } = {}) {
   const knex = await connectTestDatabase();
@@ -188,6 +189,18 @@ test("a reply out of time carries on in goal rounds, never sent back to redo its
   assert.equal((await goalOf(knex, bot)).status, "complete", "its goal's round finished the job");
   assert.equal(prompts.length, 2, "the person's reply, then the goal's round, and no second pass between them");
   assert.match(prompts[1], /<goal_round>/u, "carried on in a round");
+});
+
+test("a goal opened for a request reads its mentions as names, in the goal and the chat's line", async (context) => {
+  const { knex, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
+    if (!prompt) return { text: "Carrying on by myself.", transcript: [], unfinished: "I reached the most steps I take in one go" };
+    await tools.updateGoal.execute({ action: "complete" });
+    return { text: "Done.", transcript: [] };
+  });
+  await ask(`<@bot:${bot.id}> tidy <@person:987654321>'s files`);
+  const objective = `Finish what the person asked: @${bot.name} tidy @someone's files`;
+  const set = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).whereRaw("body ->> 'detail' like 'Goal set:%'").first();
+  assert.deepEqual([(await goalOf(knex, bot)).objective, set.body.detail], [objective, `Goal set: ${objective}`]);
 });
 
 test("a job stops at its cost limit and says so, its objective's own full stop not doubled", async (context) => {

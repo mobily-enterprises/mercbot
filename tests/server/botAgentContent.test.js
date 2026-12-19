@@ -139,3 +139,17 @@ test("a bot is told it can open a file in its office app on its screen for the p
       "open it with open_on_screen (when you lead the chat), then call ask_for_help; for a blank one, make the empty file in /files/chat first."
   )], [false, true]);
 });
+
+// A site that refused a saved login was met by a bot reading its page's code for another way in (2026-12-19): a refused
+// login is the person's to sort out, so the bot asks them for the right one.
+test("a bot is told that when a site refuses a saved login it asks the person, and never reads the site's code to get past its sign-in", () => {
+  assert.ok(instructionsFor().includes(
+    "When a site refuses a saved login, tell the person and ask for the right one; never read the page's source or code, or try other ways, to get past its sign-in."
+  ));
+});
+
+// "Anything urgent" in a day's rundown read archived mail as if it were waiting (2026-12-19): the rundown's mail is the
+// inbox's.
+test("a bot is told that a day's rundown checks recent mail in the inbox", () => {
+  assert.ok(instructionsFor().includes("check every connected calendar and recent mail in the inbox (in:inbox), then answer"));
+});

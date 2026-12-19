@@ -24,10 +24,24 @@ test("a provider is asked as the person kept for the calendar or book, and with 
     personAsked: true,
     missing: "no one is kept as the person who linked this calendar: link it again"
   });
-  assert.deepEqual(await ask({ provider: "Google", account: "", linked_by: "" }, "calendar_info", { action: "changes" }), {
+  assert.deepEqual(await ask({ provider: "Google", account: "", linked_by: "" }, "calendar_info.changes", {}), {
     error: "no one is kept as the person who linked this calendar: link it again"
   });
   assert.deepEqual(runs, [], "nobody asked");
   assert.deepEqual(await ask({ provider: "Google", account: "pat@example.com", linked_by: "9" }, "change_calendar_event", { eventId: "e1" }), { status: "done" });
   assert.deepEqual(runs, [["9", { app: "google-calendar", action: "change_calendar_event", input: { eventId: "e1", personAsked: true }, account: "pat@example.com" }, "button"]]);
+});
+
+test("a provider's refusal keeps its code, so a picker tells a refusal of one kind from another", async () => {
+  const connected = () => ({
+    run: async () => {
+      throw Object.assign(new Error("No Outlook account is connected yet: one is added in Connect apps."), { code: "apps_connected_not_connected" });
+    }
+  });
+  const systemContext = () => ({ forWorkspace: (workspaceId, { actorId }) => ({ workspaceId, actorId }) });
+  const ask = layerAsk({ connected, systemContext }, { workspaceId: "5", actorOf: () => "9", providers: { Outlook: "outlook" }, missing: "no one" });
+  assert.deepEqual(await ask({ provider: "Outlook", account: "" }, "calendar_info.calendars", {}), {
+    error: "No Outlook account is connected yet: one is added in Connect apps.",
+    code: "apps_connected_not_connected"
+  });
 });

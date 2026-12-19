@@ -1,5 +1,5 @@
 import { seal } from "../../packages/account/src/server/vaultCrypto.js";
-import { HOME, cleanupAfterEach, connectTestDb, expect, openShell, test, type Page } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, expect, keepShot, openShell, shotPath, test, type Page } from "./harness";
 
 // Connect apps' reads of its list (D-34), which never undo what was done while one was on its way, and unlinking this
 // copy from Settings (D-31), on the Test Preview target's fixtures. Signing in to the apps themselves needs a real
@@ -138,6 +138,40 @@ test("a private skill deleted while a read of Connect apps is on its way stays d
   release();
   await expect(modal.getByRole("button", { name: /^Calendly\b/u })).toBeVisible();
   await expect(gone).toHaveCount(0);
+});
+
+// A calendar feed's link is a web address, not a secret (item 11): its Add account step leads to a form whose Calendar
+// link field shows what is typed (type url) and whose button says Save link. Adding the feed and its account write the
+// home's rows, taken away again when the test ends; nothing is saved, so the link is never fetched.
+test("a calendar feed's Add account form shows its link as a visible web address, with Save link", async ({ page }, testInfo) => {
+  const knex = connectTestDb();
+  const clearFeeds = async () => {
+    await knex("plugin_accounts").where({ plugin_id: "ics-feed" }).del();
+    await knex("home_plugins").where({ plugin_id: "ics-feed" }).del();
+  };
+  cleanup.after(async () => {
+    await clearFeeds();
+    await knex.destroy();
+  });
+  await clearFeeds();
+  await openShell(page);
+  await page.keyboard.press("Control+Shift+m");
+  const modal = page.getByRole("dialog", { name: /^(Connect apps|Calendar feed)$/u });
+  await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("Calendar feed");
+  await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Calendar feed", exact: true }).click();
+  await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
+  await modal.getByRole("button", { name: "+ Add account" }).click();
+  await modal.getByRole("form", { name: "Add account" }).getByRole("button", { name: "Add", exact: true }).click();
+
+  const form = modal.getByRole("form", { name: "Calendar feed API credentials" });
+  const link = form.getByRole("textbox", { name: "Calendar link" });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("type", "url");
+  await link.fill("https://school.example/calendar.ics");
+  await expect(link).toHaveValue("https://school.example/calendar.ics");
+  await expect(form.getByRole("button", { name: "Save link", exact: true })).toBeVisible();
+  await expect(form.getByRole("button", { name: "Save credentials", exact: true })).toHaveCount(0);
+  await keepShot(page, shotPath(testInfo, "calendar-feed-link.png"));
 });
 
 // The person who linked this copy has left (their account is gone), so the home's owner may unlink it, after saying so

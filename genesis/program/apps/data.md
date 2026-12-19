@@ -160,7 +160,10 @@ home, with every change audited and nothing ever deleted (D-35).
   `registry.addChoices`: added after its own, none taken away, audited; a tags field with no list of its own keeps
   none; seed rows go only into a table it made). `ensureExtension` and
   `ensureOwnTable` make a one-to-one extension and a template's own table. `catalogMatch` finds a
-  shared table by key, label or alias, singular or plural. On `mercbot.apps` as `catalog`.
+  shared table by key, label or alias, singular or plural. A list table names its own yes/no fields (`"list"`, `listOf`,
+  D-311): `takeOff`, ticking which takes a thing off the list (Shopping list's `removed`), and `finished`, marking it
+  done or bought (`done` on Shopping list and List items); a bot's ticks of `takeOff` count as taking things off. On
+  `mercbot.apps` as `catalog`.
 - **Starter apps** (`starterApps.js`): the home's list of apps (`GET /apps`, which its sidebar
   reads as it opens) first installs Contacts and To-dos, empty and published, and makes the shared List items table
   (`STARTER_TABLES`, D-141), once per home

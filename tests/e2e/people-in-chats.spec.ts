@@ -1,5 +1,5 @@
 import type { Knex } from "knex";
-import { answered, cleanupAfterEach, composerFits, connectTestDb, expect, homeApi, homeWithBen, lightAndDarkShots, openShell, seedChat, seedMessages, shell, shots, test, type Page } from "./harness";
+import { answered, cleanupAfterEach, composerFits, connectTestDb, expect, homeApi, homeWithBen, keepShot, lightAndDarkShots, openShell, seedChat, seedMessages, shell, shotPath, shots, test, type Page } from "./harness";
 
 // People in chats (D-114, B3), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and the owner's bot Chef. A person's own copy has one person who signs in (D-81), so what Ben writes is seeded
@@ -255,4 +255,62 @@ test("Continue with others takes a direct chat on into a new Public room, the bo
   // The direct chat is as it was: the owner's with Chef alone.
   expect(await knex("chat_people").where({ conversation_id: direct.id }).pluck("user_id").then((ids) => ids.map(String))).toEqual([home.owner]);
   expect(await knex("messages").where({ conversation_id: direct.id }).count("* as count").first()).toEqual({ count: "2" });
+});
+
+// Mentions read as names outside the message itself (bug 65): a reply's quote shows the mentioned person's name, in the
+// box while replying and on the reply sent, as the server keeps it, never the stored marker "<@person:…>".
+test("a reply to a message mentioning someone quotes it with their name, never the marker", async ({ page }, testInfo) => {
+  const knex = connectTestDb();
+  let home: Home | null = null;
+  cleanup.after(async () => {
+    await home?.remove();
+    await knex.destroy();
+  });
+  home = await homeWithBen(page, knex);
+  const kitchen = await seedChat(knex, { homeId: home.homeId, title: `Kitchen ${home.stamp}`, people: [home.owner, home.ben] });
+  const api = await homeApi(page, home.path);
+  const ownerName = String((await api.get(`/chats/${kitchen.id}`)).chat.people.find((person: { userId: string }) => String(person.userId) === home!.owner).name);
+  // Ben's message mentioning the owner, as the server writes it.
+  await seedMessages(knex, { homeId: home.homeId, chatId: kitchen.id, rows: [{ userId: home.ben, body: {
+    text: `<@person:${home.owner}> oak or walnut for the shelves?`, authorName: "Ben Rossi", mentionedPeople: [{ id: home.owner, name: ownerName }]
+  } }] });
+  const quoted = `@${ownerName} oak or walnut for the shelves?`;
+  await openShell(page, `?chat=${kitchen.id}`, home.path);
+
+  await message(page, "oak or walnut").hover();
+  await message(page, "oak or walnut").getByRole("button", { name: "Reply" }).click();
+  await expect(page.getByRole("group", { name: "Replying to" })).toHaveText(quoted);
+  const sent = answered(page, "POST", new RegExp(`^/api${home.path}/chats/${kitchen.id}/messages$`, "u"));
+  await shell.composer(page).fill("Walnut, please.");
+  await shell.composer(page).press("Enter");
+  expect((await sent).ok()).toBe(true);
+  await expect(message(page, "Walnut, please.").locator("blockquote")).toHaveText(quoted);
+  await keepShot(page, shotPath(testInfo, "reply-quote-mention.png"));
+
+  // As the server keeps it: read again, the quote is the same.
+  await page.reload();
+  await expect(message(page, "Walnut, please.").locator("blockquote")).toHaveText(quoted);
+  expect((await knex("messages").where({ conversation_id: kitchen.id }).orderBy("id", "desc").first()).body.replyTo.text).toBe(quoted);
+});
+
+// The sidebar row's preview of a message that has just arrived (here the owner's, sent from another of their pages)
+// shows its mention as the name, never the marker.
+test("the sidebar's preview of a message just arrived with a mention shows the name", async ({ page }, testInfo) => {
+  const knex = connectTestDb();
+  let home: Home | null = null;
+  cleanup.after(async () => {
+    await home?.remove();
+    await knex.destroy();
+  });
+  home = await homeWithBen(page, knex);
+  const title = `Garden ${home.stamp}`;
+  const garden = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben] });
+  await openShell(page, `?chat=${garden.id}`, home.path);
+  await expect(shell.chatRow(page, title)).toHaveAttribute("aria-current", "page");
+
+  await (await homeApi(page, home.path)).post(`/chats/${garden.id}/messages`, { text: `<@person:${home.ben}> can you bring the tiles?` });
+  await expect(message(page, "can you bring the tiles?")).toBeVisible();
+  await expect(shell.chatRow(page, title)).toHaveAttribute("title", `${title}\nYou: @Ben Rossi can you bring the tiles?`);
+  await shell.chatRow(page, title).hover();
+  await keepShot(page, shotPath(testInfo, "sidebar-preview-mention.png"));
 });

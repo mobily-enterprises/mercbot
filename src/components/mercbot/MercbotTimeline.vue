@@ -40,7 +40,7 @@ import { botFace } from "./chatView.js";
 import { withAsleepNotes } from "./asleepNote.js";
 import { liveHandovers } from "./liveScreens.js";
 import { authorOf, hasSeveral, isLabelled, mayReact, myReaction, reactionsOf, sideOf } from "./messageAuthors.js";
-import { mentionParts } from "./mentions.js";
+import { mentionParts, namedText } from "./mentions.js";
 import { screenshotUrl } from "./computerApi.js";
 import { fileKind, fileUrl, formatSize } from "./filesApi.js";
 import { pageNamed, renderRichText } from "./richText.js";
@@ -557,7 +557,7 @@ const fileDate = (iso) => {
           <MercbotAvatar v-else :bot="speakerOf(message).bot" :size="24" still />
         </span>
         <div class="mb-bubble" :class="[`mb-bubble--${sideFor(message)}`, { 'mb-bubble--pending': message.pending, 'mb-bubble--plain': several && sideFor(message) === 'user' }]">
-          <blockquote v-if="message.body.replyTo" class="mb-bubble__quote">{{ message.body.replyTo.text }}</blockquote>
+          <blockquote v-if="message.body.replyTo" class="mb-bubble__quote">{{ namedText(message.body.replyTo.text) }}</blockquote>
           <blockquote v-for="quote in message.body.quotes || []" :key="quote" class="mb-bubble__quote">{{ quote }}</blockquote>
           <template v-for="file in message.body.attachments || []" :key="file.name">
             <!-- A picture the person sent shows as itself. -->

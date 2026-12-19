@@ -55,8 +55,8 @@ function providers() {
         writes.push([action, input.contactId, input.changes ?? null]);
         return this.writeAnswer || { status: "done", result: { id: input.contactId, etag: "2" } };
       }
-      if (action !== "contacts_info") throw new Error(`unexpected ${action}`);
-      if (input.action === "books") {
+      if (!action.startsWith("contacts_info.")) throw new Error(`unexpected ${action}`);
+      if (action === "contacts_info.books") {
         return app === "outlook"
           ? { error: "There's no connected contacts account." }
           : { accounts: [{ account: "Google Contacts: pat@example.com", books: [{ id: "contactGroups/myContacts", name: "My Contacts", count: BOOK_SIZE, primary: true }] }] };

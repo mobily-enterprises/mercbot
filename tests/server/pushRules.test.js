@@ -73,6 +73,22 @@ test("a notification's words are the message's, on one line and short", () => {
   assert.equal(noteText({ body: { text: "word ".repeat(100) } }), `${"word ".repeat(32).trim()}…`, "cut at a word, within 160 characters");
 });
 
+// A message keeps its mentions as markers and the names on itself (D-114); a notification reads them as names.
+test("a notification names a person a message mentions by the name kept on it", () => {
+  const body = { text: "<@person:19> Also, can you pick up the bread…", mentionedPeople: [{ id: "19", name: "Sam" }] };
+  assert.equal(noteText({ body }), "@Sam Also, can you pick up the bread…");
+});
+
+test("a notification reads a mention of someone not named on the message as @someone", () => {
+  const body = { text: "<@person:19> and <@person:7>, see this", mentionedPeople: [{ id: "19", name: "Sam" }] };
+  assert.equal(noteText({ body }), "@Sam and @someone, see this");
+});
+
+test("a notification's 160 characters are counted after the names are put in", () => {
+  const body = { text: `<@person:19> ${"word ".repeat(40)}`, mentionedPeople: [{ id: "19", name: "Sam" }] };
+  assert.equal(noteText({ body }), `@Sam ${"word ".repeat(30)}word…`);
+});
+
 // With the text hidden, a notification still says what it is: a result from a routine or a watch (both post as
 // background work), a card waiting for the person's answer, or a message.
 test("a notification whose text is hidden says what kind it is: a routine's or watch's result, a wait for an answer, or a message", () => {

@@ -129,6 +129,13 @@ describe("Connect apps' pills", () => {
     expect((await modal({ appId: "stripe" })).slice(2)).toEqual(['class="mb-set-pill" type="button" | Change credentials']);
   });
 
+  it("draws Change link for an app whose credentials are a link alone, as a calendar feed's are", async () => {
+    const linkOnly = (setup) => {
+      setup.plugins = setup.plugins.map((entry) => (entry.id === "stripe" ? { ...entry, credentials: { fields: [{ id: "link", label: "Calendar link", kind: "link" }] } } : entry));
+    };
+    expect((await modal({ appId: "stripe" }, linkOnly)).slice(2)).toEqual(['class="mb-set-pill" type="button" | Change link']);
+  });
+
   it("draws a private skill's Publish, Delete skill and Save", async () => {
     expect(await modal({ skillId: "s1" })).toEqual([
       'aria-controls="(menu)" aria-expanded="false" aria-haspopup="menu" aria-owns="(menu)" class="mb-detail__pill mb-set-pill" id="(opener)" type="button" | Publish ◆',

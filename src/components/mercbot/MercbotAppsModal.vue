@@ -34,6 +34,7 @@ import {
   catalogueSections,
   credentialsSavedWords,
   enabledCount,
+  linksOnly,
   parts,
   removeAppQuestion,
   searchApps,
@@ -564,7 +565,7 @@ function openTemplates() {
                       :title="account.status === 'more-access' ? 'Signed in before this app asked for more access; it works with what it has until signed in again' : undefined"
                     >{{ lineOf(account).status }}</span>
                     <template v-if="lineOf(account).canChange">
-                      <MercbotPill v-if="current.credentials && account.status === 'connected' && lineOf(account).entersKey" @click="signIn(current, account)">Change credentials</MercbotPill>
+                      <MercbotPill v-if="current.credentials && account.status === 'connected' && lineOf(account).entersKey" @click="signIn(current, account)">{{ linksOnly(current) ? "Change link" : "Change credentials" }}</MercbotPill>
                       <MercbotPill v-else-if="lineOf(account).signIn && !addingAccount" @click="signIn(current, account)">
                         {{ lineOf(account).signIn }}
                       </MercbotPill>

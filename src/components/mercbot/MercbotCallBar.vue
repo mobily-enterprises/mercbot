@@ -3,6 +3,7 @@ import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
+import { namedText } from "./mentions.js";
 import { currentLanguage, shellPreferences } from "./shellPreferences.js";
 import { UNSUPPORTED, checkMicrophone, listen, microphoneProblem, speak, voiceSupported, voicesFor } from "./voice.js";
 import { pageSpeechSynthesis } from "@/browser.js";
@@ -125,7 +126,8 @@ watch(() => props.messages, () => {
     return;
   }
   awaitingAfter = null;
-  const text = reply.map((message) => message.body.text).join("\n\n");
+  // Its mentions as names: a marker is never shown or said.
+  const text = reply.map(({ body }) => namedText(body.text, body.mentions, body.skills, body.mentionedPeople)).join("\n\n");
   phase.value = "speaking";
   caption.value = text;
   speech = speak(text, {

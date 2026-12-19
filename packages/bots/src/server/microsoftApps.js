@@ -1156,13 +1156,14 @@ export async function updateFile(key, id, { text, description }) {
   return fileDetails(key, id);
 }
 
+/** Moving into a folder, renaming, or both. A move says its folder's name (`folder`, "" for the top of the drive). */
 export async function moveFile(key, id, { folder, name }) {
   const parent = folder !== undefined ? await call(key, folderPath(folder)) : null;
   const moved = await call(key, ITEM(id), {
     method: "PATCH",
     body: JSON.stringify({ ...(parent ? { parentReference: { id: parent.id } } : {}), ...(name ? { name } : {}) })
   });
-  return toItem(moved);
+  return { ...toItem(moved), ...(parent ? { folder: parent.root ? "" : parent.name } : {}) };
 }
 
 /** OneDrive copies in the background; the copy appears a moment later. */
