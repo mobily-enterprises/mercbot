@@ -7,6 +7,7 @@ import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { useShellAppBar } from "@jskit-ai/shell-web/client/composables/useShellAppBar";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
 import AccountSettingsClientElement from "@jskit-ai/users-web/client/components/AccountSettingsClientElement";
+import { useAccountTheme } from "./accountTheme.js";
 
 // Your account (/account, and each section's page /account/<section>): the person's own profile, preferences and the
 // sections other parts add (`settings.sections` placements, src/placement.js), in Mercbot's own frame, as the home's
@@ -22,10 +23,12 @@ const { isExpanded, isLarge } = useShellWindowSizeClass();
 // A section open alone (a phone or a medium window) is titled by the section, as JSKIT titles it; the list, alone or
 // beside the open section, is Your account.
 const sectionAlone = computed(() => !(isExpanded.value || isLarge.value) && Boolean(route.params?.section));
+// The page wears the home's look (accountTheme.js), its dialogs and menus too, however the person came.
+const { themeName } = useAccountTheme();
 </script>
 
 <template>
-  <div class="mb-account-page">
+  <v-theme-provider :theme="themeName" with-background class="mb-account-page">
     <header class="mb-account-page__bar">
       <ShellUpButton />
       <div class="mb-account-page__headline">
@@ -36,7 +39,7 @@ const sectionAlone = computed(() => !(isExpanded.value || isLarge.value) && Bool
     <main class="mb-account-page__main">
       <AccountSettingsClientElement />
     </main>
-  </div>
+  </v-theme-provider>
 </template>
 
 <style scoped>

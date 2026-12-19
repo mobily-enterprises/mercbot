@@ -10,7 +10,8 @@ import { textOf } from "./ssrRendered.js";
 // onClick, onConfirm, "onUpdate:modelValue") and the words its default slot holds. The client tests have no DOM, so a press is the listener
 // its parent gave the drawn control, called as the browser would call it: `pressOf(drawn, "VBtn", "Next page")()`. A
 // page that draws none of Vuetify's components is drawn without it (`vuetify: false`), as a page of the app's own parts;
-// one a layout holds on the page is drawn `within` it (Vuetify's VLayout).
+// one a layout holds on the page is drawn `within` it (Vuetify's VLayout). `vuetify` is the Vuetify it was drawn with,
+// whose themes a page may add to.
 
 /** The words a slot's vnodes hold, their spaces as one. */
 const slotWords = (nodes) => (Array.isArray(nodes) ? nodes.map((node) => (typeof node?.children === "string" ? node.children : slotWords(node?.children))).join(" ") : "").replace(/\s+/gu, " ").trim();
@@ -26,7 +27,8 @@ export async function renderedWithPresses(component, props = {}, { provide = {},
   const app = createSSRApp({ render: () => (within ? h(within, () => h(component, props)) : h(component, props)) });
   for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key]);
   for (const [name, registered] of Object.entries(components)) app.component(name, registered);
-  if (vuetify) app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: clientWidth === undefined ? true : { clientWidth } }));
+  const installed = vuetify ? createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: clientWidth === undefined ? true : { clientWidth } }) : null;
+  if (installed) app.use(installed);
   // A slot read for its words, outside the render, is read here on purpose: Vue's warning about it says nothing.
   app.config.warnHandler = (message, _instance, trace) => {
     if (!message.startsWith("Slot \"default\" invoked outside of the render function")) console.warn(`[Vue warn]: ${message}${trace}`);
@@ -49,7 +51,7 @@ export async function renderedWithPresses(component, props = {}, { provide = {},
     }
   });
   const html = (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+(="")?/gu, "");
-  return { html, text: textOf(html), setup, drawn };
+  return { html, text: textOf(html), setup, drawn, vuetify: installed };
 }
 
 /**

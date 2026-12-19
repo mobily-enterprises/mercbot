@@ -20,7 +20,8 @@ in a UI pass.
   Accent setting on black, `primary` draws `#1C1C1C` in light and `#F5F5F5` in dark, and the person's own bubbles are
   `inverse-surface` (`#2E3036` light, `#E2E2E9` dark).
 - **Outside the shell** (the sign-in pages, and any page without a home's shell) there is no open bot: `primary` is the
-  seed's generated primary, `#405F90`.
+  seed's generated primary, `#405F90`. Your account is the exception: it wears the home's look, the home's primary
+  and surfaces (`src/components/account/accountTheme.js`).
 - **Link blue stays put.** The `link` role is for links (a plain link takes it from `a` in `src/styles/mercbot.css`), a switch that is on and a black bot's chosen options
   (`accent.js` `choiceColor`), whatever the accent. It is generated from `#0B6DD3` and draws `#005DB7` in light and
   `#A9C7FF` in dark.

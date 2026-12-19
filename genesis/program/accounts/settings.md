@@ -36,7 +36,12 @@ section list at `/account`: on a phone or a medium window the list leads to one 
 Up returns to the list; a wide window shows the list beside the open section, or beside the first section on the
 list's own page. The list's own parent is Mercbot's start, which opens the home the person used last, or their first
 (D-36): Up on the list goes back the way the person came, else there; beside the open section on a wide window, where
-Up has nothing to return to, the bar's Done goes there instead (D-64).
+Up has nothing to return to, the bar's Done goes there instead (D-64). It wears the home's look however the person
+came, a fresh load included (`accountTheme.js`): the home's colours, which JSKIT applies only inside a home
+(`config/public.js` `workspaceSettings`: its primary, near-black in light and near-white in dark, white surfaces, a grey
+surface-variant and secondary), and neutral section tiles (`surface-container-highest`) in place of JSKIT's blue ones;
+the open section stays marked by its `secondary-container` row and its tile in the primary, as a home marks the open
+chat.
 
 The sections are `settings.sections` placements (`src/placement.js`: Profile, Your homes, Preferences, Notifications,
 in that order), so another part adds one by placing it, in its `order`, and it shows in the list and as its own page

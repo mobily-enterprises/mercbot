@@ -1,6 +1,8 @@
 import { defineComponent, h, reactive, shallowRef } from "vue";
 import { matchedRouteKey, routeLocationKey, routerKey } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
+import { materialThemes } from "@jskit-ai/material-web/client";
+import { theme } from "../../src/theme/index.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 import { wordsIn } from "./ssrRendered.js";
 
@@ -29,6 +31,7 @@ vi.mock("../../node_modules/@jskit-ai/users-web/src/client/composables/useAccoun
 });
 
 const { default: MercbotAccountPage } = await import("../../src/components/account/MercbotAccountPage.vue");
+const { accountThemeColors } = await import("../../src/components/account/accountTheme.js");
 
 /** A section's form, drawn as its words. */
 const form = (words) => defineComponent({ name: "SectionForm", render: () => h("p", { class: "section-form" }, words) });
@@ -137,5 +140,39 @@ describe("the way back from Your account", () => {
     const { drawn, html } = await opened({ section: "preferences", width: 1280, besideList: true });
     const done = drawn.filter((each) => each.name === "ShellPageAction").map((each) => [each.props.label, each.props.to]);
     expect([done, html.includes('data-testid="jskit-shell-back"')]).toEqual([[["Done", "/"]], false]);
+  });
+});
+
+// Your account wears the home's look (docs/ui-style.md, section 1), whichever way the person came: JSKIT themes a home
+// from its colours (config/public.js workspaceSettings): white surfaces and a near-black primary; on Your account, outside any home, Vuetify's theme is otherwise the seed's, blue and lavender. The
+// page wraps itself in that look, read here from the theme it names on a fresh load (light).
+/** The colours of the theme the page wraps its bar and settings in. */
+async function worn() {
+  const { drawn, vuetify } = await opened({ width: 1280 });
+  const provider = drawn.find((each) => each.name === "VThemeProvider");
+  return vuetify.theme.themes.value[provider?.props.theme]?.colors || {};
+}
+
+describe("Your account's look", () => {
+  it("draws its surfaces as the home does: white, with the home's grey surface-variant and secondary", async () => {
+    const colors = await worn();
+    expect([colors.surface, colors["surface-variant"], colors.secondary]).toEqual(["#FFFFFF", "#F0F0F0", "#565F71"]);
+  });
+
+  it("takes the home's own primary, its near-black, with the label the home shows on it, on a fresh load", async () => {
+    const colors = await worn();
+    expect([colors.primary, colors["on-primary"]]).toEqual(["#1C1C1C", "#f0f0f7"]);
+  });
+
+  it("draws its section tiles neutral, as the home draws people's initials, not in the seed's blue", async () => {
+    const colors = await worn();
+    expect([colors["primary-container"], colors["on-primary-container"]]).toEqual(["#e2e2e9", "#44474e"]);
+  });
+
+  it("draws them as the home does in dark too: its dark surfaces, and its near-white primary", () => {
+    const base = materialThemes(theme.seed, theme.colors).dark.colors;
+    const colors = accountThemeColors({ base, dark: true });
+    expect([colors.surface, colors["surface-variant"], colors.secondary, colors.primary, colors["on-primary"]])
+      .toEqual(["#1F1F1F", "#1F1F1F", "#A6A6A6", "#F5F5F5", "#2e3036"]);
   });
 });
