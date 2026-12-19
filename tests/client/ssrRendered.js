@@ -98,3 +98,6 @@ export const PLACE_ALERT = /class="v-alert[^"]*v-alert--density-compact[^"]*v-al
 
 /** A button that keeps its focus while its action runs: marked unavailable, never `disabled`. */
 export const keepsFocus = (button) => [button === null ? "missing" : "disabled" in button ? "disabled" : "enabled", button?.["aria-disabled"]];
+
+/** How many chip filter checks show: Vuetify renders every chip's and hides all but the chosen one's (v-show). */
+export const shownChecks = (html) => elements(html, /class="v-chip__filter"/u).filter((tag) => !/display:\s*none/u.test(tag.style || "")).length;

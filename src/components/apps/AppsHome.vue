@@ -329,9 +329,8 @@ async function newApp() {
           <!-- A returning person's way to start an app (D-235): straight to the Builder's chat. -->
           <MercbotPill v-if="createEntry" data-testid="create-app-entry" @click="newApp"><v-icon icon="$add" size="16" aria-hidden="true" />Create an app</MercbotPill>
         </div>
-        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed, with
-             the theme's check alone (Vuetify's filter check, which the theme's chip groups turn on, would be a second tick). -->
-        <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory :filter="false" class="mb-2" role="group" aria-label="Show">
+        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed. -->
+        <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" role="group" aria-label="Show">
           <v-chip value="all" size="small" role="button" :aria-pressed="showing === 'all'">All</v-chip>
           <v-chip value="apps" size="small" role="button" :aria-pressed="showing === 'apps'">Apps</v-chip>
           <v-chip value="views" size="small" role="button" :aria-pressed="showing === 'views'">Views</v-chip>

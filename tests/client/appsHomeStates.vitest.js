@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { RouterLinkAnchor } from "./routerLinkAnchor.js";
 import { promiseSteps } from "./settle.js";
-import { rendered, textOf, wordsIn } from "./ssrRendered.js";
+import { rendered, shownChecks, textOf, wordsIn } from "./ssrRendered.js";
 
 // BotApp Center's own states (D-35, D-149, D-162): when each app changed, the notice an app removed from its details
 // brings, what Bring back, a new picture and Create an app say when they fail, a rename, Has updates for someone who
@@ -157,11 +157,11 @@ describe("BotApp Center opened by an app removed from its own details", () => {
 });
 
 describe("the Show filter chips", () => {
-  // The theme draws a pressed chip's check (aria-pressed); Vuetify's own filter check beside it would be a second tick.
-  it("show the chosen one with the theme's one check, not Vuetify's filter check too", async () => {
+  // Vuetify draws the chosen chip's filter check (the others' are hidden), and the theme draws none beside it.
+  it("show the chosen one pressed, with one check", async () => {
     serve({ retired: [removedApp("old-shop", "Old shop", "2026-12-01T10:00:00Z")] });
     const html = await page("apps", (setup) => setup.load());
-    expect([wordsIn(html, /aria-pressed="true"/u), html.includes("v-chip__filter")]).toEqual([["All"], false]);
+    expect([wordsIn(html, /aria-pressed="true"/u), shownChecks(html)]).toEqual([["All"], 1]);
   });
 });
 

@@ -38,7 +38,7 @@
   "dependencies": {
     "@jskit-ai/kernel": "0.2.58",
     "@jskit-ai/resource-core": "0.1.249",
-    "@jskit-ai/resource-runtime": "0.2.91",
+    "@jskit-ai/resource-runtime": "0.2.92",
     "imapflow": "2.12.2",
     "nodemailer": "10.6.3",
     "undici": "7.30.1"
