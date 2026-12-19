@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import net from "node:net";
 import { REFUSED } from "./openApps.js";
 import { programEnv } from "./programEnv.js";
@@ -80,7 +81,8 @@ export function openOnScreen(computer, [program, ...args]) {
     const failed = (code) => {
       if (started) return;
       started = true;
-      if (code === REFUSED && said.trim()) return reject(new Error(said.trim().slice(-500)));
+      // The desktop's own check refused the file (openApps.js): said to the person as it is, a refusal, not a failure.
+      if (code === REFUSED && said.trim()) return reject(new AppError(409, said.trim().slice(-500), { code: "computer_open_refused" }));
       console.warn(`An app didn't start on computer ${computer.computerId}'s desktop (code ${code}): ${said.trim().slice(-500)}`);
       reject(new Error("The app didn't start on the computer's desktop."));
     };

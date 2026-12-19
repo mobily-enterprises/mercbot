@@ -118,6 +118,19 @@ function browserFile({ files, placeOf, shared }) {
 }
 
 /**
+ * A file opened on the computer, fetched to this server first (D-23): the computer's folders are this server's copy of
+ * the chat's and the home's files, pulled as it woke, so a file a bot made since on another server is only here once
+ * fetched (existingFile pulls the folders again when it's missing). One that isn't in the computer's folders is refused.
+ */
+function fileOnComputer({ files, placeOf }) {
+  return async (computerId, virtualPath) => {
+    const place = filePlace(files, await placeOf(computerId));
+    if (!place) throw new AppError(404, "That computer isn't here.", { code: "computer_not_found" });
+    await files.store.existingFile(place, virtualPath);
+  };
+}
+
+/**
  * What starts xterm as the host's own user. In Mercbot's own user namespace (MERCBOT_NAMESPACE=own, D-68) Mercbot is
  * that namespace's root, and xterm started as root gives the program in its window root's groups (initgroups) before
  * starting it, which a user namespace refuses (setgroups is denied there): the program never started and the window
@@ -207,6 +220,9 @@ function desktopApps({ placeOf, botPlaceOf }, env, files, boxes) {
       const app = appFor(virtualPath);
       const box = boxes.get(String(computerId));
       if (!box) throw new Error("The computer's desktop isn't running.");
+      // The file fetched to this server first: the computer's folders are this server's copy of the chat's files, pulled
+      // as it woke, so a file a bot made since on another server is here only once fetched (seen on mercbot.ai, 19 Dec).
+      if (virtualPath) await fileOnComputer({ files, placeOf })(computerId, virtualPath);
       // The office apps not installed on this server (scripts/install-tools.sh): said as the step that failed (D-23).
       if (!app || !existsSync(path.join(toolsDir(env), "apps"))) {
         throw new AppError(503, "There's no app for this file on the computer.", { code: "computer_open_failed" });
@@ -931,4 +947,4 @@ export function createComputers({
 }
 
 /** Pure helpers the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ xtermCommand, browserFile, signInFolder, homeTimeZone });
+export const __testables = Object.freeze({ xtermCommand, browserFile, signInFolder, homeTimeZone, desktopApps });

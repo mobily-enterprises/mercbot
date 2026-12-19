@@ -157,7 +157,8 @@ test("a file the desktop's check refuses isn't opened, and the person is told wh
   const { manager } = managerWith({ command: refusing });
   context.after(() => manager.shutdown());
 
-  await assert.rejects(manager.open("5", NOTES.file), { message: REFUSED });
+  // A refusal, said to the person as it is (409), never as an app that didn't start.
+  await assert.rejects(manager.open("5", NOTES.file), { message: REFUSED, statusCode: 409, code: "computer_open_refused" });
 });
 
 test("an app that doesn't start on the desktop says so plainly, and only the log has what the sandbox said", async (context) => {

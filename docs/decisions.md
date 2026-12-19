@@ -344,6 +344,10 @@ browser. A server that can't sandbox doesn't start bots' computers at all. Still
 browser shared the server's network, so it could reach services on the server's own addresses.
 *Since D-49 the browser runs in gVisor, and its only way out is Mercbot's gateway.*
 
+*Amended 2026-12-19: "Edit on computer" fetches its file to the server running the computer before its app opens it, as
+that server's copy of the chat's files is pulled when the computer wakes, and a file a bot made since on another
+server wasn't on it: the desktop's check refused it. The check's refusal is said to the person as it is (409).*
+
 ## D-26 — File storage is pluggable; Google Drive uses one folder (2026-10-25)
 
 *Amended by D-91 (2026-11-18): nothing mounts: people's own storage is reached through rclone's remote control, with no
