@@ -114,14 +114,18 @@ test("a label or folder that isn't there names the tool that lists them", async 
 // Bot 3's turn for person 7 in its private chat 5 of home 1, its seat there 11.
 const SEAT = Object.freeze({ id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } });
 
-/** The turn's tools, with Pat's accounts of `plugin` connected, whose key `accessToken` hands over. */
+/**
+ * The turn's tools, Pat's (user 7), with Pat's accounts of `plugin` connected, whose key `accessToken` hands over: the
+ * turn is Pat's, so the accounts are their own (D-311 asks first only on one someone else connected).
+ */
 function toolsWith(plugin, accessToken = async () => accessOf("k")) {
   const integrations = {
     reachableAccounts: async (_options, { pluginIds = [] } = {}) =>
       (pluginIds.includes(plugin) ? [{ id: "1", pluginId: plugin, name: "", label: "pat@example.com", status: "connected", userId: "7" }] : []),
     connections: { accessToken }
   };
-  return buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, integrations, seat: SEAT })).tools;
+  const call = { context: { actor: { id: "7" } } };
+  return buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, integrations, seat: SEAT, call })).tools;
 }
 
 test("a bot is told in words when an account's sign-in ran out, never handed the error", async () => {
