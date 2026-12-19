@@ -23,7 +23,7 @@ import { withPushKeys } from "@local/account/push-keys";
 import { SERVER_ROLE, checkServerRole } from "@local/account/server-role";
 import { checkSingleUserHost, singleUserServer } from "@local/single-user/gate";
 import { loadKey } from "@local/single-user/key";
-import { failureEntry, failureRef, registerFailureReferences } from "@local/account/failures";
+import { referFailure, registerFailureReferences } from "@local/account/failures";
 import { checkPublicUrl, listenSocketOf, resolveRuntimeEnv } from "./server/lib/runtimeEnv.js";
 import { surfaceRuntime } from "./server/lib/surfaceRuntime.js";
 
@@ -215,12 +215,9 @@ const FRAMEWORK_REFUSALS = Object.freeze({
 function frameworkErrors(error, request, reply) {
   const refusal = FRAMEWORK_REFUSALS[error?.statusCode] || FRAMEWORK_REFUSALS[400];
   if (refusal.statusCode < 500) return reply.code(refusal.statusCode).send(refusal);
-  const failure = failureEntry({
-    ref: failureRef(), source: "server", status: 500, code: "", message: error?.message, stack: error?.stack, method: request.method
-  });
-  request.log.error({ err: error, ref: failure.ref, method: failure.method, status: 500 }, "Unexpected failure");
+  const failure = referFailure(request, reply, { cause: error, status: 500, message: error?.message });
   request.server?.failures?.record(failure);
-  return reply.code(500).header("x-mercbot-ref", failure.ref).send({ ...refusal, details: { ref: failure.ref } });
+  return reply.code(500).send({ ...refusal, details: { ref: failure.ref } });
 }
 
 /**

@@ -51,6 +51,6 @@ describe("a lesson's Stop", () => {
     const { live, work, said } = liveView();
     live.teach({ botId: "8", chatId: "9" });
     await live.finishTeaching();
-    expect([work.setWork, said]).toEqual([[["9", "Putting it together"], ["9", ""]], ["The recording didn't save. Something went wrong on Mercbot's side. Try again."]]);
+    expect([work.setWork, said]).toEqual([[["9", "Putting it together"], ["9", ""]], ["The recording didn't save. Try teaching it again. Something went wrong on Mercbot's side. Try again."]]);
   });
 });

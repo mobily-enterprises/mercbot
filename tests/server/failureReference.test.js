@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { frameworkErrors } from "../../server.js";
 import { failureServer } from "../support/failureServer.mjs";
 
@@ -43,13 +44,23 @@ test("a refusal (4xx) and an operation not offered (501) get no reference and lo
     throw Object.assign(new Error("That note isn't here."), { status: 404, code: "note_not_found" });
   });
   app.get("/api/not-offered", async () => {
-    throw Object.assign(new Error("Not offered here."), { status: 501, code: "not_offered" });
+    throw new AppError(501, "Not offered here.", { code: "not_offered" });
   });
   for (const url of ["/api/refused", "/api/not-offered"]) {
     const answer = await app.inject({ method: "GET", url });
     assert.deepEqual([answer.json().details, answer.headers["x-mercbot-ref"]], [undefined, undefined], url);
   }
   assert.deepEqual(failuresLogged(), []);
+});
+
+test("a 501 another service answered (a files bucket's NotImplemented) is a failure, with a reference", async (context) => {
+  const { app, failuresLogged } = failureServer(context);
+  app.put("/api/files/notes.txt", async () => {
+    throw Object.assign(new Error("The files bucket answered PUT notes.txt with 501 NotImplemented"), { status: 501, code: "NotImplemented" });
+  });
+  const answer = await app.inject({ method: "PUT", url: "/api/files/notes.txt" });
+  assert.match(answer.json().details.ref, REF);
+  assert.deepEqual(failuresLogged().map((line) => [line.ref, line.err.code]), [[answer.json().details.ref, "NotImplemented"]]);
 });
 
 test("the router's own 500 (a constraint that failed) gets a reference, logged with its cause", async (context) => {
@@ -66,9 +77,26 @@ test("the router's own 500 (a constraint that failed) gets a reference, logged w
     mustMatchWhenDerived: true
   };
   const { app, failuresLogged } = failureServer(context, { frameworkErrors, constraints: { failing } });
+  const recorded = [];
+  app.failures.useRecorder({ record: async (failure) => recorded.push(failure) });
   app.get("/api/notes", { constraints: { failing: "yes" } }, async () => ({ ok: true }));
   const answer = await app.inject({ method: "GET", url: "/api/notes" });
   assert.deepEqual([answer.statusCode, answer.json().message, answer.headers["x-mercbot-ref"]], [500, "Something went wrong.", answer.json().details?.ref]);
   assert.match(answer.json().details.ref, REF);
-  assert.deepEqual(failuresLogged().map((line) => line.ref), [answer.json().details.ref]);
+  assert.deepEqual(failuresLogged().map((line) => [line.ref, line.err.code]), [[answer.json().details.ref, "FST_ERR_ASYNC_CONSTRAINT"]]);
+  // Recorded once, by frameworkErrors itself: no hook runs for the router's answer.
+  await new Promise(setImmediate);
+  assert.deepEqual(recorded.map((failure) => [failure.ref, failure.status, failure.method]), [[answer.json().details.ref, 500, "GET"]]);
+});
+
+test("a JSON:API failure carries its reference where JSKIT's client keeps it, each error's meta.params", async (context) => {
+  const { app, failuresLogged } = failureServer(context);
+  app.get("/api/w/:workspaceSlug/members", async (_request, reply) => {
+    reply.code(500).type("application/vnd.api+json");
+    return { errors: [{ status: "500", code: "internal_server_error", title: "Internal server error.", meta: { params: {} } }] };
+  });
+  const answer = await app.inject({ method: "GET", url: "/api/w/home/members" });
+  const { ref } = answer.json().details;
+  assert.match(ref, REF);
+  assert.deepEqual([answer.json().errors[0].meta.params, failuresLogged().map((line) => line.ref)], [{ ref }, [ref]]);
 });

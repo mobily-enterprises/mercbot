@@ -28,8 +28,11 @@ export function reportBrowserFailures(app, target, send = sendFailure) {
       .then(() => send(failure))
       .catch(() => {});
   }
+  // Another site's script error reaches the page only as "Script error.", with no error, stack or file: not sent.
   // readable-check: allow released-listeners - shared resource: the page's own errors, for its whole life
-  target.addEventListener("error", (event) => report(event.error || event.message));
+  target.addEventListener("error", (event) => {
+    if (event.error || event.message !== "Script error.") report(event.error || event.message);
+  });
   // readable-check: allow released-listeners - shared resource: the page's own errors, for its whole life
   target.addEventListener("unhandledrejection", (event) => report(event.reason));
   const before = app.config.errorHandler;

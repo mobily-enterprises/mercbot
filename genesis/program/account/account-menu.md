@@ -422,7 +422,8 @@ Mercbot account, About; `settingsSections.js`, with a copy's own sections in the
 cards on the right. Every control applies at once. Its dropdowns (`MercbotSettingsSelect.vue`) work by keyboard as a
 listbox: the arrows, Home and End move, Enter and Space choose, Escape closes without choosing, and focus goes back to
 the button; a search in one that matches nothing says "Nothing matches “<typed>”.". A refusal in any section reads in
-the server's words, else the section's own sentence (`accountApi.js` `saidByServer`, D-220), and a button that starts
+the server's words, else the section's own sentence followed by why (on Mercbot's side, with the failure's reference,
+or Mercbot not reached; `accountApi.js` `saidByServer`, D-220, D-312), and a button that starts
 work (a copy's General action, Home name's Save, a Permissions rule's Add or delete, Reset, a Vault save) is pending
 while it runs, keeping its focus, and sends once. Ctrl+, and the menu's Settings
 open General; the palette's section commands (found by their titles and by what's in them: passwords, budget…) and

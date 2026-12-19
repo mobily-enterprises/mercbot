@@ -174,6 +174,11 @@ describe("the shared rule's words for a failed request", () => {
       .toBe("Couldn't save the note. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.");
   });
 
+  it("names the reference of a JSON:API answer, which JSKIT's client keeps in its params", () => {
+    const failure = answered(500, { errors: [{ status: "500", code: "internal_server_error", title: "Internal server error.", meta: { params: { ref: "B3MX" } } }] });
+    expect(saidByServer(failure, FALLBACK)).toBe("Couldn't save the note. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref B3MX.");
+  });
+
   it("names no reference for an unexpected failure whose answer has none", () => {
     expect(saidByServer(unexpected(null), FALLBACK)).toBe("Couldn't save the note. Something went wrong on Mercbot's side. Try again.");
   });
@@ -195,6 +200,11 @@ describe("the shared rule's words for a failed request", () => {
       "The prices couldn't be read. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.",
       "Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2."
     ]);
+  });
+
+  it("keeps a fallback's advice that says what to try again", () => {
+    expect(saidByServer(unexpected(null), "The recording didn't save. Try teaching it again."))
+      .toBe("The recording didn't save. Try teaching it again. Something went wrong on Mercbot's side. Try again.");
   });
 
   it("keeps a fallback's advice that says where to try again", () => {

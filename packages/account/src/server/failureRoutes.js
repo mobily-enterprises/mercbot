@@ -11,8 +11,8 @@ const REPORTING = Object.freeze({
   bodyLimit: 8 * 1024
 });
 
-/** A page's path alone: never its query or fragment, which may hold what the person typed. */
-const pathOnly = (page) => String(page ?? "").split(/[?#]/u)[0];
+/** A page's path alone (none for what isn't an address): never its host, query or fragment, which may hold what the person typed. */
+const pathOnly = (page) => (page ? URL.parse(String(page), "http://page.invalid")?.pathname ?? "" : "");
 
 /**
  * A browser's own failures (D-312): `POST /api/browser-failures` takes `{ message, stack, page }` from the signed-in

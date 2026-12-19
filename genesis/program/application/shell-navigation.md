@@ -152,8 +152,9 @@ render across compact, medium, and expanded layouts.
   dialog, and a resource that didn't load silently, for its own place to say. The shell's own notices (its `notify`,
   `shellChat.js` `createNotices`) replace each other: a newer one dismisses the one still showing or waiting, so two
   quick changes end on the newest words (`tests/client/shellNoticeReplaces.vitest.js`). A request refused reads in the server's
-  own words (a 4xx with a message, or a 5xx Mercbot gave its own code), else the place's own sentence, never the
-  transport's or a 5xx's text (`accountApi.js` `saidByServer`, D-220); a sidebar command the server refuses (who may, a
+  own words (a 4xx with a message, or a 5xx Mercbot gave its own code), else the place's own sentence and why (on
+  Mercbot's side, with the failure's reference, or Mercbot not reached), never the transport's or a 5xx's text
+  (`accountApi.js` `saidByServer`, D-220, D-312); a sidebar command the server refuses (who may, a
   chat archived meanwhile, the everyone chat, which no one leaves, a bad name) is said that way too, else "That didn't
   work. Try again." (`useSidebarCommands.js`). Mercbot's dialogs are named by their titles, a confirmation by its
   question (`MercbotDialogFrame.vue`, `MercbotConfirmDialog.vue`).

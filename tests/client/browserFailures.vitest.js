@@ -25,6 +25,14 @@ describe("a page's own failures", () => {
     expect(sent).toEqual([{ message: "Cannot read properties of undefined (reading 'name')", stack: error.stack, page: "/w/home/chat" }]);
   });
 
+  // The browser hides another site's script error behind these bare words, with no error, stack or file: nothing to look into.
+  it("send nothing for another site's script error, which the browser leaves as a bare \"Script error.\"", async () => {
+    const { target, sent, settled } = page();
+    target.dispatchEvent(Object.assign(new Event("error"), { error: null, message: "Script error." }));
+    await settled();
+    expect(sent).toEqual([]);
+  });
+
   it("send a promise nobody caught", async () => {
     const { target, sent, settled } = page();
     target.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new Error("The save never answered.") }));

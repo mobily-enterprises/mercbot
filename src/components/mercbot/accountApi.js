@@ -27,8 +27,8 @@ export function refusedWork(error) {
 
 // A fallback's closing sentence when it only says to try again ("Try again.", "Please try again.", "Try again in a
 // moment.", "Check your connection and try again."), which the sentence saidByServer adds after it gives in its place.
-// A sentence that says where or how ("Open Archived chats again to try again.") stays.
-const TRIES_AGAIN = /(?:^|(?<=[.!?])\s+)(?:(?:please )?try\b[^.!?]*\bagain(?: in a moment)?|check\b[^.!?]*\b(?:and|then) try again)\.$/iu;
+// A sentence that says where, how or what ("Open Archived chats again to try again.", "Try teaching it again.") stays.
+const TRIES_AGAIN = /(?:^|(?<=[.!?])\s+)(?:(?:please )?try again(?: in a moment)?|check\b[^.!?]*\b(?:and|then) try again)\.$/iu;
 
 /**
  * What a failed request tells the person (D-312). The server's own words when it refused with some (a limit, a missing
@@ -47,7 +47,8 @@ const TRIES_AGAIN = /(?:^|(?<=[.!?])\s+)(?:(?:please )?try\b[^.!?]*\bagain(?: in
 export function saidByServer(error, fallback) {
   const message = String(error?.message || "").trim();
   const status = Number(error?.status);
-  const ref = /^[A-Z0-9]{1,12}$/u.test(error?.details?.ref) ? error.details.ref : "";
+  // The failure's reference: in `details`, or, from a JSON:API answer, in the params JSKIT's client keeps.
+  const ref = [error?.details?.ref, error?.params?.ref].find((given) => /^[A-Z0-9]{1,12}$/u.test(given)) || "";
   // A failure on the server's side (5xx) is a refusal the person can act on only when Mercbot named it with a code of
   // its own ("No computer can start right now. Try again in a minute."); a proxy's or a crashed service's words aren't.
   const named = status < 500 || Boolean(error?.code);
@@ -56,8 +57,12 @@ export function saidByServer(error, fallback) {
   if (!fallback) return fallback;
   const given = String(fallback).trim();
   const what = given.replace(TRIES_AGAIN, "");
-  // Words already put through this rule for this failure are said as they are, never with its sentence twice.
-  const said = (sentence) => (given.endsWith(sentence) ? given : what ? `${/[.!?]$/u.test(what) ? what : `${what}.`} ${sentence}` : sentence);
+  const said = (sentence) => {
+    // Words already put through this rule for this failure are said as they are, never with its sentence twice.
+    if (given.endsWith(sentence)) return given;
+    if (!what) return sentence;
+    return `${/[.!?]$/u.test(what) ? what : `${what}.`} ${sentence}`;
+  };
   if (status === 0 || error?.name === "TimeoutError") return said("Couldn't reach Mercbot. Check your connection and try again.");
   if (status >= 400) {
     return said(ref ? `Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref ${ref}.` : "Something went wrong on Mercbot's side. Try again.");

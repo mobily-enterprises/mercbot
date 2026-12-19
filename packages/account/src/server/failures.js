@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { isAppError } from "@jskit-ai/kernel/server/runtime/errors";
 
 // A failure's reference (D-312): four letters and digits a person can read out, without look-alikes (no 0/O, 1/I/L).
 // It names one failure among a short window's; the log line and any record of it carry its time, so a rare repeat is
@@ -67,15 +68,57 @@ function createFailures(log) {
   });
 }
 
-/** A 501 is a refusal the app means (it doesn't offer that operation), as JSKIT's error handler treats it. */
-const unexpected = (status) => status >= 500 && status !== 501;
+/** True when `error` or one in its cause chain is a refusal the app threw: an AppError or an action's refusal. */
+function threwRefusal(error) {
+  const seen = new Set();
+  for (let found = error; found && typeof found === "object" && !seen.has(found); found = found.cause) {
+    if (isAppError(found) || found.name === "ActionRuntimeError") return true;
+    seen.add(found);
+  }
+  return false;
+}
 
 /**
- * Gives every unexpected failure (a 5xx answer, a 501 aside) a reference (D-312): the answer carries it as
- * `details.ref` and the `X-Mercbot-Ref` header, and the server logs one line under it with the real cause, the method
- * and route, and the person and home, then hands the failure to the recorder (`app.failures`, createFailures). The
- * cause is the error the route threw (`onError`, which runs before the error handler); a 5xx answered without one
- * (Fastify's router, `frameworkErrors`) is logged with its answer's words.
+ * A 501 the app sent or threw is a refusal it means (it doesn't offer that operation), as JSKIT's error handler treats
+ * it; one another service answered (a files bucket's NotImplemented), which JSKIT hides as "Internal server error.", is
+ * a failure like any other 5xx.
+ */
+const unexpected = (status, cause) => status >= 500 && !(status === 501 && (!cause || threwRefusal(cause)));
+
+/**
+ * An unexpected failure of the server's, logged once under a new reference with its cause, the method and route, and
+ * the person and home, and its reference named in the answer's `X-Mercbot-Ref` header: the failure, to record.
+ * @param {import("fastify").FastifyRequest & { user?: { id?: unknown } | null, workspace?: { id?: unknown } | null }} request
+ * @param {import("fastify").FastifyReply} reply
+ * @param {{ cause?: { message?: string, stack?: string } | null, status: number, code?: string, message?: string }} failure
+ * @returns {import("./types.js").Failure}
+ */
+export function referFailure(request, reply, { cause = null, status, code = "", message = "" }) {
+  const entry = failureEntry({
+    ref: failureRef(),
+    source: "server",
+    status,
+    code,
+    message,
+    stack: String(cause?.stack || ""),
+    method: request.method,
+    route: String(request.routeOptions?.url || ""),
+    userId: request.user?.id ?? null,
+    homeId: request.workspace?.id ?? null
+  });
+  const { ref, method, route, userId, homeId } = entry;
+  request.log.error({ err: cause || undefined, ref, method, route, status: entry.status, userId, homeId }, "Unexpected failure");
+  reply.header("x-mercbot-ref", entry.ref);
+  return entry;
+}
+
+/**
+ * Gives every unexpected failure (a 5xx answer, a 501 refusal aside) a reference (D-312): the answer carries it as
+ * `details.ref` (a JSON:API answer in each error's `meta.params.ref` as well) and the `X-Mercbot-Ref` header, and the
+ * server logs one line under it with the real cause, the method and route, and the person and home, then hands the
+ * failure to the recorder (`app.failures`, createFailures). The cause is the error the route threw (`onError`, which
+ * runs before the error handler); a 5xx a route answers itself is logged with its answer's words. Fastify's router
+ * answers before any hook runs, so its own 500 is referred in `frameworkErrors` (server.js).
  * @param {import("fastify").FastifyInstance} app
  */
 export function registerFailureReferences(app) {
@@ -87,26 +130,21 @@ export function registerFailureReferences(app) {
     request.failureCause = error;
   });
   app.addHook("preSerialization", async (request, reply, payload) => {
-    if (!unexpected(reply.statusCode) || !payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
     const cause = request.failureCause;
-    const ref = failureRef();
-    const entry = failureEntry({
-      ref,
-      source: "server",
+    if (!unexpected(reply.statusCode, cause) || !payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+    request.failure = referFailure(request, reply, {
+      cause,
       status: reply.statusCode,
       code: String(cause?.code || payload.code || ""),
-      message: String(cause?.message || payload.error || payload.message || ""),
-      stack: String(cause?.stack || ""),
-      method: request.method,
-      route: String(request.routeOptions?.url || ""),
-      userId: request.user?.id ?? null,
-      homeId: request.workspace?.id ?? null
+      message: String(cause?.message || payload.error || payload.message || "")
     });
-    request.log.error({ err: cause || undefined, ref, method: entry.method, route: entry.route, status: entry.status, userId: entry.userId, homeId: entry.homeId }, "Unexpected failure");
-    request.failure = entry;
-    reply.header("x-mercbot-ref", ref);
+    const { ref } = request.failure;
     const details = payload.details && typeof payload.details === "object" ? payload.details : {};
-    return { ...payload, details: { ...details, ref } };
+    // A JSON:API answer's client keeps only each error's `meta.params`, so the reference goes there too.
+    const errors = Array.isArray(payload.errors)
+      ? { errors: payload.errors.map((each) => ({ ...each, meta: { ...each?.meta, params: { ...each?.meta?.params, ref } } })) }
+      : {};
+    return { ...payload, ...errors, details: { ...details, ref } };
   });
   app.addHook("onResponse", async (request) => {
     if (request.failure) failures.record(request.failure);

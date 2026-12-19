@@ -13514,8 +13514,9 @@ Decided:
   copies it.
 - **A browser's own failures.** A page sends its uncaught errors (a script error, a promise nobody caught, a screen
   that crashed) to `POST /api/browser-failures`, each distinct message once and 10 at most a load, with only its path;
-  the server logs each under a reference ("Browser failure"). Only a signed-in person's pages send them, 20 a minute at
-  most: a route anyone could fill would fill the log.
+  the server logs each under a reference ("Browser failure"). The server takes them only from a signed-in person, 20 a
+  minute at most, and refuses a signed-out page's: a route anyone could fill would fill the log. A browser's bare
+  "Script error." (another site's script, with nothing in it) isn't sent.
 - **A copy may keep them.** Each failure, the server's and the browsers', goes after its answer to
   `mercbot.failure-recorder` when a feature provides one (`FailuresFeature.js`); a recorder that fails is logged and
   changes nothing. Mercbot alone only logs them.

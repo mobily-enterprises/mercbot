@@ -43,6 +43,13 @@ test("only the page's path is kept, never its query or fragment", async () => {
   assert.equal(recorded[0].page, "/w/home/search");
 });
 
+test("a full address sent as the page keeps only its path", async () => {
+  const { recorded, send } = reporting();
+  await send({ message: "Failed", page: "https://elsewhere.example/w/home/search?q=my+bank+code" });
+  await send({ message: "Failed", page: "http://[" });
+  assert.deepEqual(recorded.map((failure) => failure.page), ["/w/home/search", ""]);
+});
+
 test("a report without a message is refused, and nothing is recorded", async () => {
   const { recorded, send } = reporting();
   await assert.rejects(send({ message: "  ", page: "/w/home" }), { status: 400, code: "browser_failure_without_message" });
