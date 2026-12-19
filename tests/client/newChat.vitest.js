@@ -179,6 +179,16 @@ describe("making a room", () => {
     expect(log.filter(([what]) => what === "reportFailure")).toEqual([]);
   });
 
+  it("never shows the transport's words under the name: a bare refusal says the room didn't start", async () => {
+    answers.made = Object.assign(new Error("Request failed with status 400."), { status: 400 });
+    const flow = newChatFlow();
+    flow.openNewChat();
+    flow.changeNewChat({ name: "x" });
+    await flow.startNewChat();
+    expect([flow.newChat.value.problem, log.filter(([what]) => what === "reportFailure").map(([, words]) => words)])
+      .toEqual(["", ["The room didn't start. Something went wrong on Mercbot's side. Try again."]]);
+  });
+
   it("says the server's own sentence when it refuses the room for another reason, and Mercbot's when it failed on the way", async () => {
     answers.made = Object.assign(new Error("This home has as many rooms as it can hold. Archive one to start another."), { status: 409, code: "bots_room_limit" });
     const flow = newChatFlow();
@@ -189,7 +199,7 @@ describe("making a room", () => {
     await flow.startNewChat();
     expect(log.filter(([what]) => what === "reportFailure").map(([, words]) => words)).toEqual([
       "This home has as many rooms as it can hold. Archive one to start another.",
-      "The room didn't start. Try again."
+      "The room didn't start. Couldn't reach Mercbot. Check your connection and try again."
     ]);
   });
 
@@ -266,6 +276,6 @@ describe("Continue with others", () => {
     offline.changeNewChat({ name: "Dinner" });
     await offline.startNewChat();
     const said = log.filter(([what]) => what === "reportFailure").map(([, words]) => words);
-    expect([said, offline.drafts.value[55]]).toEqual([["The note didn't come. Write the first message yourself."], undefined]);
+    expect([said, offline.drafts.value[55]]).toEqual([["The note didn't come. Write the first message yourself. Couldn't reach Mercbot. Check your connection and try again."], undefined]);
   });
 });

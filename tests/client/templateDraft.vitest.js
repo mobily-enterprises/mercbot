@@ -162,6 +162,6 @@ describe("the draft screen", () => {
   it("says the draft couldn't be written, in Mercbot's words, when the call failed on the way", async () => {
     const { state } = screen([Object.assign(new Error("Failed to fetch"), { status: 0 })]);
     expect(await state.draftNew("Keeps the garden watered.")).toBe(false);
-    expect(state.failure.value).toBe("The draft couldn't be written. Try again.");
+    expect(state.failure.value).toBe("The draft couldn't be written. Couldn't reach Mercbot. Check your connection and try again.");
   });
 });

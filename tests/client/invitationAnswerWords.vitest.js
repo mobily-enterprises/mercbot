@@ -28,8 +28,8 @@ const TOM = {
 };
 // JSKIT's client (http-runtime): a dropped connection (buildNetworkError) and a 5xx whose body named nothing.
 const FAILURES = [
-  ["a dropped connection", () => Object.assign(new Error("Network request failed."), { status: 0, messageCode: "http.request.networkFailed" })],
-  ["a 5xx with no words of Mercbot's", () => Object.assign(new Error("Request failed with status 500."), { status: 500 })]
+  ["a dropped connection", () => Object.assign(new Error("Network request failed."), { status: 0, messageCode: "http.request.networkFailed" }), "Couldn't reach Mercbot. Check your connection and try again."],
+  ["a 5xx with no words of Mercbot's", () => Object.assign(new Error("Request failed with status 500."), { status: 500 }), "Something went wrong on Mercbot's side. Try again."]
 ];
 
 beforeEach(async () => {
@@ -42,12 +42,12 @@ afterEach(() => {
 });
 
 describe("an invitation's answer that failed", () => {
-  for (const [what, failure] of FAILURES) {
+  for (const [what, failure, why] of FAILURES) {
     it(`says beside the invitation that it couldn't be answered after ${what}`, async () => {
       world.failure = failure();
       const invitations = useInvitations();
       const answered = await invitations.answerInvitation(invitations.invitations.value[0], "accept");
-      expect([answered, invitations.refusals.value]).toEqual([false, { "token-2": "That invitation couldn't be answered. Try again." }]);
+      expect([answered, invitations.refusals.value]).toEqual([false, { "token-2": `That invitation couldn't be answered. ${why}` }]);
     });
   }
 });

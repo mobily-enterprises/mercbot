@@ -90,11 +90,11 @@ afterEach(() => {
   shell = null;
 });
 
-/** What the person reads when the shell reports `cause` with the caller's `fallback`. */
-function said(cause) {
+/** What the person reads when the shell reports `cause` with the caller's `words` (its fallback unless given). */
+function said(cause, words = fallback) {
   shell ||= bareMount(MercbotShell, { initialChats: [] });
   world.reports = [];
-  shell.setup.reportFailure(fallback, cause);
+  shell.setup.reportFailure(words, cause);
   expect(world.reports).toHaveLength(1);
   expect(world.reports[0]).toMatchObject({ intent: "action-feedback", severity: "error", cause });
   return world.reports[0].message;
@@ -132,10 +132,10 @@ describe("a refused request, reported by the shell", () => {
     expect(said(refused(409, "Ada is archived. Unarchive her to write to her.", "bots_bot_archived"))).toBe("Ada is archived. Unarchive her to write to her.");
   });
 
-  it("keeps the caller's words when the server said nothing a person can read", () => {
-    expect(said(refused(404, "Request failed with status 404."))).toBe(fallback);
-    expect(said(refused(500, "Internal server error."))).toBe(fallback);
-    expect(said(Object.assign(new TypeError("Failed to fetch"), { status: 0 }))).toBe(fallback);
+  it("keeps the caller's words, and why it failed, when the server said nothing a person can read", () => {
+    expect(said(refused(404, "Request failed with status 404."))).toBe("That chat didn't open. Something went wrong on Mercbot's side. Try again.");
+    expect(said(refused(500, "Internal server error."))).toBe("That chat didn't open. Something went wrong on Mercbot's side. Try again.");
+    expect(said(Object.assign(new TypeError("Failed to fetch"), { status: 0 }))).toBe("That chat didn't open. Couldn't reach Mercbot. Check your connection and try again.");
     expect(said(new Error("Write permission denied."))).toBe(fallback);
     expect(said(undefined)).toBe(fallback);
   });
@@ -143,9 +143,25 @@ describe("a refused request, reported by the shell", () => {
   // A failure on the server's side (5xx) is never a refusal the person can act on unless Mercbot named it with a code
   // of its own (computer_none_free: "No computer can start right now. Try again in a minute."); a proxy's or a
   // crashed service's words aren't the person's.
-  it("keeps the caller's words for a server failure (5xx) whose words Mercbot didn't name", () => {
-    expect(said(refused(502, "Bad gateway"))).toBe(fallback);
-    expect(said(refused(503, "upstream connect error or disconnect/reset before headers"))).toBe(fallback);
+  it("keeps the caller's words, and whose side it was, for a server failure (5xx) whose words Mercbot didn't name", () => {
+    expect(said(refused(502, "Bad gateway"))).toBe("That chat didn't open. Something went wrong on Mercbot's side. Try again.");
+    expect(said(refused(503, "upstream connect error or disconnect/reset before headers"))).toBe("That chat didn't open. Something went wrong on Mercbot's side. Try again.");
+  });
+
+  // A part that put its words through the rule itself (useChatActions, useNewChat, useLiveView) hands the shell what
+  // the person reads: the shell says it once, never its why twice.
+  it("says words a part already put through the rule as they are", () => {
+    const lost = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+    const failed = Object.assign(new Error("Internal server error."), { status: 500, details: { ref: "A7K2" } });
+    expect([
+      said(lost, "The room didn't start. Couldn't reach Mercbot. Check your connection and try again."),
+      said(failed, "The room didn't start. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2."),
+      said(failed)
+    ]).toEqual([
+      "The room didn't start. Couldn't reach Mercbot. Check your connection and try again.",
+      "The room didn't start. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.",
+      "That chat didn't open. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2."
+    ]);
   });
 
   it("says the server's sentence for a server failure (5xx) Mercbot named with a code", () => {
@@ -171,12 +187,12 @@ describe("a failure the chat panel reports", () => {
 
   it("says the server's refusal for a file, else that it didn't upload", async () => {
     expect(await reported(refused(413, "That file is bigger than 100 MB.", "files_too_big"))).toEqual(["That file is bigger than 100 MB."]);
-    expect(await reported(Object.assign(new TypeError("Failed to fetch"), { status: 0 }))).toEqual(["That file didn't upload."]);
+    expect(await reported(Object.assign(new TypeError("Failed to fetch"), { status: 0 }))).toEqual(["That file didn't upload. Couldn't reach Mercbot. Check your connection and try again."]);
   });
 
   it("says the server's refusal for a copy, else the panel's words for it", async () => {
     expect(await reported(refused(403, "You can't copy from that place.", "files_forbidden"), "That couldn't be copied.")).toEqual(["You can't copy from that place."]);
-    expect(await reported(refused(500, "Internal server error."), "That couldn't be copied.")).toEqual(["That couldn't be copied."]);
+    expect(await reported(refused(500, "Internal server error."), "That couldn't be copied.")).toEqual(["That couldn't be copied. Something went wrong on Mercbot's side. Try again."]);
   });
 });
 
@@ -217,7 +233,7 @@ describe("the shell as it opens, while the home's people and bots load", () => {
     shell = bareMount(MercbotShell, { initialChats: [WITH_CHEF] });
     await vi.waitFor(() => expect(shell.setup.sidebarModel.members).toBe("failed"));
     expect([shell.setup.membersLoading, shell.setup.currentChat?.id]).toEqual([false, "70"]);
-    expect(world.reports.map((report) => report.message)).toEqual(["Your home's people and bots didn't load. Try again in a moment."]);
+    expect(world.reports.map((report) => report.message)).toEqual(["Your home's people and bots didn't load. Something went wrong on Mercbot's side. Try again."]);
     answering();
     await shell.setup.sidebarCommand({ name: "loadTeam", args: {} });
     expect([shell.setup.sidebarModel.members, shell.setup.sidebarModel.bots.shown.map((entry) => entry.bot.name), shell.setup.currentChat?.id]).toEqual(["ready", ["Chef"], "70"]);
@@ -278,6 +294,8 @@ describe("the shell's archived chats", () => {
     shell = bareMount(MercbotShell, { initialChats: [] });
     world.reports = [];
     await shell.setup.archived.load();
-    expect(world.reports.map((report) => report.message)).toEqual(["Your archived chats didn't load. Open Archived chats again to try again."]);
+    expect(world.reports.map((report) => report.message)).toEqual([
+      "Your archived chats didn't load. Open Archived chats again to try again. Something went wrong on Mercbot's side. Try again."
+    ]);
   });
 });

@@ -72,7 +72,7 @@ describe("the Look tab's time zone", () => {
   it("says that couldn't be saved, in the error colour, when the server failed", async () => {
     const { tab, said } = await lookTab(Object.assign(new Error("Request failed with status 502."), { status: 502 }));
     await tab.setup.chooseZone("America/New_York");
-    expect(said).toEqual([["That couldn't be saved.", "error"]]);
+    expect(said).toEqual([["That couldn't be saved. Something went wrong on Mercbot's side. Try again.", "error"]]);
     tab.unmount();
   });
 });
@@ -94,7 +94,7 @@ describe("the Look tab's Save", () => {
     const { tab, said } = await lookTab(Object.assign(new Error("Request failed with status 502."), { status: 502 }));
     tab.setup.draft.color = "#0B8043";
     await tab.setup.save();
-    expect([said, tab.setup.changed, tab.setup.saving]).toEqual([[["That couldn't be saved.", "error"]], true, false]);
+    expect([said, tab.setup.changed, tab.setup.saving]).toEqual([[["That couldn't be saved. Something went wrong on Mercbot's side. Try again.", "error"]], true, false]);
     tab.unmount();
   });
 });

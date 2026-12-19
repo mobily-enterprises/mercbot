@@ -64,7 +64,7 @@ describe("BotApp Center when a change fails", () => {
       await setup.togglePin({ id: "1", slug: "shop" });
       said = { ...setup.snackbar };
     });
-    expect([said.text, said.color]).toEqual(["Pinning didn't work.", "error"]);
+    expect([said.text, said.color]).toEqual(["Pinning didn't work. Couldn't reach Mercbot. Check your connection and try again.", "error"]);
   });
 
   it("says the server's own words when it refused to remove an app", async () => {

@@ -108,7 +108,7 @@ describe("Settings → Vault", () => {
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
     const { html, text, failures } = await failed(MercbotSettingsVault, "vault", OFFLINE);
     expect(html).toMatch(PLACE_ALERT);
-    expect(alertsIn(html)).toEqual(["The vault didn't load. Try again"]);
+    expect(alertsIn(html)).toEqual(["The vault didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again"]);
     expect([text.includes("Nothing saved yet"), failures]).toEqual([false, []]);
   });
 
@@ -224,7 +224,7 @@ describe("Settings → Files", () => {
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
     const { html, failures } = await failed(MercbotSettingsFiles, "get", OFFLINE, {}, "read");
     expect(html).toMatch(PLACE_ALERT);
-    expect([alertsIn(html), failures]).toEqual([["Where this home keeps its files didn't load. Try again"], []]);
+    expect([alertsIn(html), failures]).toEqual([["Where this home keeps its files didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again"], []]);
   });
 
   it("shows the choices once Try again reads them", async () => {
@@ -247,7 +247,7 @@ describe("Settings → Website", () => {
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
     const { html, failures } = await failed(MercbotSettingsWebsite, "get", OFFLINE, {}, "read");
     expect(html).toMatch(PLACE_ALERT);
-    expect([alertsIn(html), failures]).toEqual([["The website's settings didn't load. Try again"], []]);
+    expect([alertsIn(html), failures]).toEqual([["The website's settings didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again"], []]);
   });
 
   it("keeps Save focusable, marked unavailable, while Mercbot checks the place", async () => {
@@ -284,7 +284,7 @@ describe("a page's place on the home's website", () => {
   it("says it couldn't be read in place, with Try again, never that the website isn't set up", async () => {
     const { html, text } = await failed(MercbotPageWebsite, "page", OFFLINE, PAGE, "read");
     expect(html).toMatch(PLACE_ALERT);
-    expect(alertsIn(html)).toEqual(["Where this page is published couldn't be read. Try again"]);
+    expect(alertsIn(html)).toEqual(["Where this page is published couldn't be read. Couldn't reach Mercbot. Check your connection and try again. Try again"]);
     expect(text).not.toContain("Not set up");
   });
 

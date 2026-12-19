@@ -50,7 +50,7 @@ describe("a bot's Rooms memory on its card", () => {
       routes.fail = false;
       await setup.load();
     });
-    expect([routes.reads, wordsIn(html, /role="alert"/u), wordsIn(html, /class="mb-memory__text"/u)]).toEqual([2, [], ["Ben is vegetarian. Dinner is at 7."]]);
+    expect([routes.reads, wordsIn(html, /role="alert"/u), wordsIn(html, /class="mb-memory__text /u)]).toEqual([2, [], ["Ben is vegetarian. Dinner is at 7."]]);
   });
 
   it("shows a memory folded, with Show all", async () => {

@@ -165,7 +165,7 @@ describe("a first visit whose chats can't be read on the way to the shell", () =
   it("says Mercbot couldn't load your chats, with Try again, in place of Mercbot's face", async () => {
     vi.useFakeTimers();
     world.homes = [ROSSI];
-    expect(await failedAfterSlides()).toBe("Mercbot couldn't load your chats. Try again");
+    expect(await failedAfterSlides()).toBe("Your chats didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
   });
 
   it("reads the chats again on Try again and opens the shell, with no second welcome chat", async () => {

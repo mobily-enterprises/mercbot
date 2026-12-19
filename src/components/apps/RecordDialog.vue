@@ -9,6 +9,7 @@ import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, personChoices, storedOf } fro
 import RecordFileField from "./RecordFileField.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import { saidByServer } from "../mercbot/accountApi.js";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
 import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
@@ -43,7 +44,8 @@ const fileProblems = reactive({});
 const related = ref([]);
 const relatedLoading = ref(false);
 // The read failed: Related says so, with Try again. Only the latest read counts, for the record open now.
-const relatedFailed = ref(false);
+// Why the records linked to this one didn't load (the shared rule), or "".
+const relatedFailed = ref("");
 let relatedRead = 0;
 const paths = usePaths();
 const titleOf = (group, record) => {
@@ -53,14 +55,14 @@ const titleOf = (group, record) => {
 async function loadRelated(record) {
   const read = ++relatedRead;
   related.value = [];
-  relatedFailed.value = false;
+  relatedFailed.value = "";
   relatedLoading.value = Boolean(record);
   if (!record) return;
   try {
     const { groups } = await appsApi.relatedRecords(props.table.key, record.id);
     if (read === relatedRead) related.value = groups;
-  } catch {
-    if (read === relatedRead) relatedFailed.value = true;
+  } catch (error) {
+    if (read === relatedRead) relatedFailed.value = saidByServer(error, "The records linked to this one didn't load.");
   } finally {
     if (read === relatedRead) relatedLoading.value = false;
   }
@@ -228,7 +230,7 @@ async function save() {
         <div class="mb-text-12 text-on-surface-variant mb-2">Related</div>
         <v-skeleton-loader v-if="relatedLoading" type="list-item@2" />
         <p v-else-if="relatedFailed" class="d-flex align-center flex-wrap ga-2 text-on-surface-variant mb-0" role="alert">
-          The records linked to this one didn't load.
+          {{ relatedFailed }}
           <v-btn size="small" variant="text" @click="loadRelated(record)">Try again</v-btn>
         </p>
         <div v-for="group in related" v-else :key="group.field.id" class="mb-2">

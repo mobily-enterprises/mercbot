@@ -173,7 +173,10 @@ const STALE_CLAIMS = [
   [/\bwith \*\*Continue\*\*/u, "letting more people see a file is confirmed with Copy or Move (useFileTransfer.js)"],
   [/\bthree short slides introduce it\. Then you make your home\b/u, "a person makes their first home before the intro slides (MercbotFirstHome.vue, D-295)"],
   [/\bround \*\*\+\*\* button\b/u, "an app's add button is an extended one, + and its label (AppNode.vue fab)"],
-  [/\bone week as a list\b/u, "on a phone a timeline shows one week and a month calendar the days with something, plus today (AppTimeline.vue, AppCalendar.vue)"]
+  [/\bone week as a list\b/u, "on a phone a timeline shows one week and a month calendar the days with something, plus today (AppTimeline.vue, AppCalendar.vue)"],
+  // A reply that failed offers Copy reference, the Ref its line shows, which the server logged the failure under
+  // (messageMenus.js referenceOf); the request ID it copied before matched nothing on the server.
+  [/\brequest IDs?\b/iu, "a reply that failed offers Copy reference, the Ref its line shows (messageMenus.js referenceOf)"]
 ];
 
 test("no help page keeps a claim the app stopped making", () => {
@@ -210,4 +213,13 @@ test("the quick start quotes exactly the questions the first bot's welcome asks,
   ];
   const asked = [...pages.get("quick-start").matchAll(/^\d+\. It asks "([^"]+)"/gmu)].map(([, words]) => words);
   assert.deepEqual(asked, questions);
+});
+
+test("the help says what a failure's reference is for, and how to copy it from a chat (D-312)", () => {
+  const page = read("troubleshooting.md");
+  const section = page.slice(page.indexOf(`### "Something went wrong on Mercbot's side"`));
+  assert.deepEqual(
+    [/Ref A7K2/u.test(section), /\*\*Copy reference\*\*/u.test(section), /its reference \(such as \*\*Ref A7K2\*\*\)/u.test(page)],
+    [true, true, true]
+  );
 });

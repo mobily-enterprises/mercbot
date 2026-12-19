@@ -61,7 +61,7 @@ describe("a bot's notes on its card", () => {
       route.reads.at(-1).reject(OFFLINE);
       await promiseSteps();
     } });
-    expect([PLACE_ALERT.test(html), wordsIn(html, /^<div class="v-alert__content"/u)]).toEqual([true, ["Chef's notes couldn't be loaded."]]);
+    expect([PLACE_ALERT.test(html), wordsIn(html, /^<div class="v-alert__content"/u)]).toEqual([true, ["Chef's notes couldn't be loaded. Couldn't reach Mercbot. Check your connection and try again."]]);
   });
 
   it("offer each note's menu to those who may remove it", async () => {

@@ -106,7 +106,7 @@ describe("a template installed", () => {
       await setup.install(STOCK, false);
       offered = setup.offered;
     });
-    expect([said, offered, server.notices, server.opened]).toEqual([[["That template couldn't be installed.", "error"]], null, [], []]);
+    expect([said, offered, server.notices, server.opened]).toEqual([[["That template couldn't be installed. Something went wrong on Mercbot's side. Try again.", "error"]], null, [], []]);
   });
 
   it("says the server's own words, in the error colour, when it refused the install", async () => {

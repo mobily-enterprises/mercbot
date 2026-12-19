@@ -140,11 +140,11 @@ describe("a bot's Knowledge", () => {
     api.addKnowledge = async () => { throw OFFLINE; };
     const shown = card();
     await shown.setup.openPiece({ id: "3", kind: "text", title: "Prices" });
-    expect(shown.setup.editor.problem).toBe("That couldn't be opened. Try again.");
+    expect(shown.setup.editor.problem).toBe("That couldn't be opened. Couldn't reach Mercbot. Check your connection and try again.");
     shown.setup.openNew();
     shown.setup.editor.title = "Hours";
     await shown.setup.saveEditor();
-    expect(shown.setup.editor.problem).toBe("That didn't save. Try again.");
+    expect(shown.setup.editor.problem).toBe("That didn't save. Couldn't reach Mercbot. Check your connection and try again.");
     shown.unmount();
   });
 

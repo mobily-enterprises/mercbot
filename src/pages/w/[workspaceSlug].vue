@@ -19,6 +19,7 @@ import { rememberHome, setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import AppOpening from "@/components/apps/AppOpening.vue";
 import { config } from "../../../config/public.js";
 
@@ -47,6 +48,8 @@ const { homes, load } = useHomes();
 const slug = computed(() => String(route.params.workspaceSlug || "").toLowerCase());
 const appPage = route.query?.in === "panel";
 const state = ref("loading");
+// Why the homes couldn't be read (the shared rule), said with Try again.
+const problem = ref("");
 
 async function settle(value, fresh = false) {
   // The chat waits until the new home is set, so nothing inside talks to the old one.
@@ -60,7 +63,8 @@ async function settle(value, fresh = false) {
     setCurrentHome(mine.slug);
     rememberHome(mine.slug);
     state.value = "ready";
-  } catch {
+  } catch (error) {
+    problem.value = saidByServer(error, "Your homes didn't load.");
     state.value = "error";
   }
 }
@@ -90,7 +94,7 @@ const invitations = config.workspaceInvitations.enabled === true;
         </div>
       </template>
       <template v-else>
-        <p class="mb-home-missing__title">Mercbot couldn't load your homes</p>
+        <p class="mb-home-missing__title" role="alert">{{ problem }}</p>
         <MercbotPill tone="dark" @click="settle(slug, true)">Try again</MercbotPill>
       </template>
     </section>

@@ -207,7 +207,7 @@ describe("a table's export", () => {
     serve({ exported: () => { throw Object.assign(new Error("Request failed with status 502."), { status: 502 }); } });
     const page = bareMount(AppsTable);
     await page.setup.download("csv");
-    expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual(["That didn't work.", "error"]);
+    expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual(["That didn't work. Something went wrong on Mercbot's side. Try again.", "error"]);
     page.unmount();
   });
 });

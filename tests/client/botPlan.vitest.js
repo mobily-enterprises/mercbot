@@ -133,8 +133,8 @@ describe("a suggestion on the page", () => {
     asked[4].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
     await nextTurn();
     expect([planner.drafts.value["new:rota"], planner.drafts.value["new:payroll"]]).toEqual([
-      { state: "failed", message: "Mercbot couldn't finish this bot's template." },
-      { state: "failed", message: "Mercbot couldn't finish this bot's template." }
+      { state: "failed", message: "This bot's template couldn't be finished." },
+      { state: "failed", message: "This bot's template couldn't be finished. Something went wrong on Mercbot's side. Try again." }
     ]);
     planner.tick("new:payroll");
     expect(planner.adding.value.map((entry) => entry.key)).toEqual(["library:shop-stock-keeper", "new:rota"]);
@@ -217,7 +217,7 @@ describe("a suggestion on the page", () => {
     const failed = planner.suggest("x");
     asked[2].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
     await failed;
-    expect(planner.failure.value).toBe("Mercbot couldn't suggest bots just now. Try again.");
+    expect(planner.failure.value).toBe("Mercbot couldn't suggest bots just now. Something went wrong on Mercbot's side. Try again.");
   });
 });
 
@@ -268,7 +268,7 @@ describe("a refusal without the server's words", () => {
     const suggesting = planner.suggest("a shop");
     asked[0].reject(bare(404));
     await suggesting;
-    expect(planner.failure.value).toBe("Mercbot couldn't suggest bots just now. Try again.");
+    expect(planner.failure.value).toBe("Mercbot couldn't suggest bots just now. Something went wrong on Mercbot's side. Try again.");
   });
 
   it("says a new bot's template couldn't be written, in plain words", async () => {
@@ -279,6 +279,6 @@ describe("a refusal without the server's words", () => {
     await suggesting;
     asked[1].reject(bare(404));
     await nextTurn();
-    expect(planner.drafts.value["new:rota"]).toEqual({ state: "failed", message: "It couldn't be written just now." });
+    expect(planner.drafts.value["new:rota"]).toEqual({ state: "failed", message: "It couldn't be written just now. Something went wrong on Mercbot's side. Try again." });
   });
 });

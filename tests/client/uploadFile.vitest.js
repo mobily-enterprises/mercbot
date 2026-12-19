@@ -19,6 +19,7 @@ vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({
   }
 }));
 const { uploadFile } = await import("../../src/components/apps/uploadFile.js");
+const { saidByServer } = await import("../../src/components/mercbot/accountApi.js");
 import { nextTurn } from "./settle.js";
 
 // A file going up (a record's file field, a public form's): sent as a form with the session's CSRF token, through
@@ -134,6 +135,22 @@ describe("a file going up", () => {
     stubBrowser();
     FakeUpload.lost = true;
     await expect(uploadFile("/x", file)).rejects.toThrow("That file didn't upload: the connection was lost. Check it and try again.");
+  });
+
+  it("with the connection lost, has no answer's status, so the screen's words say Mercbot couldn't be reached", async () => {
+    stubBrowser();
+    FakeUpload.lost = true;
+    const failure = await uploadFile("/x", file).catch((error) => error);
+    expect([failure.status, saidByServer(failure, "That file didn't upload.")])
+      .toEqual([0, "That file didn't upload. Couldn't reach Mercbot. Check your connection and try again."]);
+  });
+
+  it("failing on Mercbot's side, keeps the answer's reference, so the screen's words name it", async () => {
+    stubBrowser();
+    FakeUpload.answer = { status: 500, text: JSON.stringify({ error: "Internal server error.", code: "internal_error", details: { ref: "A7K2" } }) };
+    const failure = await uploadFile("/x", file).catch((error) => error);
+    expect([failure.details, saidByServer(failure, "That file didn't upload.")])
+      .toEqual([{ ref: "A7K2" }, "That file didn't upload. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2."]);
   });
 });
 

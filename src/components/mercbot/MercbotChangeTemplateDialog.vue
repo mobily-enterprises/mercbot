@@ -32,12 +32,14 @@ const emit = defineEmits(["changed"]);
 
 const phone = usePhone();
 const home = ref(null);
-// The home's own templates couldn't be read: the picker says so, with Try again, above the library it still shows.
-const homeFailed = ref(false);
+// The home's own templates couldn't be read: the picker says so and why (the shared rule), with Try again, above the
+// library it still shows.
+const homeFailed = ref("");
 // The choice as the browser gave it, kept as is (not made reactive), so a reply is matched to the choice it answers.
 const chosen = shallowRef(null);
 const detail = ref(null);
-const loadFailed = ref(false);
+// Why the chosen template couldn't be read (the shared rule), or "".
+const loadFailed = ref("");
 const busy = ref(false);
 const problem = ref("");
 const browser = ref(null);
@@ -75,25 +77,25 @@ watch(open, async (value) => {
 
 async function loadHome() {
   home.value = null;
-  homeFailed.value = false;
+  homeFailed.value = "";
   try {
     home.value = (await botsApi.homeTemplates()).templates;
-  } catch {
+  } catch (error) {
     home.value = [];
-    homeFailed.value = true;
+    homeFailed.value = saidByServer(error, "Your home's templates couldn't load.");
   }
 }
 
 async function pick(choice) {
   chosen.value = choice;
   detail.value = null;
-  loadFailed.value = false;
+  loadFailed.value = "";
   problem.value = "";
   try {
     const read = choice.library ? await templatesApi.template(choice.library) : await botsApi.homeTemplate(choice.home);
     if (chosen.value === choice) detail.value = read;
-  } catch {
-    if (chosen.value === choice) loadFailed.value = true;
+  } catch (error) {
+    if (chosen.value === choice) loadFailed.value = saidByServer(error, "That template couldn't be loaded.");
   }
   await nextTick();
   back.value?.focus();
@@ -190,7 +192,7 @@ function onKeydown(event) {
       <div class="mb-ctemp__body">
         <div class="mb-ctemp__picker" :class="{ 'mb-ctemp__picker--behind': chosen || drafting }" :inert="Boolean(chosen || drafting)">
           <v-alert v-if="homeFailed" class="mb-ctemp__home-failed" type="error" variant="tonal" density="compact">
-            Your home's templates couldn't load.
+            {{ homeFailed }}
             <template #append><v-btn variant="text" size="small" @click="loadHome">Try again</v-btn></template>
           </v-alert>
           <TemplateBrowser ref="browser" class="mb-ctemp__browser" picking :home="home || []" @pick="pick" />
@@ -227,7 +229,7 @@ function onKeydown(event) {
                 <v-icon icon="$chevronLeft" size="16" /> All templates
               </button>
               <div v-if="loadFailed" class="mb-ctemp__state" role="alert">
-                <p>That template couldn't be loaded.</p>
+                <p>{{ loadFailed }}</p>
                 <MercbotPill @click="pick(chosen)">Try again</MercbotPill>
               </div>
               <div v-else-if="!detail" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the template">

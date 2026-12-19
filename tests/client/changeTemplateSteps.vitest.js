@@ -158,7 +158,7 @@ describe("Change template's confirm step", () => {
     server.readFails = 1;
     const shown = await renderedWithPresses(MercbotChangeTemplateDialog, { modelValue: true, bot: CHEF }, { drive: (setup) => setup.pick({ home: "4" }) });
     await pressOf(shown.drawn, "MercbotPill", "Try again")();
-    expect([server.reads, shown.setup.loadFailed, shown.setup.detail?.tag]).toEqual([["4", "4"], false, "Dinner rota"]);
+    expect([server.reads, shown.setup.loadFailed, shown.setup.detail?.tag]).toEqual([["4", "4"], "", "Dinner rota"]);
   });
 
   it("shows the template chosen last when an earlier choice's answer comes after it", async () => {

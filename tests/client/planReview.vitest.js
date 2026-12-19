@@ -85,7 +85,7 @@ describe("a library bot's whole template that couldn't be read", () => {
       read.answer({ slug: "chef", name: "Chef", instructions: "Plan the meals." });
       await again;
     });
-    expect([seen, read.asked, Boolean(buttonNamed(html, "Hide it"))]).toEqual([[{ failed: "It couldn't be loaded." }], 2, true]);
+    expect([seen, read.asked, Boolean(buttonNamed(html, "Hide it"))]).toEqual([[{ failed: "It couldn't be loaded. Couldn't reach Mercbot. Check your connection and try again." }], 2, true]);
   });
 
   it("names its button Try again, not Hide it, while it couldn't be read", async () => {

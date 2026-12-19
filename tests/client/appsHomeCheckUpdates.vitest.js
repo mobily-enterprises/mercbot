@@ -168,7 +168,7 @@ describe("Check for updates", () => {
     const page = await mounted();
     calls.answer = Object.assign(new Error("Server error"), { status: 500 });
     await page.setup.checkUpdates();
-    expect([page.setup.snackbar.text, page.setup.snackbar.color, page.setup.checkLabel]).toEqual(["The check couldn't run. Try again.", "error", "Check for updates"]);
+    expect([page.setup.snackbar.text, page.setup.snackbar.color, page.setup.checkLabel]).toEqual(["The check couldn't run. Something went wrong on Mercbot's side. Try again.", "error", "Check for updates"]);
     calls.answer = null;
     page.unmount();
   });

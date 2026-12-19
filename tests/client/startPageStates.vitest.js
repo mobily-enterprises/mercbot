@@ -41,7 +41,7 @@ async function opened() {
 describe("the start page when the homes can't be read", () => {
   it("says Mercbot couldn't load your homes, with Try again, and goes nowhere", async () => {
     Object.assign(stand, { homes: [{ slug: "rossi" }], failures: 1, reads: 0, replaced: [] });
-    expect([await opened(), stand.replaced]).toEqual(["Mercbot couldn't load your homes Try again", []]);
+    expect([await opened(), stand.replaced]).toEqual(["Your homes didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again", []]);
   });
 
   it("reads the homes again on Try again, and goes on into the home", async () => {

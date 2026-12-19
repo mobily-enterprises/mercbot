@@ -50,7 +50,7 @@ describe("the chat panel's toast", () => {
     const said = [];
     const page = bareMount(MercbotPageView, { botId: "7", path: "/files/chat/plan.html", title: "Plan", onToast: (...toast) => said.push(toast) });
     await page.setup.openApp({ app: "budget", screen: "" });
-    expect(said).toEqual([["That app couldn't open.", "error"]]);
+    expect(said).toEqual([["That app couldn't open. Couldn't reach Mercbot. Check your connection and try again.", "error"]]);
     page.unmount();
   });
 });

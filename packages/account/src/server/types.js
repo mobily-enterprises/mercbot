@@ -1,6 +1,7 @@
 // The types of the `mercbot.account` and `mercbot.meter` capabilities, for features that require them, of
 // `mercbot.provider-failures` and `mercbot.usage-recorder`, which the account feature reads when a feature provides them,
-// and of `mercbot.media-check`, which the account and files features read when a feature provides it (D-90).
+// of `mercbot.failure-recorder`, which the failures feature reads when a feature provides it (D-312), and of
+// `mercbot.media-check`, which the account and files features read when a feature provides it (D-90).
 
 /** @typedef {ReturnType<typeof import("./accountService.js").createAccountService>} Account */
 
@@ -81,6 +82,20 @@
  * Where the AI providers' failures are kept (`mercbot.provider-failures`): `record` gets each one, its message already
  * without the key; the meter doesn't wait for it.
  * @typedef {{ record: (failure: { kind: string, provider: string, status: number | null, message: string }) => Promise<void> }} AiFailures
+ */
+
+/**
+ * An unexpected failure (D-312), the server's (a 5xx answer) or a browser's: its reference, when, where (the route, or
+ * the browser's page path), who it was for, and its cause, cut to size (failures.js failureEntry). Never a request's
+ * body, headers, cookies or query.
+ * @typedef {{ ref: string, at: string, source: "server" | "browser", status: number | null, code: string, message: string,
+ *   stack: string, method: string, route: string, page: string, userId: string | null, homeId: string | null }} Failure
+ */
+
+/**
+ * Where unexpected failures are kept (`mercbot.failure-recorder`), when a copy built on Mercbot keeps them: `record` gets
+ * each one after its answer was sent, and nothing waits for it.
+ * @typedef {{ record: (failure: Failure) => Promise<void> }} FailureRecorder
  */
 
 /**

@@ -74,10 +74,10 @@ describe("an owner's buttons on a connected app's People list", () => {
     expect([problem, people]).toEqual(["Only an owner or admin of the home can do that.", ["p1", "p2"]]);
   });
 
-  it("says That didn't work. Try again. when a Confirm failed on the way, and keeps the list", async () => {
+  it("says That didn't work. and that Mercbot couldn't be reached when a Confirm failed on the way, and keeps the list", async () => {
     app.refuseAct = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
     const { problem, people } = await pressed("Confirm", { managesHome: true });
-    expect([problem, people]).toEqual(["That didn't work. Try again.", ["p1", "p2"]]);
+    expect([problem, people]).toEqual(["That didn't work. Couldn't reach Mercbot. Check your connection and try again.", ["p1", "p2"]]);
   });
 });
 
@@ -104,8 +104,8 @@ describe("a read again that fails once the person's line was shown", () => {
       await section.forget("me");
     });
     expect(text).toBe(
-      "Who you are in Basecamp Anna Rossi , picked and confirmed . Your bots read only your Basecamp teams: Design. That's not me Couldn't read who you are in Basecamp."
+      "Who you are in Basecamp Anna Rossi , picked and confirmed . Your bots read only your Basecamp teams: Design. That's not me Couldn't read who you are in Basecamp. Couldn't reach Mercbot. Check your connection and try again."
     );
-    expect([setup.problem, setup.loadProblem]).toEqual(["Couldn't read who you are in Basecamp.", ""]);
+    expect([setup.problem, setup.loadProblem]).toEqual(["Couldn't read who you are in Basecamp. Couldn't reach Mercbot. Check your connection and try again.", ""]);
   });
 });

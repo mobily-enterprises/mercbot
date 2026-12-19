@@ -65,9 +65,10 @@ export function useNewChat({ currentChat, currentDraft, store, showChat, onMade,
     try {
       made = await chatsApi.create({ kind: choice.kind, title, people: [], bots: choice.continuing ? [choice.continuing.botId] : [] });
     } catch (error) {
-      // What the server says of the name shows under it, with what the person typed meanwhile kept; anything else, as
-      // a failure.
-      if (error?.status === 400 && error.message) newChat.value = { ...(newChat.value || choice), problem: error.message };
+      // What the server says of the name (its own sentence, by the shared rule) shows under it, with what the person
+      // typed meanwhile kept; anything else, as a failure.
+      const ofName = error?.status === 400 ? saidByServer(error, "") : "";
+      if (ofName) newChat.value = { ...(newChat.value || choice), problem: ofName };
       else reportFailure(saidByServer(error, "The room didn't start. Try again."), error);
       return;
     } finally {

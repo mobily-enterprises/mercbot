@@ -80,7 +80,7 @@ onMounted(async () => {
     // A hand-off page: the provider takes its place, so Back from there doesn't start the sign-in again.
     leaveApp(url, { replace: true });
   } catch (error) {
-    refuse(saidByServer(error, "Signing in didn't start. Try again from Connect apps."));
+    refuse(saidByServer(error, "Signing in from Connect apps didn't start."));
   }
 });
 </script>

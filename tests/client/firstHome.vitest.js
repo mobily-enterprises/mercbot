@@ -141,7 +141,7 @@ describe("a person's first home", () => {
       typed("smiths", "Smith family")(state);
       await state.make();
     }, { answer });
-    expect([setup.problem, setup.address, setup.name, made]).toEqual(["Your home couldn't be made. Try again.", "smiths", "Smith family", []]);
+    expect([setup.problem, setup.address, setup.name, made]).toEqual(["Your home couldn't be made. Couldn't reach Mercbot. Check your connection and try again.", "smiths", "Smith family", []]);
   });
 
   // D-304: the welcome greets the person by their name, so it's asked before the home is made.

@@ -86,7 +86,7 @@ describe("an update the connection lost", () => {
   it("says it didn't go through in the page's words, never the transport's", async () => {
     const { buildNetworkError } = await import("@jskit-ai/http-runtime/client");
     api.answer = buildNetworkError(new TypeError("Failed to fetch"));
-    expect(await dialog((setup) => setup.update())).toEqual([["failed", "The update didn't go through. Try again."]]);
+    expect(await dialog((setup) => setup.update())).toEqual([["failed", "The update didn't go through. Couldn't reach Mercbot. Check your connection and try again."]]);
   });
 });
 

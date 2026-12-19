@@ -81,21 +81,21 @@ describe("a failure on the way says what didn't happen, in Mercbot's words", () 
     const { made, failures } = actions();
     api.settleDraft.mockRejectedValueOnce(offline());
     await made.settleDraft({ message: { id: "5" }, answer: { action: "send" } });
-    expect(failures).toEqual(["That didn't go through. Try again."]);
+    expect(failures).toEqual(["That didn't go through. Couldn't reach Mercbot. Check your connection and try again."]);
   });
 
   it("for a secure form's answer", async () => {
     const { made, failures } = actions();
     api.settleSecureForm.mockRejectedValueOnce(broken());
     await made.answerSecureForm({ message: { id: "5" }, answer: { action: "close" } });
-    expect(failures).toEqual(["That didn't go through. Try again."]);
+    expect(failures).toEqual(["That didn't go through. Something went wrong on Mercbot's side. Try again."]);
   });
 
   it("for a discussion that didn't start", async () => {
     const { made, failures } = actions();
     api.discuss.mockRejectedValueOnce(offline());
     await made.discuss({ question: "Which oven?", onDone: () => {} });
-    expect(failures).toEqual(["That discussion didn't start. Try again."]);
+    expect(failures).toEqual(["That discussion didn't start. Couldn't reach Mercbot. Check your connection and try again."]);
   });
 
   it("while a refusal of those still says the server's sentence", async () => {

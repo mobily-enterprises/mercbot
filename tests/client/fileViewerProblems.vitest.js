@@ -35,11 +35,16 @@ describe("a file the viewer can't show", () => {
 
   it("says it can't be shown right now, with Try again, when the server failed out of sight, never its bare failure", async () => {
     expect(await problemShown(answering(500, { error: "Internal server error.", code: "internal_server_error" })))
-      .toEqual(["This file can't be shown right now.", true]);
+      .toEqual(["This file can't be shown right now. Something went wrong on Mercbot's side. Try again.", true]);
+  });
+
+  it("names the answer's reference when the server failed out of sight with one", async () => {
+    expect(await problemShown(answering(500, { error: "Internal server error.", code: "internal_server_error", details: { ref: "A7K2" } })))
+      .toEqual(["This file can't be shown right now. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.", true]);
   });
 
   it("says it can't be shown right now, with Try again, when nothing answered", async () => {
-    expect(await problemShown(async () => { throw new TypeError("Failed to fetch"); })).toEqual(["This file can't be shown right now.", true]);
+    expect(await problemShown(async () => { throw new TypeError("Failed to fetch"); })).toEqual(["This file can't be shown right now. Couldn't reach Mercbot. Check your connection and try again.", true]);
   });
 });
 

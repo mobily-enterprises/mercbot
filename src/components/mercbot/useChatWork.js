@@ -123,12 +123,16 @@ export function useChatWork({ store }) {
       // The reply comes after the newest message the page has (so a retry can't make two).
       const latest = [...(store.messagesByChat.value[chatId] || [])].reverse().find((message) => /^\d+$/u.test(String(message.id)));
       const after = latest ? latest.id : null;
-      // A request that fails (its server restarted or went away) doesn't end the wait: the reply is claimed on the
-      // server, so asking again picks it up, or another server takes it over.
+      // A request that fails on the way (its server restarted or went away: a proxy's 5xx, or no answer) doesn't end the
+      // wait: the reply is claimed on the server, so asking again picks it up, or another server takes it over, and so
+      // does a 503 (a passing outage, such as sign-in's store unavailable). A refusal (4xx) ends it, and so does Mercbot's
+      // own unexpected failure, a 500 with its reference (`details.ref`).
       const ask = () =>
         chatsApi
           .reply(chatId, after, { afterCard })
-          .catch((error) => (error?.status >= 400 && error?.status < 500 ? Promise.reject(error) : { pending: true }));
+          .catch((error) => ((error?.status >= 400 && error?.status < 500) || (error?.status === 500 && error?.details?.ref)
+            ? Promise.reject(error)
+            : { pending: true }));
       let result = await ask();
       const giveUpAt = Date.now() + REPLY_GIVE_UP_MS;
       while (result.pending && Date.now() < giveUpAt) {
@@ -158,9 +162,12 @@ export function useChatWork({ store }) {
       setWork(chatId, "");
       playMood(chatId, [["idle", Infinity]]);
       // A failed reply to a card's answer remembers it, so its Retry asks for the reply to the card again (D-204). A reply
-      // the server refused says why (a limit reached, a bot archived).
+      // the server refused says why (a limit reached, a bot archived). A failure's reference, which its text shows, is
+      // kept for the line's Copy reference (messageMenus.js referenceOf).
       const text = saidByServer(error, "Couldn't get a reply.");
-      store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text }, ...(afterCard ? { afterCard } : {}) }]);
+      const ref = error?.details?.ref;
+      const shown = typeof ref === "string" && text.includes(`Ref ${ref}.`) ? { ref } : {};
+      store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text }, ...shown, ...(afterCard ? { afterCard } : {}) }]);
     }
   }
 

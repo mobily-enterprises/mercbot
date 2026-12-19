@@ -134,7 +134,7 @@ describe("a table's Who can see it", () => {
     const page = await tablePage();
     page.setup.openAccess();
     await page.setup.saveAccess();
-    expect([page.setup.access.problem, page.setup.access.open, page.setup.snackbar.open]).toEqual(["That didn't save.", true, false]);
+    expect([page.setup.access.problem, page.setup.access.open, page.setup.snackbar.open]).toEqual(["That didn't save. Something went wrong on Mercbot's side. Try again.", true, false]);
     page.unmount();
   });
 

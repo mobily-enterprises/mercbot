@@ -6,7 +6,8 @@ import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 // A reply asked for whose request failed on the way (the server answering it restarted: a 5xx from the proxy, or no
 // answer at all) is still on its way: it's claimed on the server, so the page keeps waiting and asks again, 30 seconds
 // later or at once when the chat's news comes, as for a reply still going, and another server takes it over. Only a
-// refusal (4xx) ends the wait (chatReplyRefusals.vitest.js). The reply route is a stand-in; the clock is the test's.
+// refusal (4xx, chatReplyRefusals.vitest.js) or Mercbot's own unexpected failure, a 500 with its reference
+// (chatErrorReference.vitest.js), ends the wait; a 503, a passing outage, is waited out even with its reference. The reply route is a stand-in; the clock is the test's.
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   chatsApi: { reply: vi.fn() }
@@ -15,6 +16,8 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 const DONE = { chat: { id: "7" }, messages: [{ id: "101", kind: "text", role: "bot", body: { text: "Booked." } }] };
 const BAD_GATEWAY = Object.assign(new Error("Request failed with status 502."), { status: 502 });
 const NO_ANSWER = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+/** A passing outage the server answers itself (sign-in's store unavailable), with its reference as every 5xx has. */
+const OUTAGE = Object.assign(new Error("Authentication service temporarily unavailable. Please retry."), { status: 503, details: { ref: "B3MX" } });
 
 /** The page's work for chat 7, with the messages it added. */
 function chatWork(appended) {
@@ -49,6 +52,10 @@ async function afterFailure(failure) {
 describe("a reply whose request failed on the way", () => {
   it("is asked for again 30 seconds after a 5xx, and shows the reply with no error line", async () => {
     expect(await afterFailure(BAD_GATEWAY)).toEqual([[1, 2], ["Booked."]]);
+  });
+
+  it("is asked for again 30 seconds after a 503 the server answered with its reference, and shows the reply", async () => {
+    expect(await afterFailure(OUTAGE)).toEqual([[1, 2], ["Booked."]]);
   });
 
   it("is asked for again 30 seconds after a request that got no answer, and shows the reply with no error line", async () => {

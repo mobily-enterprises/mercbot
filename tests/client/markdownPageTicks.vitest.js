@@ -30,7 +30,7 @@ describe("a checklist tick on an old Markdown page", () => {
     await page.setup.toggle({ target: box });
     expect(box.checked).toBe(false);
     expect(reported.map(({ message, intent, severity }) => ({ message, intent, severity }))).toEqual([
-      { message: "That tick didn't save. Try again.", intent: "action-feedback", severity: "error" }
+      { message: "That tick didn't save. Something went wrong on Mercbot's side. Try again.", intent: "action-feedback", severity: "error" }
     ]);
     page.unmount();
   });

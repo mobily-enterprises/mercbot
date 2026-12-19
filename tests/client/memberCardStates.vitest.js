@@ -89,7 +89,7 @@ describe("a bot's Instructions on its card", () => {
     api.instructions = async () => { throw OFFLINE; };
     const { html, failures } = await card("details", nextTurn);
     expect(section(html)).toMatch(PLACE_ALERT);
-    expect(textOf(section(html))).toContain("Chef's instructions didn't load. Try again");
+    expect(textOf(section(html))).toContain("Chef's instructions didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
     expect(failures).toEqual([]);
   });
 
@@ -152,7 +152,7 @@ describe("a bot's Library on its card", () => {
     api.library = async () => { throw OFFLINE; };
     const { html, failures } = await card("library", nextTurn);
     expect(html).toMatch(PLACE_ALERT);
-    expect(textOf(html)).toContain("Chef's library didn't load. Try again");
+    expect(textOf(html)).toContain("Chef's library didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
     expect(textOf(html)).not.toContain("will be kept here");
     expect(failures).toEqual([]);
   });

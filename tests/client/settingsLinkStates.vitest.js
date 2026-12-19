@@ -36,7 +36,7 @@ describe("Settings → Mercbot account, loading and failing", () => {
   it("says the link couldn't be read, with Try again, in the section's place", async () => {
     const html = await shown(Promise.reject(Object.assign(new Error("Request failed with status 503."), { status: 503 })));
     expect(html).toMatch(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"/u);
-    expect(textOf(html)).toBe("This copy of Mercbot This copy's link couldn't be read. Try again");
+    expect(textOf(html)).toBe("This copy of Mercbot This copy's link couldn't be read. Something went wrong on Mercbot's side. Try again. Try again");
   });
 
   it("says the server's refusal of reading the link in the section's place, and nothing for the shell to say", async () => {
@@ -63,7 +63,7 @@ describe("Settings → Mercbot account, loading and failing", () => {
     const page = bareMount(MercbotSettingsLink);
     await nextTurn();
     await page.setup.link();
-    expect(page.setup.problem).toBe("The link didn't start. Try again.");
+    expect(page.setup.problem).toBe("The link didn't start. Couldn't reach Mercbot. Check your connection and try again.");
     page.unmount();
   });
 });

@@ -102,7 +102,7 @@ test("a production server's answers carry HSTS, nosniff, its referrer policy and
   assert.equal((await app.inject({ method: "GET", url: "/api/session" })).headers["cache-control"], "no-store, no-cache, must-revalidate");
 });
 
-test("an internal failure in production answers \"Internal server error.\" and nothing of what failed", async (context) => {
+test("an internal failure in production answers \"Internal server error.\" and its reference, and nothing of what failed", async (context) => {
   // The server logs the failure whole, as it should; at fatal, the run's output doesn't show it.
   const app = await createServer({ runtimeEnv: { ...production, LOG_LEVEL: "fatal" }, gate: false });
   context.after(() => app.close());
@@ -113,6 +113,9 @@ test("an internal failure in production answers \"Internal server error.\" and n
   assert.equal(answer.statusCode, 500);
   assert.equal(answer.json().error, "Internal server error.");
   assert.equal(answer.json().code, "internal_server_error");
+  // Its reference (D-312), the one the log names with the real cause.
+  assert.match(answer.json().details.ref, /^[A-HJKMNP-Z2-9]{4}$/u);
+  assert.equal(answer.headers["x-mercbot-ref"], answer.json().details.ref);
   assert.doesNotMatch(answer.body, /ECONNREFUSED|10\.0\.0\.7|\/srv\/|secret\.js|stack/u);
 });
 

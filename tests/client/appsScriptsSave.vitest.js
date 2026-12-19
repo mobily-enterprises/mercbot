@@ -98,7 +98,7 @@ describe("the Scripts tab's Save", () => {
   it("says that couldn't be saved, in the error colour, when the server failed", async () => {
     const { tab, said } = await savedTab([KEPT], Object.assign(new Error("Request failed with status 502."), { status: 502 }));
     await tab.setup.save();
-    expect(said).toEqual([["That couldn't be saved.", "error"]]);
+    expect(said).toEqual([["That couldn't be saved. Something went wrong on Mercbot's side. Try again.", "error"]]);
     tab.unmount();
   });
 });

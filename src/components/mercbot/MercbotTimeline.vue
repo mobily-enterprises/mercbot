@@ -46,7 +46,7 @@ import { fileKind, fileUrl, formatSize } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
 import { tinyCloudMarkup } from "./tinyCloud.js";
 import { closestElement, pageMatchesMedia } from "@/browser.js";
-import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
+import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, pictureMenuItems, plainText, referenceOf, savePictureAsFile } from "./messageMenus.js";
 import { addedItems } from "./addedActions.js";
 import { useBlocks } from "./useBlocks.js";
 
@@ -178,7 +178,7 @@ function toggleCommand(id) {
 
 const emit = defineEmits(["take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "choose", "answer", "focus-composer", "connect", "react", "reply", "copy", "copy-image", "retry", "open-skill", "cancel-request", "open-page", "open-direct", "open-chat", "stop-work", "open-computer"]);
 
-// Right-click menus: on a message, Reply, Copy and Copy request ID, with a bot's or another person's adding a row of
+// Right-click menus: on a message, Reply, Copy and Copy reference, with a bot's or another person's adding a row of
 // reactions (D-114); on a picture, copy or save it. Selected words and links keep the browser's own menu, so a part of a
 // message can still be copied. `message` is the message the reactions are for.
 const contextMenu = ref({ open: false, target: [0, 0], items: [], reactions: [], message: null });
@@ -1000,8 +1000,8 @@ const fileDate = (iso) => {
           <v-list-item role="menuitem" min-height="32" class="px-3" @click="emit('copy', { text: plainText(actionMenu.message), what: 'Message' })">
             <span class="mb-menu-text">Copy</span>
           </v-list-item>
-          <v-list-item v-if="offersRequestId(actionMenu.message)" role="menuitem" min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
-            <span class="mb-menu-text">Copy request ID</span>
+          <v-list-item v-if="referenceOf(actionMenu.message)" role="menuitem" min-height="32" class="px-3" @click="emit('copy', { text: referenceOf(actionMenu.message), what: 'Reference' })">
+            <span class="mb-menu-text">Copy reference</span>
           </v-list-item>
           <v-list-item v-for="item in moreAdded" :key="item.title" role="menuitem" min-height="32" class="px-3" @click="item.run()">
             <span class="mb-menu-text">{{ item.title }}</span>

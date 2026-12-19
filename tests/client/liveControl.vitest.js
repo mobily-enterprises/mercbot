@@ -75,7 +75,7 @@ describe("a refusal of the chat's computer", () => {
     } finally {
       Object.assign(api, { takeOver, handBack });
     }
-    expect(said).toEqual(["You couldn't take over just now. Try again.", "That didn't hand back. Try again."]);
+    expect(said).toEqual(["You couldn't take over just now. Couldn't reach Mercbot. Check your connection and try again.", "That didn't hand back. Something went wrong on Mercbot's side. Try again."]);
   });
 
   it("says what the server said for a hand-over card it refuses", async () => {

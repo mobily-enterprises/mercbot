@@ -9,6 +9,7 @@ import extensions from "@/components/mercbot/extensions.js";
 import { beforeShell, showsIntroSlides } from "@/components/mercbot/shellChat.js";
 import { ONBOARDING_BLACK } from "@/theme/palettes.js";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { takeBrowserTimeZone } from "@/components/mercbot/browserTimeZone.js";
 
@@ -23,7 +24,8 @@ const chats = ref([]);
 const sections = ref([]);
 // How many archived chats the person is in: the list leaves them out, and the shell reads them when shown.
 const archivedCount = ref(0);
-const loadFailed = ref(false);
+// Why the chats couldn't be read (the shared rule), said on the loading surface with Try again; "" while none failed.
+const loadFailed = ref("");
 const firstBot = { name: "Mercbot", color: ONBOARDING_BLACK };
 const { load: loadHomes } = useHomes();
 let ready = Promise.resolve();
@@ -39,7 +41,7 @@ async function readList() {
 }
 
 async function load() {
-  loadFailed.value = false;
+  loadFailed.value = "";
   ready = beforeShell(extensions);
   try {
     await readList();
@@ -52,8 +54,8 @@ async function load() {
     // A new home of someone who already has one skips the slides (D-36), as does a copy with its own (D-142).
     if (showsIntroSlides((await loadHomes()).length, extensions)) phase.value = "intro";
     else await enter();
-  } catch {
-    loadFailed.value = true;
+  } catch (error) {
+    loadFailed.value = saidByServer(error, "Your chats didn't load.");
   }
 }
 
@@ -64,9 +66,9 @@ async function enter() {
     await Promise.all([readList(), ready, new Promise((resolve) => setTimeout(resolve, 2000))]);
     await openWelcomeChat();
     phase.value = "shell";
-  } catch {
+  } catch (error) {
     phase.value = "loading";
-    loadFailed.value = true;
+    loadFailed.value = saidByServer(error, "Your chats didn't load.");
   }
 }
 
@@ -89,7 +91,7 @@ onMounted(() => {
   <div v-else-if="phase === 'transition'" class="mb-first-run">
     <div class="mb-first-run__avatar"><MercbotAvatar :bot="firstBot" :size="74" /></div>
   </div>
-  <MercbotShellLoading v-else label="Loading your chats…" :problem="loadFailed ? 'Mercbot couldn\'t load your chats.' : ''" @retry="load" />
+  <MercbotShellLoading v-else label="Loading your chats…" :problem="loadFailed" @retry="load" />
 </template>
 
 <style scoped>

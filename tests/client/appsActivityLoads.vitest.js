@@ -48,7 +48,7 @@ describe("the activity list as its filters change", () => {
     await promiseSteps();
     calls.reads[0].fail();
     await promiseSteps();
-    expect(list.setup.problem).toBe("The changes couldn't load. Try again.");
+    expect(list.setup.problem).toBe("The changes couldn't load. Something went wrong on Mercbot's side. Try again.");
     expect(list.setup.loading).toBe(false);
     list.unmount();
   });

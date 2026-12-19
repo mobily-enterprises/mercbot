@@ -13492,3 +13492,36 @@ Proved by `tests/server/commandToolAnswers.test.js` and `tests/server/approvalsR
 `tests/server/calendarInviteAsks.test.js` and `tests/server/botRequests.test.js` (calendars and mailboxes) and
 `tests/server/botDataTools.test.js` and `tests/server/appsRecordMakers.integration.test.js` (many records), each seen
 failing first.
+
+## D-312 — Every unexpected failure has a reference a person can read out (the owner, 2026-12-19)
+
+A failure nobody planned for (a 500 with no reason of Mercbot's own) told the person only "Couldn't save. Try again."
+or "Internal server error.", and nothing tied what they saw to the server's log: JSKIT's "Unhandled error" line names
+no request, and the chat's "Copy request ID" copied a browser timestamp that matched nothing. The owner chose clear
+words everywhere and a short reference.
+
+Decided:
+- **A reference for each unexpected failure.** Every 5xx answer (a 501, an operation not offered, aside) carries
+  `details.ref` and the `X-Mercbot-Ref` header: four letters and digits without look-alikes (no 0/O, 1/I/L), such as
+  `A7K2`. The server logs one "Unexpected failure" line under it with the real cause, the method and route, and the
+  person and home (`packages/account/src/server/failures.js`, registered in `server.js` before any route, and in
+  `frameworkErrors` for the router's own 500). It names one failure among a short window's; its time tells a rare
+  repeat apart, so there is no table of references. Nothing of the request's body, headers, cookies or query is logged.
+- **The words.** A server's own refusal is shown as it is. Otherwise a screen says what didn't happen, then "Something
+  went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2."; with no answer at all,
+  "Couldn't reach Mercbot. Check your connection and try again." (`saidByServer` in `accountApi.js`, which every
+  screen's failure goes through). The chat's error message shows the reference, and its menu's **Copy reference**
+  copies it.
+- **A browser's own failures.** A page sends its uncaught errors (a script error, a promise nobody caught, a screen
+  that crashed) to `POST /api/browser-failures`, each distinct message once and 10 at most a load, with only its path;
+  the server logs each under a reference ("Browser failure"). Only a signed-in person's pages send them, 20 a minute at
+  most: a route anyone could fill would fill the log.
+- **A copy may keep them.** Each failure, the server's and the browsers', goes after its answer to
+  `mercbot.failure-recorder` when a feature provides one (`FailuresFeature.js`); a recorder that fails is logged and
+  changes nothing. Mercbot alone only logs them.
+- **Not the files gateway.** Its 500 answers a bot's own data command, mostly the bot's own mistakes, which no person
+  reads: it keeps its words and no reference.
+
+Proved by `tests/server/failureReference.test.js`, `tests/server/productionStart.integration.test.js` (the whole
+server in production), `tests/server/failureRecorder.test.js`, `tests/server/browserFailures.test.js`,
+`tests/client/browserFailures.vitest.js` and `tests/client/serverWords.vitest.js`, each seen failing first.

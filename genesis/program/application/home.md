@@ -101,7 +101,7 @@ in the message box as one-piece tokens, reactions, hover actions (react,
 reply, more) beside the bubble at every width, so nothing but "Not sent." ever
 takes a line under a message (a message refused says the server's words, as do a reaction, a card's answer and
 the other chat actions, `accountApi.js` `saidByServer`; a card answered twice before the server has the first sends
-once, and a request's Cancel is asked once), right-click menus (on a message Reply and Copy, with Copy request ID only on a reply that failed (`offersRequestId`),
+once, and a request's Cancel is asked once), right-click menus (on a message Reply and Copy, with Copy reference only on a reply that failed with a reference, copying the Ref its line shows (`referenceOf`),
 under a row of six reactions on a bot's or another person's; on a picture or chart Copy image, as PNG (a `data:` or `blob:` picture as it is, any other through `serverUrl`, so
 inside a phone app another site's picture is never fetched with the app's sign-in, D-251 amended), and Save
 image; a link or selected text keeps the browser's own menu; each menu takes the keyboard as it

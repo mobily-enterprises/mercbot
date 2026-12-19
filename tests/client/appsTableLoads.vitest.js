@@ -113,7 +113,7 @@ describe("the Data tab when a read fails or finds nothing", () => {
     page.setup.load();
     calls.reads[0].refuse(Object.assign(new Error("Server error"), { status: 500 }));
     await promiseSteps();
-    expect(page.setup.problem).toBe("The table couldn't load.");
+    expect(page.setup.problem).toBe("The table couldn't load. Something went wrong on Mercbot's side. Try again.");
     page.unmount();
   });
 
@@ -149,7 +149,7 @@ describe("the Data tab when a read fails or finds nothing", () => {
     const page = bareMount(AppsTable);
     await promiseSteps();
     calls.tablesRefusal = null;
-    expect(page.setup.tablesProblem).toBe("The home's tables and people couldn't load, so links, who can see this table and people to pick are missing.");
+    expect(page.setup.tablesProblem).toBe("The home's tables and people couldn't load, so links, who can see this table and people to pick are missing. Something went wrong on Mercbot's side. Try again.");
     page.unmount();
   });
 
@@ -158,7 +158,7 @@ describe("the Data tab when a read fails or finds nothing", () => {
     calls.historyDown = true;
     const page = bareMount(AppsTable);
     await page.setup.openHistory({ id: "7" });
-    expect([page.setup.history.problem, page.setup.history.events]).toEqual(["The history couldn't load.", []]);
+    expect([page.setup.history.problem, page.setup.history.events]).toEqual(["The history couldn't load. Something went wrong on Mercbot's side. Try again.", []]);
     calls.historyDown = false;
     await page.setup.moreHistory();
     expect([page.setup.history.problem, page.setup.history.events.map((event) => event.id)]).toEqual(["", ["3", "2"]]);

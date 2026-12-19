@@ -107,7 +107,7 @@ describe("a hand-over card's Skip or I'm done pressed twice", () => {
     expect(handovers.settles.length).toBe(1);
     handovers.settles[0].reject(Object.assign(new Error("down"), { status: 503 }));
     await Promise.all([first, second]);
-    expect([failed, said]).toEqual([["first"], ["That didn't go through. Try again."]]);
+    expect([failed, said]).toEqual([["first"], ["That didn't go through. Something went wrong on Mercbot's side. Try again."]]);
     live.settleHandover({ message: { id: "m5" }, outcome: "skipped", chatId: "9" });
     expect(handovers.settles.length, "once it failed, it's asked again").toBe(2);
   });

@@ -36,7 +36,7 @@ describe("Spending when its report didn't load", () => {
     api.spending = async () => { throw OFFLINE; };
     const { html, text, failures } = await failedSection(MercbotSpendingReport, { settled });
     expect(html).toMatch(ALERT);
-    expect(text).toContain("The spending report didn't load. Try again");
+    expect(text).toContain("The spending report didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
     expect([html.includes("mb-report__loading"), failures]).toEqual([false, []]);
   });
 
@@ -55,7 +55,7 @@ describe("Your home's templates when they didn't load", () => {
     // Its read starts as it's mounted, which a page rendered on the server doesn't do: the test starts it.
     const { html, text, failures } = await failedSection(MercbotSettingsTemplates, { settled, start: (setup) => setup.load() });
     expect(html).toMatch(ALERT);
-    expect(text).toContain("Your home's templates didn't load. Try again");
+    expect(text).toContain("Your home's templates didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
     expect([text.includes("None yet."), failures]).toEqual([false, []]);
   });
 });

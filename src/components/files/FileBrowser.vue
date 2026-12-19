@@ -257,10 +257,9 @@ async function sendUploads() {
         sent += 1;
         lastSent = upload;
       } catch (error) {
-        // The server's refusal as it said it (a size limit), plain words for a failure it kept to itself, and the
-        // upload's own for a Cancel or a lost connection.
-        const problem = error?.cancelled ? "Cancelled." : error?.status ? saidByServer(error, "That file didn't upload.") : error?.message;
-        Object.assign(upload, { problem: problem || "That file didn't upload." });
+        // The server's refusal as it said it (a size limit), and for a failure it kept to itself or a lost connection,
+        // what didn't happen and why (the shared rule); a Cancel in the upload's own word.
+        Object.assign(upload, { problem: error?.cancelled ? "Cancelled." : saidByServer(error, "That file didn't upload.") });
       } finally {
         Object.assign(upload, { going: false, stop: null });
       }

@@ -77,6 +77,6 @@ describe("Your homes", () => {
     const { html, drawn } = await opened([ROSSI], { refuse: true });
     server.refuse = false;
     await pressOf(drawn, "MercbotPill", "Try again")();
-    expect([rows(html), server.reads]).toEqual([["Your homes didn't load. Try again"], ["GET /api/workspaces", "GET /api/workspaces"]]);
+    expect([rows(html), server.reads]).toEqual([["Your homes didn't load. Something went wrong on Mercbot's side. Try again. Try again"], ["GET /api/workspaces", "GET /api/workspaces"]]);
   });
 });

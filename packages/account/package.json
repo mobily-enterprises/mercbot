@@ -29,6 +29,7 @@
     "./fenced": "./src/shared/fenced.js",
     "./this-copy": "./src/server/thisCopy.js",
     "./server-role": "./src/server/serverRole.js",
+    "./failures": "./src/server/failures.js",
     "./server-page": "./src/server/serverPage.js",
     "./server/accountError": "./src/server/accountError.js",
     "./server/tableResources": "./src/server/tableResources.js",
@@ -73,6 +74,10 @@
           {
             "entrypoint": "src/server/ToursFeature.js",
             "export": "ToursFeature"
+          },
+          {
+            "entrypoint": "src/server/FailuresFeature.js",
+            "export": "FailuresFeature"
           }
         ]
       },

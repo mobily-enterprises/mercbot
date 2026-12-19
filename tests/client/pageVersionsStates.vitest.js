@@ -76,7 +76,7 @@ describe("a page's Versions", () => {
   it("says the versions couldn't load when the read failed, with no list and no empty line", async () => {
     routes.versions = async () => { throw OFFLINE; };
     const { rows, empty, problem } = await versionsShown();
-    expect([rows, empty, problem]).toEqual([[], [], ["The versions couldn't load."]]);
+    expect([rows, empty, problem]).toEqual([[], [], ["The versions couldn't load. Couldn't reach Mercbot. Check your connection and try again."]]);
   });
 
   it("offers Try again when the read failed, which reads the versions again", async () => {
@@ -99,7 +99,7 @@ describe("a page's Versions", () => {
       routes.versions = async () => { throw OFFLINE; };
       await state.older();
     });
-    expect([rows, problem]).toEqual([["Version 3 · Changed by Paige (showing)", "Version 2 · Saved by Paige"], ["The older versions couldn't load."]]);
+    expect([rows, problem]).toEqual([["Version 3 · Changed by Paige (showing)", "Version 2 · Saved by Paige"], ["The older versions couldn't load. Couldn't reach Mercbot. Check your connection and try again."]]);
   });
 
   it("asks Restore version N? when Restore is pressed, and restores nothing yet", async () => {
@@ -123,6 +123,6 @@ describe("a page's Versions", () => {
       routes.restore = async () => { throw OFFLINE; };
       await state.restore(state.versions[1]);
     });
-    expect([rows, problem, restored]).toEqual([["Version 3 · Changed by Paige (showing)", "Version 2 · Saved by Paige"], ["That version couldn't be restored."], []]);
+    expect([rows, problem, restored]).toEqual([["Version 3 · Changed by Paige (showing)", "Version 2 · Saved by Paige"], ["That version couldn't be restored. Couldn't reach Mercbot. Check your connection and try again."], []]);
   });
 });

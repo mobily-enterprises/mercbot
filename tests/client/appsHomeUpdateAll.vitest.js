@@ -151,7 +151,7 @@ describe("Update all", () => {
     ];
     await page.setup.updateAll();
     expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual([
-      "The apps couldn't be updated. Try again. 2 apps were updated before it stopped: press Update all again for the rest.",
+      "The apps couldn't be updated. Something went wrong on Mercbot's side. Try again. 2 apps were updated before it stopped: press Update all again for the rest.",
       "error"
     ]);
     page.unmount();

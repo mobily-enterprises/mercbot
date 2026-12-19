@@ -57,7 +57,7 @@ async function settled() {
 describe("a home's gate when the homes can't be read", () => {
   it("says Mercbot couldn't load your homes, with Try again", async () => {
     Object.assign(stand, { homes: [YOU], failures: 1 });
-    expect([await settled(), stand.current]).toEqual(["Mercbot couldn't load your homes Try again", []]);
+    expect([await settled(), stand.current]).toEqual(["Your homes didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again", []]);
   });
 
   it("reads the homes afresh on Try again, and opens the home once it's among them", async () => {

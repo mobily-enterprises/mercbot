@@ -17,6 +17,7 @@ import { useRoute, useRouter } from "vue-router";
 import MercbotFirstHome from "@/components/mercbot/MercbotFirstHome.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { lastHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -31,6 +32,8 @@ const router = useRouter();
 const route = useRoute();
 const { load } = useHomes();
 const state = ref("loading");
+// Why the homes couldn't be read (the shared rule), said with Try again.
+const problem = ref("");
 
 async function open() {
   state.value = "loading";
@@ -39,7 +42,8 @@ async function open() {
     const target = homes.find((home) => home.slug === lastHome()) || homes[0];
     if (target) enter(target);
     else state.value = "none";
-  } catch {
+  } catch (error) {
+    problem.value = saidByServer(error, "Your homes didn't load.");
     state.value = "error";
   }
 }
@@ -61,7 +65,7 @@ onMounted(open);
   <MercbotFirstHome v-else-if="state === 'none'" @made="enter" />
   <main v-else class="mb-landing">
     <section class="mb-landing__card">
-      <p class="mb-landing__title">Mercbot couldn't load your homes</p>
+      <p class="mb-landing__title" role="alert">{{ problem }}</p>
       <MercbotPill tone="dark" @click="open">Try again</MercbotPill>
     </section>
   </main>

@@ -34,6 +34,6 @@ describe("an import that doesn't go through", () => {
   });
 
   it("says the import didn't work when it failed on the way", async () => {
-    expect(await imported(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("Nothing was imported. The import didn't work. Try again.");
+    expect(await imported(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("Nothing was imported. The import didn't work. Couldn't reach Mercbot. Check your connection and try again.");
   });
 });

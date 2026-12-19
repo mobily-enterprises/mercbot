@@ -172,7 +172,7 @@ describe("Bring back", () => {
     server.refusal = failure();
     home.setup.showing = "retired";
     await home.setup.bringBack(home.setup.state.retired[0]);
-    expect([home.setup.snackbar.text, home.setup.snackbar.color, home.setup.showing]).toEqual(["It couldn't be brought back.", "error", "retired"]);
+    expect([home.setup.snackbar.text, home.setup.snackbar.color, home.setup.showing]).toEqual(["It couldn't be brought back. Something went wrong on Mercbot's side. Try again.", "error", "retired"]);
     home.unmount();
   });
 
@@ -204,7 +204,7 @@ describe("an app's new picture", () => {
     home.setup.picking = SHOP;
     server.refusal = failure();
     await home.setup.saveIcon({ icon: "cart", color: "#1E5BD8" });
-    expect([home.setup.snackbar.text, home.setup.snackbar.color, home.setup.picking?.slug, home.setup.savingIcon]).toEqual(["The picture couldn't be saved.", "error", "shop", false]);
+    expect([home.setup.snackbar.text, home.setup.snackbar.color, home.setup.picking?.slug, home.setup.savingIcon]).toEqual(["The picture couldn't be saved. Something went wrong on Mercbot's side. Try again.", "error", "shop", false]);
     home.unmount();
   });
 });
@@ -215,7 +215,7 @@ describe("Create an app", () => {
     const home = await mounted();
     server.refusal = failure();
     await home.setup.newApp();
-    expect([home.setup.snackbar.text, home.setup.snackbar.color]).toEqual(["The Builder's chat couldn't open.", "error"]);
+    expect([home.setup.snackbar.text, home.setup.snackbar.color]).toEqual(["The Builder's chat couldn't open. Something went wrong on Mercbot's side. Try again.", "error"]);
     home.unmount();
   });
 });
@@ -266,7 +266,7 @@ describe("My BotApps whose apps couldn't be read", () => {
   it("says so in an alert with Try again", async () => {
     serve({ listFails: true });
     const html = await page("apps", (setup) => setup.load());
-    expect(wordsIn(html, /class="v-alert[^"]*v-alert--variant-tonal[^"]*"(?![^>]*apps-retired-problem)/u)).toEqual(["The apps couldn't load. Try again. Try again"]);
+    expect(wordsIn(html, /class="v-alert[^"]*v-alert--variant-tonal[^"]*"(?![^>]*apps-retired-problem)/u)).toEqual(["The apps couldn't load. Something went wrong on Mercbot's side. Try again. Try again"]);
   });
 
   it("reads the apps again when its Try again is pressed", async () => {
@@ -287,7 +287,7 @@ describe("My BotApps whose Removed list couldn't be read", () => {
   it("says so in its alert with Try again", async () => {
     serve({ retiredFails: true });
     const html = await page("apps", (setup) => setup.load());
-    expect(wordsIn(html, /data-testid="apps-retired-problem"/u)).toEqual(["Removed apps and views couldn't load. Try again"]);
+    expect(wordsIn(html, /data-testid="apps-retired-problem"/u)).toEqual(["Removed apps and views couldn't load. Something went wrong on Mercbot's side. Try again. Try again"]);
   });
 
   it("reads the Removed list again, and only it, when its Try again is pressed", async () => {

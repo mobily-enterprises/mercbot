@@ -119,7 +119,8 @@ const dialogParts = extensions.shellParts.filter((part) => part.place !== "notic
 function reportFailure(message, cause) {
   // A refused request says the server's own sentence (a missing permission, a conflict, a limit, an archived bot, D-108,
   // work the copy refused, counted for the parts that show why: accountApi.js refusedWork); `message` only when the
-  // server said nothing a person can read.
+  // server said nothing a person can read, with why (accountApi.js saidByServer, which keeps words a part already put
+  // through it as they are).
   refusedWork(cause);
   errorRuntime.report({ source: "mercbot.chat", message: saidByServer(cause, message), cause, intent: "action-feedback", severity: "error" });
 }

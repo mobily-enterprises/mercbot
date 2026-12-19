@@ -28,12 +28,13 @@ describe("Add bots' sets when their read fails", () => {
     expect(await alertText({}, (setup) => setup.loadTeams())).toBe("You can't add bots to this home.");
   });
 
-  it("keep Mercbot's words when nothing answered", async () => {
+  it("keep Mercbot's words, and that it couldn't be reached, when nothing answered", async () => {
+    const UNREACHED = "Couldn't reach Mercbot. Check your connection and try again.";
     reads.gallery = async () => { throw Object.assign(new Error("Failed to fetch"), { status: 0 }); };
     reads.team = reads.gallery;
     expect([
       await alertText({}, (setup) => setup.loadTeams()),
       await alertText({ team: "family" }, (setup) => setup.loadTeam("family"))
-    ]).toEqual(["The sets couldn't be loaded.", "That set couldn't be loaded."]);
+    ]).toEqual([`The sets couldn't be loaded. ${UNREACHED}`, `That set couldn't be loaded. ${UNREACHED}`]);
   });
 });

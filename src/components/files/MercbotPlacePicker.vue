@@ -84,7 +84,7 @@ const files = computed(() => (adding.value ? (finding.value?.listing || current.
 // What the foot says of the files left out: the folder's older ones, or the older matches of a search.
 const leftOut = computed(() => {
   if (!olderLeft.value) return "";
-  if (finding.value?.failed) return "The whole folder couldn't be searched just now. Try again in a moment.";
+  if (finding.value?.failed) return saidByServer(finding.value.failed, "The whole folder couldn't be searched just now. Try again in a moment.");
   const listing = finding.value?.listing || (findText.value.trim() ? null : current.value);
   if (!listing) return "";
   if (finding.value && !files.value.length) return `No file in this folder matches “${finding.value.words}”.`;

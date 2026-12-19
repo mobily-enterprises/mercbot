@@ -45,7 +45,7 @@ describe("Settings' Blocked people", () => {
   it("says Mercbot's own words when the read failed on the way, and lists the blocked once Try again answers", async () => {
     blocked.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { status: 0 }));
     const failed = await rendered(MercbotBlockedPeople, {}, (setup) => setup.load());
-    expect(failed.text).toBe("Blocked people Blocked people didn't load. Try again");
+    expect(failed.text).toBe("Blocked people Blocked people didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
     blocked.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { status: 0 }));
     blocked.mockResolvedValueOnce({ blocked: ["2"], people: [{ id: "2", name: "Ben" }], others: true });
     const retried = await rendered(MercbotBlockedPeople, {}, async (setup) => {

@@ -2,7 +2,7 @@ import { computed, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { botsApi } from "../../src/components/mercbot/botsApi.js";
 import { newMessagesAfter, useChatScroll } from "../../src/components/mercbot/useChatScroll.js";
-import { MENU_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems } from "../../src/components/mercbot/messageMenus.js";
+import { MENU_REACTIONS, messageMenuItems, pictureMenuItems, referenceOf } from "../../src/components/mercbot/messageMenus.js";
 import { itemAge, itemType, libraryMenuItems, pageAccess, useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
 import { promiseSteps } from "./settle.js";
 
@@ -81,15 +81,15 @@ describe("right-click menus on messages and pictures", () => {
     expect(MENU_REACTIONS).toEqual(["👍", "👎", "❤️", "😂", "🎉", "🙏"]);
   });
 
-  // The request ID is for support, about a reply that failed: offered there alone, out of everyone else's way.
-  it("adds Copy request ID on a bot's reply that failed", () => {
+  // The reference is for reporting a reply that failed: offered there alone, out of everyone else's way.
+  it("adds Copy reference on a bot's reply that failed with a reference", () => {
     const done = [];
-    const failed = { id: "42", kind: "error", role: "bot", body: { text: "Chef couldn't answer. Try again." } };
+    const failed = { id: "42", kind: "error", role: "bot", body: { text: "Couldn't get a reply. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2." }, ref: "A7K2" };
     const items = messageMenuItems(failed, { reply: () => {}, copy: (copied) => done.push(copied) });
-    expect(titles(items)).toEqual(["Reply", "Copy", "Copy request ID"]);
+    expect(titles(items)).toEqual(["Reply", "Copy", "Copy reference"]);
     items.at(-1).run();
-    expect(done).toEqual([{ text: "req_42", what: "Request ID" }]);
-    expect([offersRequestId(failed), offersRequestId({ id: "41", kind: "text", role: "bot" })]).toEqual([true, false]);
+    expect(done).toEqual([{ text: "A7K2", what: "Reference" }]);
+    expect([referenceOf(failed), referenceOf({ id: "41", kind: "text", role: "bot", ref: "A7K2" })]).toEqual(["A7K2", ""]);
   });
 
   it("copies or saves a picture", () => {

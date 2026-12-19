@@ -45,7 +45,7 @@ describe("who you are in a connected app", () => {
 
   it("says it couldn't read who you are, with Try again, when the request failed on the way", async () => {
     const { text } = await shown({ refusal: Object.assign(new Error("Failed to fetch"), { status: 0 }) });
-    expect(text).toBe("Who you are in Basecamp Couldn't read who you are in Basecamp. Try again");
+    expect(text).toBe("Who you are in Basecamp Couldn't read who you are in Basecamp. Couldn't reach Mercbot. Check your connection and try again. Try again");
   });
 });
 

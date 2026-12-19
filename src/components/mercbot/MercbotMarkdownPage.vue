@@ -23,14 +23,16 @@ const html = ref("");
 const problem = ref("");
 const loaded = ref(false);
 const again = ref(false);
-const UNREACHABLE = "This page can't be shown right now. Try again in a moment.";
+const UNREACHABLE = "This page can't be shown right now.";
 const errorRuntime = useShellWebErrorRuntime();
 
-/** The page's preview as the server answered it ({ text } or { error }), or null when nothing readable answered. */
+/** The page's preview as the server answered it ({ text } or { error }), or null when nothing answered. */
 async function preview() {
   try {
     const response = await appFetch(serverUrl(previewUrl(props.botId, props.path, props.chatId)), { credentials: "include" });
-    return { ok: response.ok, status: response.status, body: (await response.json()) || {} };
+    // A refusal's page that isn't JSON (a gateway's) still has its status; an answered page must be.
+    const body = response.ok ? await response.json() : await response.json().catch(() => null);
+    return { ok: response.ok, status: response.status, body: body || {} };
   } catch {
     return null;
   }
@@ -46,14 +48,14 @@ async function load() {
   loaded.value = false;
   const answer = await preview();
   loaded.value = true;
-  if (!answer || answer.status >= 500) {
-    problem.value = UNREACHABLE;
-    again.value = true;
-    return;
-  }
-  const { ok, status, body } = answer;
+  // Why it can't be shown, by the shared rule: the server's refusal as it said it, else what didn't happen and why
+  // (Mercbot's side, with the answer's reference, or no answer), with Try again for those.
+  const { ok, status, body } = answer || { status: 0, body: {} };
   if (!ok) {
-    problem.value = saidByServer({ status, code: body.code, message: typeof body.error === "string" ? body.error.trim() : "" }, "This page can't be shown.");
+    const message = typeof body.error === "string" ? body.error.trim() : "";
+    const failedThere = !answer || status >= 500;
+    problem.value = saidByServer({ status, code: body.code, message, details: body.details }, failedThere ? UNREACHABLE : "This page can't be shown.");
+    again.value = failedThere;
     return;
   }
   try {

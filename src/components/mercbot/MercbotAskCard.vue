@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import extensions from "./extensions.js";
 import MercbotPill from "./MercbotPill.vue";
+import { saidByServer } from "./accountApi.js";
 
 // What refused work needs one person to do first (D-281): a choice card of purpose "ask", its title, body and one
 // button. Only the person it's for presses it: the page's extension hook (extensions.js answerAsk) does what it names,
@@ -31,8 +32,8 @@ async function act() {
   failed.value = "";
   try {
     await (extensions.answerAsk ?? NO_HOOK)({ code: body.value.ask?.code ?? "" });
-  } catch {
-    failed.value = "That didn't go through. Try again.";
+  } catch (error) {
+    failed.value = saidByServer(error, "That didn't go through. Try again.");
     return;
   } finally {
     busy.value = false;

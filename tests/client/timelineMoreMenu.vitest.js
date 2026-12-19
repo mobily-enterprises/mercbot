@@ -20,7 +20,7 @@ const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shap
 const CHAT = { id: "9", kind: "public", title: "Kitchen", directBotId: null, people: [{ userId: "1", name: "Anna Rossi" }], bots: [CHEF] };
 const at = { createdAt: "2026-11-22T10:00:00.000Z", authorUserId: null };
 const SAID = { id: "1", kind: "text", role: "user", authorUserId: "1", authorBotId: null, body: { text: "Oak?" }, createdAt: at.createdAt };
-const FAILED = { id: "2", kind: "error", role: "bot", authorBotId: "7", body: { text: "That didn't work." }, ...at };
+const FAILED = { id: "2", kind: "error", role: "bot", authorBotId: "7", body: { text: "That didn't work. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2." }, ref: "A7K2", ...at };
 const BUTTON = markRaw({ focus: () => {} });
 
 beforeEach(() => setCurrentHome("rossi"));
@@ -40,9 +40,9 @@ describe("a message's More", () => {
     expect(menusIn(html).filter((menu) => menu.name === "More")).toEqual([{ name: "More", opener: null, items: [["menuitem", "Copy"]] }]);
   });
 
-  it("is a menu named More of Copy and Copy request ID on a reply that failed, each a menu item", async () => {
+  it("is a menu named More of Copy and Copy reference on a reply that failed with a reference, each a menu item", async () => {
     const { html } = await opened(FAILED);
-    expect(menusIn(html).filter((menu) => menu.name === "More")).toEqual([{ name: "More", opener: null, items: [["menuitem", "Copy"], ["menuitem", "Copy request ID"]] }]);
+    expect(menusIn(html).filter((menu) => menu.name === "More")).toEqual([{ name: "More", opener: null, items: [["menuitem", "Copy"], ["menuitem", "Copy reference"]] }]);
   });
 
   it("moves with the arrows, wrapping, Home and End, and leaves with Tab; Enter, Space and Escape are Vuetify's", async () => {

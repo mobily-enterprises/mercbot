@@ -41,9 +41,9 @@ describe("Change template's home templates", () => {
     server.reads = 0;
     const dialog = bareMount(MercbotChangeTemplateDialog, { modelValue: true, bot: { id: "7", name: "Chef", template: null } });
     await nextTurn();
-    expect([dialog.setup.homeFailed, dialog.setup.home]).toEqual([true, []]);
+    expect([dialog.setup.homeFailed, dialog.setup.home]).toEqual(["Your home's templates couldn't load.", []]);
     await dialog.setup.loadHome();
-    expect([server.reads, dialog.setup.homeFailed, dialog.setup.homeTags]).toEqual([2, false, ["Dinner rota"]]);
+    expect([server.reads, dialog.setup.homeFailed, dialog.setup.homeTags]).toEqual([2, "", ["Dinner rota"]]);
     dialog.unmount();
   });
 });
@@ -68,7 +68,7 @@ describe("Change template's Change", () => {
   });
 
   it("says it didn't work when the request failed on the way", async () => {
-    expect(await changed(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("That didn't work. Try again.");
+    expect(await changed(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("That didn't work. Couldn't reach Mercbot. Check your connection and try again.");
   });
 });
 

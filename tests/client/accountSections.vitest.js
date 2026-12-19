@@ -74,7 +74,7 @@ describe("Your account's Notifications", () => {
     const failed = pressOf(drawn, "MercbotSettingsNotifications", undefined, "onFailure");
     failed(Object.assign(new Error("That device was removed already."), { status: 409 }));
     failed(Object.assign(new Error("Bad gateway"), { status: 502 }));
-    expect(said).toEqual([["That device was removed already.", "error"], ["That didn't work. Try again.", "error"]]);
+    expect(said).toEqual([["That device was removed already.", "error"], ["That didn't work. Something went wrong on Mercbot's side. Try again.", "error"]]);
   });
 });
 

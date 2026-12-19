@@ -186,7 +186,7 @@ describe("the pin offer after an install", () => {
     pinning.fail = Object.assign(new Error("Request failed with status 502."), { status: 502 });
     const said = [];
     await installStock(true, (...note) => said.push(note));
-    expect([said, opened]).toEqual([[["Stock couldn't be pinned.", "error"]], [["stock", "/apps/stock"]]]);
+    expect([said, opened]).toEqual([[["Stock couldn't be pinned. Something went wrong on Mercbot's side. Try again.", "error"]], [["stock", "/apps/stock"]]]);
   });
 });
 

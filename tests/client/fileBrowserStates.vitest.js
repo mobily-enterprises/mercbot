@@ -68,7 +68,7 @@ describe("a folder or the places that couldn't load", () => {
       const html = await browserText();
       shown.push(problem(html));
     }
-    expect(shown).toEqual(["The files couldn't load. Try again", "The files couldn't load. Try again"]);
+    expect(shown).toEqual(["The files couldn't load. Couldn't reach Mercbot. Check your connection and try again. Try again", "The files couldn't load. Something went wrong on Mercbot's side. Try again. Try again"]);
   });
 
   it("shows the server's own words when it refused the folder", async () => {
@@ -84,7 +84,7 @@ describe("a folder or the places that couldn't load", () => {
       throw hidden();
     };
     const html = await browserText({}, { ready: (setup) => Boolean(setup.placesProblem) });
-    expect(problem(html)).toBe("The places couldn't load. Try again");
+    expect(problem(html)).toBe("The places couldn't load. Something went wrong on Mercbot's side. Try again. Try again");
   });
 });
 
@@ -167,7 +167,7 @@ describe("New folder", () => {
         await setup.saveDialog();
       }
     });
-    expect(api.reported).toEqual(["The folder couldn't be made."]);
+    expect(api.reported).toEqual(["The folder couldn't be made. Couldn't reach Mercbot. Check your connection and try again."]);
   });
 
   // Quality pass: a name the server turned down is said beside the field it's typed in, the dialog kept open with it.
@@ -205,7 +205,7 @@ describe("a file that didn't upload", () => {
         }
       });
     }
-    expect(problems).toEqual(["That file didn't upload.", "That file is too big to add."]);
+    expect(problems).toEqual(["That file didn't upload. Something went wrong on Mercbot's side. Try again.", "That file is too big to add."]);
   });
 });
 

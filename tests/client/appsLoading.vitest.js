@@ -166,7 +166,7 @@ describe("Connect apps when its list didn't load", () => {
     for (const props of [{}, { startPage: "manage" }]) {
       const { html, failures } = await failedWith(offline, props);
       expect(html).toMatch(PLACE_ALERT);
-      expect(alertWords(html)).toBe("Your apps and skills didn't load. Try again");
+      expect(alertWords(html)).toBe("Your apps and skills didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
       expect([emptySentences(html), html.includes("mb-apps-modal__skeleton"), failures]).toEqual([[], false, []]);
     }
   });

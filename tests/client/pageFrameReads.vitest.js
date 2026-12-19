@@ -49,7 +49,7 @@ describe("a page's frame read again", () => {
       said.push(mounted.setup.problem);
       mounted.unmount();
     }
-    expect(said).toEqual(["You can't open this chat's pages.", "This page isn't here any more.", "This page can't be shown right now."]);
+    expect(said).toEqual(["You can't open this chat's pages.", "This page isn't here any more.", "This page can't be shown right now. Something went wrong on Mercbot's side. Try again."]);
   });
 
   it("keeps the page shown when an earlier read fails after it", async () => {

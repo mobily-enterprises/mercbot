@@ -8,6 +8,7 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import iconUrl from "../../../favicon.svg";
 import extensions from "../mercbot/extensions.js";
 import MercbotPill from "../mercbot/MercbotPill.vue";
+import { saidByServer } from "../mercbot/accountApi.js";
 import TemplateAvatar from "./TemplateAvatar.vue";
 import TemplateContents from "./TemplateContents.vue";
 import TemplateTested from "./TemplateTested.vue";
@@ -39,7 +40,7 @@ async function load() {
   try {
     template.value = await templatesApi.template(String(route.params.slug || ""));
   } catch (error) {
-    failed.value = error?.status === 404 ? MISSING : "This template couldn't be loaded.";
+    failed.value = error?.status === 404 ? MISSING : saidByServer(error, "This template couldn't be loaded.");
   }
 }
 onMounted(load);

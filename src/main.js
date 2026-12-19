@@ -12,6 +12,7 @@ import { theme, withFieldCorners } from "./theme/index.js";
 import "./styles/mercbot.css";
 import App from "./App.vue";
 import { shellUi } from "./shellUi.js";
+import { reportBrowserFailures } from "./components/mercbot/browserFailures.js";
 import NotFoundView from "./views/NotFound.vue";
 import { bootInstalledClientModules } from "virtual:jskit-client-bootstrap";
 import { createSurfaceRuntime } from "@jskit-ai/kernel/shared/surface/runtime";
@@ -105,6 +106,8 @@ const queryClient = new QueryClient({
 
 // JSKIT's own screens in Mercbot's look (src/shellUi.js), given before the app mounts.
 const shellUiKit = { install: (app) => provideShellUi(app, shellUi) };
+// The page's own uncaught errors go to the server, logged under a reference (D-312).
+const failureReports = { install: (app) => reportBrowserFailures(app, window) };
 
 void bootstrapClientShellApp({
   createApp,
@@ -114,7 +117,8 @@ void bootstrapClientShellApp({
     pinia,
     [VueQueryPlugin, { queryClient }],
     vuetify,
-    shellUiKit
+    shellUiKit,
+    failureReports
   ],
   pinia,
   queryClient,

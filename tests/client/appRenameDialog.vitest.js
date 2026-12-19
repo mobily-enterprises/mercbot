@@ -99,6 +99,6 @@ describe("renaming an app", () => {
       shown.problem = setup.problem;
     });
     api.refusal = null;
-    expect([emitted, seen.problem]).toEqual([[], "The app couldn't be renamed. Try again."]);
+    expect([emitted, seen.problem]).toEqual([[], "The app couldn't be renamed. Something went wrong on Mercbot's side. Try again."]);
   });
 });

@@ -38,7 +38,8 @@ export function useNewBot({ team, openDirect, notify }) {
 
   /**
    * The apps the dialog asked for set up after, one at a time: what came of each, in words. Each is published at once
-   * (D-293); one the server kept as a draft (it needs the Builder, or its tests fail) is said to be one.
+   * (D-293); one the server kept as a draft (it needs the Builder, or its tests fail) is said to be one, and one that
+   * wasn't set up says why (the shared rule) and where to add it.
    */
   async function setUpApps(apps) {
     const said = [];
@@ -47,7 +48,7 @@ export function useNewBot({ team, openDirect, notify }) {
         .then((installed) => installed?.published
           ? `The ${app.name} app is installed and ready in BotApp Center.`
           : `The ${app.name} app is set up as a draft in BotApp Center for you to review and publish.`)
-        .catch(() => `The ${app.name} app couldn't be set up; you can add it from BotApp Center → Get BotApps.`));
+        .catch((error) => `${saidByServer(error, `The ${app.name} app couldn't be set up.`)} You can add it from BotApp Center → Get BotApps.`));
     }
     return said;
   }

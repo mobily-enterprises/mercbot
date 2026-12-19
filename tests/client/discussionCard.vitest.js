@@ -129,7 +129,7 @@ describe("a press on the Discussion card that doesn't go through", () => {
   });
 
   it("says it didn't go through when the request failed on the way", async () => {
-    expect(await pressed(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("That didn't go through. Try again.");
+    expect(await pressed(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("That didn't go through. Couldn't reach Mercbot. Check your connection and try again.");
   });
 });
 

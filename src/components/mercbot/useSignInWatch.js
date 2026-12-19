@@ -73,7 +73,7 @@ export function useSignInWatch({ open, plugins, showToast, reload }) {
       pastedAddress.value = "";
       showToast(`${result.provider} is connected${result.label ? ` as ${result.label}` : ""}.`);
     } catch (error) {
-      pasteProblem.value = saidByServer(error, "That didn't work. Sign in again from Connect apps.");
+      pasteProblem.value = saidByServer(error, "The sign-in didn't finish.");
     } finally {
       finishing.value = false;
     }

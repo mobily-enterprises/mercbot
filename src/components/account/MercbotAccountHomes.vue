@@ -4,26 +4,27 @@ import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotNewHomeDialog from "@/components/mercbot/MercbotNewHomeDialog.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { homeInitial, homeTileStyle, roleLabel, useHomes } from "@/components/mercbot/homesApi.js";
 
 // Your account → Your homes (D-36, D-306): every home the person is in, each with its tile, its name and their role in it
 // (Owner, Admin or Member; an owner's says they own it), and Open, which goes to it; then Make a new home, the home
 // switcher's New home (MercbotNewHomeDialog.vue), which goes to the home it makes. The homes are the home switcher's
 // list, read once from JSKIT's workspaces (homesApi.js), never one read per home. Until they're read the card holds
-// their place; a list that couldn't be read says so there, with Try again. Someone in no home is told so, with Make a
+// their place; a list that couldn't be read says so there and why (the shared rule), with Try again. Someone in no home is told so, with Make a
 // new home beside it.
 const router = useRouter();
 const paths = usePaths();
 const { homes, load } = useHomes();
-const failed = ref(false);
+const failed = ref("");
 const newHome = ref(false);
 
 async function read() {
-  failed.value = false;
+  failed.value = "";
   try {
     await load({ fresh: true });
-  } catch {
-    failed.value = true;
+  } catch (error) {
+    failed.value = saidByServer(error, "Your homes didn't load.");
   }
 }
 onMounted(read);
@@ -39,7 +40,7 @@ function open(home) {
 <template>
   <div v-if="failed" class="mb-set-card">
     <div class="mb-set-row">
-      <span class="mb-set-row__text"><span class="mb-set-row__description">Your homes didn't load.</span></span>
+      <span class="mb-set-row__text"><span class="mb-set-row__description">{{ failed }}</span></span>
       <MercbotPill @click="read">Try again</MercbotPill>
     </div>
   </div>

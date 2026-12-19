@@ -23,6 +23,7 @@ import { withPushKeys } from "@local/account/push-keys";
 import { SERVER_ROLE, checkServerRole } from "@local/account/server-role";
 import { checkSingleUserHost, singleUserServer } from "@local/single-user/gate";
 import { loadKey } from "@local/single-user/key";
+import { failureEntry, failureRef, registerFailureReferences } from "@local/account/failures";
 import { checkPublicUrl, listenSocketOf, resolveRuntimeEnv } from "./server/lib/runtimeEnv.js";
 import { surfaceRuntime } from "./server/lib/surfaceRuntime.js";
 
@@ -205,14 +206,21 @@ const FRAMEWORK_REFUSALS = Object.freeze({
 });
 
 /**
- * Fastify's `frameworkErrors`: its router's refusals, each in FRAMEWORK_REFUSALS' words.
- * @param {{ statusCode?: number }} error
- * @param {import("fastify").FastifyRequest} _request
+ * Fastify's `frameworkErrors`: its router's refusals, each in FRAMEWORK_REFUSALS' words. Its router answers before any
+ * hook runs, so its 500 is given its reference here, logged and recorded as every other unexpected failure (D-312).
+ * @param {{ statusCode?: number, message?: string, stack?: string }} error
+ * @param {import("fastify").FastifyRequest} request
  * @param {import("fastify").FastifyReply} reply
  */
-function frameworkErrors(error, _request, reply) {
+function frameworkErrors(error, request, reply) {
   const refusal = FRAMEWORK_REFUSALS[error?.statusCode] || FRAMEWORK_REFUSALS[400];
-  return reply.code(refusal.statusCode).send(refusal);
+  if (refusal.statusCode < 500) return reply.code(refusal.statusCode).send(refusal);
+  const failure = failureEntry({
+    ref: failureRef(), source: "server", status: 500, code: "", message: error?.message, stack: error?.stack, method: request.method
+  });
+  request.log.error({ err: error, ref: failure.ref, method: failure.method, status: 500 }, "Unexpected failure");
+  request.server?.failures?.record(failure);
+  return reply.code(500).header("x-mercbot-ref", failure.ref).send({ ...refusal, details: { ref: failure.ref } });
 }
 
 /**
@@ -315,6 +323,8 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
       }
     }
   });
+  // Every unexpected failure, on every route, answered with a reference and logged under it (D-312).
+  registerFailureReferences(app);
 
   if (serverRole === "computers") {
     app.addHook("onRequest", async (request, reply) => {

@@ -156,7 +156,7 @@ describe("Import", () => {
     server.imported = () => { throw Object.assign(new Error("Request failed with status 502."), { status: 502 }); };
     const page = await importing(csv("people.csv", "Name\nDana\n"));
     await page.setup.runImport();
-    expect([page.setup.importing.problem, page.setup.importing.open, page.setup.importing.busy]).toEqual(["The import didn't work.", true, false]);
+    expect([page.setup.importing.problem, page.setup.importing.open, page.setup.importing.busy]).toEqual(["The import didn't work. Something went wrong on Mercbot's side. Try again.", true, false]);
     page.unmount();
   });
 });

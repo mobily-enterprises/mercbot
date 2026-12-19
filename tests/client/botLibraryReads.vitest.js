@@ -85,7 +85,7 @@ describe("a bot's Library whose read fails", () => {
   it("says so in place on its first read, and Try again reads it again", async () => {
     botsApi.library.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { status: 0 }));
     const { library, failures } = opened();
-    await vi.waitFor(() => expect(library.libraryProblem.value).toBe("Chef's library didn't load."));
+    await vi.waitFor(() => expect(library.libraryProblem.value).toBe("Chef's library didn't load. Couldn't reach Mercbot. Check your connection and try again."));
     expect([library.libraryItems.value, failures]).toEqual([[], []]);
     botsApi.library.mockResolvedValueOnce({ items: [ROW] });
     await library.loadLibrary();

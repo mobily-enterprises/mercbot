@@ -2,9 +2,10 @@ import { computed, nextTick, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
-// A request that failed, said where it failed: a refusal in the server's own sentence, and the place's own words when
-// the server said nothing a person can read (the transport's "Failed to fetch", a hidden "Internal server error.", a
-// bare status). Each place is mounted with its request standing in (accountApi.js saidByServer is the rule they share).
+// A request that failed, said where it failed: a refusal in the server's own sentence; when the server said nothing a
+// person can read (a hidden "Internal server error.", a bare status), the place's own words, that it went wrong on
+// Mercbot's side and the failure's reference; when no answer came, the place's own words and that Mercbot couldn't be
+// reached (D-312). The rule is accountApi.js saidByServer; each place is mounted with its request standing in.
 const api = vi.hoisted(() => ({}));
 /** A routes module's stand-in: each call is `api`'s of that name, or one that never answers. */
 const standIn = vi.hoisted(() => () => new Proxy({}, { get: (_target, name) => api[name] || (() => new Promise(() => {})) }));
@@ -28,11 +29,15 @@ const { default: MercbotNewHomeDialog } = await import("../../src/components/mer
 const { default: MercbotRequestPace } = await import("../../src/components/mercbot/MercbotRequestPace.vue");
 const { default: MercbotPageShare } = await import("../../src/components/mercbot/MercbotPageShare.vue");
 const { useBotInstructions } = await import("../../src/components/mercbot/useBotInstructions.js");
+const { saidByServer } = await import("../../src/components/mercbot/accountApi.js");
+const { buildHttpError, buildNetworkError } = await import("@jskit-ai/http-runtime/client");
 
 /** An error as JSKIT's HTTP client throws it. */
 const failed = (status, message, code = null) => Object.assign(new Error(message), { status, code, params: {} });
 const HIDDEN = failed(500, "Internal server error.");
 const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+const THEIR_SIDE = "Something went wrong on Mercbot's side. Try again.";
+const UNREACHED = "Couldn't reach Mercbot. Check your connection and try again.";
 
 beforeEach(() => {
   for (const name of Object.keys(api)) delete api[name];
@@ -62,7 +67,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       },
       shown: (setup) => setup.error
     });
-    expect(said).toEqual(["That login is already in the vault.", "That couldn't be saved. Try again.", "That couldn't be saved. Try again."]);
+    expect(said).toEqual(["That login is already in the vault.", `That couldn't be saved. ${THEIR_SIDE}`, `That couldn't be saved. ${UNREACHED}`]);
   });
 
   it("in Files' choice of where the home's files are kept", async () => {
@@ -72,7 +77,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       act: (setup) => setup.save({ kind: "mercbot" }),
       shown: (setup) => setup.problem
     });
-    expect(said).toEqual(["Only the home's owners and admins choose where its files are kept.", "That didn't work. Try again."]);
+    expect(said).toEqual(["Only the home's owners and admins choose where its files are kept.", `That didn't work. ${THEIR_SIDE}`]);
   });
 
   it("in reading a contact from a photo", async () => {
@@ -82,7 +87,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       act: (setup) => setup.read(new Blob(["photo"])),
       shown: (setup) => setup.error
     });
-    expect(said).toEqual(["That photo has no contact details in it.", "That photo couldn't be read. Type the details in instead."]);
+    expect(said).toEqual(["That photo has no contact details in it.", `That photo couldn't be read. Type the details in instead. ${UNREACHED}`]);
   });
 
   it("in an app's API credentials", async () => {
@@ -93,7 +98,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       act: (setup) => setup.save(),
       shown: (setup) => setup.problem
     });
-    expect(said).toEqual(["Xero didn't accept that key. Check it and try again.", "That didn't work. Check the values and try again."]);
+    expect(said).toEqual(["Xero didn't accept that key. Check it and try again.", `That didn't work. ${THEIR_SIDE}`]);
   });
 
   it("in New home", async () => {
@@ -108,7 +113,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       },
       shown: (setup) => setup.problem
     });
-    expect(said).toEqual(["You've made five homes today. Try again tomorrow.", "That home couldn't be made. Try again."]);
+    expect(said).toEqual(["You've made five homes today. Try again tomorrow.", `That home couldn't be made. ${UNREACHED}`]);
   });
 
   it("in an app account's pace", async () => {
@@ -118,7 +123,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       act: (setup) => setup.choose({ id: "7", pace: "normal", canChange: true }, "slow"),
       shown: (setup) => setup.problem
     });
-    expect(said).toEqual(["Only whoever added this account, or the home's owners and admins, can change its pace.", "That didn't change."]);
+    expect(said).toEqual(["Only whoever added this account, or the home's owners and admins, can change its pace.", `That didn't change. ${THEIR_SIDE}`]);
   });
 
   it("in a bot's additions to its instructions", async () => {
@@ -131,7 +136,7 @@ describe("a failed save says the server's refusal, else the place's own words", 
       await instructions.saveAdditions();
       said.push(instructions.additionsProblem.value);
     }
-    expect(said).toEqual(["Additions can be at most 4,000 characters.", "That didn't save. Try again."]);
+    expect(said).toEqual(["Additions can be at most 4,000 characters.", `That didn't save. ${THEIR_SIDE}`]);
   });
 
   it("never says a bot's additions the server kept didn't save, when only their read back failed", async () => {
@@ -145,6 +150,65 @@ describe("a failed save says the server's refusal, else the place's own words", 
     instructions.editingAdditions.value = true;
     await instructions.saveAdditions();
     expect([instructions.additionsProblem.value, instructions.editingAdditions.value, saved, failures]).toEqual(["", false, ["7"], [HIDDEN]]);
+  });
+});
+
+describe("the shared rule's words for a failed request", () => {
+  const FALLBACK = "Couldn't save the note. Try again.";
+  /** A failure as JSKIT's client builds it from the server's answer. */
+  const answered = (status, body) => buildHttpError({ status }, body);
+  /** The server's answer to a failure nobody planned for: hidden words, and the reference its log line names. */
+  const unexpected = (details) => answered(500, { error: "Internal server error.", code: "internal_server_error", params: {}, ...(details ? { details } : {}) });
+
+  it("shows a server's own refusal as it is", () => {
+    expect(saidByServer(answered(409, { error: "That name is taken. Choose another.", code: "apps_name_taken" }), FALLBACK)).toBe("That name is taken. Choose another.");
+  });
+
+  it("shows a server's own words for a failure on its side with the reference after them", () => {
+    const failure = answered(503, { error: "The computer didn't start.", code: "computer_open_failed", details: { ref: "Q9WE" } });
+    expect(saidByServer(failure, FALLBACK)).toBe("The computer didn't start. If it keeps happening, mention Ref Q9WE.");
+  });
+
+  it("says what didn't happen, that it went wrong on Mercbot's side, and the reference, for an unexpected failure", () => {
+    expect(saidByServer(unexpected({ ref: "A7K2" }), FALLBACK))
+      .toBe("Couldn't save the note. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.");
+  });
+
+  it("names no reference for an unexpected failure whose answer has none", () => {
+    expect(saidByServer(unexpected(null), FALLBACK)).toBe("Couldn't save the note. Something went wrong on Mercbot's side. Try again.");
+  });
+
+  it("says Mercbot couldn't be reached when no answer came", () => {
+    expect(saidByServer(buildNetworkError(new TypeError("Failed to fetch")), FALLBACK))
+      .toBe("Couldn't save the note. Couldn't reach Mercbot. Check your connection and try again.");
+  });
+
+  it("never shows \"Internal server error.\", whatever code the hidden failure keeps", () => {
+    const failures = [unexpected({ ref: "A7K2" }), unexpected(null), answered(500, { error: "Internal server error.", code: "ER_DUP_ENTRY", params: {} })];
+    expect(failures.filter((failure) => saidByServer(failure, FALLBACK).includes("Internal server error"))).toEqual([]);
+  });
+
+  it("says try again once, in place of the fallback's own advice to", () => {
+    const fallbacks = ["That didn't work. Please try again.", "The prices couldn't be read. Check your connection, then try again.", "Try again in a moment."];
+    expect(fallbacks.map((fallback) => saidByServer(unexpected({ ref: "A7K2" }), fallback))).toEqual([
+      "That didn't work. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.",
+      "The prices couldn't be read. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.",
+      "Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2."
+    ]);
+  });
+
+  it("keeps a fallback's advice that says where to try again", () => {
+    expect(saidByServer(unexpected(null), "Your archived chats didn't load. Open Archived chats again to try again."))
+      .toBe("Your archived chats didn't load. Open Archived chats again to try again. Something went wrong on Mercbot's side. Try again.");
+  });
+
+  it("keeps words already put through it for the same failure as they are, never with its sentence twice", () => {
+    const failures = [unexpected({ ref: "A7K2" }), unexpected(null), buildNetworkError(new TypeError("Failed to fetch"))];
+    expect(failures.map((failure) => saidByServer(failure, saidByServer(failure, FALLBACK)))).toEqual(failures.map((failure) => saidByServer(failure, FALLBACK)));
+  });
+
+  it("keeps an empty fallback empty, for a caller that asks for the server's own words or nothing", () => {
+    expect([unexpected({ ref: "A7K2" }), buildNetworkError(new TypeError("Failed to fetch"))].map((failure) => saidByServer(failure, ""))).toEqual(["", ""]);
   });
 });
 

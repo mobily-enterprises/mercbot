@@ -39,8 +39,8 @@ async function failedOnce(component, status) {
 
 describe("a read that failed, with Try again", () => {
   it.each([
-    ["a template's page", TemplatePage, "This template couldn't be loaded."],
-    ["a shared bot's page", TemplateShare, "This bot couldn't be loaded."]
+    ["a template's page", TemplatePage, "This template couldn't be loaded. Something went wrong on Mercbot's side. Try again."],
+    ["a shared bot's page", TemplateShare, "This bot couldn't be loaded. Something went wrong on Mercbot's side. Try again."]
   ])("is %s: it says it couldn't be loaded, and shows it after Try again", async (_name, component, said) => {
     const page = await failedOnce(component, 503);
     expect([page.setup.failed, page.setup.retryable]).toEqual([said, true]);

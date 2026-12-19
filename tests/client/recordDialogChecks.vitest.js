@@ -144,7 +144,7 @@ describe("the record dialog's Save", () => {
     const form = dialog();
     Object.assign(form.setup.draft, { f1: "Cake" });
     await form.setup.save();
-    expect([form.setup.problem, form.told, form.setup.saving]).toEqual(["Saving didn't work.", [], false]);
+    expect([form.setup.problem, form.told, form.setup.saving]).toEqual(["Saving didn't work. Something went wrong on Mercbot's side. Try again.", [], false]);
     form.unmount();
   });
 

@@ -32,7 +32,8 @@ describe("the sidebar's Apps section when the apps couldn't be read", () => {
 
   it("says nothing of the problem while the section is folded", async () => {
     const { html } = await listWith({ appsProblem: "Apps are resting.", folded: { apps: true } }).shown;
-    expect(wordsIn(html, /aria-label="Apps"/u)).toEqual(["Apps 0"]);
+    // No count: a folded section counts only what it hides, and there are no apps to hide.
+    expect(wordsIn(html, /aria-label="Apps"/u)).toEqual(["Apps"]);
     expect(html.includes("sidebar-apps-problem")).toBe(false);
   });
 

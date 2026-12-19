@@ -43,9 +43,9 @@ describe("a view's surface whose read didn't answer", () => {
     const surface = bareMount(ViewSurface, { slug: "deals", onMissing: () => heard.push("missing"), onLoaded: () => heard.push("loaded") });
     await promiseSteps();
     expect(heard).toEqual([]);
-    expect(surface.setup.failed).toBe(true);
+    expect(surface.setup.failed).toBe("This view couldn't load. Something went wrong on Mercbot's side. Try again.");
     await surface.setup.load();
-    expect(surface.setup.failed).toBe(false);
+    expect(surface.setup.failed).toBe("");
     expect(heard).toEqual(["loaded"]);
     surface.unmount();
   });

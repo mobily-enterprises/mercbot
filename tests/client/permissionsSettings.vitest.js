@@ -83,7 +83,7 @@ describe("Settings → Permissions", () => {
   it("says in place when the rules didn't load, with Try again", async () => {
     server.readFails = true;
     try {
-      expect(await loadedWords()).toBe("Your permission rules didn't load. Try again");
+      expect(await loadedWords()).toBe("Your permission rules didn't load. Something went wrong on Mercbot's side. Try again. Try again");
     } finally {
       server.readFails = false;
     }
@@ -93,12 +93,12 @@ describe("Settings → Permissions", () => {
     server.readFails = true;
     const page = bareMount(MercbotSettingsPermissions);
     await nextTurn();
-    expect([page.setup.policy, page.setup.loadFailed]).toEqual([null, true]);
+    expect([page.setup.policy, page.setup.loadFailed]).toEqual([null, "Your permission rules didn't load. Something went wrong on Mercbot's side. Try again."]);
     server.readFails = false;
     const before = server.reads;
     await page.setup.load();
     expect(server.reads).toBe(before + 1);
-    expect([page.setup.policy, page.setup.loadFailed]).toEqual([POLICY, false]);
+    expect([page.setup.policy, page.setup.loadFailed]).toEqual([POLICY, ""]);
     page.unmount();
   });
 });

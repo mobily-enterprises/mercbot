@@ -4,6 +4,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { botsApi } from "./botsApi.js";
+import { saidByServer } from "./accountApi.js";
 
 // Settings → Permissions: the auto-review switch, then the person's own rules in
 // two lists, what always needs their yes and what bots may do without asking. If two rules
@@ -14,8 +15,8 @@ const LISTS = [
   { behaviour: "allow", title: "Allow without asking", text: "Carry on without asking when an action matches one of these rules.", placeholder: "e.g. add events to my calendar" }
 ];
 const policy = ref(null);
-// The rules didn't load: said in place, with Try again.
-const loadFailed = ref(false);
+// The rules didn't load: said in place and why (the shared rule), with Try again.
+const loadFailed = ref("");
 const saving = ref(false);
 const adding = ref("");
 const draft = ref("");
@@ -37,11 +38,11 @@ async function run(work) {
 }
 
 async function load() {
-  loadFailed.value = false;
+  loadFailed.value = "";
   try {
     policy.value = await botsApi.policy();
-  } catch {
-    loadFailed.value = true;
+  } catch (error) {
+    loadFailed.value = saidByServer(error, "Your permission rules didn't load.");
   }
 }
 onMounted(load);
@@ -123,7 +124,7 @@ async function remove(rule) {
   </div>
   <div v-else class="mb-set-card">
     <div class="mb-set-row" role="alert">
-      <span class="mb-set-row__text"><span class="mb-set-row__description">Your permission rules didn't load.</span></span>
+      <span class="mb-set-row__text"><span class="mb-set-row__description">{{ loadFailed }}</span></span>
       <MercbotPill @click="load">Try again</MercbotPill>
     </div>
   </div>

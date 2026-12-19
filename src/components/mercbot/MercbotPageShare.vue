@@ -45,7 +45,7 @@ async function pageText() {
   const response = await appFetch(serverUrl(previewUrl(props.botId, props.path, props.chatId)), { credentials: "include" });
   const body = await response.json().catch(() => ({}));
   // Its status goes with it, so the shell says the server's refusal (accountApi.js saidByServer).
-  if (!response.ok) throw Object.assign(new Error(body.error || "The page didn't load."), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(body.error || "The page didn't load."), { status: response.status, code: body.code || null, details: body.details || null });
   return new Blob([String(body.text || "")], { type: "text/plain" });
 }
 

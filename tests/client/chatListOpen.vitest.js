@@ -69,7 +69,7 @@ describe("a home's page as it opens", () => {
 describe("a home's page before the shell", () => {
   async function drawn(failed) {
     const { html } = await rendered(HomePage, {}, (setup) => {
-      if (failed) setup.loadFailed = true;
+      if (failed) setup.loadFailed = "Your chats didn't load.";
     });
     return html;
   }
@@ -80,6 +80,6 @@ describe("a home's page before the shell", () => {
 
   it("says the chats didn't load on the same look, with Try again, and nothing about loading", async () => {
     const html = await drawn(true);
-    expect(html).toMatch(/^<div class="mb-shell-loading"><div class="mb-shell-loading__sidebar"><\/div><div class="mb-shell-loading__problem" role="alert"><p>Mercbot couldn't load your chats\.<\/p><button [^>]*>[\s\S]*Try again[\s\S]*<\/button><\/div><\/div>$/u);
+    expect(html).toMatch(/^<div class="mb-shell-loading"><div class="mb-shell-loading__sidebar"><\/div><div class="mb-shell-loading__problem" role="alert"><p>Your chats didn't load\.<\/p><button [^>]*>[\s\S]*Try again[\s\S]*<\/button><\/div><\/div>$/u);
   });
 });

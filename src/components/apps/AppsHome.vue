@@ -97,7 +97,7 @@ function loadTables() {
   Object.assign(state, { tablesLoading: true, tablesProblem: "" });
   appsApi.tables().then(
     ({ tables }) => Object.assign(state, { tables, tablesLoading: false }),
-    () => Object.assign(state, { tablesLoading: false, tablesProblem: "The tables couldn't load. Try again." })
+    (error) => Object.assign(state, { tablesLoading: false, tablesProblem: errorText(error, "The tables couldn't load.") })
   );
 }
 watch(tab, (shown) => {
@@ -123,8 +123,8 @@ async function load() {
   loadRetired();
   try {
     Object.assign(state, await appsApi.list());
-  } catch {
-    state.problem = "The apps couldn't load. Try again.";
+  } catch (error) {
+    state.problem = errorText(error, "The apps couldn't load.");
   } finally {
     state.loading = false;
   }

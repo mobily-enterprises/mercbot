@@ -116,12 +116,12 @@ describe("a message's right-click menu", () => {
   });
 
   // A reply that failed is drawn as its own line, not a message bubble: right-clicking that line opens its menu, with the
-  // request ID support may ask for. Its template runs as the browser runs it, so the line's own listener is the one used.
-  it("opens on a reply that failed, with Copy request ID", () => {
-    const failed = { id: "3", kind: "error", role: "assistant", authorUserId: null, authorBotId: "7", body: { text: "Chef couldn't reply." }, createdAt: "2026-11-22T10:01:00.000Z" };
+  // reference to mention when reporting it. Its template runs as the browser runs it, so the line's own listener is the one used.
+  it("opens on a reply that failed, with Copy reference", () => {
+    const failed = { id: "3", kind: "error", role: "assistant", authorUserId: null, authorBotId: "7", body: { text: "Couldn't get a reply. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2." }, ref: "A7K2", createdAt: "2026-11-22T10:01:00.000Z" };
     const page = mountedForKeys(MercbotTimeline, new URL("../../src/components/mercbot/MercbotTimeline.vue", import.meta.url), { me: "1", chat: CHAT, messages: [BENS, failed] }, { MercbotMenu: { render: () => null } });
     page.rightClick("mb-timeline__error", rightClick());
-    expect([page.setup.contextMenu.open, titles(page.setup)]).toEqual([true, ["Reply", "Copy", "Copy request ID"]]);
+    expect([page.setup.contextMenu.open, titles(page.setup)]).toEqual([true, ["Reply", "Copy", "Copy reference"]]);
     page.unmount();
   });
 });

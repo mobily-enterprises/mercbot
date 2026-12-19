@@ -35,7 +35,7 @@ describe("the notification settings' problem line", () => {
     await nextTurn();
     page.setup.results = true;
     await nextTurn();
-    expect(page.setup.problem).toBe("That setting couldn't be saved. Try again.");
+    expect(page.setup.problem).toBe("That setting couldn't be saved. Something went wrong on Mercbot's side. Try again.");
     server.refuse = false;
     page.setup.results = true;
     await nextTurn();

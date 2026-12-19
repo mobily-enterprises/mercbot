@@ -388,7 +388,7 @@ describe("what the browser says after Copy to… and Move to…", () => {
 describe("files going up in the browser", () => {
   it("keeps a refused one's card with why, and reads the folder once the rest have gone", async () => {
     api.send = async (file) => {
-      if (file.name === "cat.png") throw Object.assign(new Error("This file can't be used."), { code: "media_blocked" });
+      if (file.name === "cat.png") throw Object.assign(new Error("This file can't be used."), { status: 415, code: "media_blocked" });
       return { path: `/files/chat/${file.name}` };
     };
     let listsBefore = 0;

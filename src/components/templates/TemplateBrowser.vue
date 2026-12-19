@@ -7,6 +7,7 @@ import TemplateAvatar from "./TemplateAvatar.vue";
 import TemplateTested from "./TemplateTested.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
 import MercbotTemplateTag from "../mercbot/MercbotTemplateTag.vue";
+import { saidByServer } from "../mercbot/accountApi.js";
 import { templatesApi } from "./templatesApi.js";
 import { galleryChips, galleryView } from "./galleryView.js";
 
@@ -28,7 +29,8 @@ const props = defineProps({
 const emit = defineEmits(["pick"]);
 const paths = usePaths();
 const gallery = ref(null);
-const failed = ref(false);
+// Why the templates couldn't be read (the shared rule), or "".
+const failed = ref("");
 const chip = ref("all");
 const query = ref("");
 // The template pointed at or focused, whose cloud looks at you.
@@ -37,11 +39,11 @@ const search = ref(null);
 const list = ref(null);
 
 async function load() {
-  failed.value = false;
+  failed.value = "";
   try {
     gallery.value = await templatesApi.gallery();
-  } catch {
-    failed.value = true;
+  } catch (error) {
+    failed.value = saidByServer(error, "The templates couldn't be loaded.");
   }
 }
 onMounted(load);
@@ -123,7 +125,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 
     <div ref="list" class="mb-tbrowse__list">
       <v-alert v-if="failed" type="error" variant="tonal" density="compact" role="alert">
-        The templates couldn't be loaded.
+        {{ failed }}
         <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
       </v-alert>
       <div v-else-if="!gallery" class="mb-tbrowse__loading" aria-label="Loading templates" role="status">

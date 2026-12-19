@@ -49,7 +49,7 @@ describe("drafting a template from a bot", () => {
     server.draft.catch(() => {});
     const { html, text } = await rendered(MercbotTemplateDraft, FROM_BOT, (setup) => setup.foldChanged());
     expect(html).toMatch(PLACE_ALERT);
-    expect(wordsIn(html, /role="alert"/u)).toEqual(["The draft couldn't be written. Try again. Try again"]);
+    expect(wordsIn(html, /role="alert"/u)).toEqual(["The draft couldn't be written. Couldn't reach Mercbot. Check your connection and try again. Try again"]);
     expect(text.split("The draft couldn't be written.").length - 1, "said once").toBe(1);
     expect(elements(html, /aria-busy="true"/u), "no longer loading").toEqual([]);
   });

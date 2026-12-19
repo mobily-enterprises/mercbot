@@ -3,8 +3,8 @@ import { setupSkillOf } from "@local/bots/shared/templateBody";
 import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 
-/** A refusal's words (4xx) when the server gave a sentence, else `fallback`: a failure further on is Mercbot's to say. */
-const refusal = (error, fallback) => (error?.status >= 400 && error?.status < 500 ? saidByServer(error, fallback) : fallback);
+/** A template the model's answer couldn't make (422), or that failed on the server's side twice: not the person's to fix. */
+const UNFINISHED = "This bot's template couldn't be finished.";
 
 /** A template write that may answer the second time: the model's answer couldn't be used (422), or the server failed. */
 const worthAgain = (error) => error?.status === 422 || error?.status >= 500;
@@ -66,8 +66,9 @@ export function useBotPlan() {
 
   /**
    * One new bot's template, written for it, and written again once by itself when that failed (worthAgain); dropped
-   * when the plan changed meanwhile. One that still failed says so: Mercbot's own failure in Mercbot's words, as
-   * different words from the person wouldn't help it, and another refusal in the server's.
+   * when the plan changed meanwhile. One that still failed says so: an answer the model couldn't make a template of in
+   * Mercbot's words, as different words from the person wouldn't help it, and any other failure by the shared rule
+   * (the server's refusal as it said it, or what didn't happen and why).
    */
   async function write(key) {
     const shown = plan.value;
@@ -87,7 +88,7 @@ export function useBotPlan() {
       });
       if (plan.value === shown) drafts.value = { ...drafts.value, [key]: { state: "ready", draft, name: bot.name, description: bot.description } };
     } catch (error) {
-      const message = worthAgain(error) ? "Mercbot couldn't finish this bot's template." : refusal(error, "It couldn't be written just now.");
+      const message = error?.status === 422 ? UNFINISHED : saidByServer(error, worthAgain(error) ? UNFINISHED : "It couldn't be written just now.");
       if (plan.value === shown) drafts.value = { ...drafts.value, [key]: { state: "failed", message } };
     }
   }
@@ -113,7 +114,7 @@ export function useBotPlan() {
       for (const bot of next.bots) if (bot.new && !kept[bot.key]) write(bot.key);
       return next;
     } catch (error) {
-      failure.value = refusal(error, "Mercbot couldn't suggest bots just now. Try again.");
+      failure.value = saidByServer(error, "Mercbot couldn't suggest bots just now. Try again.");
       return null;
     } finally {
       asking.value = false;

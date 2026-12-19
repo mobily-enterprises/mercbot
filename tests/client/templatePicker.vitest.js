@@ -58,9 +58,9 @@ describe("the template picker", () => {
     server.reads = 0;
     const picker = bareMount(TemplateBrowser, { picking: true });
     await nextTurn();
-    expect([picker.setup.failed, picker.setup.gallery]).toEqual([true, null]);
+    expect([picker.setup.failed, picker.setup.gallery]).toEqual(["The templates couldn't be loaded.", null]);
     await picker.setup.load();
-    expect(picker.setup.failed).toBe(false);
+    expect(picker.setup.failed).toBe("");
     expect(picker.setup.gallery.templates.map((template) => template.slug)).toEqual(["weekly-meal-planner", "bill-tracker"]);
     expect(server.reads).toBe(2);
     picker.unmount();

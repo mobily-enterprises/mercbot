@@ -13,12 +13,16 @@ export const MENU_REACTIONS = Object.freeze([...QUICK_REACTIONS, "🙏"]);
 /** A message as plain text, for Copy: its text, or a list's heading and bullets. */
 export const plainText = (message) => message.body.text || [message.body.heading, ...(message.body.bullets || [])].filter(Boolean).join("\n");
 
-/** Whether a message offers Copy request ID: a bot's reply that failed, where support may ask for it; never elsewhere. */
-export const offersRequestId = (message) => message?.kind === "error";
+/**
+ * The reference a reply that failed shows ("… mention Ref A7K2."), which its Copy reference copies for reporting the
+ * problem: Mercbot's server logged the failure under it (useChatWork.js keeps it as `ref`). "" on a reply that failed
+ * without one, and on every other message.
+ */
+export const referenceOf = (message) => (message?.kind === "error" && message.ref) || "";
 
 /**
- * A message's right-click menu: Reply and Copy, each with its icon, Copy request ID on a reply that failed
- * (`offersRequestId`), then the items a copy built on Mercbot adds (`added`, addedActions.js, D-226). A bot's message
+ * A message's right-click menu: Reply and Copy, each with its icon, Copy reference on a reply that failed with one
+ * (`referenceOf`), then the items a copy built on Mercbot adds (`added`, addedActions.js, D-226). A bot's message
  * adds the reaction row above them (MercbotContextMenu's `reactions`).
  * @param {object} message
  * @param {{ reply: (message: object) => void, copy: (copied: { text: string, what: string }) => void, added?: Array<{ title: string, icon?: string, run: () => void }> }} actions
@@ -27,7 +31,7 @@ export function messageMenuItems(message, { reply, copy, added = [] }) {
   return [
     { title: "Reply", icon: "$reply", run: () => reply(message) },
     { title: "Copy", icon: "$contentCopy", run: () => copy({ text: plainText(message), what: "Message" }) },
-    ...(offersRequestId(message) ? [{ title: "Copy request ID", icon: "$dataObject", run: () => copy({ text: `req_${message.id}`, what: "Request ID" }) }] : []),
+    ...(referenceOf(message) ? [{ title: "Copy reference", icon: "$dataObject", run: () => copy({ text: referenceOf(message), what: "Reference" }) }] : []),
     ...added
   ];
 }

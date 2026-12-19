@@ -84,8 +84,8 @@ describe("a template chosen in Add bots", () => {
       await setup.choose(setup.chosen);
     });
     expect(html).toMatch(PLACE_ALERT);
-    expect(text).toContain("That bot couldn't be loaded. Try again");
-    expect(loaded).toEqual(["That bot couldn't be loaded.", "Chef"]);
+    expect(text).toContain("That bot couldn't be loaded. Couldn't reach Mercbot. Check your connection and try again. Try again");
+    expect(loaded).toEqual(["That bot couldn't be loaded. Couldn't reach Mercbot. Check your connection and try again.", "Chef"]);
   });
 
   it("says the server's own words when it refused the template", async () => {
@@ -103,7 +103,7 @@ describe("One bot when the home's templates didn't load", () => {
       await setup.toPicker();
     });
     expect(html).toMatch(PLACE_ALERT);
-    expect(text).toContain("What will it do? Your home's templates didn't load. Try again");
+    expect(text).toContain("What will it do? Your home's templates didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
   });
 
   it("lists them after Try again", async () => {

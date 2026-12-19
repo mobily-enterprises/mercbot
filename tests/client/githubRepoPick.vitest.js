@@ -36,6 +36,6 @@ describe("choosing another repository", () => {
   });
 
   it("says the repositories couldn't be loaded when the request failed on the way", async () => {
-    expect(await searched("", Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("Your repositories couldn't be loaded. Try again. Keep anna/kitchen");
+    expect(await searched("", Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("Your repositories couldn't be loaded. Couldn't reach Mercbot. Check your connection and try again. Keep anna/kitchen");
   });
 });

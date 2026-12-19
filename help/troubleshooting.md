@@ -12,6 +12,10 @@ If you have several homes, check which one is open with the switcher at the top 
 
 Select **Reload page** on the loading screen. If it still doesn't start, check your internet connection, then try a private window or another browser. An out-of-date browser can stop Mercbot from starting; update it and try again.
 
+### "Something went wrong on Mercbot's side"
+
+When something fails in a way Mercbot didn't expect, the message says what didn't happen, then "Something went wrong on Mercbot's side", usually with a short reference such as **Ref A7K2**. It isn't anything you did. Try again; if it keeps happening, note the reference: Mercbot recorded what went wrong under it, so whoever runs your copy can find the cause. In a chat, right-click the error line and choose **Copy reference**. When a message says Mercbot couldn't be reached instead, check your internet connection and try again.
+
 ### Your message or a reply seems lost
 
 Mercbot retries messages and replies that were cut off by a brief connection drop, without sending them twice, and catches up when the connection returns. If a reply still doesn't appear after a minute or two, reload the page. Bots keep working on the server while you're away, so a reload never stops their work.
@@ -200,7 +204,7 @@ The home keeps its files in a Google Drive account whose sign-in ran out or whos
 Gather these first, so the problem can be found quickly:
 
 1. **What you were doing**, step by step, and what you expected to happen.
-2. **What happened instead**, with the exact words of any error message.
+2. **What happened instead**, with the exact words of any error message, and its reference (such as **Ref A7K2**) when it gives one.
 3. **When it happened**, with the date, time and your time zone.
 4. **Which home, chat and bot** were involved.
 5. **The chat's ID.** Right-click the chat in the sidebar and choose **Copy room ID** (**Copy chat ID** for a chat with a person or a bot).

@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import iconUrl from "../../../favicon.svg";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { templatesApi } from "./templatesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
@@ -23,7 +24,7 @@ async function load() {
   try {
     template.value = await templatesApi.template(String(route.params.slug || ""));
   } catch (error) {
-    failed.value = error?.status === 404 ? MISSING : "This bot couldn't be loaded.";
+    failed.value = error?.status === 404 ? MISSING : saidByServer(error, "This bot couldn't be loaded.");
   }
 }
 onMounted(load);

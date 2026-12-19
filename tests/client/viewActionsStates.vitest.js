@@ -48,7 +48,7 @@ describe("a view's versions", () => {
   it("say they couldn't load when the server failed", async () => {
     const view = actions({ pages: failed });
     await view.setup.openVersions();
-    expect([view.setup.problem.open, view.setup.problem.text, view.setup.versions]).toEqual([true, "The versions couldn't load.", null]);
+    expect([view.setup.problem.open, view.setup.problem.text, view.setup.versions]).toEqual([true, "The versions couldn't load. Something went wrong on Mercbot's side. Try again.", null]);
     view.unmount();
   });
 
@@ -69,7 +69,7 @@ describe("a view's versions", () => {
     await view.setup.openVersions();
     server.pages = failed;
     await view.setup.olderVersions();
-    expect([view.setup.problem.text, view.setup.versions.map((each) => each.id), view.setup.moreVersions]).toEqual(["The versions couldn't load.", ["v3", "v2"], true]);
+    expect([view.setup.problem.text, view.setup.versions.map((each) => each.id), view.setup.moreVersions]).toEqual(["The versions couldn't load. Something went wrong on Mercbot's side. Try again.", ["v3", "v2"], true]);
     view.unmount();
   });
 });
@@ -99,7 +99,7 @@ describe("a view's version restored", () => {
     view.setup.askRestore(view.setup.versions[1]);
     await view.setup.restore();
     expect([view.setup.problem.text, view.setup.confirmRestore, view.setup.versions.map((each) => each.id), view.told])
-      .toEqual(["That version couldn't be restored.", null, ["v3", "v2"], []]);
+      .toEqual(["That version couldn't be restored. Something went wrong on Mercbot's side. Try again.", null, ["v3", "v2"], []]);
     view.unmount();
   });
 });
@@ -108,7 +108,7 @@ describe("a view retired", () => {
   it("says it couldn't be retired when the server failed, and the page isn't told it was", async () => {
     const view = actions({ retire: failed });
     await view.setup.retire();
-    expect([view.setup.problem.open, view.setup.problem.text, view.told]).toEqual([true, "The view couldn't be retired.", []]);
+    expect([view.setup.problem.open, view.setup.problem.text, view.told]).toEqual([true, "The view couldn't be retired. Something went wrong on Mercbot's side. Try again.", []]);
     view.unmount();
   });
 });

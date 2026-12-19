@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EVERYONE_SECTIONS } from "../../src/components/mercbot/settingsSections.js";
 import { paletteCommands } from "../../src/components/mercbot/paletteEntries.js";
 import { costWords, groupsOf, kept, summaryParts, whenWords } from "../../src/components/mercbot/recurringTasksView.js";
-import { buttonNamed, elements, rendered, textOf, wordsIn } from "./ssrRendered.js";
+import { buttonNamed, elements, rendered, shownChecks, textOf, wordsIn } from "./ssrRendered.js";
 
 // Settings → Recurring tasks (D-132): every routine, watch and app job the person can see, grouped by bot (apps' jobs
 // last), each with its schedule in words, its last and next run, its state and its cost; filters by kind and state, and
@@ -164,11 +164,11 @@ describe("Settings → Recurring tasks", () => {
     ]]);
   });
 
-  // The theme draws a pressed chip's check (aria-pressed); Vuetify's own filter check beside it would be a second tick.
-  it("shows the chosen filter chip with the theme's one check, not Vuetify's filter check too", async () => {
+  // Vuetify draws the chosen chip's filter check (the others' are hidden), and the theme draws none beside it.
+  it("shows the chosen filter chip pressed, with one check", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
     const { html } = await rendered(MercbotSettingsRecurringTasks, {}, (setup) => (setup.filter = "watch"));
-    expect([elements(html, /aria-pressed="true"/u).length, html.includes("v-chip__filter")]).toEqual([1, false]);
+    expect([elements(html, /aria-pressed="true"/u).length, shownChecks(html)]).toEqual([1, 1]);
   });
 
   it("offers every task again when a filter leaves none", async () => {

@@ -41,8 +41,8 @@ describe("BotApp Center whose apps couldn't be read", () => {
     calls.failing = true;
     const page = bareMount(AppsHome);
     await promiseSteps();
-    expect(page.setup.state.problem).toBe("The apps couldn't load. Try again.");
-    expect(page.setup.state.tablesProblem).toBe("The tables couldn't load. Try again.");
+    expect(page.setup.state.problem).toBe("The apps couldn't load. Something went wrong on Mercbot's side. Try again.");
+    expect(page.setup.state.tablesProblem).toBe("The tables couldn't load. Something went wrong on Mercbot's side. Try again.");
     expect(page.setup.state.loading).toBe(false);
     calls.failing = false;
     await page.setup.load();
@@ -76,7 +76,7 @@ describe("BotApp Center whose Removed list couldn't be read", () => {
     const page = bareMount(AppsHome);
     await promiseSteps();
     calls.retiredRefusal = null;
-    expect([page.setup.state.retiredProblem, page.setup.state.retired.length]).toEqual(["Removed apps and views couldn't load.", 0]);
+    expect([page.setup.state.retiredProblem, page.setup.state.retired.length]).toEqual(["Removed apps and views couldn't load. Something went wrong on Mercbot's side. Try again.", 0]);
     page.unmount();
   });
 });

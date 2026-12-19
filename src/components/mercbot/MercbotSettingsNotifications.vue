@@ -19,7 +19,8 @@ const app = useAppInstall();
 
 // What the server keeps (GET /api/push), and which of the devices it lists is this one.
 const push = ref(null);
-const loadFailed = ref(false);
+// Why the settings couldn't be read (the shared rule), or "".
+const loadFailed = ref("");
 const thisDeviceId = ref("");
 const busy = ref(false);
 // What went wrong last, in the person's words, under the card, until the next change is made.
@@ -31,7 +32,7 @@ const permission = ref(globalThis.Notification ? globalThis.Notification.permiss
 const inPhoneApp = runsInNativeApp();
 
 async function load() {
-  loadFailed.value = false;
+  loadFailed.value = "";
   try {
     const read = await accountApi.push();
     thisDeviceId.value = await app.thisDeviceIn(read.devices);
@@ -39,8 +40,8 @@ async function load() {
     push.value = read;
     // The question and the bar at the top follow this device's notifications as they change here.
     notificationsChanged();
-  } catch {
-    loadFailed.value = true;
+  } catch (error) {
+    loadFailed.value = saidByServer(error, "Notification settings didn't load.");
   }
 }
 onMounted(load);
@@ -193,7 +194,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
   <p class="mb-set-group">Notifications</p>
   <div class="mb-set-card">
     <div v-if="loadFailed" class="mb-set-row">
-      <span class="mb-set-row__text"><span class="mb-set-row__description">Notification settings didn't load.</span></span>
+      <span class="mb-set-row__text"><span class="mb-set-row__description">{{ loadFailed }}</span></span>
       <MercbotPill @click="load">Try again</MercbotPill>
     </div>
     <div v-else-if="!push" aria-busy="true" aria-label="Loading notification settings">

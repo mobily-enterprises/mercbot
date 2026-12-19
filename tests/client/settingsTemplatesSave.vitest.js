@@ -35,7 +35,7 @@ describe("saving a home template", () => {
   });
 
   it("that fails on the server says so in a plain sentence, not the server's hidden failure", async () => {
-    expect(await saveFailing(Object.assign(new Error("Internal server error."), { status: 500 }))).toBe("The template didn't save. Try again.");
+    expect(await saveFailing(Object.assign(new Error("Internal server error."), { status: 500 }))).toBe("The template didn't save. Something went wrong on Mercbot's side. Try again.");
   });
 
   it("that the server refuses says the server's own words", async () => {

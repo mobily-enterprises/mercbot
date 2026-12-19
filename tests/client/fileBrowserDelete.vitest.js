@@ -74,6 +74,6 @@ describe("a delete that didn't go through", () => {
       setup.askDelete(FILE);
       await setup.confirmDelete();
     });
-    expect([api.removed, api.reported]).toEqual([["/files/shared/budget.xlsx"], ["That couldn't be deleted."]]);
+    expect([api.removed, api.reported]).toEqual([["/files/shared/budget.xlsx"], ["That couldn't be deleted. Couldn't reach Mercbot. Check your connection and try again."]]);
   });
 });

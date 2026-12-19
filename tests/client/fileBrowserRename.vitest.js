@@ -77,6 +77,6 @@ describe("a rename", () => {
     api.move = async () => {
       throw Object.assign(new Error("Network request failed."), { status: 0 });
     };
-    expect([await saved("rename", "notes.md"), api.reported]).toEqual([{ open: true, name: "notes.md", error: "" }, ["That couldn't be renamed."]]);
+    expect([await saved("rename", "notes.md"), api.reported]).toEqual([{ open: true, name: "notes.md", error: "" }, ["That couldn't be renamed. Couldn't reach Mercbot. Check your connection and try again."]]);
   });
 });

@@ -31,16 +31,21 @@ describe("an old Markdown page that can't be shown", () => {
 
   it("says a plain sentence when a gateway's page answered instead", async () => {
     expect(await said(async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("Unexpected token '<', \"<html>\" is not valid JSON"); } })))
-      .toBe("This page can't be shown right now. Try again in a moment.");
+      .toBe("This page can't be shown right now. Something went wrong on Mercbot's side. Try again.");
   });
 
   it("says a plain sentence when nothing answered", async () => {
-    expect(await said(async () => { throw new TypeError("Failed to fetch"); })).toBe("This page can't be shown right now. Try again in a moment.");
+    expect(await said(async () => { throw new TypeError("Failed to fetch"); })).toBe("This page can't be shown right now. Couldn't reach Mercbot. Check your connection and try again.");
   });
 
   it("says a plain sentence when the server failed out of sight, never its bare failure", async () => {
     expect(await said(async () => ({ ok: false, status: 500, json: async () => ({ error: "Internal server error.", code: "internal_server_error" }) })))
-      .toBe("This page can't be shown right now. Try again in a moment.");
+      .toBe("This page can't be shown right now. Something went wrong on Mercbot's side. Try again.");
+  });
+
+  it("names the answer's reference when the server failed out of sight with one", async () => {
+    expect(await said(async () => ({ ok: false, status: 500, json: async () => ({ error: "Internal server error.", code: "internal_server_error", details: { ref: "A7K2" } }) })))
+      .toBe("This page can't be shown right now. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.");
   });
 });
 

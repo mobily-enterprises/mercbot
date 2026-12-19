@@ -8,6 +8,12 @@ person's own copy on their own computer (D-81). Its technical direction is in
 The page shows an accessible loading shell before JavaScript initializes, with a
 Reload link and an explanation if application initialization fails.
 
+A failure says what didn't happen. A refusal gives the server's own reason; a
+failure Mercbot didn't expect says it went wrong on Mercbot's side, with a short
+reference (such as Ref A7K2) that the server's log names with the real cause, and
+a page's own uncaught errors are sent to the server and logged the same way
+(D-312).
+
 ## Opening Mercbot
 
 A copy has one person and no sign-in, registration or sign-out. It listens only

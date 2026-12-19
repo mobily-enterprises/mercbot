@@ -44,7 +44,7 @@ describe("removing a field", () => {
   it("says it couldn't check what uses the field when the check failed, offering no removal", async () => {
     server.impact = failed;
     const { text, remove } = await removal();
-    expect([text, remove]).toEqual(["Couldn't check what uses this field.", null]);
+    expect([text, remove]).toEqual(["Couldn't check what uses this field. Something went wrong on Mercbot's side. Try again.", null]);
   });
 
   it("says the field has already been removed, offering no removal", async () => {
@@ -99,6 +99,6 @@ describe("removing a field", () => {
     server.impact = () => PHONE;
     server.removed = failed;
     const { text, remove } = await removal((setup) => setup.remove());
-    expect([text.endsWith("Keep it Remove everywhere Removing didn't work."), remove === null]).toEqual([true, false]);
+    expect([text.endsWith("Keep it Remove everywhere Removing didn't work. Something went wrong on Mercbot's side. Try again."), remove === null]).toEqual([true, false]);
   });
 });

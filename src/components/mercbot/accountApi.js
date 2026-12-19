@@ -25,21 +25,44 @@ export function refusedWork(error) {
   return true;
 }
 
+// A fallback's closing sentence when it only says to try again ("Try again.", "Please try again.", "Try again in a
+// moment.", "Check your connection and try again."), which the sentence saidByServer adds after it gives in its place.
+// A sentence that says where or how ("Open Archived chats again to try again.") stays.
+const TRIES_AGAIN = /(?:^|(?<=[.!?])\s+)(?:(?:please )?try\b[^.!?]*\bagain(?: in a moment)?|check\b[^.!?]*\b(?:and|then) try again)\.$/iu;
+
 /**
- * What a failed request tells the person: the server's own words when it refused with some (a limit, a missing
- * permission, an outside service that didn't answer), else `fallback`. The transport's wording ("Failed to fetch",
- * "Request failed with status 404."), a hidden server failure and a 5xx without Mercbot's own code keep the fallback.
+ * What a failed request tells the person (D-312). The server's own words when it refused with some (a limit, a missing
+ * permission, an outside service that didn't answer), with its reference when it gave one ("… If it keeps happening,
+ * mention Ref A7K2."). When the server answered without words a person can act on (a hidden failure, a bare status,
+ * a 5xx without Mercbot's own code), `fallback` says what didn't happen and the rest says it was Mercbot's fault: "…
+ * Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2.", without the Ref
+ * when the answer has none. When no answer came (a lost connection, a request past its deadline): "… Couldn't reach
+ * Mercbot. Check your connection and try again.". Either sentence takes the place of the fallback's own last advice to
+ * try again, so it isn't said twice, and words already put through the rule for the same failure are kept as they are
+ * (a part that reports words it made with it). An error no server answered (a fault in the page) keeps the fallback alone, and so
+ * does an empty fallback, which asks for the server's own words or nothing.
  * @param {unknown} error
  * @param {string} fallback
  */
 export function saidByServer(error, fallback) {
   const message = String(error?.message || "").trim();
   const status = Number(error?.status);
+  const ref = /^[A-Z0-9]{1,12}$/u.test(error?.details?.ref) ? error.details.ref : "";
   // A failure on the server's side (5xx) is a refusal the person can act on only when Mercbot named it with a code of
   // its own ("No computer can start right now. Try again in a minute."); a proxy's or a crashed service's words aren't.
   const named = status < 500 || Boolean(error?.code);
   const answered = status >= 400 && named && !isGenericHttpErrorMessage(error) && message !== "Internal server error.";
-  return answered && message ? message : fallback;
+  if (answered && message) return ref ? `${message} If it keeps happening, mention Ref ${ref}.` : message;
+  if (!fallback) return fallback;
+  const given = String(fallback).trim();
+  const what = given.replace(TRIES_AGAIN, "");
+  // Words already put through this rule for this failure are said as they are, never with its sentence twice.
+  const said = (sentence) => (given.endsWith(sentence) ? given : what ? `${/[.!?]$/u.test(what) ? what : `${what}.`} ${sentence}` : sentence);
+  if (status === 0 || error?.name === "TimeoutError") return said("Couldn't reach Mercbot. Check your connection and try again.");
+  if (status >= 400) {
+    return said(ref ? `Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref ${ref}.` : "Something went wrong on Mercbot's side. Try again.");
+  }
+  return fallback;
 }
 
 // Money as the provider reports it, e.g. "$21.09" (D-16).

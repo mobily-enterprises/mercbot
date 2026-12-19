@@ -122,7 +122,7 @@ describe("the page an app's sign-in starts on", () => {
       said.push((await shown({ plugin: "gmail", home: "you" }, "/w/you?from=4")).text);
     }
     expect(said).toEqual([
-      "Signing in Signing in didn't start. Try again from Connect apps. Close",
+      "Signing in Signing in from Connect apps didn't start. Couldn't reach Mercbot. Check your connection and try again. Close",
       "Signing in Only the home's owners and admins can connect apps. Close"
     ]);
   });
@@ -213,7 +213,7 @@ describe("a sign-in a copy lent to its hub", () => {
   it("says signing in didn't start, and to start again from the copy, when the connection dropped", async () => {
     server.lentError = Object.assign(new Error("Network request failed."), { status: 0 });
     const { text } = await shown({ lent: "lent-1" });
-    expect([text, server.left]).toEqual(["Signing in Signing in didn't start. Close this tab and start again from your copy of Mercbot.", []]);
+    expect([text, server.left]).toEqual(["Signing in Signing in didn't start. Close this tab and start again from your copy of Mercbot. Couldn't reach Mercbot. Check your connection and try again.", []]);
   });
 
   it("says the hub's own words when it refuses", async () => {

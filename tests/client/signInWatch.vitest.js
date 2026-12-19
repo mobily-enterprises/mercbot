@@ -178,7 +178,7 @@ describe("finishing a sign-in with a pasted address", () => {
   });
 
   it("says Mercbot's own words when the server said nothing a person can read", async () => {
-    expect(await refusedWith(Object.assign(new Error("Request failed with status 400."), { status: 400 }))).toBe("That didn't work. Sign in again from Connect apps.");
-    expect(await refusedWith(new TypeError("Failed to fetch"))).toBe("That didn't work. Sign in again from Connect apps.");
+    expect(await refusedWith(Object.assign(new Error("Request failed with status 400."), { status: 400 }))).toBe("The sign-in didn't finish. Something went wrong on Mercbot's side. Try again.");
+    expect(await refusedWith(new TypeError("Failed to fetch"))).toBe("The sign-in didn't finish.");
   });
 });

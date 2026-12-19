@@ -35,6 +35,7 @@ export function cardRead(slug) {
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { saidByServer } from "../mercbot/accountApi.js";
 import AppTheme from "./AppTheme.vue";
 import AppViewBody from "./AppViewBody.vue";
 
@@ -52,8 +53,8 @@ const props = defineProps({
 const emit = defineEmits(["loaded", "missing"]);
 const loaded = shallowRef(null);
 // A view that isn't there (404: retired, D-62) is missing; a read that failed (the server, the connection) only failed,
-// and is read again when it next comes into sight.
-const failed = ref(false);
+// and is read again when it next comes into sight. `failed` says why (the shared rule), or is "".
+const failed = ref("");
 let held = null;
 
 async function read() {
@@ -64,13 +65,13 @@ async function read() {
 }
 
 async function load() {
-  failed.value = false;
+  failed.value = "";
   try {
     loaded.value = await read();
     emit("loaded", loaded.value);
   } catch (error) {
     if (error?.status === 404) emit("missing");
-    else failed.value = true;
+    else failed.value = saidByServer(error, "This view couldn't load.");
   }
 }
 onMounted(() => props.shown && load());
@@ -94,9 +95,9 @@ watch(() => props.reloads, load);
   </AppTheme>
   <!-- On a card (inside its button, and read again once it's back in sight) it only says so; in the viewer it offers
        Try again. -->
-  <p v-else-if="failed && card" class="mb-0 text-on-surface-variant" role="alert">This view couldn't load. Try again in a moment.</p>
+  <p v-else-if="failed && card" class="mb-0 text-on-surface-variant" role="alert">{{ failed }}</p>
   <v-alert v-else-if="failed" type="error" variant="tonal" density="compact" data-testid="view-surface-problem">
-    This view couldn't load.
+    {{ failed }}
     <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
   </v-alert>
   <v-skeleton-loader v-else type="table-tbody" />

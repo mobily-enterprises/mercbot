@@ -83,8 +83,9 @@ const columnName = (index) => {
 
 // The file's preview; only the latest read's answer shows, so a file given meanwhile never shows the one before. One
 // that can't be shown says why: the server's own sentence when it refused with one (a kind it has no preview for), else
-// plain words, never a failure the server kept to itself ("Internal server error."). When nothing answered or the server
-// failed on its side, Try again reads it again (`again`); a refusal stays as it is.
+// plain words and why (the shared rule: Mercbot's side, with the answer's reference, or no answer), never a failure the
+// server kept to itself ("Internal server error."). When nothing answered or the server failed on its side, Try again
+// reads it again (`again`); a refusal stays as it is.
 const UNREACHABLE = "This file can't be shown right now.";
 const again = ref(false);
 let reading = 0;
@@ -107,11 +108,12 @@ async function load() {
       return;
     }
     const failedThere = response.status >= 500;
-    problem.value = saidByServer({ status: response.status, code: body.code, message: body.error }, failedThere ? UNREACHABLE : "This file can't be shown.");
+    problem.value = saidByServer({ status: response.status, code: body.code, message: body.error, details: body.details }, failedThere ? UNREACHABLE : "This file can't be shown.");
     again.value = failedThere;
-  } catch {
+  } catch (error) {
     if (read !== reading) return;
-    problem.value = UNREACHABLE;
+    // The browser's fetch fails with a TypeError when nothing answered.
+    problem.value = saidByServer(error instanceof TypeError ? { status: 0 } : error, UNREACHABLE);
     again.value = true;
   } finally {
     if (read === reading) loading.value = false;

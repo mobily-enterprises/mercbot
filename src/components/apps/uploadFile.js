@@ -13,8 +13,10 @@ const cancelled = () => Object.assign(new Error("Cancelled."), { cancelled: true
 /**
  * Sends `file` to `address` and answers the server's JSON. `onProgress(percent)` hears how much has gone up, 0 to 100,
  * and `signal` stops it (a Cancel), which throws "Cancelled." with `cancelled`. Refused, it throws an Error with the
- * server's words, its `status`, `code` and `data`, as JSKIT's client throws a refusal, so a screen says them by the
- * same rule (accountApi.js saidByServer); `tooBig` is the words for a 413 without them (a size limit met on the way).
+ * server's words, its `status`, `code`, `details` (a failure's reference, `details.ref`) and `data`, as JSKIT's client
+ * throws a refusal, so a screen says them by the same rule (accountApi.js saidByServer); `tooBig` is the words for a
+ * 413 without them (a size limit met on the way). With no answer (the connection lost) its `status` is 0, as the
+ * client's is, so the rule says Mercbot couldn't be reached.
  * @param {string} address
  * @param {File} file
  * @param {{ onProgress?: (percent: number) => void, tooBig?: string, signal?: AbortSignal | null }} [options]
@@ -26,7 +28,7 @@ export async function uploadFile(address, file, { onProgress = () => {}, tooBig 
   if (answer.status === 401 && (await refreshAppCredentials())) answer = await send(address, file, { onProgress, signal, token: await csrfToken().catch(() => "") });
   const { status, body } = answer;
   if (status < 200 || status >= 300) {
-    throw Object.assign(new Error(body.error || (status === 413 ? tooBig : "That file didn't upload.")), { status, code: body.code || null, data: body });
+    throw Object.assign(new Error(body.error || (status === 413 ? tooBig : "That file didn't upload.")), { status, code: body.code || null, details: body.details || null, data: body });
   }
   return body;
 }
@@ -62,7 +64,7 @@ async function send(address, file, { onProgress, signal, token }) {
     // The browser's own words mean nothing to the person.
     sending.onerror = () => {
       done();
-      reject(new Error("That file didn't upload: the connection was lost. Check it and try again."));
+      reject(Object.assign(new Error("That file didn't upload: the connection was lost. Check it and try again."), { status: 0 }));
     };
     sending.send(form);
   });

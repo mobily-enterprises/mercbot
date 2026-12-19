@@ -75,6 +75,6 @@ describe("an app's chat refused by the server", () => {
       await chat.send({ text: "Hello?" });
       line = chat.messages.find((message) => message.kind === "error")?.body.text;
     });
-    expect(line).toBe("Couldn't get a reply.");
+    expect(line).toBe("Couldn't get a reply. Something went wrong on Mercbot's side. Try again.");
   });
 });
