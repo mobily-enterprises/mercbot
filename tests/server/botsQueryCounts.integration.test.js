@@ -641,7 +641,7 @@ test("a turn's directory of the home's bots and their jobs reads 2 statements fo
   const [pantry] = await templates(["pantry"]);
   await bots([
     { name: "Chorus", library_template: "planner" },
-    { name: "Larder", home_template_id: pantry },
+    { name: "Larder", home_template_id: pantry, is_main: true },
     { name: "Kit", library_template: "general", additions: "You post our news to Instagram. Ask Pat first." },
     { name: "Gone", library_template: "planner", archived_at: new Date(), archived_by: pat }
   ]);
@@ -654,6 +654,8 @@ test("a turn's directory of the home's bots and their jobs reads 2 statements fo
     "  - Larder: Looks after the pantry.",
     "  - Kit: You post our news to Instagram."
   ], "each bot in use with its job, the archived one left out");
+  assert.deepEqual(few.answer.map((bot) => [bot.name, bot.main]), [["Chorus", false], ["Larder", true], ["Kit", false]],
+    "the home's main bot marked as such, which the Builder's state note passes jobs to");
 
   const more = await templates(Array.from({ length: 15 }, (_, index) => `room${index}`));
   await bots(Array.from({ length: 30 }, (_, index) => (index % 2

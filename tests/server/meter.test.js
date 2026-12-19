@@ -361,8 +361,8 @@ test("a photo read is opened at its image's tokens and a capped reply, whatever 
   assert.equal(JSON.parse(sent[0]).generationConfig.mediaResolution, "MEDIA_RESOLUTION_HIGH", "asked at the resolution its tokens are counted at");
   assert.deepEqual(
     recorder.calls.map(({ call }) => [call.requestChars, call.mostOutput, call.capsOutput]),
-    [[text(sent[0]) + 1120 * 4, 1024, true], [text(sent[1]) + 1120 * 4, 1024, true]],
-    "its text, its image as 1,120 tokens and a reply of at most 1,024 tokens, the same for a small photo and a big one"
+    [[text(sent[0]) + 1120 * 4, 2048, true], [text(sent[1]) + 1120 * 4, 2048, true]],
+    "its text, its image as 1,120 tokens and a reply of at most 2,048 tokens, the same for a small photo and a big one"
   );
   assert.deepEqual(
     callUsage({ requestChars: recorder.calls[1].call.requestChars }, { state: "no_usage", outputChars: 0 }).cacheMiss,

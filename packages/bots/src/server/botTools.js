@@ -444,15 +444,15 @@ export function buildTools({
   const asked = botRequestToolsOf(requestTools, goalOperations, viaBot && seated && !routineRun && !appsVia);
   Object.assign(tools, { messageBot: asked.messageBot, askBot: asked.askBot });
   // The Builder making apps in its own chat (buildsApps) builds apps alone: no mail, calendars, contacts, Drive, GitHub,
-  // Sedna, the Vault, connected apps, the computer or coding. Its state note tells it to pass those jobs on (message_bot).
+  // Sedna, the Vault, connected apps, the computer or coding. Its state note says whom to pass those jobs to (message_bot)
+  // and which to send to a room. It keeps suggest_connect, which calendars_link offers when no calendar is connected.
   const accounts = !buildsApps;
   if (accounts) {
     Object.assign(tools, buildDraftTools({
       turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
     }));
   }
-  const { suggestConnect, ...cardTools } = buildCardTools({ integrations, after, call });
-  Object.assign(tools, accounts ? { suggestConnect } : {}, cardTools);
+  Object.assign(tools, buildCardTools({ integrations, after, call }));
   // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item, what
   // the bot writes on it blanked of the Vault's values; work another bot asked for shows no item (nobody there asked).
   if (accounts) Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets, viaBot }));

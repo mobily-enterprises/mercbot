@@ -50,9 +50,10 @@ function toolsIn({ chat, remembers = false, tells = false, notes = false, ...tur
 }
 
 // What the Builder making apps in its own chat leaves to other bots (D-59's build turn, buildTools' buildsApps): the
-// home's accounts, the Vault, connected apps, the computer and coding.
+// home's accounts, the Vault, connected apps, the computer and coding. It keeps suggest_connect, which calendars_link
+// offers when no calendar is connected.
 const NOT_BUILDING = [
-  "show_draft", "send_draft", "discard_draft", "suggest_connect", "vault_list", "vault_card",
+  "show_draft", "send_draft", "discard_draft", "vault_list", "vault_card",
   "calendar_events", "calendar_info", "add_calendar_event", "change_calendar_event", "delete_calendar_event", "answer_invitation",
   "search_email", "read_email", "mail_account", "mail_drafts", "organise_email", "mail_labels", "forward_email",
   "contacts_info", "contact_change", "find_contact",
@@ -71,9 +72,9 @@ test("every kind of turn of a bot other than the Builder offers at most 128 tool
   assert.equal(Math.max(...Object.values(counts)), 123);
 });
 
-test("the Builder making apps in its own chat offers at most 128 tools at its most: 85", () => {
+test("the Builder making apps in its own chat offers at most 128 tools at its most: 86", () => {
   const building = toolsIn({ ...KINDS["a person's turn in their own chat with it, which it leads"], buildsApps: true }, true);
-  assert.deepEqual([building.length <= LIMIT, building.length], [true, 85]);
+  assert.deepEqual([building.length <= LIMIT, building.length], [true, 86]);
 });
 
 test("the Builder making apps in its own chat has its role's tools alone: none of the home's accounts, the Vault, the computer or coding", () => {

@@ -171,14 +171,34 @@ export async function jobEnded({ goals, work }, seat) {
 
 /**
  * Lines and cards a turn posts before its reply is done ("I'll draw it now"), with the Vault's values blanked out of
- * their words (D-263, botTurns.js turnSecrets), and none when they can't be read; `posted` keeps their text.
+ * their words (D-263, botTurns.js turnSecrets), and none when they can't be read; `posted` keeps their text. A person's
+ * turn (`forPerson`) posts them only while its person can still open the chat (R4, chatSeats.js sayWhileOpen).
  */
-async function postNow({ secrets, say, tell, posted }, seat, messages, call) {
+async function postNow({ secrets, say, tell, posted, seats, forPerson }, seat, messages, call) {
   const shown = await secrets.messages(messages);
   if (!shown.length) return;
+  if (!forPerson) await say(seat, shown, call);
+  else if (!(await seats.sayWhileOpen(seat, shown, call))) return;
   posted.push(...shown.map((message) => message.body.text));
-  await say(seat, shown, call);
   await tell(seat.chat_id, { type: "messages" }, call);
+}
+
+/**
+ * A person's turn is theirs (R4): their reply, a connect follow-up's (`checkpoint`) and a round of their goal post only
+ * where they can still open the chat (chatSeats.js droppedReply, postNow). Answers how one dropped settles its run, as a
+ * posted one would: a reply's own run (`replyRun`), a connect follow-up's row first, so it isn't held until its lease
+ * ends, and a round of their goal its seat's run; false once another server holds it. Null for any other turn.
+ */
+function droppedSettle({ human, goalTurn, checkpoint, replyRun, runs, seat }) {
+  if (!(human && replyRun) && !goalTurn) return null;
+  return async (txOptions) => {
+    if (!human) {
+      await runs.settle(seat.chat_bot_id, txOptions);
+      return true;
+    }
+    if (checkpoint) await checkpoint.settle(txOptions, { failed: false });
+    return replyRun.settle(txOptions);
+  };
 }
 
 /**
@@ -212,25 +232,8 @@ async function postNow({ secrets, say, tell, posted }, seat, messages, call) {
  *   (`fastify.failures`, D-312), which a reply's failure goes to under the reference its sorry names
  */
 export function createBotReplies({
-  records,
-  systemContext,
-  meter,
-  computer,
-  seats,
-  chatHistory,
-  background,
-  requests,
-  goals,
-  turns,
-  reply,
-  checkClaims,
-  followUps,
-  joiningIn,
-  notices,
-  workStops,
-  thoughts,
-  work = { clear: async () => false },
-  failures
+  records, systemContext, meter, computer, seats, chatHistory, background, requests, goals, turns, reply, checkClaims,
+  followUps, joiningIn, notices, workStops, thoughts, work = { clear: async () => false }, failures
 }) {
   const { say, tell, working } = seats;
 
@@ -284,6 +287,7 @@ export function createBotReplies({
     }
   ) {
     const posted = [];
+    const dropping = droppedSettle({ human, goalTurn, checkpoint, replyRun, runs: chatHistory.runs, seat });
     const chatBots = present?.bots ?? await records.chats.bots(seat.chat_id, call);
     const members = chatBots.map((bot) => ({ id: String(bot.bot_id), name: bot.name }));
     const turn = requestTurn || { ...(seat.chat_bot_id ? await requests.openFor(seat, call) : {}), viaBot: false };
@@ -296,7 +300,9 @@ export function createBotReplies({
     // may ask to tell everyone in the home.
     const remembers = !routineRun && !briefOnly && !discussion;
     const secrets = turns.turnSecrets(call);
-    const { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown } = await turns.turnTools(seat, {
+    const {
+      run, builds, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown
+    } = await turns.turnTools(seat, {
       timeZone,
       language,
       turn,
@@ -308,17 +314,17 @@ export function createBotReplies({
       appsVia,
       inbox,
       handsOver: !holdEnding,
-      personsTurn: human && !requestTurn && !discussion, // in the Builder's own chat, making apps (botTurns.js buildsApps)
+      // In the Builder's own chat, making apps (botTurns.js buildsApps): the person's own turn, or a round of their goal.
+      personsTurn: (human || goalTurn) && !requestTurn && !discussion,
       present,
       // Goals for a bot in a chat (not a bot's request): only the person's own turn opens one; a goal round works on it.
       goalOperations: seat.chat_bot_id && !routineRun && !turn.viaBot && (human || goalTurn)
         ? goals.operationsFor(seat, { human, timeZone, language })
         : null,
       // A line the person should see before the reply is done, such as "I'll draw it now".
-      post: (messages) => postNow({ secrets, say, tell, posted }, seat, messages, call),
+      post: (messages) => postNow({ secrets, say, tell, posted, seats, forPerson: Boolean(dropping) }, seat, messages, call),
       secrets
     }, call);
-    const builds = run.buildsApps;
     const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
     const shownTools = line.wrap(run.tools);
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
@@ -400,7 +406,8 @@ export function createBotReplies({
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
       const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader, seen: chatsShown, summarisedUpTo };
-      const state = await stateNote({ turns, requests, seat, history, stateOf: { ...stateOf, builds }, call }, !routine && !discussion);
+      const note = { turns, requests, seat, history, stateOf: { ...stateOf, builds: run.buildsApps }, call };
+      const state = await stateNote(note, !routine && !discussion);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
       const onReasoning = thinker(thoughts, seat, bot.name); // what it thinks at each step, across its passes (D-178)
@@ -550,7 +557,7 @@ export function createBotReplies({
     const forAsker = forThe(await askerOf(records, seat, present, call));
     let dropped = null;
     const appended = await records.chats.withTransaction(call, async (txOptions) => {
-      if (human && replyRun && !checkpoint && (dropped = await seats.droppedReply(seat, replyRun.settle, txOptions))) return dropped;
+      if (dropping && (dropped = await seats.droppedReply(seat, dropping, txOptions))) return dropped;
       await keepFeeds(txOptions);
       // A routine's or a task's run ends with its result, so only the server holding it posts it; a person's reply's run
       // gives up what would carry it on, as its reply is posted.

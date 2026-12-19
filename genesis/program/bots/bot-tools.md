@@ -76,18 +76,24 @@ turn by `botTurns.turnTools`) also gets the web tools on the chat's computer and
 state note names the leader and tells it to @mention it with exactly what's needed on the computer, which gives the
 leader its follow-up turn (R3), and a request's bot from outside the chat (O22) says it in its answer. Sign-in codes
 and coding are offered to the leader only on the person's own turn (not work another bot asked for, a routine's run or an Apps task, which run without
-them and can be set off by what others write, D-77); there the bot uses the secure form instead. The Builder making
-apps in its own one-to-one chat (a person's own turn there, the welcome over: `botTurns.js` `buildsApps`, D-59's
-`build`) has the tools of that role alone (`buildTools` `buildsApps`): apps, tables, data, views, files, scripts,
-templates, routines, the command line, memory, planning and asking other bots, but no mail drafts, `suggest_connect`,
-Vault, connected accounts (calendars, mail, contacts, Drive, GitHub, Sedna), connected apps, web, sign-in code or coding
-tools. Its state note says so and tells it to pass such a job with `message_bot` to the home's main bot
-(`homeBotJobs`' `main`), or, when it is the main bot, to the other bot whose job fits, or to say it doesn't do that
-there when it's alone. Its other turns there (the welcome, a routine's run, a request) and every other chat keep every
-tool. Fewer tools cost less a turn and are chosen better; the model takes at most 128 a call (D-42). Counted at their
+them and can be set off by what others write, D-77); there the bot uses the secure form instead. A Builder that isn't
+the home's main bot (the Builder is the main bot until an owner or admin picks another, `appBuilder.js`, and then its own
+chat is the person's own chat with their main bot, which keeps every tool), making apps in its own one-to-one chat (a
+person's own turn there or a round of their goal, the welcome over: `botTurns.js` `buildsApps` and `buildsAlone`, D-59's
+`build`), has the tools of that role alone (`buildTools` `buildsApps`): apps, tables, data, views, files, scripts,
+templates, routines, the command line, memory, planning, asking other bots and `suggest_connect` (which
+`calendars_link` offers when no calendar is connected), but no mail drafts, Vault, connected accounts (calendars, mail,
+contacts, Drive, GitHub, Sedna), connected apps, web, sign-in code or coding tools. Its state note (`buildingLine`) says
+so and where each such job goes. A bot asked with `message_bot` works from outside the chat (O22): it has the home's
+accounts, its drafts and changes waiting on cards for the person, but no computer, and refuses sign-ins, coding and
+showing a Vault item in work another bot asked for. So a job with mail, calendars, contacts, Drive, GitHub or connected
+apps goes with `message_bot` to the home's main bot (`homeBotJobs`' `main`), and for a web page, a sign-in, coding or a
+Vault item it tells the person to ask the main bot in their own chat with it or in a room. Its other turns there (the
+welcome, a routine's run, a request) and every other chat keep every tool. Fewer tools cost less a turn and are chosen better; the model takes at most 128 a call (D-42). Counted at their
 most (every app connected, Sedna's tools and a self-hosted connector app's included, knowledge searched, the memory,
-notes and goals), another bot's turns offer at most 123 (a person's chat with it inside an app), the Builder making apps
-85, and the Builder's other turns up to 147 (leading a chat), which is still over.
+notes and goals), another bot's turns offer at most 123 (a person's chat with it inside an app), a Builder of its own
+making apps 86, and the Builder's other turns, a main bot's own chat with the person when it is also the Builder
+among them, up to 147 (leading a chat), which is still over.
 Every change that needs approval goes through approvals as an `ACTIONS` entry (`genesis/program/bots/turns.md`) and
 leaves an event line.
 
@@ -520,7 +526,8 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 ## Proved by
 
 - `tests/server/turnToolCount.test.js` (each kind of turn's tools counted at their most against the model's 128, D-42: another bot's, and the Builder making apps with its role's alone)
-- `tests/server/builderOwnChatTools.test.js` (only a person's own turn in the Builder's own chat makes apps, without mail or the computer's tools)
+- `tests/server/builderOwnChatTools.test.js` (only a person's own turn in the own chat of a Builder that isn't the main bot makes apps, without mail or the computer's tools)
+- `tests/server/builderGoalRounds.integration.test.js` (a round of a goal there has the same building tools)
 - `tests/server/vaultTools.test.js`
 - `tests/server/vaultLogins.test.js`
 - `tests/server/transferFileCard.integration.test.js`

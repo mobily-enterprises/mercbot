@@ -91,7 +91,8 @@ export function createScriptConnected({ resources, systemContext, connected }) {
           ctx.practice.simulated.push({ connected: { app: request.app, action: request.action }, script: ctx.via.script });
           return { simulated: true };
         }
-        throw error.code?.startsWith("apps_connected") ? refused(error.message) : error;
+        // With its code, so a ready-made part tells a refusal on Mercbot's side from a missing account (bug 71).
+        throw error.code?.startsWith("apps_connected") ? Object.assign(refused(error.message), { code: error.code }) : error;
       }
       if (outcome.made.length) await recordChange(call, ctx, request.app, request.action, outcome.made);
       if (outcome.waiting.length) {

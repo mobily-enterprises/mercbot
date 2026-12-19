@@ -270,6 +270,10 @@ test("pictures are drawn by the images kind's layer, and a refusal says why in t
     await refusal(429, { error: { message: "Quota exceeded, limit: 0" } }),
     "Making pictures isn't switched on for this copy of Mercbot yet (the picture service's billing isn't set up), so say you can't make pictures right now."
   );
+  assert.equal(
+    await refusal(402, { error: { message: "Your prepayment credits are depleted." } }),
+    "Making pictures isn't switched on for this copy of Mercbot yet (the picture service's billing isn't set up), so say you can't make pictures right now."
+  );
   assert.equal(await refusal(429, { error: { message: "Slow down" } }), "The picture service is at its limit right now; try again later.");
   assert.equal(await refusal(400, { error: { message: "Bad image" } }), "Bad image");
   assert.equal(await refusal(200, { candidates: [{ finishReason: "IMAGE_SAFETY" }] }), "The picture couldn't be made (IMAGE_SAFETY). Try describing it differently.");

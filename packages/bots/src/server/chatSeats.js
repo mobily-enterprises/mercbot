@@ -118,20 +118,49 @@ export function createChatSeats({ records, systemContext, notices }) {
   }
 
   /**
-   * A person's reply about to be posted, in the transaction that posts it (botReplies.js replyTurn): when its person can
-   * no longer open the chat (they left it, or the home, as it ran), its run settles and Mercbot's line saying it stopped
-   * answering them is posted in its place (stoppedAnswering), as the reply may hold what was theirs. Answers those
-   * lines, or null when the reply is posted. The chat is locked first, as a leave locks it, so none is posted once
-   * they're out.
+   * Where a person's turn (their reply, its connect follow-up, a round of their goal) stands in its chat as it writes
+   * there, in the transaction of `txOptions`: "open" while they can still open it, "left" once they can't (they left it,
+   * or the home), "gone" once the chat itself is (its last person left a private room, which deletes it). The chat is
+   * locked first, as a leave locks it, so nothing is written once they're out.
+   */
+  async function standing(seat, txOptions) {
+    try {
+      await records.chats.lock(seat.chat_id, txOptions);
+    } catch (error) {
+      if (error?.code === "bots_chat_not_found") return "gone";
+      throw error;
+    }
+    return (await opens(seat.chat_id, seat.workspace_id, seat.user_id, txOptions)) ? "open" : "left";
+  }
+
+  /**
+   * A person's turn about to post its reply, in the transaction that posts it (botReplies.js replyTurn): when its person
+   * can no longer open the chat (standing), its run settles and Mercbot's line saying it stopped answering them is
+   * posted in its place (stoppedAnswering), as the reply may hold what was theirs. A chat deleted meanwhile took the
+   * run with it, and nobody is left to tell: nothing is said. Answers those lines (none for a chat gone), or null when
+   * the reply is posted.
    * @param {object} seat
-   * @param {(txOptions: object) => Promise<boolean>} settle the reply's run's settle: false once another server holds it
+   * @param {(txOptions: object) => Promise<boolean>} settle the turn's run's settle: false once another server holds it
    * @param {object} txOptions
    */
   async function droppedReply(seat, settle, txOptions) {
-    await records.chats.lock(seat.chat_id, txOptions);
-    if (await opens(seat.chat_id, seat.workspace_id, seat.user_id, txOptions)) return null;
+    const stands = await standing(seat, txOptions);
+    if (stands === "open") return null;
+    if (stands === "gone") return [];
     if (!(await settle(txOptions))) throw new RunTakenOver(`Bot ${seat.id}'s reply in chat ${seat.chat_id}`);
     return stoppedAnswering(seat.chat_id, seat.user_id, txOptions);
+  }
+
+  /**
+   * What a person's turn says before its reply is done (a status line, a sign-in line), said only while they can
+   * still open its chat (standing), under its lock. Answers the lines written, or null when nothing was.
+   * @param {object} seat
+   * @param {object[]} messages
+   * @param {object} options the turn's call
+   */
+  function sayWhileOpen(seat, messages, options) {
+    return records.chats.withTransaction(options, async (txOptions) =>
+      ((await standing(seat, txOptions)) === "open" ? say(seat, messages, txOptions) : null));
   }
 
   /**
@@ -189,6 +218,7 @@ export function createChatSeats({ records, systemContext, notices }) {
     doing,
     backgroundSeat,
     droppedReply,
+    sayWhileOpen,
     sayDropped
   });
 }

@@ -266,7 +266,7 @@ that opens Settings → Spending; null, false and null in Mercbot's own). `GET �
 `unknownCalls`, the calls of unknown cost counted apart (D-272), which the screen shows as "$X + unknown" or "Unknown" (a day in the chart's words and on hover; its bar is what's known): from `usage_daily` within its 13 months, and a whole older month from
 `usage_monthly`, without days; any other range older than 13 months is 400 `report_range_too_old`. Each `byKind` row
 has its `name`: **AI** (the premium and the economy AI, D-72, one row, its cost what each piece of work cost and its
-`calls` the AI calls, Q32; the totals keep the two kinds apart, as routing needs), **Pictures**, **Computer time** and
+`calls` the AI calls, Q32; the totals keep the two kinds apart, as routing needs), **Pictures and photo reading**, **Computer time** and
 **Commands**. A copy built on Mercbot may name the kinds its way (`createReports`' `kindNames`), and kinds given one
 name are one row. Work no person asked for (a chat's computer, a bot tidying its memory) is the person row named
 **Bots' own work**, which the report explains under it.
@@ -554,7 +554,7 @@ Try again. Its rules and
     it once to the images kind of AI (D-72: `AI_IMAGES_PROVIDER=gemini`, `AI_IMAGES_API_KEY`;
     its layer's `readPicture`, model `gemini-3.8-flash` (named exactly, never an alias that moves), the photo at high
     resolution (`MEDIA_RESOLUTION_HIGH`, which Gemini bills as at most 1,120 tokens whatever the photo's size), an answer
-    of at most 1,024 tokens (`maxOutputTokens`) and minimal thinking, so the meter opens it at its real size, through `aiFetch(env, "photos")`
+    of at most 2,048 tokens (`maxOutputTokens`, its thinking included) at low thinking (the model refuses minimal), so the meter opens it at its real size, through `aiFetch(env, "photos")`
     inside the meter's `track` for the person and the home in the address, so a failure goes to the meter's
     `recordError` and the read is recorded for that home with what it cost, like any AI call, D-73; work a
     copy's recorder refuses (402) sends nothing and the person is told why)
@@ -562,16 +562,18 @@ Try again. Its rules and
     keeps nothing, and answers `{ fields }` to fill the form, which says to check them. One photo is read at a time
     (both buttons pending meanwhile); a refusal reads in the server's words, else "That photo couldn't be read. Type
     the details in instead.".
-    No key, or a key whose project has no billing (Gemini's 429 with `limit: 0`), is 503
+    No key, or a key whose project has no billing (Gemini's 429 with `limit: 0`) or no prepaid credit left (Gemini's
+    402), is 503
     `account_vault_photo_unavailable`; Gemini's other 429s are 503
-    `account_vault_photo_busy`, its other failures 502 `account_vault_photo_failed`
+    `account_vault_photo_busy`, its other failures and an answer cut off at its length limit 502
+    `account_vault_photo_failed`
     (logged in one line, without the photo), and nothing read is 422. Cards are never
     read from a photo: a card's number never goes into an AI's prompt
     (docs/architecture.md §3.1 rule 2), so the card form has no photo buttons and says
     in a line that a card is typed in.
 - **Spending (D-73, D-76):** this month (`AccountSettingsUsageSection.vue`: "This home" with what every bot did to owners and admins, else
   "Your use", saying the home's owners and admins see the whole home), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind
-  (one **AI** line, then Pictures, Computer time and Commands; `kindRows` adds up kinds of one name), bot and, for
+  (one **AI** line, then Pictures and photo reading, Computer time and Commands; `kindRows` adds up kinds of one name), bot and, for
   owners and admins, person, with Download CSV (inside a phone app its signed link, offered once it has come,
   `accountApi.js` `spendingExportUrl` through `serverAddress.js`) (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports

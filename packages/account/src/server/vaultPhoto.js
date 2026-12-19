@@ -38,11 +38,12 @@ export async function readContactPhoto(env, photo, send = aiFetch(env, "photos")
   });
   if (!images?.apiKey) throw unavailable();
   // A failure is told to the person in our own words and logged in one line, never with the photo.
-  // A key whose Google project has no billing has a quota of none (pictureMaker.js knows it the same
-  // way): trying again never helps, so that's as if reading photos wasn't set up.
+  // A key whose Google project has no billing has a quota of none, and one whose prepaid credit is used up gets 402
+  // (gemini.js makePicture knows both the same way): trying again never helps, so that's as if reading photos wasn't
+  // set up.
   const failed = (status, why) => {
     console.warn(`The Vault's photo reader failed: ${why}`);
-    if (status === 429 && /limit: 0\b/u.test(why)) return unavailable();
+    if (status === 402 || (status === 429 && /limit: 0\b/u.test(why))) return unavailable();
     return status === 429
       ? new AccountError(503, "The photo reader is busy right now. Try again in a minute, or type the details in.", { code: "account_vault_photo_busy" })
       : new AccountError(502, "That photo couldn't be read right now. Try again, or type the details in.", { code: "account_vault_photo_failed" });
@@ -64,6 +65,7 @@ export async function readContactPhoto(env, photo, send = aiFetch(env, "photos")
     throw failed(0, `Gemini couldn't be reached: ${error?.message || error}`);
   }
   if (!("text" in read)) throw failed(read.status, `Gemini answered ${read.status}${read.detail ? `: ${read.detail}` : ""}`);
+  if (read.cutOff) throw failed(0, "Gemini's answer was cut off at its length limit");
   let answer = {};
   try {
     answer = JSON.parse(read.text.replace(/^\s*```(?:json)?|```\s*$/gu, ""));

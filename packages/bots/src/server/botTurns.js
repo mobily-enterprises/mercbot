@@ -143,9 +143,9 @@ const leadsIn = (seat, leader) => Boolean(seat.chat_bot_id) && leader?.chatBotId
 /**
  * Whether a turn is the Builder making apps in its own one-to-one chat (D-59, amended 7 Dec 2026), which runs as
  * "build": a person's own turn there (`personsTurn`), the welcome over. Its other turns (a room, an app's chat, a request,
- * a button's hand-off, the welcome chat, a routine's run) are any bot's, on the chat route. Making apps, it has the tools
- * of that role alone (buildTools' buildsApps, buildingLine): fewer tools cost less a turn, are chosen better, and keep
- * it within the model's 128 (D-42).
+ * a button's hand-off, the welcome chat, a routine's run) are any bot's, on the chat route. Making apps, a Builder that
+ * isn't the home's main bot has the tools of that role alone (turnTools' buildsAlone, buildTools' buildsApps,
+ * buildingLine): fewer tools cost less a turn, are chosen better, and keep it within the model's 128 (D-42).
  */
 function buildsApps(seat, { isBuilder, personsTurn, routineRun }) {
   return Boolean(isBuilder && personsTurn && !routineRun && !seat.chat?.onboarding_step &&
@@ -153,22 +153,23 @@ function buildsApps(seat, { isBuilder, personsTurn, routineRun }) {
 }
 
 /**
- * The state note's line for the Builder making apps in its own chat (buildsApps), which has the tools of that role alone:
- * what it doesn't do there, and whom it passes such a job to with message_bot, the home's main bot (`homeBots`,
- * homeBotJobs) when that's another bot, else any other bot of the home, else no one.
+ * The state note's line for the Builder making apps in its own chat (turnTools' buildsAlone: a Builder that isn't the
+ * home's main bot), which has the tools of that role alone: what it doesn't do there, and where each such job goes. A
+ * bot asked with message_bot works from outside this chat (O22), with the home's accounts but no computer, and refuses
+ * sign-ins, coding and showing a Vault item in work another bot asked for (PERSONS_OWN_TOOLS, vaultTools.js): so a job
+ * with an account goes to the home's main bot (`homeBots`, homeBotJobs), and the rest to the main bot in the person's
+ * own chat with it or a room.
  */
 function buildingLine(homeBots, seat) {
   const main = homeBots.find((bot) => bot.main && String(bot.id) !== String(seat.id));
-  const others = homeBots.some((bot) => String(bot.id) !== String(seat.id));
-  const passOn = main
-    ? `pass it to ${main.name}, the home's main bot, with message_bot, giving every detail it needs, and say so in one line`
-    : others
-      ? "pass it to the other bot of the home whose job fits (listed below), with message_bot, giving every detail it needs, and say so in one line"
-      : "say plainly that you don't do that here";
+  const name = main?.name || "the home's main bot";
   return "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
     "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
-    "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. When the person asks " +
-    `for one of those jobs, ${passOn}.`;
+    "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. Pass a job with mail, " +
+    `calendars, contacts, Drive, GitHub or connected apps to ${name}, the home's main bot, with message_bot, giving every ` +
+    `detail it needs, and say so in one line: ${name} answers in this chat, and a mail it drafts or a change it makes ` +
+    `waits on a card for the person. ${name} can't open web pages, sign in, code or show a Vault item from here, so for ` +
+    `those tell the person to ask ${name} in their own chat with it or in a room with it.`;
 }
 
 /**
@@ -567,7 +568,9 @@ export function createBotTurns({
    * One that doesn't `handsOver` has no ask_for_help (D-153). With the chat's bots as the turn read them (`present`), its
    * leader is found among them, by the chat the seat holds, with no read of its own. It answers `chatsShown`, the turn's
    * one record of the other chats it is shown (D-305), for its state note (currentState's `seen`): the notes and "since
-   * then" add to it there, recall and read_chat here, and remember keeps it on the note it makes.
+   * then" add to it there, recall and read_chat here, and remember keeps it on the note it makes. It answers `builds`, a
+   * turn that runs as "build" (buildsApps), for the reply's route, whereas `run.buildsApps` says whether its tools are
+   * the Builder's role's alone.
    */
   async function turnTools(
     seat,
@@ -613,6 +616,11 @@ export function createBotTurns({
     ]);
     const isBuilder = builder?.id === String(seat.id);
     const builds = buildsApps(seat, { isBuilder, personsTurn, routineRun });
+    // The Builder is the home's main bot until an owner or admin picks another (appBuilder.js): then its own chat is the
+    // person's own chat with their main bot, used for everything, so it keeps every tool. Only a Builder of its own builds
+    // apps alone there.
+    const mainBot = builds ? await records.directory.liveMainBot(call) : null;
+    const buildsAlone = Boolean(mainBot) && mainBot.id !== String(seat.id);
     const run = buildTools({
       call,
       records,
@@ -632,7 +640,7 @@ export function createBotTurns({
       apps,
       appsVia,
       isBuilder,
-      buildsApps: builds,
+      buildsApps: buildsAlone,
       appSlug: app?.slug ?? null,
       builderId: builder?.id ?? null,
       integrations,
@@ -671,7 +679,7 @@ export function createBotTurns({
     // Which tools each route's warm-up sends first, word for word, so a reply's calls are recorded as sending the shared
     // start only when they begin with all of them (botAgent.js).
     knowSharedStarts(startPrints());
-    return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown: seen };
+    return { run, builds, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown: seen };
   }
 
   /**

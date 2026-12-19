@@ -240,8 +240,8 @@ start work answer 402 `work_paused`.
 
 **What a turn reads and acts as (D12, R4, R5).** A turn works for the person it answers (the asker), who is the only
 one who can answer its cards and whose approval rules apply; background work runs as its own person (a routine's
-`made_by`, a watch's creator, an app job's or follow-up's person) and stops when that person can no longer open the
-chat. Every model-facing read passes the model's reader for that bot in that chat (`records.readers.forBot`,
+`made_by`, a watch's creator, an app job's or follow-up's person) and doesn't start once that person can no longer
+open the chat. Every model-facing read passes the model's reader for that bot in that chat (`records.readers.forBot`,
 `rowPolicies.js`): it reaches the chats in `readable_from(chat)` (the chat itself, the home's Public rooms and, for a
 Private chat, the Private rooms whose people include all of its people; never a direct chat, a person's with a bot or
 one between two people, from any chat but itself, D-117) and the home's own things, never more because of who
@@ -300,8 +300,10 @@ off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and 
 what it would send, unless its kind runs on the stand-in model. The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
 only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for any other bot, who leads and to @mention
-it, D-197; for the Builder making apps in its own chat, instead, that it has the tools for that alone and passes mail,
-accounts, the Vault, the web and coding to the home's main bot with `message_bot`, `buildingLine`), approvals and
+it, D-197; for a Builder that isn't the main bot making apps in its own chat, instead, that it has the tools for that
+alone, passes a job with mail, calendars, contacts, Drive, GitHub or connected apps to the home's main bot with
+`message_bot`, and sends the person to the main bot's own chat or a room for a web page, a sign-in, coding or a Vault
+item, `buildingLine`), approvals and
 secure form, the other bots of the home in use, each with what it does (D-299, `homeBotsLines`: "  - <name>: <job>",
 `botTemplate.js jobOf`: its library template's description, its home template's, or for a bot of the general helper or
 none the first sentence of its additions, cut at 160 characters; the first 40 so, the rest by name; two reads whatever
@@ -425,9 +427,13 @@ task:
   no name, "Stopped answering Kim, who left." (`chatSeats.js` `stoppedAnswering`). The resumer drops one it would
   carry on, with no model call, its run freed (`replyHandover.js` `resumeRun`, `chatSeats.js` `sayDropped`). One still
   running when they leave runs on to its end, and the transaction that would post it locks the chat first, as a leave
-  does, then posts that line in its place and frees its run (`botReplies.js` `replyTurn`). A chat or bot gone or
-  archived drops the reply with nothing said, as archiving says so itself. Someone who left a public room can still
-  open it, so their reply there is posted.
+  does, then posts that line in its place and frees its run (`botReplies.js` `replyTurn`, `chatSeats.js`
+  `droppedReply`). The same holds for a connect follow-up's reply, whose follow-up row is settled with it, and for a
+  round of their goal. The lines such a turn posts before its reply is done (a status line, a sign-in line) are
+  posted only while its person can open the chat, under its lock too (`chatSeats.js` `sayWhileOpen`). A chat or bot
+  gone or archived drops the reply with nothing said, as archiving says so itself; a chat deleted while the reply
+  ran (its last person left a private room) took the run with it, and the reply ends there, with nothing said and no
+  failure. Someone who left a public room can still open it, so their reply there is posted.
 - **Taken over:** a person's reply holds its run as a routine holds its lease (D-59): each heartbeat locks the run's row
   and checks it's still the run the reply's claim started. Once another server has taken it over (this one stalled past
   the staleness), or no heartbeat went through for most of the staleness, the reply stops at its next step, and its
@@ -590,9 +596,10 @@ answering how many more it now reads and how many are still before them (said as
 read this whole chat." A bot invited again after leaving starts afresh.
 
 **Background work in a chat** (`backgroundRuns.js`, `botLoops.js`): a watch's run, a finished background command's
-follow-up and an Apps task each run in their bot's seat in the chat, as their own person, and post nothing when that
+follow-up and an Apps task each run in their bot's seat in the chat, as their own person, and don't start when that
 seat, its bot or chat is gone, archived, or the person can no longer open the chat (they left it, or the home:
-`chatSeats.js` `backgroundSeat`, which checks their membership, as a public chat reads the same for anyone). A routine's run reads its instructions and its own last 3 runs, not the chat or its summary
+`chatSeats.js` `backgroundSeat`, which checks their membership, as a public chat reads the same for anyone). That is
+checked as each starts: one already running when its person leaves posts what it does. A routine's run reads its instructions and its own last 3 runs, not the chat or its summary
 (D-57); a watch run likewise its own (D-60), neither with its seated bot's hand-off thread; a finished command's
 follow-up the chat's last 6 text messages in words only. A button's hand-off to a bot (Apps) runs in the presser's direct chat with that bot, made on first use. Routines
 are `genesis/program/bots/routines.md`.

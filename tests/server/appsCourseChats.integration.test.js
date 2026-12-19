@@ -4,6 +4,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { generateReply } from "../../packages/bots/src/server/botAgent.js";
 import { NO_CONNECTED_APPS, membersOn } from "../support/appsFeatures.mjs";
 import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
+import { ownerMember } from "../support/homeMembers.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { templateFile } from "../support/templateFile.mjs";
@@ -48,6 +49,8 @@ async function courseChat(context, key, answer) {
   const messages = { append: (chatId, list) => kit.records.messages.append(chatId, list, as()) };
   const records = { ...bots, chats, messages };
   home = await appsHome(kit.cleanup, { slug: `apps-${key}`, knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot } } } });
+  // Its person is the home's owner, as every home's is: a reply for someone outside the home is dropped (botReplies.js).
+  await ownerMember(home);
   made.main = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC", is_main: true }).returning("id"))[0].id);
   const actor = { type: "person", id: home.userId, name: "Pat" };
   const { app, errors } = await home.apps.installTemplate(home.ctx(actor), key, {});

@@ -101,27 +101,19 @@ async function buildingLines(homeBots) {
 
 const BUILDING = "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
   "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
-  "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. When the person asks for one of those jobs, ";
+  "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. ";
 const JUNO = { id: "7", name: "Juno", main: false };
 
 test("the Builder making apps in its own chat passes mail and the like to the home's main bot, with no computer or hand-over line", async () => {
   const lines = await buildingLines([JUNO, { id: "8", name: "Max", main: true }]);
   assert.deepEqual([lineOf(lines, "- What you do here"), lineOf(lines, "- This chat's computer"), lineOf(lines, "- Hand-over")], [
-    `${BUILDING}pass it to Max, the home's main bot, with message_bot, giving every detail it needs, and say so in one line.`,
+    `${BUILDING}Pass a job with mail, calendars, contacts, Drive, GitHub or connected apps to Max, the home's main bot, with ` +
+      "message_bot, giving every detail it needs, and say so in one line: Max answers in this chat, and a mail it drafts or a " +
+      "change it makes waits on a card for the person. Max can't open web pages, sign in, code or show a Vault item from " +
+      "here, so for those tell the person to ask Max in their own chat with it or in a room with it.",
     undefined,
     undefined
   ]);
-});
-
-test("the Builder making apps that is the home's main bot passes such a job to the other bot whose job fits", async () => {
-  const lines = await buildingLines([{ ...JUNO, main: true }, { id: "8", name: "Max", main: false }]);
-  assert.equal(lineOf(lines, "- What you do here"),
-    `${BUILDING}pass it to the other bot of the home whose job fits (listed below), with message_bot, giving every detail it needs, and say so in one line.`);
-});
-
-test("the Builder making apps alone in its home says plainly it doesn't do such a job there", async () => {
-  const lines = await buildingLines([{ ...JUNO, main: true }]);
-  assert.equal(lineOf(lines, "- What you do here"), `${BUILDING}say plainly that you don't do that here.`);
 });
 
 test("a hand-over waiting on the person says what for", async () => {

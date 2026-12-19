@@ -130,6 +130,10 @@ test("a photo's contact details are read by Gemini, and only contact details are
   assert.equal(request.headers["x-goog-api-key"], "test-key");
   assert.deepEqual(body.contents[0].parts[0], { inlineData: { mimeType: "image/jpeg", data: PHOTO.data.toString("base64") } });
   assert.deepEqual(Object.keys(body.generationConfig.responseSchema.properties), VAULT_FIELDS.contact.filter((field) => field !== "label"));
+  // Gemini 3.8 Flash thinks at low, medium or high, and refuses minimal (aistudio.google.com/docs/models/gemini-3.8-flash,
+  // read 2026-12-19); its thinking counts toward maxOutputTokens, so the cap leaves room for it and the answer.
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: "low" });
+  assert.equal(body.generationConfig.maxOutputTokens, 2048);
   assert.doesNotMatch(request.body, /password|"number"|"code"|billing/u, "nothing secret is asked for");
   assert.equal(body.systemInstruction.parts[0].text, [
     "You read contact details from a photo of a business card, a letter, an envelope, a form or another document, to fill in an address book entry.",
@@ -177,7 +181,19 @@ test("a photo that can't be read says why in the person's words, and the log nam
       unavailable,
       "Gemini answered 429: Quota exceeded for metric: generate_content_free_tier_requests, limit: 0"
     ],
+    // A key whose project's prepaid credit has run out: the same, until its owners top the project up.
+    [
+      { status: 402, body: { error: { message: "Your prepayment credits are depleted." } } },
+      unavailable,
+      "Gemini answered 402: Your prepayment credits are depleted."
+    ],
     [{ status: 500, body: {} }, failed, "Gemini answered 500"],
+    // An answer cut off at its length limit is half a JSON object: a failure, never "no details in that photo".
+    [
+      { status: 200, body: { candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: "{\"fullName\": \"Ada" }] } }] } },
+      failed,
+      "Gemini's answer was cut off at its length limit"
+    ],
     [new Error("connect ECONNREFUSED"), failed, "Gemini couldn't be reached: connect ECONNREFUSED"]
   ];
   for (const [answer, expected, why] of failures) {

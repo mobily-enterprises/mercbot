@@ -121,9 +121,9 @@ const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toI
 const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
 /** A provider's refusal in words, for the person: its error without its last full stop. */
 export const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
-// The connected apps' refusals that are Mercbot's own (an action its app doesn't offer, a failure on its side), which
-// Connect can't mend.
-const MERCBOT_SIDE = new Set(["apps_connected_no_action", "apps_connected_failed"]);
+// The connected apps' refusals that are Mercbot's own (an app this copy doesn't have, an action its app doesn't offer,
+// an input the part got wrong, a failure on its side), which Connect can't mend.
+const MERCBOT_SIDE = new Set(["apps_connected_unknown", "apps_connected_no_action", "apps_connected_input_invalid", "apps_connected_failed"]);
 /**
  * A provider a picker couldn't read, with why: one the app may not use yet (`notAllowed`), and one whose refusal is
  * Mercbot's own (`mercbotSide`), each said as such, so a part offers Connect only where connecting could help (bug 71).
