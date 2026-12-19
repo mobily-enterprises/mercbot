@@ -41,8 +41,15 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
 
   async function resumeRun(run) {
     const place = await records.directory.seatPlaceOf(String(run.conversation_id), { context: systemContext("reply resumer") });
-    const found = place && await seats.backgroundSeat({ chatBotId: place.chatBotId, homeId: place.workspaceId, userId: run.user_id }, "reply resumer");
-    if (!found) return chatHistory.runs.release(run.conversation_id);
+    const work = place && { chatBotId: place.chatBotId, homeId: place.workspaceId, userId: run.user_id };
+    const found = work && await seats.backgroundSeat(work, "reply resumer");
+    if (!found) {
+      // Nothing is carried on where nobody may write; where its person left the chat, Mercbot says it stopped
+      // answering them (sayDropped), once its run is freed.
+      await chatHistory.runs.release(run.conversation_id);
+      if (work) await seats.sayDropped(work, "reply resumer");
+      return;
+    }
     const { seat, call } = found;
     // Carried on in the turn of the person's message it answers, as it started (D-73), counting this take-over: one its
     // servers stopped too often ends with its sorry instead (botReplies.js replyOnRun).

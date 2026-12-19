@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, sendingFixedStart, sendingSharedStart, streamedUsageOf, untracked, usageOf
 } from "../../packages/account/src/server/meter.js";
+import { gemini } from "../../packages/account/src/server/providers/gemini.js";
 import { callUsage, measuresOf } from "../../packages/account/src/server/usage.js";
 import { installFetch } from "../support/routeFetch.mjs";
 
@@ -335,6 +336,52 @@ test("a call is opened as the kind of AI its work runs on, and reading a photo f
   assert.deepEqual(recorder.calls.map(({ call }) => [call.kind, call.work, call.pictures]), [["images", "photos", 0], ["images", "pictures", 1]]);
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 300, output: 20, images: 0 }, "a photo read is recorded with Gemini's own figures, no picture");
   assert.equal(recorder.calls[1].outcome.images, 0, "a picture call that drew none records none");
+});
+
+// A photo goes to Gemini as base64, four characters for three bytes, but Gemini bills it as a fixed number of tokens at
+// the resolution the request asks (aistudio.google.com/docs/media-resolution: 1,120 an image at high). A request's size
+// counts each such image as those tokens, four characters a token, so a big photo isn't counted as millions of tokens.
+test("a photo read is opened at its image's tokens and a capped reply, whatever the photo's size", async () => {
+  const recorder = keptCalls();
+  const sent = [];
+  const answer = async (_input, init) => {
+    sent.push(init.body);
+    return json({ candidates: [{ content: { parts: [{ text: "{}" }] } }] });
+  };
+  const fetch = createMeteredFetch({}, "gemini", { kind: "images", purpose: "photos" }, answer);
+  const read = (bytes) => gemini.readPicture({
+    baseURL: "https://provider", apiKey: "k", instructions: "Read it.", prompt: "Read the contact details in this photo.",
+    picture: { type: "image/jpeg", data: Buffer.alloc(bytes, 7) }, fields: ["fullName", "email"], fetch
+  });
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    await read(250 * 1024);
+    await read(8 * 1024 * 1024);
+  });
+  const text = (body) => body.length - JSON.parse(body).contents[0].parts[0].inlineData.data.length;
+  assert.equal(JSON.parse(sent[0]).generationConfig.mediaResolution, "MEDIA_RESOLUTION_HIGH", "asked at the resolution its tokens are counted at");
+  assert.deepEqual(
+    recorder.calls.map(({ call }) => [call.requestChars, call.mostOutput, call.capsOutput]),
+    [[text(sent[0]) + 1120 * 4, 1024, true], [text(sent[1]) + 1120 * 4, 1024, true]],
+    "its text, its image as 1,120 tokens and a reply of at most 1,024 tokens, the same for a small photo and a big one"
+  );
+  assert.deepEqual(
+    callUsage({ requestChars: recorder.calls[1].call.requestChars }, { state: "no_usage", outputChars: 0 }).cacheMiss,
+    Math.round(text(sent[1]) / 4) + 1120,
+    "a read that comes back without figures is estimated at the same count"
+  );
+});
+
+test("an image whose resolution its request doesn't name is counted by its characters, as any other request", async () => {
+  const recorder = keptCalls();
+  const fetch = createMeteredFetch({}, "gemini", {}, async () => json({}));
+  const bodies = [
+    JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: "image/png", data: "A".repeat(4000) } }] }] }),
+    JSON.stringify({ messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: `data:image/png;base64,${"A".repeat(4000)}` } }] }] })
+  ];
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    for (const body of bodies) await fetch("https://provider", { method: "POST", body });
+  });
+  assert.deepEqual(recorder.calls.map(({ call }) => call.requestChars), bodies.map((body) => body.length));
 });
 
 test("a failed, cut or figureless call is still recorded, as what it was", async (context) => {

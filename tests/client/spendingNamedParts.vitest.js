@@ -55,7 +55,7 @@ describe("a spending report's totals", () => {
     report.answer = {
       scope: "home",
       totalNano: 3_000_000_000,
-      byKind: [{ kind: "premium", name: "AI", spentNano: 2_000_000_000, calls: 3 }, { kind: "images", name: "Pictures", spentNano: 1_000_000_000, calls: 2, images: 2 }],
+      byKind: [{ kind: "premium", name: "AI", spentNano: 2_000_000_000, calls: 3 }, { kind: "images", name: "Pictures and photo reading", spentNano: 1_000_000_000, calls: 2, images: 2 }],
       byBot: [{ botId: "1", name: "Scout", spentNano: 3_000_000_000 }],
       byPerson: [{ userId: "2", name: "Pat", spentNano: 2_000_000_000 }, { userId: null, name: "", spentNano: 1_000_000_000 }],
       byDay: [],
@@ -71,7 +71,7 @@ describe("a spending report's totals", () => {
       return [named(html, id), lines.length, names];
     });
     expect(lists).toEqual([
-      ["By kind", 2, ["AI", "Pictures"]],
+      ["By kind", 2, ["AI", "Pictures and photo reading"]],
       ["By bot", 1, ["Scout"]],
       ["By person", 2, ["Pat", "Bots' own work"]]
     ]);

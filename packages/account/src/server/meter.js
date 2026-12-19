@@ -619,6 +619,41 @@ function withStartKey(body, name) {
   return JSON.stringify({ ...request, prompt_cache_key: `mercbot-${name}-${digest}` });
 }
 
+// The tokens Gemini counts an image as, at most, at each resolution a request may ask for (generationConfig's
+// mediaResolution, or a part's own mediaResolution.level): Gemini 3's and 4's figures (aistudio.google.com/docs/
+// media-resolution, read 2026-12-19), more than earlier models count, so never fewer than a call is billed for.
+const IMAGE_TOKENS = Object.freeze({
+  MEDIA_RESOLUTION_LOW: 280,
+  MEDIA_RESOLUTION_MEDIUM: 560,
+  MEDIA_RESOLUTION_HIGH: 1120,
+  MEDIA_RESOLUTION_ULTRA_HIGH: 2240
+});
+
+/**
+ * A request's size in characters, for what it may cost and an estimate when it reports none: its body's length, with
+ * each image it sends inline (Gemini's inlineData) at a resolution it names counted as the tokens Gemini bills it as, at
+ * CHARS_PER_TOKEN characters a token, in place of its base64 characters, which a big photo has millions of. An image
+ * at no named resolution is counted by its characters, as is everything else.
+ * @param {string} body
+ */
+function requestChars(body) {
+  if (!body.includes("\"inlineData\"")) return body.length;
+  let request;
+  try {
+    request = JSON.parse(body);
+  } catch {
+    return body.length;
+  }
+  const resolution = request?.generationConfig?.mediaResolution;
+  const contents = [request?.systemInstruction, ...(Array.isArray(request?.contents) ? request.contents : [])];
+  const parts = contents.flatMap((content) => (Array.isArray(content?.parts) ? content.parts : []));
+  return parts.reduce((chars, part) => {
+    const data = part?.inlineData?.data;
+    const tokens = IMAGE_TOKENS[part?.mediaResolution?.level || resolution];
+    return typeof data === "string" && tokens ? chars - data.length + tokens * CHARS_PER_TOKEN : chars;
+  }, body.length);
+}
+
 /**
  * The model a request asks for, from its body or its address, or null when it names none.
  * @param {Parameters<typeof fetch>[0]} input
@@ -659,6 +694,7 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
   const body = sharedStart ? withStartKey(sent, "start") : fixedStart ? withStartKey(sent, fixedStart) : sent;
   if (body !== sent) init = { ...init, body };
   const asked = MOST_OUTPUT.exec(body);
+  const size = requestChars(body);
   const asksForPictures = ASKS_FOR_PICTURES.test(body);
   // Opened first: if the recorder refuses it, or can't open it, the call doesn't go out.
   const opened = await recorder.open({
@@ -680,7 +716,8 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     startKey: START_KEY.exec(body)?.[1] ?? null,
     // The model the call asks its provider for, so a recorder can tell one model's calls from another's.
     model: modelOf(input, body),
-    requestChars: body.length,
+    // Its size, an image it sends counted as the tokens it's billed as (requestChars).
+    requestChars: size,
     mostOutput: Number(asked?.[1]) || undefined,
     // A body that names its longest reply can be sent asking for a shorter one, as the recorder answers.
     capsOutput: Boolean(asked),
@@ -699,7 +736,7 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
   let heard = () => {};
   if (calls) {
     calls.push(new Promise((resolve) => {
-      heard = (outcome) => resolve({ provider, kind: recorded.kind, ...callFigures(body.length, outcome) });
+      heard = (outcome) => resolve({ provider, kind: recorded.kind, ...callFigures(size, outcome) });
     }));
   }
   const ticket = { opened, heard };

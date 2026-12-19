@@ -144,7 +144,11 @@ chat it can't name whole; `ck_usage_events_chat_kind` and `ck_usage_events_chat`
 D-73 amended, D-274 noted, 7 Dec 2026), so a cold call under the start's key is told from a different start. Every AI
 request (bot replies, rules, status lines, compaction, scripts, Stagehand, pictures and the Vault's photos) goes through
 `aiFetch(env, work)` (`@local/account/model`), whose `createMeteredFetch(env, provider, { kind, purpose }, send)` records it
-as the kind of AI its work runs on, once, around the provider layer's own sending (`send`): the meter's recorder opens the call before it goes out (with its size, the longest
+as the kind of AI its work runs on, once, around the provider layer's own sending (`send`): the meter's recorder opens the call before it goes out (with its size, `requestChars`: the body's characters, each
+image it sends inline (Gemini's `inlineData`) at a resolution it names (`mediaResolution`) counted as the tokens Gemini
+bills it as at most, four characters a token, in place of its base64, which a big photo has millions of: 280, 560, 1,120
+or 2,240 at low, medium, high and ultra high, Gemini 3's and 4's figures; an image at no named resolution, or sent any
+other way, counted by its characters; the longest
 reply it asks for and the pictures it asks for: Gemini's image output, `candidateCount` of them, at the `imageSize` it
 names, `pictureSize`, or null for the provider's default, and the `model` it asks for, from the body's `model` or
 Gemini's `/models/<model>:` address, or null), and the call doesn't
@@ -548,7 +552,9 @@ Try again. Its rules and
     checks it first: blocked, or not checkable now, it answers 422 `media_blocked` or 503 `media_check_unavailable` and
     sends nothing on. The server sends
     it once to the images kind of AI (D-72: `AI_IMAGES_PROVIDER=gemini`, `AI_IMAGES_API_KEY`;
-    its layer's `readPicture`, model `gemini-3.8-flash` (named exactly, never an alias that moves), through `aiFetch(env, "photos")`
+    its layer's `readPicture`, model `gemini-3.8-flash` (named exactly, never an alias that moves), the photo at high
+    resolution (`MEDIA_RESOLUTION_HIGH`, which Gemini bills as at most 1,120 tokens whatever the photo's size), an answer
+    of at most 1,024 tokens (`maxOutputTokens`) and minimal thinking, so the meter opens it at its real size, through `aiFetch(env, "photos")`
     inside the meter's `track` for the person and the home in the address, so a failure goes to the meter's
     `recordError` and the read is recorded for that home with what it cost, like any AI call, D-73; work a
     copy's recorder refuses (402) sends nothing and the person is told why)

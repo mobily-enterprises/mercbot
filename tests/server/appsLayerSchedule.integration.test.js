@@ -30,8 +30,8 @@ function google() {
     async run(_call, request) {
       asked.push(request);
       const { input } = request;
-      if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
-      if (input.action === "changes") return { expired: false, events: input.syncToken === "t-done" ? [] : stand.events, nextPageToken: "", syncToken: "t1" };
+      if (request.action === "calendar_info.watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
+      if (request.action === "calendar_info.changes") return { expired: false, events: input.syncToken === "t-done" ? [] : stand.events, nextPageToken: "", syncToken: "t1" };
       return { stopped: true };
     }
   };
@@ -106,7 +106,7 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   assert.equal(provider.asked.length, before, "nothing asked of Google before its turn");
 
   // A notice at its sealed address brings its turn forward; the loop then brings it up to date and sets its next turn.
-  const watch = provider.asked.find((request) => request.input.action === "watch").input;
+  const watch = provider.asked.find((request) => request.action === "calendar_info.watch").input;
   assert.equal(await schedule.notice(watch.address.split("/api/hooks/layers/")[1]), true);
   assert.equal(await schedule.notice("1.2.forged-seal-forged-seal-forged"), false);
   const brought = await turnSet(async () => assert.equal(await schedule.runDue(), false));
@@ -141,7 +141,7 @@ test("the platform keeps a linked address book current at its turn: contacts mad
     choices: async () => [],
     actions: async () => [],
     async run(_call, request) {
-      if (request.input.action !== "changes") throw new Error(`unexpected ${request.action}`);
+      if (request.action !== "contacts_info.changes") throw new Error(`unexpected ${request.action}`);
       return { expired: false, contacts: book.contacts, nextPageToken: "", syncToken: book.token };
     }
   };

@@ -72,7 +72,7 @@ test("a calendar page whose links' write fails makes no events, and its next tur
     usable: () => true, choices: async () => [], actions: async () => [],
     async run(_call, request) {
       const { input } = request;
-      if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
+      if (request.action === "calendar_info.watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
       return { expired: false, events: EVENTS, nextPageToken: "", syncToken: "t1" };
     }
   };

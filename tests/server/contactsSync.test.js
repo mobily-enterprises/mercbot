@@ -226,6 +226,23 @@ test("a picker the app may use no address book from names every kind of address 
   });
 });
 
+// Bug 71: Address books said Google Contacts "has no action \"contacts_info\" that apps can use" beside Connect, on a home
+// whose Google Contacts was connected. A refusal on Mercbot's side is marked so, and the part offers no Connect.
+test("a picker names a refusal on Mercbot's side as such, apart from a missing account", async () => {
+  const { rec } = home();
+  const refusals = {
+    Google: { error: "Google Contacts has no action \"contacts_info\" that apps can use.", code: "apps_connected_no_action" },
+    Outlook: { error: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later.", code: "apps_connected_failed" },
+    CardDAV: { error: "No CardDAV contacts account is connected yet: one is added in Connect apps.", code: "apps_connected_not_connected" }
+  };
+  const ask = async (book) => refusals[book.provider];
+  assert.deepEqual((await createContactsSync({ schedule: layerSchedule(), rec, ask, now: NOW }).available()).problems, [
+    { provider: "Google", problem: "Google Contacts has no action \"contacts_info\" that apps can use", notAllowed: false, mercbotSide: true },
+    { provider: "Outlook", problem: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later", notAllowed: false, mercbotSide: true },
+    { provider: "CardDAV", problem: "No CardDAV contacts account is connected yet: one is added in Connect apps", notAllowed: false }
+  ]);
+});
+
 test("a page costs the same few calls however many contacts it holds: never a call a contact", async () => {
   const callsFor = async (size) => {
     const { rec, calls } = home();

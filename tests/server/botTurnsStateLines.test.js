@@ -34,15 +34,15 @@ const JUNO_LEADS = Object.freeze({ chatBotId: "30", botId: "7", botName: "Juno" 
 const BEN_GMAIL = Object.freeze({ id: "50", pluginId: "gmail", status: "connected", userId: "11", label: "ben@example.com", name: "" });
 
 /**
- * The turns over stand-ins, each answering as given: who leads the chat (`leader`), the computer's `status`, the home's
+ * The turns over stand-ins, each answering as given: the home's bots in use (`homeBots`), who leads the chat (`leader`), the computer's `status`, the home's
  * `reachable` accounts, the chat's files (`list`, a function) and the app the chat is for (`app`).
  */
-function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https://example.com" }, reachable = [BEN_GMAIL], list = async () => ({}), app = null, existingFile } = {}) {
+function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https://example.com" }, reachable = [BEN_GMAIL], list = async () => ({}), app = null, existingFile, homeBots = [] } = {}) {
   const doubles = turnDoubles({});
   return createBotTurns({
     records: {
       ...doubles.records,
-      directory: { ...doubles.records.directory, leaderOf: async () => leader, listHomeBots: async () => [{ id: "7", name: "Juno" }, { id: "8", name: "Max" }] },
+      directory: { ...doubles.records.directory, leaderOf: async () => leader, homeBotJobs: async () => homeBots, listHomeBots: async () => [{ id: "7", name: "Juno" }, { id: "8", name: "Max" }] },
       work: { ...doubles.records.work, routinesOf: async () => [] },
       chats: { ...doubles.records.chats, people: async () => PEOPLE, bots: async () => BOTS, names: async () => new Map([["10", "Ada"]]) },
       turns: { ...doubles.records.turns, planning: () => ({ currentTodos: async () => undefined, mergeTodos: async () => {}, jobNotes: async () => [], setJobNotes: async () => {} }) }
@@ -91,6 +91,37 @@ test("a chat's computer a person took over is said to be in their hands until th
   const lines = await stateLines(turnsWith({ status: { state: "awake", url: "https://example.com", control: { name: "Ben" } } }));
   assert.equal(lineOf(lines, "- This chat's computer"),
     "- This chat's computer: you lead this chat, so you alone use it. It's in Ben's hands: wait until they hand it back. Everyone who can open this chat can use what it's signed in to.");
+});
+
+/** The state note's lines for Juno making apps in its own chat (buildsApps), in a home with `homeBots`. */
+async function buildingLines(homeBots) {
+  const note = await turnsWith({ homeBots }).currentState(SEAT, [], { timeZone: "UTC", builds: true }, { context: {} });
+  return note.split("\n");
+}
+
+const BUILDING = "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
+  "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
+  "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. When the person asks for one of those jobs, ";
+const JUNO = { id: "7", name: "Juno", main: false };
+
+test("the Builder making apps in its own chat passes mail and the like to the home's main bot, with no computer or hand-over line", async () => {
+  const lines = await buildingLines([JUNO, { id: "8", name: "Max", main: true }]);
+  assert.deepEqual([lineOf(lines, "- What you do here"), lineOf(lines, "- This chat's computer"), lineOf(lines, "- Hand-over")], [
+    `${BUILDING}pass it to Max, the home's main bot, with message_bot, giving every detail it needs, and say so in one line.`,
+    undefined,
+    undefined
+  ]);
+});
+
+test("the Builder making apps that is the home's main bot passes such a job to the other bot whose job fits", async () => {
+  const lines = await buildingLines([{ ...JUNO, main: true }, { id: "8", name: "Max", main: false }]);
+  assert.equal(lineOf(lines, "- What you do here"),
+    `${BUILDING}pass it to the other bot of the home whose job fits (listed below), with message_bot, giving every detail it needs, and say so in one line.`);
+});
+
+test("the Builder making apps alone in its home says plainly it doesn't do such a job there", async () => {
+  const lines = await buildingLines([{ ...JUNO, main: true }]);
+  assert.equal(lineOf(lines, "- What you do here"), `${BUILDING}say plainly that you don't do that here.`);
 });
 
 test("a hand-over waiting on the person says what for", async () => {

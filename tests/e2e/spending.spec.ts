@@ -212,7 +212,7 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
   await expectLine(spending, "Otto", ["$1.88"]);
   // The premium and the economy AI are one "AI" line (Q32): 3 and 5 calls, $1.23 and $0.45.
   await expectLine(spending, "AI", ["8 AI calls", "$1.68"]);
-  await expectLine(spending, "Pictures", ["2 pictures", "$0.20"]);
+  await expectLine(spending, "Pictures and photo reading", ["2 pictures", "$0.20"]);
   await expectLine(spending, "Computer time", ["1 h 30 min awake", "$0.00"]);
   await expect(spending.getByTestId("report-person")).toHaveCount(2);
   await expectLine(spending, "Bots' own work", ["$0.45"]);
@@ -248,7 +248,7 @@ test("the person reads what was spent by month, day and week, and an older month
   const report = settings.getByTestId("spending");
   await expect(report.getByTestId("report-total")).toHaveText("$21.00");
   await expectLine(report, "AI", ["70 AI calls", "$19.45"]);
-  await expectLine(report, "Pictures", ["10 pictures", "$1.55"]);
+  await expectLine(report, "Pictures and photo reading", ["10 pictures", "$1.55"]);
   await expectLine(report, use.bot.name, ["$21.00"]);
   await expect(report.getByTestId("report-person")).toHaveCount(2);
   await expectLine(report, "Bots' own work", ["$4.45"]);
@@ -284,7 +284,7 @@ test("the person reads what was spent by month, day and week, and an older month
     `${use.day},${bot},${use.person},AI,30,0,0,15,0`
   ]);
   // The person's line, named as the report names them (their display name, else their email's first part).
-  expect(lines.filter((line) => line.includes(",Pictures,"))).toEqual([`${use.day},${bot},${use.person},Pictures,10,10,0,1.55,0`]);
+  expect(lines.filter((line) => line.includes(",Pictures and photo reading,"))).toEqual([`${use.day},${bot},${use.person},Pictures and photo reading,10,10,0,1.55,0`]);
 
   // A month older than the day-by-day totals: its monthly totals, described as the whole month, without a chart.
   for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Earlier" }).click();

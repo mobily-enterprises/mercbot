@@ -238,6 +238,11 @@ const NOTHING_NEW_INPUT = z.object({});
  * @param {string | null} options.workingRequestId
  * @param {boolean} [options.viaBot] work another bot asked for (D-46)
  * @param {boolean} [options.isBuilder]
+ * @param {boolean} [options.buildsApps] the Builder making apps in its own one-to-one chat (botTurns.js buildsApps, D-59),
+ *   which has the tools of its role alone: apps, data, views, files, scripts, templates, routines, memory and asking
+ *   other bots, never the home's accounts (mail, calendars, contacts, Drive, GitHub, Sedna), the Vault, connected apps,
+ *   the computer (the web, sign-in codes) or coding, which it passes to another bot (message_bot); fewer tools cost
+ *   less a turn and are chosen better, and keep it within the model's 128 (D-42)
  * @param {string | null} [options.appSlug] in a person's own chat with an app's bot (D-147), that app's slug, whose
  *   functions its bot calls (app_call, D-164)
  * @param {string | null | undefined} options.builderId the home's Builder, whom a start_room brief is for when the card names it
@@ -278,6 +283,7 @@ export function buildTools({
   workingRequestId,
   viaBot = false,
   isBuilder = false,
+  buildsApps = false,
   appSlug,
   builderId,
   routineRun = false,
@@ -299,8 +305,8 @@ export function buildTools({
   const place = viaBot ? files.store.asked(givenPlace) : givenPlace; // Another bot's work only reads /files/chat and /files/shared (D-112).
   // Everyone who can open the chat (D-112): a bot's data there reaches only the private tables they all may read.
   const readersOfChat = () => records.directory.chatReaders(chatId, call);
-  // The chat's computer (D-197): its leader's alone.
-  const computerId = leadsChat ? chatId : null;
+  // The chat's computer (D-197): its leader's alone, but for the Builder making apps in its own chat (buildsApps).
+  const computerId = leadsChat && !buildsApps ? chatId : null;
   // The connected accounts are the home's, in any chat (D-111, R4): the call names the home and the person it works for.
   // Actions the person switched off for an app in Connect apps are skipped for that app, and left out altogether when
   // every connected app offering them has them off.
@@ -437,14 +443,19 @@ export function buildTools({
   // Asking another bot, in any chat; goals, and answering a request, only in the turns that have them.
   const asked = botRequestToolsOf(requestTools, goalOperations, viaBot && seated && !routineRun && !appsVia);
   Object.assign(tools, { messageBot: asked.messageBot, askBot: asked.askBot });
-  const drafts = buildDraftTools({
-    turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
-  });
-  Object.assign(tools, drafts);
-  Object.assign(tools, buildCardTools({ integrations, after, call }));
+  // The Builder making apps in its own chat (buildsApps) builds apps alone: no mail, calendars, contacts, Drive, GitHub,
+  // Sedna, the Vault, connected apps, the computer or coding. Its state note tells it to pass those jobs on (message_bot).
+  const accounts = !buildsApps;
+  if (accounts) {
+    Object.assign(tools, buildDraftTools({
+      turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
+    }));
+  }
+  const { suggestConnect, ...cardTools } = buildCardTools({ integrations, after, call });
+  Object.assign(tools, accounts ? { suggestConnect } : {}, cardTools);
   // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item, what
   // the bot writes on it blanked of the Vault's values; work another bot asked for shows no item (nobody there asked).
-  Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets, viaBot }));
+  if (accounts) Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets, viaBot }));
   // Its rooms memory of its other chats, telling every bot in the home on a card (D-113), and its own notes (D-305).
   const memoryTools = { ...roomsMemoryTools(attempt), ...commonKnowledgeTools(attempt), ...botNotesTools };
   // Notes for the job in hand and a to-do list the person sees as a card (D-48, @jskit-ai/agent-runtime
@@ -516,7 +527,7 @@ export function buildTools({
     : {};
   Object.assign(
     tools,
-    buildAccountTools({
+    accounts && buildAccountTools({
       profiles,
       turns: records.turns,
       call,
@@ -549,7 +560,7 @@ export function buildTools({
     await post([linkMessage(plugin, link)]);
     return true;
   };
-  Object.assign(tools, buildConnectorTools({ integrations, call, attempt, postLead, showLink }));
+  if (accounts) Object.assign(tools, buildConnectorTools({ integrations, call, attempt, postLead, showLink }));
   // Sign-in codes from the asker's own inbox (D6) and coding, in any chat (D14): what they sign the chat's computer in
   // to is the chat's, said at each sign-in. Never in a routine or Apps task (D-77), nor in another bot's work, which refuses them.
   const theirOwnTurn = !routineRun && !appsVia;
@@ -802,6 +813,8 @@ export function buildTools({
 
   return Object.freeze({
     tools,
+    // The Builder making apps in its own chat (botTurns.js buildsApps): its reply runs as "build" (D-59).
+    buildsApps,
     before,
     after,
     attempted,

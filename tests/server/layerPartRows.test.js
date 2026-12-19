@@ -11,7 +11,7 @@ import { createScriptLayers } from "../../packages/apps/src/server/scriptLayers.
 
 const NOT_ALLOWED = { error: "this app may not use it", code: "apps_connected_not_allowed" };
 
-/** A home holding `rows` ([table, row]), the providers answering `answers(app, input)`, a part run as `person`. */
+/** A home holding `rows` ([table, row]), the providers answering `answers(app, action)`, a part run as `person`. */
 function partAs(person, rows, answers) {
   const store = { calendars: [], address_books: [] };
   for (const [table, row] of rows) store[table].push({ ...row });
@@ -23,7 +23,7 @@ function partAs(person, rows, answers) {
     return store[table].filter((row) => providers.includes(row.provider)).map((row) => ({ ...row }));
   };
   const schedule = { forHome: () => ({ forget: async () => {}, note: async () => {}, lease: async () => async () => {} }), address: () => "", nudge: async () => {} };
-  const connectedApps = { forRun: () => async (_name, [app, , input]) => answers(app, input) };
+  const connectedApps = { forRun: () => async (_name, [app, action]) => answers(app, action) };
   return createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } }).forRun({
     ctx: { options: { context: { workspace: { id: "5" } } } },
     limits: { data: 50 },
@@ -40,9 +40,10 @@ const MEMBER = Object.freeze({ id: "9", role: "member" });
 const status = (row, keeper) => ({
   synced: row.synced || null, live: false, problem: row.problem || "", liveProblem: "", eventsIn: Number(row.events_in || 0), newEvents: false, ...keeper
 });
-const googleLists = (...accounts) => (app, input) => {
+// The calendars are asked for by the action id the app offers apps, `calendar_info.calendars` (bug 62).
+const googleLists = (...accounts) => (app, action) => {
   if (app !== "google-calendar") return app === "outlook" ? { error: "Outlook isn't connected." } : NOT_ALLOWED;
-  return input.action === "calendars" ? { accounts } : null;
+  return action === "calendar_info.calendars" ? { accounts } : null;
 };
 
 test("each linked calendar says who linked it, and whether the person using the part may unlink it: its linker, an owner or an admin", async () => {

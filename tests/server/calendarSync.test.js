@@ -385,6 +385,25 @@ test("a picker the app may use no calendar from names every kind of calendar as 
   });
 });
 
+// Bug 71: a connected Google account's card said Mercbot's own fault (an action the layer asked for that its app doesn't
+// offer) beside Connect, which can't help. A refusal on Mercbot's side is marked so, and the part offers no Connect.
+test("a picker names a refusal on Mercbot's side as such, apart from a missing account", async () => {
+  const { rec, schedule } = home();
+  const refusals = {
+    Google: { error: "Google Calendar has no action \"calendar_info\" that apps can use.", code: "apps_connected_no_action" },
+    Outlook: { error: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later.", code: "apps_connected_failed" },
+    CalDAV: { error: "No CalDAV calendar account is connected yet: one is added in Connect apps.", code: "apps_connected_not_connected" },
+    "Calendar feed": { error: "this app may not use Calendar feed.", code: "apps_connected_not_allowed" }
+  };
+  const ask = async (calendar) => refusals[calendar.provider];
+  assert.deepEqual((await createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE }).available()).problems, [
+    { provider: "Google", problem: "Google Calendar has no action \"calendar_info\" that apps can use", notAllowed: false, mercbotSide: true },
+    { provider: "Outlook", problem: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later", notAllowed: false, mercbotSide: true },
+    { provider: "CalDAV", problem: "No CalDAV calendar account is connected yet: one is added in Connect apps", notAllowed: false },
+    { provider: "Calendar feed", problem: "this app may not use Calendar feed", notAllowed: true }
+  ]);
+});
+
 // D-217, amended, carried over from the Calendar app's own scripts: a sync's problem and the notices' problem are each
 // the calendar's own field, so a sync that goes through never clears why changes don't come live, nor notices opened why
 // a calendar doesn't sync.

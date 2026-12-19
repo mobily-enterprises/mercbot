@@ -1,5 +1,4 @@
-import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, chunked, everyRow, linkedWhere, linkingOf, listUnlisted, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
-import { NOT_ALLOWED } from "./scriptConnected.js";
+import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, chunked, everyRow, linkedWhere, linkingOf, listUnlisted, providerProblem, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
 import { cleanValueOf } from "./validate.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -324,7 +323,7 @@ export function createContactsSync({
       const answer = await ask({ provider, account: "" }, "contacts_info.books", {});
       if (!answer || answer.error) {
         // Every kind is offered, one the app may not use yet named as such (D-259, amended 2026-12-06).
-        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
+        problems.push(providerProblem(provider, answer));
         continue;
       }
       for (const { account, books: found = [] } of answer.accounts || []) {

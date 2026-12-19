@@ -141,6 +141,37 @@ function shownEarlier(seen, chat, history, summarisedUpTo) {
 const leadsIn = (seat, leader) => Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id);
 
 /**
+ * Whether a turn is the Builder making apps in its own one-to-one chat (D-59, amended 7 Dec 2026), which runs as
+ * "build": a person's own turn there (`personsTurn`), the welcome over. Its other turns (a room, an app's chat, a request,
+ * a button's hand-off, the welcome chat, a routine's run) are any bot's, on the chat route. Making apps, it has the tools
+ * of that role alone (buildTools' buildsApps, buildingLine): fewer tools cost less a turn, are chosen better, and keep
+ * it within the model's 128 (D-42).
+ */
+function buildsApps(seat, { isBuilder, personsTurn, routineRun }) {
+  return Boolean(isBuilder && personsTurn && !routineRun && !seat.chat?.onboarding_step &&
+    String(seat.chat?.direct_bot_id ?? "") === String(seat.id));
+}
+
+/**
+ * The state note's line for the Builder making apps in its own chat (buildsApps), which has the tools of that role alone:
+ * what it doesn't do there, and whom it passes such a job to with message_bot, the home's main bot (`homeBots`,
+ * homeBotJobs) when that's another bot, else any other bot of the home, else no one.
+ */
+function buildingLine(homeBots, seat) {
+  const main = homeBots.find((bot) => bot.main && String(bot.id) !== String(seat.id));
+  const others = homeBots.some((bot) => String(bot.id) !== String(seat.id));
+  const passOn = main
+    ? `pass it to ${main.name}, the home's main bot, with message_bot, giving every detail it needs, and say so in one line`
+    : others
+      ? "pass it to the other bot of the home whose job fits (listed below), with message_bot, giving every detail it needs, and say so in one line"
+      : "say plainly that you don't do that here";
+  return "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
+    "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
+    "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. When the person asks " +
+    `for one of those jobs, ${passOn}.`;
+}
+
+/**
  * The state note's line on the chat's computer for a bot that doesn't lead the chat (D-197): who does, and how to get
  * a step done on it. A request's bot from outside the chat (O22) says what's needed in its answer.
  * @param {{ botName: string } | null} leader
@@ -356,14 +387,15 @@ export function createBotTurns({
    * @param {object} seat the bot in the chat, for its asker (chatTurns.js)
    * @param {Array<object>} history
    * @param {{ timeZone: string, language?: string, turnedOff?: string[], known?: object | null, present?: object, remembers?: boolean,
-   *   builder?: { id: string, name: string } | null, seen?: Set<string>, summarisedUpTo?: number | string }} turn
+   *   builder?: { id: string, name: string } | null, builds?: boolean, seen?: Set<string>, summarisedUpTo?: number | string }} turn
    *   `builder`: the home's Builder as the turn's tools read it (turnTools), so the turn reads it once; read here when
-   *   it isn't given. `seen`: the turn's other chats it was shown (D-305), the same Set its tools get, which the notes
+   *   it isn't given. `builds`: the Builder making apps in its own chat (turnTools' buildsApps), which leads it without
+   *   using its computer. `seen`: the turn's other chats it was shown (D-305), the same Set its tools get, which the notes
    *   and "since then" add to, as do the earlier replies it reads (shownEarlier: those in `history`, and those the
    *   summary it reads folded in, up to `summarisedUpTo`)
    * @param {object} call the model's reader
    */
-  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader, seen = new Set(), summarisedUpTo = 0 }, call) {
+  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader, builds = false, seen = new Set(), summarisedUpTo = 0 }, call) {
     shownEarlier(seen, seat.chat, history, summarisedUpTo);
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
     // Every read the note needs goes out at once, none waiting for another's answer: the turn waits for the longest of
@@ -372,7 +404,7 @@ export function createBotTurns({
     const leading = Promise.resolve(leader === undefined ? records.directory.leaderOf(seat.chat_id, call) : leader).then(async (lead) => {
       const leads = leadsIn(seat, lead);
       const [status, routines] = leads
-        ? await Promise.all([computer.status(String(seat.chat_id)), records.work.routinesOf(seat.chat_bot_id, call)])
+        ? await Promise.all([builds ? null : computer.status(String(seat.chat_id)), records.work.routinesOf(seat.chat_bot_id, call)])
         : [null, []];
       return { lead, leads, status, routines };
     });
@@ -441,7 +473,7 @@ export function createBotTurns({
       // cached and applies on the next reply; a chat inside an app is never more playful than Neutral (D-276).
       toneLine(turnTone({ homeTone, botTone: seat.tone, inApp: Boolean(seat.chat.app_id || seat.chat.bot_app_id) })),
       ...(chatApp ? [chatAppLine(chatApp)] : []),
-      ...(leads ? computerLines(status, seat) : [elsewhereLine(lead, seat)]),
+      ...(!leads ? [elsewhereLine(lead, seat)] : builds ? [buildingLine(homeBots, seat)] : computerLines(status, seat)),
       `- Waiting for their approval: ${approvals.length ? approvals.join("; ") : "nothing"}.`,
       `- Secure form: ${
         history.some((message) => message.kind === "secure_form" && message.body.status === "pending" && String(message.authorBotId) === String(seat.id))
@@ -553,6 +585,7 @@ export function createBotTurns({
       remembers = false,
       tells = false,
       handsOver = true,
+      personsTurn = false,
       present = null,
       secrets: given = null
     },
@@ -579,6 +612,7 @@ export function createBotTurns({
       tells ? roomsMemory.homeName(seat.workspace_id, call) : ""
     ]);
     const isBuilder = builder?.id === String(seat.id);
+    const builds = buildsApps(seat, { isBuilder, personsTurn, routineRun });
     const run = buildTools({
       call,
       records,
@@ -598,6 +632,7 @@ export function createBotTurns({
       apps,
       appsVia,
       isBuilder,
+      buildsApps: builds,
       appSlug: app?.slug ?? null,
       builderId: builder?.id ?? null,
       integrations,

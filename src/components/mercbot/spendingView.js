@@ -1,11 +1,12 @@
 // The words and figures of Settings → Spending (D-73, D-76): what each kind of use is called, how much of it there was
 // and the periods a report covers (UTC's days, as the totals are kept).
 
-// The premium and the economy AI (D-72) are one "AI" line, priced by what each piece of work cost (Q32).
+// The premium and the economy AI (D-72) are one "AI" line, priced by what each piece of work cost (Q32). The images AI's
+// line holds the pictures it made and the photos it read for the Vault, as the totals keep them under one kind.
 export const KIND_LABELS = Object.freeze({
   premium: "AI",
   economy: "AI",
-  images: "Pictures",
+  images: "Pictures and photo reading",
   computer: "Computer time",
   computation: "Commands"
 });

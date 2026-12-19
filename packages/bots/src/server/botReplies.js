@@ -301,17 +301,16 @@ export function createBotReplies({
       language,
       turn,
       remembers,
-      // Offered in work another bot asked for too, so its start is the person's own turn's (D-274); refused there
-      // (botTools.js refusingInBotsWork).
+      // Offered in work another bot asked for too, so its start is the person's own turn's (D-274); refused there.
       tells: remembers && !appsVia,
       routineRun,
       routine,
       appsVia,
       inbox,
       handsOver: !holdEnding,
+      personsTurn: human && !requestTurn && !discussion, // in the Builder's own chat, making apps (botTurns.js buildsApps)
       present,
-      // Goals for a bot in a chat (not a bot's request); only the person's own turn can open one, and a goal round can
-      // work on it.
+      // Goals for a bot in a chat (not a bot's request): only the person's own turn opens one; a goal round works on it.
       goalOperations: seat.chat_bot_id && !routineRun && !turn.viaBot && (human || goalTurn)
         ? goals.operationsFor(seat, { human, timeZone, language })
         : null,
@@ -319,7 +318,7 @@ export function createBotReplies({
       post: (messages) => postNow({ secrets, say, tell, posted }, seat, messages, call),
       secrets
     }, call);
-    const builds = buildsApps(seat, { isBuilder, human, routineRun, requestTurn, discussion });
+    const builds = run.buildsApps;
     const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
     const shownTools = line.wrap(run.tools);
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
@@ -401,7 +400,7 @@ export function createBotReplies({
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
       const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader, seen: chatsShown, summarisedUpTo };
-      const state = await stateNote({ turns, requests, seat, history, stateOf, call }, !routine && !discussion);
+      const state = await stateNote({ turns, requests, seat, history, stateOf: { ...stateOf, builds }, call }, !routine && !discussion);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
       const onReasoning = thinker(thoughts, seat, bot.name); // what it thinks at each step, across its passes (D-178)
@@ -549,7 +548,9 @@ export function createBotReplies({
     // Cards are for the person the bot works for (R4): only they answer them. One for what refused work needs is for the
     // person the refusal named (D-281).
     const forAsker = forThe(await askerOf(records, seat, present, call));
+    let dropped = null;
     const appended = await records.chats.withTransaction(call, async (txOptions) => {
+      if (human && replyRun && !checkpoint && (dropped = await seats.droppedReply(seat, replyRun.settle, txOptions))) return dropped;
       await keepFeeds(txOptions);
       // A routine's or a task's run ends with its result, so only the server holding it posts it; a person's reply's run
       // gives up what would carry it on, as its reply is posted.
@@ -573,6 +574,7 @@ export function createBotReplies({
         ...await secrets.messages(ending)
       ], txOptions);
     });
+    if (dropped) return dropped;
     await tellAsked(notices, seat.chat_id, after);
     // The computer is the chat's (D-197), as its card's answer lets it sleep again (botCards.js).
     if (waitsOnPage(after) && seat.chat_bot_id) {
@@ -626,9 +628,6 @@ export function createBotReplies({
     return settled && (settled.length || !busy.size) ? { messages: settled } : { pending: true };
   }
 
-  /** The bots' system context in a chat's home, to find a seat before its reader exists. */
-  const inHome = (chat) => ({ context: systemContext("a bot's seat in a chat is read to start its turn").forWorkspace(String(chat.workspace_id)) });
-
   /**
    * The bots speak one after another, then the bots they mentioned answer them in the chat, round after round (R3),
    * until none is mentioned or the bot-to-bot limit stops them. A paused home's line stops them all (D-73). Answers what
@@ -638,7 +637,7 @@ export function createBotReplies({
   async function speakInTurn(chat, speaking, input, askerId, present, { followUp = false, busy = new Set() } = {}) {
     const posted = [];
     for (const entry of speaking) {
-      const seat = await seats.seatIn(chat.id, entry.bot_id, askerId, inHome(chat));
+      const seat = await seats.seatIn(chat.id, entry.bot_id, askerId, inHome(systemContext, chat));
       if (!seat?.chat_bot_id) continue;
       const call = seats.readerOf(seat);
       if (entry.botAsked && await pastTalkLimit({ turns: records.turns, seats }, seat, entry.botAsked, present.bots, posted)) continue;
@@ -869,6 +868,10 @@ async function arrivedWhileBusy(turns, seat, asked, call) {
   return message ? waitingWords(message) : "";
 }
 
+/** The bots' system context in a chat's home, to find a seat before its reader exists. */
+const inHome = (systemContext, chat) =>
+  ({ context: systemContext("a bot's seat in a chat is read to start its turn").forWorkspace(String(chat.workspace_id)) });
+
 /**
  * The person a turn works for, `{ id, name }`, named as the chat's people were read for the turn (`present`), else read:
  * ids compared as strings, whichever read gave each, and the card's id a string, as mayAnswerCard compares it.
@@ -895,16 +898,6 @@ function inboxOf(records, { seat, heard, present, chatBots, call }) {
       .filter((message) => addressedBots(message, { people, bots: chatBots }).some((bot) => String(bot.bot_id) === seat.id))
       .map((message) => peopleNamed(message.body.text, message.body.mentionedPeople).slice(0, 2000));
   };
-}
-
-/**
- * Whether a turn is the Builder making apps in its own one-to-one chat (D-59, amended 7 Dec 2026), which runs as
- * "build": a person's turn there, the welcome over. Its other turns (a room, an app's chat, a request, a button's
- * hand-off, the welcome chat) are any bot's, on the chat route.
- */
-function buildsApps(seat, { isBuilder, human, routineRun, requestTurn, discussion }) {
-  return Boolean(isBuilder && human && !routineRun && !requestTurn && !discussion && !seat.chat?.onboarding_step &&
-    String(seat.chat?.direct_bot_id ?? "") === seat.id);
 }
 
 /**

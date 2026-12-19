@@ -121,6 +121,21 @@ const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toI
 const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
 /** A provider's refusal in words, for the person: its error without its last full stop. */
 export const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
+// The connected apps' refusals that are Mercbot's own (an action its app doesn't offer, a failure on its side), which
+// Connect can't mend.
+const MERCBOT_SIDE = new Set(["apps_connected_no_action", "apps_connected_failed"]);
+/**
+ * A provider a picker couldn't read, with why: one the app may not use yet (`notAllowed`), and one whose refusal is
+ * Mercbot's own (`mercbotSide`), each said as such, so a part offers Connect only where connecting could help (bug 71).
+ * @param {string} provider
+ * @param {{ error?: string, code?: string } | null} answer
+ */
+export const providerProblem = (provider, answer) => ({
+  provider,
+  problem: why(answer),
+  notAllowed: answer?.code === NOT_ALLOWED,
+  ...(MERCBOT_SIDE.has(answer?.code) ? { mercbotSide: true } : {})
+});
 /**
  * Works on a page a sync read (`apply`), or, when the home refuses it (an app's rule on saving, a check of a field), says
  * so as the calendar's or book's problem: `stopped(words)` keeps it on the row and answers the sync. Its place stays
@@ -816,7 +831,7 @@ export function createCalendarSync({
     for (const provider of LINKED) {
       const answer = await ask({ provider, account: "" }, "calendar_info.calendars", {});
       if (!answer || answer.error) {
-        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
+        problems.push(providerProblem(provider, answer));
         continue;
       }
       for (const { account, calendars: found = [] } of answer.accounts || []) {

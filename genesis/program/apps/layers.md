@@ -94,7 +94,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   isn't an object asks with none. A layer's refusal is 422 in its words; a fault in the code or a database error is
   the server's (500, logged), never shown to the member (`layerParts.js`). The parts read
   on a calendar or book still being read (at most 50 pages a visit), keep only their latest read, say a failed read with
-  Try again, and Connect opens Connect apps on the provider; a read-on step's count is shown on its row from the step's
+  Try again, and Connect opens Connect apps on the provider; a provider's problem from `available` is `notAllowed` when
+  the app may not use it yet and `mercbotSide` when the refusal is Mercbot's own (an action its app doesn't offer, a
+  failure on its side, `providerProblem`), and neither offers Connect, which can't mend them (bug 71); a read-on step's count is shown on its row from the step's
   own answer, and the list (every provider's) is read again once, when the reading stops (`layerPart.js` `showStep`,
   `readOn`) (the home's page with `?connect=<app>`). A public screen
   can't hold a Calendars or Address books part (the save check, `check.js`): their routes are for the home's people.

@@ -7,6 +7,8 @@ const MODEL = "gemini-3.1-flash-image";
 // exactly, never by an alias such as gemini-flash-latest, which Google moves to a newer model, at its own price, without
 // a word: a call is recorded with the model it names, and a copy that keeps its providers' prices prices it by that name.
 const READING_MODEL = "gemini-3.8-flash";
+// The longest answer a photo read asks for: its fields, a few lines of JSON, with room to spare.
+const READING_OUTPUT = 1024;
 // A picture is drawn with every harm category Gemini's API can be set for at its strictest: anything rated a low
 // chance of harm or more is refused, as "blocked" (D-90).
 const PICTURE_SAFETY = Object.freeze(
@@ -76,8 +78,13 @@ async function readPicture({ baseURL, apiKey, instructions, prompt, picture, fie
           parts: [{ inlineData: { mimeType: picture.type, data: picture.data.toString("base64") } }, { text: prompt }]
         }
       ],
+      // The photo at high resolution, which Gemini bills as 1,120 tokens whatever its size, and an answer of at most
+      // READING_OUTPUT tokens, its thinking kept minimal: a few short fields need no more (the meter's hold follows both).
       generationConfig: {
         temperature: 0,
+        mediaResolution: "MEDIA_RESOLUTION_HIGH",
+        maxOutputTokens: READING_OUTPUT,
+        thinkingConfig: { thinkingLevel: "minimal" },
         responseMimeType: "application/json",
         responseSchema: { type: "OBJECT", properties: Object.fromEntries(fields.map((field) => [field, { type: "STRING" }])) }
       }

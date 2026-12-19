@@ -318,7 +318,7 @@ test("owners and admins see the whole home's spending; a member sees their own u
 
   const whole = await reports.report(homeId, owner);
   assert.deepEqual([whole.totalNano, whole.unknownCalls], [7.5e8 + pictures, 1]);
-  assert.deepEqual(whole.byKind.map((row) => [row.name, row.spentNano, row.images, row.unknownCalls]), [["AI", 7.5e8, 0, 0], ["Pictures", pictures, 2, 1]], "the premium and the economy AI, one line (Q32); the pictures' cost unknown");
+  assert.deepEqual(whole.byKind.map((row) => [row.name, row.spentNano, row.images, row.unknownCalls]), [["AI", 7.5e8, 0, 0], ["Pictures and photo reading", pictures, 2, 1]], "the premium and the economy AI, one line (Q32); the pictures' cost unknown");
   assert.deepEqual(whole.byBot, [{ botId, name: "Scout", spentNano: 7.5e8 + pictures, calls: 3, unknownCalls: 1 }]);
   assert.deepEqual(whole.byPerson.map((row) => [row.name, row.spentNano]), [["Olive", 5e8], ["Max", 2.5e8 + pictures]]);
   assert.deepEqual(whole.byDay.filter((day) => day.spentNano).map((day) => day.day), [new Date().toISOString().slice(0, 10)], "days are UTC's");
@@ -329,7 +329,7 @@ test("owners and admins see the whole home's spending; a member sees their own u
   const lines = (await text(stream)).trim().split("\r\n");
   assert.equal(lines[0], "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD),Uses of unknown cost");
   assert.ok(lines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,AI,1,0,0,0.5,0`), lines.join("\n"));
-  assert.ok(lines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Max,Pictures,1,2,0,,1`), "the pictures' cost unknown, never $0");
+  assert.ok(lines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Max,Pictures and photo reading,1,2,0,,1`), "the pictures' cost unknown, never $0");
   assert.equal(lines.length, 4);
 
   // A copy built on Mercbot names the kinds its way: kinds given their own names are their own lines, and the CSV
@@ -470,7 +470,7 @@ test("a CSV longer than a page reads every row once, in order", async (context) 
     workspace_id: homeId, day: today, bot_id: 100_000 + index, user_id: ownerId, kind: "images", bot_name: `Bot ${index}`, calls: 1, images: 1, cost_nano: NANO
   })));
   const long = (await text(reports.exportCsv(homeId, { ...owner, from: today, to: today }).stream)).split("\r\n").slice(3, -1);
-  assert.deepEqual(long, Array.from({ length: 250 }, (_, index) => `${today},Bot ${index},Olive,Pictures,1,1,0,1,0`));
+  assert.deepEqual(long, Array.from({ length: 250 }, (_, index) => `${today},Bot ${index},Olive,Pictures and photo reading,1,1,0,1,0`));
 });
 
 test("the premium and the economy AI's work is one \"AI\" line in a report and in its CSV, the other kinds their own", async (context) => {
@@ -489,13 +489,13 @@ test("the premium and the economy AI's work is one \"AI\" line in a report and i
   assert.deepEqual(byKind.map((line) => [line.name, line.calls, line.spentNano]), [
     ["Commands", 0, 0],
     ["AI", 5, 0.75 * NANO],
-    ["Pictures", 1, 0.125 * NANO]
+    ["Pictures and photo reading", 1, 0.125 * NANO]
   ]);
   assert.deepEqual((await text(reports.exportCsv(homeId, owner).stream)).split("\r\n"), [
     "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD),Uses of unknown cost",
     `${today},Scout,Olive,Commands,0,0,42,0,0`,
     `${today},Scout,Olive,AI,5,0,0,0.75,0`,
-    `${today},Scout,Olive,Pictures,1,1,0,0.125,0`,
+    `${today},Scout,Olive,Pictures and photo reading,1,1,0,0.125,0`,
     ""
   ]);
 
@@ -529,7 +529,7 @@ test("a CSV line whose cost is unknown says so: its known spending, its uses of 
     "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD),Uses of unknown cost",
     `${today},Scout,Olive,Commands,0,0,42,0,0`,
     `${today},Scout,Olive,AI,5,0,0,0.75,1`,
-    `${today},Scout,Olive,Pictures,1,1,0,,1`,
+    `${today},Scout,Olive,Pictures and photo reading,1,1,0,,1`,
     ""
   ]);
 });

@@ -242,6 +242,11 @@ describe("a provider's refusal in a part", async () => {
     const problem = { problem: "There's no connected calendar account called pat@x.example. Offer to connect it in Connect apps, or use the website in your browser instead." };
     expect(problemWords(problem, "Google Calendar")).toEqual({ text: "There's no connected calendar account called pat@x.example.", connect: true });
   });
+  // Bug 71: Connect beside Mercbot's own fault, on an account already connected, which connecting can't mend.
+  it("offers no Connect for a refusal on Mercbot's side", () => {
+    const problem = { problem: "Google Contacts has no action \"contacts_info\" that apps can use", notAllowed: false, mercbotSide: true };
+    expect(problemWords(problem, "Google Contacts")).toEqual({ text: "Google Contacts has no action \"contacts_info\" that apps can use.", connect: false });
+  });
 });
 
 describe("the Calendars part's switches", () => {

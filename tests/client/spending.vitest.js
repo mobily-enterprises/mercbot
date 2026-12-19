@@ -75,7 +75,7 @@ describe("a month's spending", () => {
     ]);
     expect(rows.map((row) => [row.name, row.spentNano, kindAmount(row)])).toEqual([
       ["AI", 750, "5 AI calls"],
-      ["Pictures", 125, "1 picture"],
+      ["Pictures and photo reading", 125, "1 picture"],
       ["Commands", 0, "42 s running"]
     ]);
   });

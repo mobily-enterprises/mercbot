@@ -25,8 +25,8 @@ function google() {
     actions: async () => [],
     async run(_call, request) {
       const { input } = request;
-      if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
-      if (input.action === "changes") {
+      if (request.action === "calendar_info.watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
+      if (request.action === "calendar_info.changes") {
         return { expired: false, events: [{ id: "g-1", etag: "1", title: "Fair", start: "2026-12-05", end: "2026-12-06", cancelled: false, location: "", description: "" }], nextPageToken: "", syncToken: "t1" };
       }
       return { stopped: true };
@@ -93,11 +93,11 @@ function caldavConnected(server) {
     choices: async () => [],
     actions: async () => [],
     async run(_call, request) {
-      asked.push(request.input);
-      const { action, calendarId, syncToken, pageToken, timezone } = request.input;
+      asked.push({ ...request.input, action: request.action });
+      const { action, calendarId, syncToken, pageToken, timezone } = { ...request.input, action: request.action };
       if (request.app !== "caldav") return { error: "Only CalDAV is connected" };
-      if (action === "changes") return caldav.calendarChanges(key, { calendarId, syncToken, pageToken, ...(timezone ? { timeZone: timezone } : {}) });
-      if (action === "watch") return { none: true };
+      if (action === "calendar_info.changes") return caldav.calendarChanges(key, { calendarId, syncToken, pageToken, ...(timezone ? { timeZone: timezone } : {}) });
+      if (action === "calendar_info.watch") return { none: true };
       return { stopped: true };
     }
   };
@@ -151,7 +151,7 @@ test("the platform's turn of a linked CalDAV calendar keeps a floating time at t
 
   // 09:00 on the 10th in Auckland (NZDT, UTC+13) is 20:00 UTC on the 9th.
   assert.deepEqual(await events(), [["Breakfast", "2026-12-09T20:00:00.000Z", "2026-12-09T21:00:00.000Z"]]);
-  assert.deepEqual(connected.asked.filter((input) => input.action === "changes").map((input) => input.timezone), ["Pacific/Auckland"]);
+  assert.deepEqual(connected.asked.filter((input) => input.action === "calendar_info.changes").map((input) => input.timezone), ["Pacific/Auckland"]);
 });
 
 test("a CalDAV calendar linked from a chat keeps a floating time at that time in the home's zone", async (context) => {
@@ -164,7 +164,7 @@ test("a CalDAV calendar linked from a chat keeps a floating time at that time in
   context.mock.timers.reset();
 
   assert.deepEqual(await events(), [["Breakfast", "2026-12-09T20:00:00.000Z", "2026-12-09T21:00:00.000Z"]]);
-  assert.deepEqual(connected.asked.filter((input) => input.action === "changes").map((input) => input.timezone), ["Pacific/Auckland"]);
+  assert.deepEqual(connected.asked.filter((input) => input.action === "calendar_info.changes").map((input) => input.timezone), ["Pacific/Auckland"]);
 });
 
 test("a home with no time zone of its own keeps a CalDAV calendar's floating time on UTC", async (context) => {

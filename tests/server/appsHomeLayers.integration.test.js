@@ -28,9 +28,9 @@ function google() {
       const { input } = request;
       const names = { outlook: "Outlook", caldav: "CalDAV", "ics-feed": "Calendar feed" };
       if (request.app !== "google-calendar") return { error: `${names[request.app]} isn't connected` };
-      if (input.action === "calendars") return { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner" }] }] };
-      if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
-      if (input.action === "changes") {
+      if (request.action === "calendar_info.calendars") return { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner" }] }] };
+      if (request.action === "calendar_info.watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
+      if (request.action === "calendar_info.changes") {
         const swim = { id: "g-1", ...stand.swim, start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", cancelled: false, location: "", description: "" };
         return { expired: false, events: [swim], nextPageToken: "", syncToken: "t1" };
       }

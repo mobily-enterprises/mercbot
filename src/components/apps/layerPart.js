@@ -112,8 +112,9 @@ export function syncedWords(iso) {
 
 /**
  * What a part says of a provider it can't reach: that the app isn't allowed to use it yet, and who allows it (no Connect,
- * which wouldn't help), or the provider's own words, with Connect.
- * @param {{ problem: string, notAllowed?: boolean }} problem as the layer answers it
+ * which wouldn't help), or the provider's own words, with Connect unless the refusal is Mercbot's own (`mercbotSide`:
+ * an action its app doesn't offer, a failure on its side), which connecting can't mend (bug 71).
+ * @param {{ problem: string, notAllowed?: boolean, mercbotSide?: boolean }} problem as the layer answers it
  * @param {string} name the provider's name ("Google Calendar")
  */
 export function problemWords(problem, name) {
@@ -122,7 +123,7 @@ export function problemWords(problem, name) {
   }
   // Its first sentence: what's wrong. A connected app's refusal goes on with what a bot should do next, never the person's.
   const text = String(problem.problem || "").split(/(?<=[.!?])\s+/u)[0];
-  return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/u.test(text) ? "" : "."}`, connect: true };
+  return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/u.test(text) ? "" : "."}`, connect: !problem.mercbotSide };
 }
 
 /**

@@ -20,8 +20,9 @@ const CSV_COLUMNS = Object.freeze(["Bot", "Person", "Kind", "Uses", "Pictures", 
 /** The column after what was spent when it is the providers' cost (D-272): the uses whose cost is unknown. */
 const UNKNOWN_COLUMN = "Uses of unknown cost";
 // The premium and the economy AI (D-72) are one "AI" line, priced by what each piece of work cost (Q32); work keeps its
-// kind in the totals, as routing needs it.
-const KIND_NAMES = Object.freeze({ premium: "AI", economy: "AI", images: "Pictures", computer: "Computer time", computation: "Commands" });
+// kind in the totals, as routing needs it. The images AI makes pictures and reads photos for the Vault, and the totals
+// keep work by kind alone, so both are its one line, named for both.
+const KIND_NAMES = Object.freeze({ premium: "AI", economy: "AI", images: "Pictures and photo reading", computer: "Computer time", computation: "Commands" });
 const NANO_PER_DOLLAR = 1_000_000_000n;
 /** What work nobody in the home asked for is spent by: a chat's computer, a bot tidying its memory. */
 const BOTS_OWN_WORK = "Bots' own work";

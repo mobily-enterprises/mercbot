@@ -35,6 +35,8 @@ To give the role to another bot, pick it under **Builder** in **Settings** → *
 5. The Builder tries the draft itself: it opens each screen and uses every button and form that saves, with realistic example values, and checks the record turns up where it should. It fixes anything that fails before telling you.
 6. A card appears in the chat, headed **App draft** with the app's name and a one-line summary of the change. It has two buttons: **Preview** and **Publish**. The Builder tells you in a line or two what it tried, and reminds you to press **Publish** to start using the app.
 
+Your own chat with the Builder is for making apps, so there the Builder only builds: it doesn't read or send your email, use your calendar, contacts, Drive, GitHub or the Vault, open web pages, sign in or code. Ask it for one of those and it passes the job to your main bot, which answers you in the same chat. In a room it leads, the Builder does them as any bot does.
+
 You can also ask any other bot for an app: "Get the Builder to make a plant watering tracker." That bot asks the Builder and waits. The Builder works from that request alone, its **App draft** card waits for you in the chat where you asked, and the first bot tells you when it's ready. See [Hand work from one bot to another](/help/messaging#hand-work-from-one-bot-to-another).
 
 ### Ask any bot for a database

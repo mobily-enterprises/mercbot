@@ -1,6 +1,7 @@
 // A bot's seat in a chat as a turn uses it (D-112, R3–R5): the bot's own columns, its chat, its chat_bots row and the
 // person it works for this turn. Every turn reads through the model's reader for that seat (D12), writes what it says
 // into the chat under the bot's name, and tells the chat's people.
+import { RunTakenOver } from "./runLease.js";
 
 /**
  * A turn's seat: the bot's row (`id` is the bot's id, so what reads a bot row reads it), its chat (`chat`, `chat_id`),
@@ -92,23 +93,87 @@ export function createChatSeats({ records, systemContext, notices }) {
   const doing = (seat, words, at, options) =>
     tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: true, status: words, at }, options);
 
+  /** A person's own context in a home, as work done for them reads (R4). */
+  const personIn = (homeId, userId, why) =>
+    systemContext(why).forWorkspaceUser(String(homeId), String(userId), { actorId: String(userId) });
+
+  /**
+   * Whether the person can still open the chat: they're in its home, and it's public or they're in it. Read in the
+   * transaction of `options` if any: a person's reply is posted only for someone who can (R4).
+   */
+  async function opens(chatId, homeId, userId, options) {
+    const theirs = { ...options, context: personIn(homeId, userId, "a person's reply is posted only where they can open its chat") };
+    return Boolean(await records.chats.find(String(chatId), theirs)) && records.chats.isHomeMember(String(userId), theirs);
+  }
+
+  /**
+   * Mercbot's line where a person's reply was dropped because they can no longer open its chat (R4: the reply may hold
+   * what was theirs, so it goes, and nothing vanishes unsaid): "Stopped answering Kim, who left.", one event line under
+   * no name. Answers the lines written.
+   */
+  async function stoppedAnswering(chatId, userId, options) {
+    const name = (await records.chats.names([String(userId)], options)).get(String(userId)) || "someone";
+    const line = { kind: "event", role: "system", body: { text: `Stopped answering ${name}, who left.` } };
+    return records.messages.append(String(chatId), [line], options);
+  }
+
+  /**
+   * A person's reply about to be posted, in the transaction that posts it (botReplies.js replyTurn): when its person can
+   * no longer open the chat (they left it, or the home, as it ran), its run settles and Mercbot's line saying it stopped
+   * answering them is posted in its place (stoppedAnswering), as the reply may hold what was theirs. Answers those
+   * lines, or null when the reply is posted. The chat is locked first, as a leave locks it, so none is posted once
+   * they're out.
+   * @param {object} seat
+   * @param {(txOptions: object) => Promise<boolean>} settle the reply's run's settle: false once another server holds it
+   * @param {object} txOptions
+   */
+  async function droppedReply(seat, settle, txOptions) {
+    await records.chats.lock(seat.chat_id, txOptions);
+    if (await opens(seat.chat_id, seat.workspace_id, seat.user_id, txOptions)) return null;
+    if (!(await settle(txOptions))) throw new RunTakenOver(`Bot ${seat.id}'s reply in chat ${seat.chat_id}`);
+    return stoppedAnswering(seat.chat_id, seat.user_id, txOptions);
+  }
+
+  /**
+   * A person's reply whose seat backgroundSeat didn't find, dropped: when its seat, chat and bot still stand, unarchived,
+   * it's because the person can no longer open the chat, and Mercbot says it stopped answering them (stoppedAnswering),
+   * which the chat's people hear of; a seat, chat or bot gone or archived says nothing (archiving says so itself).
+   * Answers whether it said so.
+   * @param {{ chatBotId: string, homeId: string, userId: string }} work
+   * @param {string} why the system context's reason
+   */
+  async function sayDropped({ chatBotId, homeId, userId }, why) {
+    if (!chatBotId || !userId) return false;
+    const home = { context: systemContext(why).forWorkspace(String(homeId)) };
+    const chatBot = await records.chats.chatBot(String(chatBotId), home);
+    const [chat, bot] = chatBot
+      ? await Promise.all([records.chats.find(String(chatBot.conversation_id), home), records.bots.find(String(chatBot.bot_id), home)])
+      : [];
+    if (!chat || !bot || chat.archived_at || bot.archived_at || (await opens(chat.id, homeId, userId, home))) return false;
+    await stoppedAnswering(chat.id, userId, home);
+    await tell(chat.id, { type: "messages" }, home);
+    return true;
+  }
+
   /**
    * A bot's seat for background work, as the person who set the work up (R4): a routine's maker, a watch's creator, an
    * app job's, a follow-up's or a request's person. Null when the seat, its chat or its bot is gone, the chat or the
-   * bot is archived (D-101, D-108), or the person can no longer open the chat: nothing runs where nobody may write.
-   * Answers the seat and its call, the model's reader.
+   * bot is archived (D-101, D-108), or the person can no longer open the chat (they left it, or the home): nothing runs
+   * where nobody may write. Answers the seat and its call, the model's reader.
    * @param {{ chatBotId: string, homeId: string, userId: string }} work
    * @param {string} why the system context's reason
    */
   async function backgroundSeat({ chatBotId, homeId, userId }, why) {
     if (!chatBotId || !userId) return null;
     const system = systemContext(why);
-    const forPerson = { context: system.forWorkspaceUser(String(homeId), String(userId), { actorId: String(userId) }) };
+    const forPerson = { context: personIn(homeId, userId, why) };
     const chatBot = await records.chats.chatBot(String(chatBotId), { context: system.forWorkspace(String(homeId)) });
     if (!chatBot) return null;
     const chat = await records.chats.find(String(chatBot.conversation_id), forPerson);
     const bot = chat && await records.bots.find(String(chatBot.bot_id), forPerson);
     if (!chat || !bot || chat.archived_at || bot.archived_at) return null;
+    // A public chat reads the same for anyone, so someone who left the home is found out by their membership.
+    if (!(await records.chats.isHomeMember(String(userId), forPerson))) return null;
     const seat = seatOf(bot, chat, chatBot, userId);
     return { seat, call: readerOf(seat) };
   }
@@ -122,6 +187,8 @@ export function createChatSeats({ records, systemContext, notices }) {
     tellEach,
     working,
     doing,
-    backgroundSeat
+    backgroundSeat,
+    droppedReply,
+    sayDropped
   });
 }

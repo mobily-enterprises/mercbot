@@ -56,14 +56,15 @@ export function createBotDirectory(resources) {
 
   /**
    * The home's bots in use (none archived, D-108) in id order, with what says each one's job (D-299): the library
-   * template it points at, its home template's description, and its additions. Two reads whatever the home's bots: its
-   * bots, then the description of every home template they point at (none when none does).
+   * template it points at, its home template's description, and its additions; and which is the home's main bot. Two
+   * reads whatever the home's bots: its bots, then the description of every home template they point at (none when none
+   * does).
    * @param {CallOptions} options
    * @returns {Promise<Array<{ id: string, name: string, libraryTemplate: string | null, homeTemplate: { description: string } | null,
-   *   additions: string }>>}
+   *   additions: string, main: boolean }>>}
    */
   async function homeBotJobs(options) {
-    const fields = ["name", "libraryTemplate", "homeTemplateId", "additions"];
+    const fields = ["name", "libraryTemplate", "homeTemplateId", "additions", "isMain"];
     const records = await bots.queryAll({ filters: { archived: false }, sort: ["id"], fields }, passedOn(options));
     const wanted = [...new Set(records.filter((record) => record.homeTemplateId != null).map((record) => String(record.homeTemplateId)))];
     const templates = wanted.length
@@ -75,7 +76,8 @@ export function createBotDirectory(resources) {
       name: record.name,
       libraryTemplate: record.libraryTemplate ?? null,
       homeTemplate: record.homeTemplateId == null ? null : described.get(String(record.homeTemplateId)) ?? null,
-      additions: record.additions || ""
+      additions: record.additions || "",
+      main: Boolean(record.isMain)
     }));
   }
 

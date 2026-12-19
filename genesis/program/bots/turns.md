@@ -299,8 +299,9 @@ off unless the configuration turns it on (`aiWarmUp: { enabled: true }`,
 off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and production send it: elsewhere it logs
 what it would send, unless its kind runs on the stand-in model. The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
-only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for
-any other bot, who leads and to @mention it, D-197), approvals and
+only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for any other bot, who leads and to @mention
+it, D-197; for the Builder making apps in its own chat, instead, that it has the tools for that alone and passes mail,
+accounts, the Vault, the web and coding to the home's main bot with `message_bot`, `buildingLine`), approvals and
 secure form, the other bots of the home in use, each with what it does (D-299, `homeBotsLines`: "  - <name>: <job>",
 `botTemplate.js jobOf`: its library template's description, its home template's, or for a bot of the general helper or
 none the first sentence of its additions, cut at 160 characters; the first 40 so, the rest by name; two reads whatever
@@ -419,6 +420,14 @@ task:
   reference, as a routine's or a task's run is given up (`replyHandover.js` `resumeRun`, `botReplies.js` `replyOnRun`). The transaction that posts a reply clears its steps and input, so a reply posted by a server that
   stopped before freeing its run is never posted again. A routine's, an app task's or a request's run keeps its steps
   on its own row instead.
+- **Its person left:** a person's reply is theirs alone (R4), so one whose person can no longer open the chat (they
+  left a private room, or the home) is dropped, as it may hold what was theirs, and Mercbot says so in one line under
+  no name, "Stopped answering Kim, who left." (`chatSeats.js` `stoppedAnswering`). The resumer drops one it would
+  carry on, with no model call, its run freed (`replyHandover.js` `resumeRun`, `chatSeats.js` `sayDropped`). One still
+  running when they leave runs on to its end, and the transaction that would post it locks the chat first, as a leave
+  does, then posts that line in its place and frees its run (`botReplies.js` `replyTurn`). A chat or bot gone or
+  archived drops the reply with nothing said, as archiving says so itself. Someone who left a public room can still
+  open it, so their reply there is posted.
 - **Taken over:** a person's reply holds its run as a routine holds its lease (D-59): each heartbeat locks the run's row
   and checks it's still the run the reply's claim started. Once another server has taken it over (this one stalled past
   the staleness), or no heartbeat went through for most of the staleness, the reply stops at its next step, and its
@@ -582,8 +591,8 @@ read this whole chat." A bot invited again after leaving starts afresh.
 
 **Background work in a chat** (`backgroundRuns.js`, `botLoops.js`): a watch's run, a finished background command's
 follow-up and an Apps task each run in their bot's seat in the chat, as their own person, and post nothing when that
-seat, its bot or chat is gone, archived, or the person can no longer open the chat (`chatSeats.js`
-`backgroundSeat`). A routine's run reads its instructions and its own last 3 runs, not the chat or its summary
+seat, its bot or chat is gone, archived, or the person can no longer open the chat (they left it, or the home:
+`chatSeats.js` `backgroundSeat`, which checks their membership, as a public chat reads the same for anyone). A routine's run reads its instructions and its own last 3 runs, not the chat or its summary
 (D-57); a watch run likewise its own (D-60), neither with its seated bot's hand-off thread; a finished command's
 follow-up the chat's last 6 text messages in words only. A button's hand-off to a bot (Apps) runs in the presser's direct chat with that bot, made on first use. Routines
 are `genesis/program/bots/routines.md`.
@@ -633,6 +642,8 @@ chat (`chatId`).
 
 ## Proved by
 
+- `tests/server/builderOwnChatTools.test.js` (the Builder making apps in its own chat: `build`, with its role's tools alone)
+- `tests/server/botTurnsStateLines.test.js` (among others, the Builder making apps told whom it passes other jobs to)
 - `tests/server/toneLayers.integration.test.js`
 - `tests/server/toneChatOnly.test.js`
 - `tests/client/vaultCard.vitest.js`
