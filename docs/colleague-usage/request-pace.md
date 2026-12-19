@@ -12,13 +12,13 @@ has to wait.
 2. Under **Request pace**, each connected account has three choices: **Gentle**, **Normal** and **Fast**. Select one;
    it applies at once, to every bot and routine using that account.
 
-Every account is **Gentle** until someone chooses another, including every account connected before the setting
+Every account is **Normal** until someone chooses another, including every account connected before the setting
 existed. Who may change the account chooses its pace: the person who added it, and the home's owners and admins (every
 account is the home's). Everyone else sees the pace but can't change it.
 
-- **Gentle** (the default) uses a tenth of what the app allows. Choose it when the app's account is also used by other
-  programs, such as a Sedna organisation's other integrations, or when in doubt.
-- **Normal** uses four tenths.
+- **Gentle** uses a tenth of what the app allows. Choose it when the app's account is also used by other programs, such
+  as a Sedna organisation's other integrations.
+- **Normal** (the default) uses four tenths: enough that an ordinary bot step never waits.
 - **Fast** uses nine tenths: close to the app's limit, never over it. Choose it only when Mercbot is the account's main
   user and bots need to read a lot quickly.
 
@@ -48,7 +48,7 @@ Sedna mail up to fifteen or so, a Gmail search one plus one per message found. S
 many it sorts (up to 100 at a time), except Gmail's bin, one per email (up to 50 at a time), and a bot tidying a mailbox sorts by a search's words ("archive everything from the
 shop still in the inbox") rather than looking at each email first: at Gentle, a tidy of a few searches and a few
 hundred emails sorted takes a minute or two. At Gentle, Calendly and Google Contacts allow only a couple of actions a
-minute; choose Normal for them if bots use them often.
+minute, so keep them at Normal or faster if bots use them often.
 
 ## When a request has to wait
 

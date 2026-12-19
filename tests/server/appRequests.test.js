@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { AppBusyError, DEFAULT_PACE, PACES, busyFor, createAppRequests, paceOf, spacing } from "../../packages/integrations/src/server/appRequests.js";
-import { hearingAppWaits } from "../../packages/account/src/server/appWaits.js";
+import { endingAppRequests, hearingAppWaits } from "../../packages/account/src/server/appWaits.js";
 import { memoryTurns } from "../support/appKey.mjs";
 
 // The one way every request reaches a connected account's app (D-96): each waits its turn in the account's Request pace,
@@ -20,6 +21,20 @@ async function connectable() {
     // is paced at the unknown one (appRequests.js UNKNOWN_LIMITS), with no choice of pace, as is a workspace the person
     // names (`servers: "workspace"`, a Vibe64 workspace, D-265).
     if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials) && !plugin.servers) found.push({ id, ...plugin });
+  }
+  return found;
+}
+
+/**
+ * Every plugin whose requests wait their turns in a Request pace: those connectable() lists, and those reaching a server
+ * or workspace the person names (`servers: "dav"` or `"workspace"`), paced at the unknown limit. An Email account's
+ * servers (`servers: "mail"`) take no web requests, so no pace.
+ */
+async function pacedApps() {
+  const found = [];
+  for (const id of await readdir(PLUGINS)) {
+    const plugin = JSON.parse(await readFile(new URL(`${id}/plugin.json`, PLUGINS), "utf8").catch(() => "null"));
+    if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials) && plugin.servers !== "mail") found.push({ id, ...plugin });
   }
   return found;
 }
@@ -44,9 +59,10 @@ function testClock(context) {
 /**
  * An account's fetch on `held` (testClock), as one server's: each wait for a turn passes on it at its full length, as the
  * pacer begins it; `answer(url, init)` is the app. Its `clock` reads from 0 when it was made, and each send's time on it
- * is in `sent`.
+ * is in `sent`. `paced` is the account's fetch itself, whose waits pass only when the test passes them. The account is
+ * Gentle unless given another pace (`null`: it never chose one).
  */
-function onClock(held, answer, { pace = null, limits = { requests: 100, seconds: 1 }, turns = memoryTurns() } = {}) {
+function onClock(held, answer, { pace = "gentle", limits = { requests: 100, seconds: 1 }, turns = memoryTurns() } = {}) {
   const start = held.now;
   const clock = {
     get now() {
@@ -76,7 +92,27 @@ function onClock(held, answer, { pace = null, limits = { requests: 100, seconds:
       held.passWaits();
     }
   }
-  return { fetch, sent, clock, turns };
+  return { fetch, paced, sent, clock, turns };
+}
+
+/** Every event-loop turn up to `turns` of them, or until `done()`: what settles at once has settled after them. */
+async function turnsPass(done, turns = 10) {
+  for (let turn = 0; turn < turns && !done(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+/**
+ * `work` (a request), aborted by `stop` once the pacer has begun its wait for a turn: the wait is told before it begins
+ * (appWaiting), and the abort comes on the next turn of the event loop, while it waits. Answers what it settled with
+ * after a few turns of the event loop, the test's clock unmoved: `{ error }`, `{ response }`, or null while it waits.
+ */
+async function abortedWhileWaiting(stop, work) {
+  let settled = null;
+  hearingAppWaits(() => setImmediate(() => stop.abort(new Error("Pat stopped it."))), work).then(
+    (response) => (settled = { response }),
+    (error) => (settled = { error })
+  );
+  await turnsPass(() => settled !== null);
+  return settled;
 }
 /** The most of `sent` (in time order) that fall in any one window of `windowMs`. */
 function busiestWindow(sent, windowMs) {
@@ -124,14 +160,61 @@ test("every app with a skill.md lists that skill, by its name and description", 
   }
 });
 
-test("a connection that never chose a pace is Gentle", () => {
-  assert.equal(DEFAULT_PACE, "gentle");
+test("a connection that never chose a pace is Normal", () => {
+  assert.equal(DEFAULT_PACE, "normal");
   for (const account of [undefined, null, {}, { pace: null }, { pace: "" }, { pace: "turbo" }, { pace: "toString" }]) {
-    assert.equal(paceOf(account), "gentle", JSON.stringify(account));
+    assert.equal(paceOf(account), "normal", JSON.stringify(account));
   }
   assert.deepEqual(Object.keys(PACES), ["gentle", "normal", "fast"]);
   assert.equal(paceOf({ pace: "fast" }), "fast");
-  assert.deepEqual(spacing({ requests: 100, seconds: 1 }, undefined), spacing({ requests: 100, seconds: 1 }, "gentle"));
+  assert.deepEqual(spacing({ requests: 100, seconds: 1 }, undefined), spacing({ requests: 100, seconds: 1 }, "normal"));
+});
+
+// 100 requests a second: Normal uses 40, 20 at once and 20 spread over the second.
+test("a connection that never chose a pace sends at Normal: 20 at once on 100 a second, then one every 50 ms", async (context) => {
+  const held = testClock(context);
+  const { fetch, sent } = onClock(held, ok, { pace: null });
+  for (let at = 0; at < 22; at += 1) await fetch("https://app.example/");
+  assert.deepEqual(sent, [...Array(20).fill(0), 50, 100]);
+});
+
+// Gentle and Fast stay choices in Connect apps, each its own share: a tenth and nine tenths.
+test("Gentle and Fast still space requests by their own shares of the app's limit", async (context) => {
+  const held = testClock(context);
+  assert.deepEqual(spacing({ requests: 100, seconds: 1 }, "gentle"), { burst: 5, everyMs: 200 });
+  assert.deepEqual(spacing({ requests: 100, seconds: 1 }, "fast"), { burst: 45, everyMs: 23 });
+  const gentle = onClock(held, ok, { pace: "gentle" });
+  for (let at = 0; at < 7; at += 1) await gentle.fetch("https://app.example/");
+  assert.deepEqual(gentle.sent, [0, 0, 0, 0, 0, 200, 400]);
+  const fast = onClock(held, ok, { pace: "fast" });
+  for (let at = 0; at < 47; at += 1) await fast.fetch("https://app.example/");
+  assert.deepEqual(fast.sent, [...Array(45).fill(0), 23, 46]);
+});
+
+// Ten requests is an ordinary bot step: a search, a few reads, a change. At the default pace none of them waits its turn,
+// for any app, unless the service's own published limit is that low: `limits.lowOnPurpose` says why, from its source.
+const ORDINARY_STEP = 10;
+test("an ordinary step of 10 requests never waits at the default pace, for any app, unless its published limit is that low", async (context) => {
+  const apps = await pacedApps();
+  assert.ok(apps.length >= 11, "every paced app is checked");
+  const waits = [];
+  for (const plugin of apps) {
+    const { burst, everyMs } = spacing(plugin.limits, DEFAULT_PACE);
+    const limit = plugin.limits ? `${plugin.limits.requests} in ${plugin.limits.seconds} s` : "none declared (the unknown one)";
+    const waitMs = Math.max(0, ORDINARY_STEP - burst) * everyMs;
+    waits.push(`${plugin.id} ${waitMs} ms`);
+    if (plugin.limits?.lowOnPurpose) {
+      assert.ok(String(plugin.limits.lowOnPurpose).length > 20, `${plugin.id}: lowOnPurpose says why, from ${plugin.limits.source}`);
+      continue;
+    }
+    assert.ok(
+      burst >= ORDINARY_STEP,
+      `${plugin.id}: limit ${limit}, at ${DEFAULT_PACE} ${burst} go at once, then one every ${everyMs} ms, so a step of ` +
+        `${ORDINARY_STEP} requests waits ${waitMs} ms`
+    );
+  }
+  // The worst a step of 10 waits, app by app: nothing, for every app without lowOnPurpose.
+  context.diagnostic(`a step of ${ORDINARY_STEP} requests at ${DEFAULT_PACE} waits: ${waits.join(", ")}`);
 });
 
 // For each app's published limit and each pace: one caller sending as fast as it's let, for three of the limit's
@@ -361,4 +444,63 @@ test("each wait is told to the work's listener: the app's name, why, and how lon
   const after = onClock(held, ok, { turns });
   await listen(() => after.fetch("https://app.example/"));
   assert.deepEqual(heard, [["Acme", "busy", 15000]]);
+});
+
+// A turn's Stop (D-172) reaches a request still waiting its turn in the account's pace as fetch's own signal does: the
+// wait ends then, with the signal's reason, and nothing is sent, not even once its turn would have come. The turn it took
+// stays taken: giving it back would move every turn taken after it, on every server, so the account's next request
+// waits as if this one had gone.
+test("a request waiting its turn whose signal aborts rejects at once with the signal's reason, and is never sent", async (context) => {
+  const held = testClock(context);
+  // Gentle on 100 a second: 5 at once, then a turn every 200 ms; the sixth waits.
+  const { fetch, paced, sent } = onClock(held, ok);
+  for (let at = 0; at < 5; at += 1) await fetch("https://app.example/");
+  const stop = new AbortController();
+  const settled = await abortedWhileWaiting(stop, () => paced("https://app.example/", { signal: stop.signal }));
+  assert.equal(settled?.error?.message, "Pat stopped it.", "the wait ended with the Stop's reason");
+  assert.equal(held.now, 0, "at once: none of the 200 ms waited");
+  held.passWaits();
+  await turnsPass(() => false);
+  assert.deepEqual(sent, [0, 0, 0, 0, 0], "nothing sent, even once its turn would have come");
+});
+
+test("a request whose signal had already aborted takes no turn and sends nothing", async (context) => {
+  const held = testClock(context);
+  const { paced, sent, turns } = onClock(held, ok);
+  await assert.rejects(paced("https://app.example/", { signal: AbortSignal.abort() }), { name: "AbortError" });
+  assert.deepEqual(sent, []);
+  assert.equal(turns.rows.size, 0, "the account's turns are as they were: none taken");
+});
+
+// A bot's tool call runs inside its turn's end (stepLine.js, the AI SDK's abortSignal, which a Stop aborts): each request
+// its tool sends through any app's key ends with it, though the tool never passes a signal.
+test("a request inside work that ends (a bot's tool call) stops waiting at its end, and the request sent carries it", async (context) => {
+  const held = testClock(context);
+  const asked = [];
+  const { fetch, paced, sent } = onClock(held, (_url, init) => {
+    asked.push(init);
+    return ok();
+  });
+  const stop = new AbortController();
+  for (let at = 0; at < 5; at += 1) await endingAppRequests(stop.signal, () => fetch("https://app.example/"));
+  assert.equal(asked[0]?.signal?.aborted, false, "the request sent is given the work's end as fetch's signal");
+  const settled = await abortedWhileWaiting(stop, () => endingAppRequests(stop.signal, () => paced("https://app.example/")));
+  assert.equal(settled?.error?.message, "Pat stopped it.");
+  assert.equal(asked[0].signal.aborted, true, "a request still under way when the work ends is ended with it");
+  held.passWaits();
+  await turnsPass(() => false);
+  assert.equal(sent.length, 5, "nothing more sent");
+});
+
+// What work started keeps the context it started in after the work ends: a timer or an emitter made in a bot's tool call
+// calls back in it later. A Stop of that turn ends the requests its tool call sends while it runs, never a later one sent
+// from such a context.
+test("a request sent after the work ended, from a context the work left behind, isn't ended by the work's end", async (context) => {
+  const held = testClock(context);
+  const { fetch, sent } = onClock(held, ok);
+  const stop = new AbortController();
+  const leftBehind = await endingAppRequests(stop.signal, async () => AsyncLocalStorage.snapshot());
+  stop.abort(new Error("Pat stopped it."));
+  await leftBehind(() => fetch("https://app.example/"));
+  assert.deepEqual(sent, [0]);
 });

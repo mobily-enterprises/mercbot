@@ -84,10 +84,13 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
    * Runs `code` with `input`; the script's host calls are answered by `call(group, name, args)`. The wall clock stops
    * while a call of an UNTIMED group is answered (a program on the computer, which keeps its own limit, D-146).
    * `today` is the day the script's `today()` answers ("YYYY-MM-DD"), `timeZone` the zone its `homeDay()` is in; its Date
-   * reads this server's moment, given as it starts and with each answer (sandbox.js CLOCK).
+   * reads this server's moment, given as it starts and with each answer (sandbox.js CLOCK). Each host call is answered in
+   * this run's own context, as its caller's work: a worker answers in the one it was started in, which may be another
+   * run's (a bot's step whose Stop and status line are its own, appWaits.js).
    */
   async function run({ code, input, cpuMs, memory, host, call, wallMs, today = null, timeZone = "UTC" }) {
     const nested = Boolean(inScript.getStore());
+    const inRun = AsyncLocalStorage.snapshot();
     const worker = await take(nested);
     return new Promise((resolve, reject) => {
       let over = false;
@@ -124,7 +127,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
           const paused = UNTIMED.includes(message.group);
           if (paused) pause();
           try {
-            const value = await inScript.run(true, () => call(message.group, message.name, message.args));
+            const value = await inRun(() => inScript.run(true, () => call(message.group, message.name, message.args)));
             if (!over) worker.postMessage({ answer: message.call, value: value === undefined ? null : value, now: Date.now() });
           } catch (error) {
             if (!over) worker.postMessage({ answer: message.call, error: String(error?.message || error), now: Date.now() });

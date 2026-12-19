@@ -6,7 +6,7 @@
 // stays one line that changes in place, never a message of its own: it counts what the turn has done ("· 50 done") and,
 // past its first minute, says how long the turn has run, each minute ("Still waiting for facebook.com to open · 2 min"),
 // and a step a connected app holds up names the app ("Gmail is slowing us down…"), so the person knows it isn't stuck.
-import { hearingAppWaits } from "@local/account/app-waits";
+import { endingAppRequests, hearingAppWaits } from "@local/account/app-waits";
 import { hostOf } from "./teaching.js";
 
 /** The line's words outside a tool's step. */
@@ -268,7 +268,8 @@ export function createStepLine(show) {
   /**
    * The turn's tools, each showing its step on the line while it runs: its words are told before it runs, and its answer
    * goes back at once, the words after it told behind it, in order (a step that made a request another server picks up
-   * isn't held up by them).
+   * isn't held up by them). The requests a call sends to connected apps while it runs end with its `abortSignal`, which
+   * the turn's Stop aborts, whichever app's tool sends them (appWaits.js).
    */
   function wrap(tools) {
     const shownTools = {};
@@ -278,7 +279,8 @@ export function createStepLine(show) {
         execute: async (input, options) => {
           const step = await begin(key, input);
           try {
-            const answer = await hearingAppWaits((app, why, ms) => slowedBy(step, app, why, ms), () => tool.execute(input, options));
+            const heard = (app, why, ms) => slowedBy(step, app, why, ms);
+            const answer = await endingAppRequests(options?.abortSignal, () => hearingAppWaits(heard, () => tool.execute(input, options)));
             done += doneBy(key, input, answer);
             return answer;
           } finally {

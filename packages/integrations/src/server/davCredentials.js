@@ -48,8 +48,9 @@ export function davServer(typed) {
 
 /**
  * `fetch` for a person's own server (DAV, calendar feeds): https only, so a server's redirect or answer naming a plain
- * http address never gets the password; each request within ANSWER_SECONDS unless the caller gives its own limit, so a
- * server that never answers ends the sync; and every answer's body cut off past `bytes`: reading more fails, in words
+ * http address never gets the password; each request within ANSWER_SECONDS, and sooner when the caller's own signal
+ * (a bot's turn's Stop, appWaits.js) ends it, so a server that never answers ends the sync; and every answer's body cut
+ * off past `bytes`: reading more fails, in words
  * and coded ANSWER_TOO_BIG with the `most` MB it holds, rather than holding it all.
  * @param {typeof fetch} fetch
  * @param {number} bytes
@@ -63,7 +64,8 @@ export function cappedFetch(fetch, bytes = ANSWER_BYTES) {
         params: { host: address.host }
       });
     }
-    const response = await fetch(url, { ...init, signal: init.signal || AbortSignal.timeout(ANSWER_SECONDS * 1000) });
+    const limit = AbortSignal.timeout(ANSWER_SECONDS * 1000);
+    const response = await fetch(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit });
     if (!response.body) return response;
     let read = 0;
     const capped = response.body.pipeThrough(new TransformStream({

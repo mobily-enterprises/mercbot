@@ -82,7 +82,7 @@ test("the owner enters Sedna's API credentials in Connect apps, a wrong secret r
   await expect(people).toContainText("Sam Poe, picked and confirmed. Your bots read only your Sedna teams: Chartering, Operations.");
 });
 
-test("Sedna's Request pace is Gentle until the owner chooses another (D-96)", async ({ page }) => {
+test("Sedna's Request pace is Normal until the owner chooses another (D-96)", async ({ page }) => {
   const knex = connectTestDb();
   cleanup.after(async () => {
     await clearSedna(knex);
@@ -92,10 +92,10 @@ test("Sedna's Request pace is Gentle until the owner chooses another (D-96)", as
   const accountId = await connectedSedna(page, knex);
   const modal = await sednaPage(page);
   const pace = modal.getByRole("region", { name: "Request pace for Sedna" });
-  await expect(pace.getByRole("radio", { name: "Gentle" })).toBeChecked();
-  await pace.getByRole("radio", { name: "Normal" }).click();
   await expect(pace.getByRole("radio", { name: "Normal" })).toBeChecked();
-  expect((await knex("plugin_accounts").where({ id: accountId }).first()).pace).toBe("normal");
+  await pace.getByRole("radio", { name: "Gentle" }).click();
+  await expect(pace.getByRole("radio", { name: "Gentle" })).toBeChecked();
+  expect((await knex("plugin_accounts").where({ id: accountId }).first()).pace).toBe("gentle");
 });
 
 test("Sedna's bin, after one more question in its line, forgets the credentials and who each person is in Sedna (D-110)", async ({ page }) => {

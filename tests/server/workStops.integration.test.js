@@ -6,12 +6,14 @@ import { createTestResourceRuntime } from "@jskit-ai/resource-runtime/test";
 import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { memoryTurns, pacerClock } from "../support/appKey.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { within } from "../support/within.mjs";
 import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
+import { createAppRequests } from "../../packages/integrations/src/server/appRequests.js";
 
 // The person's Stop on their bot's work in a chat (D-172): a reply, a goal round, a routine's run and a watch's run each
 // stop on the server, mid model call, on the server the Stop reaches at once and on another at the run's next heartbeat.
@@ -456,5 +458,54 @@ test("a Stop while a tool call is under way ends the turn at once, without waiti
   assert.deepEqual(asked, ["Plant app"], "the call had started");
   await assertStopped(f);
   assert.deepEqual(await botTexts(f), [], "nothing said, though the call never answered");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+// A connected app's request waiting its turn in the account's Request pace (D-96) ends with the Stop too: the tool's
+// call carries its turn's end, whichever app it reaches, so the request is never sent, not even once its turn comes.
+test("a Stop while a tool waits its turn in a connected app's Request pace ends the turn at once, and the request is never sent", async (context) => {
+  const pacer = pacerClock(context);
+  const sent = [];
+  // Gentle on 100 requests a minute: 5 at once, then a turn every 12 s; the 5 are already used.
+  const appFetch = createAppRequests({ turns: memoryTurns(), systemContext: () => ({}) }).fetchFor(
+    { id: "9", pace: "gentle" },
+    { name: "Acme", limits: { requests: 100, seconds: 60 } },
+    async (url) => (sent.push(url), new Response("{}"))
+  );
+  for (let at = 0; at < 5; at += 1) await appFetch("https://app.example/earlier");
+  const f = await setup(context, {
+    // Saving the skill sends a request to the app, which waits its turn.
+    integrations: {
+      createSkill: async (skill) => {
+        f.seen.start();
+        await appFetch("https://app.example/skill", { method: "POST" });
+        return { ...skill, id: "skill-1" };
+      }
+    },
+    before: async (tools) => {
+      try {
+        await tools.saveSkill.execute({ name: "Plant app", description: "Makes the plant app.", instructions: "Make it." });
+      } catch (error) {
+        f.seen.stoppedBy = error;
+        f.seen.stoppedAfter = performance.now() - f.seen.stopAt;
+        throw error;
+      }
+      return { text: "Saved it.", transcript: [] };
+    }
+  });
+  const replying = patAsks(f);
+  await f.streaming();
+  // The request is waiting its turn: the pacer's wait is under way (the bound only catches one that never begins).
+  const lookedFrom = performance.now();
+  while (!pacer.timeouts() && performance.now() - lookedFrom < 5000) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(pacer.timeouts(), 1, "the request waits its turn");
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await replying;
+  await f.drain();
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), [], "nothing said");
+  assert.equal(pacer.timeouts(), 0, "its wait for a turn ended with the Stop");
+  await pacer.advance(12000);
+  assert.deepEqual(sent, Array(5).fill("https://app.example/earlier"), "the request was never sent, even once its turn came");
   assert.deepEqual(f.warnings(), [], "nothing warned of");
 });

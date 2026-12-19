@@ -3088,6 +3088,23 @@ any size"). Proved by `appRequests.test.js` ("a batch of 40 calls takes 40 turns
 request waits for them"), `googleApps.test.js` and `mailTools.test.js` ("sorting 40 emails asks Gmail and Outlook a
 request for each batch, never one for each email"), each seen failing first.*
 
+*Amended 2026-12-19 (the owner): **the default pace is Normal, and Stop ends a request waiting its turn.** A bot asked
+to add one Google contact took 83 seconds: at Gentle, Google Contacts' turns came one every 20 seconds, and each search
+sent two requests. No service should make a bot wait like this, so a connection that never chose a pace, and every one
+made before (`plugin_accounts.pace` null), is Normal (`DEFAULT_PACE`): four tenths of the limit, Sedna's 20 at once,
+then one every 50 ms. Gentle and Fast stay choices in Connect apps. And a request waiting its turn when the person
+pressed Stop (D-172) still went to the app once its turn came, as the wait was a plain timer no Stop could end: each
+bot's tool call now carries its turn's end to every request its tools send to any app while it runs (`appWaits.js`
+`endingAppRequests`, set around each call in `stepLine.js`), and `fetchFor` ends with it as fetch's own signal does: a
+request waiting its turn stops waiting at once and isn't sent, one whose signal had already aborted takes no turn, and
+one under way is ended. A turn taken and then not used stays taken. An app's script the call runs is the call's too:
+the script pool answers each run's host calls in the run's own context (`scriptPool.js`), never the one its worker
+was started in. A request sent later from what the call left behind (a timer or an emitter made in it) isn't the
+call's, so a stopped turn never ends it. And a person's own server (CalDAV, CardDAV, a calendar feed) still gives up
+at 30 seconds when the turn's signal is given (`davCredentials.js` `cappedFetch`).
+Proved by `appRequests.test.js` and `workStops.integration.test.js` ("a Stop while a tool waits its turn in a connected
+app's Request pace ends the turn at once, and the request is never sent"), each seen failing first.*
+
 ## D-97 — A sign-in to an app is finished only in the browser that started it (2026-11-20)
 
 A security review of Mercbot's sign-ins to apps (Connect apps, D-31) found that the provider's callback finished a

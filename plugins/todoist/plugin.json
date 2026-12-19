@@ -39,7 +39,7 @@
   "limits": {
     "requests": 1000,
     "seconds": 900,
-    "source": "https://developer.todoist.com/api/v1/",
-    "says": "1,000 partial sync requests in 15 minutes per user; no other per-user limit is published."
+    "source": "https://developer.todoist.com/api/v1/request-limits.md",
+    "says": "1,000 partial sync requests in 15 minutes per user; full syncs, which start from scratch, are limited to 100 in the same window."
   }
 }

@@ -58,7 +58,7 @@
   "limits": {
     "requests": 60,
     "seconds": 60,
-    "source": "https://developers.google.com/people/v1/contacts",
-    "says": "Google publishes no number per user for the People API, only that each read counts against its critical-read quota: one request a second is assumed."
+    "source": "https://developers.google.com/people/v1/contacts#quota_usage_per_request",
+    "says": "Google's People API quota guide (this page, linked from Google Workspace's quota overview) names what each request counts against, such as Critical read requests (Contact and Profile Reads), but publishes no number per user: one request a second is assumed."
   }
 }

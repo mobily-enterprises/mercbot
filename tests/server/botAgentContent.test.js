@@ -153,3 +153,12 @@ test("a bot is told that when a site refuses a saved login it asks the person, a
 test("a bot is told that a day's rundown checks recent mail in the inbox", () => {
   assert.ok(instructionsFor().includes("check every connected calendar and recent mail in the inbox (in:inbox), then answer"));
 });
+
+// After adding a Google contact, a bot searched for it twice "to check", about 80 seconds of paced requests (19 Dec): a
+// connected app's tool result already confirms its change, and a search may not show it yet.
+test("a bot is told a change made through a connected app's tool is confirmed by its result, never searched for again to check", () => {
+  assert.ok(instructionsFor().includes(
+    "A change made through a connected app's tool (a contact, an event, a file, a record) is confirmed by its own result; " +
+      "don't search for it again to check, as a search may not show it yet."
+  ));
+});

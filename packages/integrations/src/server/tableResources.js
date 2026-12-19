@@ -16,7 +16,7 @@ export const pluginAccountResource = defineTableResource({
     connectedAt: { type: "dateTime", nullable: true },
     label: { type: "string", maxLength: 200, noTrim: true, nullable: true },
     name: { type: "string", maxLength: 80, noTrim: true, required: true, search: true },
-    // The Request pace chosen in Connect apps (D-96): "gentle", "normal" or "fast"; null is Gentle.
+    // The Request pace chosen in Connect apps (D-96): "gentle", "normal" or "fast"; null is Normal.
     pace: { type: "string", maxLength: 16, noTrim: true, nullable: true },
     pluginId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
     signInState: { type: "string", maxLength: 16, noTrim: true, nullable: true },

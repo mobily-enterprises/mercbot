@@ -1,4 +1,4 @@
-import { appWaiting } from "@local/account/app-waits";
+import { appRequestsEnd, appWaiting } from "@local/account/app-waits";
 import { ConnectionError } from "./oauth.js";
 
 // Every request Mercbot sends to a connected account's app (D-96) goes through that account's own fetch, made here: the
@@ -8,15 +8,19 @@ import { ConnectionError } from "./oauth.js";
 // long as the app asks (held_until, so a wait inside it is said as the app's, and any other as the account's pace).
 //
 // Each app's plugin.json declares its service's published limit, `limits: { requests, seconds }` (with `source` and
-// `says`, where the number comes from). The pace an owner or admin chooses in Connect apps uses a share of it: Gentle (the
-// default for every connection, and for one that never chose) a tenth, Normal four tenths, Fast nine tenths. Half of
-// that share may go at once; the other half is spread evenly over the limit's window, so no window ever holds more than
-// the share. Making a key (an hourly token, a renewal) isn't paced: it happens once an hour at most.
+// `says`, where the number comes from). The pace an owner or admin chooses in Connect apps uses a share of it: Gentle a
+// tenth, Normal (the default, for every connection that never chose one) four tenths, Fast nine tenths. Half of that share
+// may go at once; the other half is spread evenly over the limit's window, so no window ever holds more than the share.
+// Making a key (an hourly token, a renewal) isn't paced: it happens once an hour at most.
+//
+// A request ends with its signal, as fetch's own does: the one it gives (`init.signal`) and the end of the work sending it
+// (appWaits.js endingAppRequests: a bot's tool call, which its turn's Stop ends, D-172). One whose signal has aborted takes
+// no turn and sends nothing; one waiting its turn stops waiting at once, with the signal's reason, and isn't sent.
 
 /** Each Request pace's share of the app's own limit. */
 export const PACES = Object.freeze({ gentle: 0.1, normal: 0.4, fast: 0.9 });
-/** The pace of a connection that never chose one. */
-export const DEFAULT_PACE = "gentle";
+/** The pace of a connection that never chose one: Normal, so no app makes a bot's ordinary step wait (D-96, 19 Dec). */
+export const DEFAULT_PACE = "normal";
 // The share of a pace's allowance that may go at once, without waiting its turn: a search and the messages it found.
 const BURST_SHARE = 0.5;
 // A request waits its turn this long at most; beyond it, the caller hears when the next request goes, and why.
@@ -28,10 +32,34 @@ const BUSY_DEFAULT_S = 5;
 const BUSY_MAX_S = 3600;
 // An app whose plugin.json names no limit: one request a second.
 const UNKNOWN_LIMITS = Object.freeze({ requests: 60, seconds: 60 });
-// Waiting a turn: this module's own timer, which a test moves (tests/support/moduleClock.mjs) rather than waiting it out.
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Waiting a turn: this module's own timer, which a test moves (tests/support/moduleClock.mjs) rather than waiting it out.
+ * It ends when `signal` aborts, rejecting with its reason as fetch does, and its timer is cleared.
+ * @param {number} ms
+ * @param {AbortSignal | undefined} signal
+ */
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const stopped = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stopped);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", stopped, { once: true });
+  });
+}
 
-/** The pace an account uses: the one chosen in Connect apps, or Gentle. */
+/** What ends a request: the signal it gives, the end of the work sending it (endingAppRequests), both, or nothing. */
+function endOf(given) {
+  const signals = [given, appRequestsEnd()].filter(Boolean);
+  return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+}
+
+/** The pace an account uses: the one chosen in Connect apps, or Normal. */
 export const paceOf = (account) => (Object.hasOwn(PACES, String(account?.pace)) ? String(account.pace) : DEFAULT_PACE);
 
 /**
@@ -186,21 +214,29 @@ export function createAppRequests({ turns, systemContext, now = Date.now }) {
     const spaced = spacing(plugin?.limits, paceOf(account));
     // Each wait is told first (appWaiting), so a bot's status line can say the app is holding its step up: a wait
     // inside the app's hold-off (a busy answer, this request's or another's) is the app's, any other the account's pace.
-    const inTurn = async (weight) => {
+    // A request whose signal aborted takes no turn. One aborted while its turn is taken, or while it waits for it, leaves
+    // the turn taken: giving it back would move every turn taken after it, on every server, so the account's next request
+    // waits as if it had gone.
+    const inTurn = async (weight, signal) => {
+      signal?.throwIfAborted();
       const turn = await take(account.id, spaced, weight);
       if (turn.refused) throw new AppBusyError(app, turn.refused, turn.why);
+      signal?.throwIfAborted();
       if (turn.waitMs > 0) {
         appWaiting(app, turn.why, turn.waitMs);
-        await wait(turn.waitMs);
+        await wait(turn.waitMs, signal);
       }
     };
     return async (url, given) => {
       const { turns: calls, ...init } = given || {};
       const weight = Math.max(1, Math.floor(Number(calls) || 1));
       const change = !["GET", "HEAD"].includes(String(init.method || "GET").toUpperCase());
+      // The app's fetch is given the request's end as its own signal, so one under way when it aborts ends too.
+      const signal = endOf(init.signal);
+      const sent = signal ? { ...init, signal } : given ? init : undefined;
       for (let attempt = 0; ; attempt += 1) {
-        await inTurn(weight);
-        const response = await via(url, given ? init : undefined);
+        await inTurn(weight, signal);
+        const response = await via(url, sent);
         const seconds = await busyFor(response, now());
         if (seconds === null) return response;
         await holdOff(account.id, spaced, seconds);

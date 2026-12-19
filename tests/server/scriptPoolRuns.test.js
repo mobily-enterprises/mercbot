@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
+import { appWaiting, endingAppRequests, hearingAppWaits } from "../../packages/account/src/server/appWaits.js";
+import { createAppRequests } from "../../packages/integrations/src/server/appRequests.js";
+import { memoryTurns } from "../support/appKey.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 
 // The pool scripts run in (D-35): a run its wall time ends says so in words, and a run started while another's host call
@@ -67,4 +70,44 @@ test("a run the sandbox itself fails is said as the sandbox failing, and the nex
   const failed = await run(10n).catch((error) => error);
   assert.equal(failed.message, "the sandbox failed: Do not know how to serialize a BigInt");
   assert.deepEqual((await run({ n: 1 })).value, { n: 1 });
+});
+
+/**
+ * A pool whose one worker is warm, started by a run in `startedIn` (work such as another bot's step), and a script whose
+ * one host call is `call`, for the run under test.
+ */
+async function warmPool(context, startedIn) {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const run = (call) => pool.run({ code: "async function main() { return await connected.run() }", input: null, ...LIMITS, wallMs: 10_000, host: { connected: { run: true } }, call });
+  await startedIn(() => run(async () => null));
+  return run;
+}
+
+// A bot's tool call that runs an app's script (appTools.js, scripts.runTool) carries its turn's end to the script's
+// connected-app calls, as to its own (D-172, D-96): a worker answers each run's host calls in the run's own context,
+// whoever started it, so a Stop during the script sends nothing more to the app.
+test("a script run in a bot's tool call has its connected-app requests ended by that call's Stop, on a worker started elsewhere", async (context) => {
+  const run = await warmPool(context, (work) => work());
+  const sent = [];
+  const paced = createAppRequests({ turns: memoryTurns(), systemContext: () => ({}) })
+    .fetchFor({ id: "7", pace: "normal" }, { name: "Acme", limits: { requests: 100, seconds: 1 } }, async (url) => (sent.push(url), new Response("{}")));
+  const stop = new AbortController();
+  const failed = await endingAppRequests(stop.signal, () => run(async () => {
+    stop.abort(new Error("Pat stopped it."));
+    await paced("https://app.example/");
+  })).catch((error) => error);
+  assert.equal(failed.message, "Error: Pat stopped it.", "the script failed with the Stop, as the sandbox says a host call's error");
+  assert.deepEqual(sent, [], "nothing sent to the app");
+});
+
+// The step that runs a script hears its waits for an app, so its status line names the app (stepLine.js), never the step
+// whose run started the worker.
+test("a script's waits for an app are told to the step that runs it, not the one whose run started its worker", async (context) => {
+  const earlier = [];
+  const run = await warmPool(context, (work) => hearingAppWaits((...wait) => earlier.push(wait), work));
+  const heard = [];
+  await hearingAppWaits((...wait) => heard.push(wait), () => run(async () => appWaiting("Acme", "pace", 5000)));
+  assert.deepEqual(heard, [["Acme", "pace", 5000]]);
+  assert.deepEqual(earlier, []);
 });

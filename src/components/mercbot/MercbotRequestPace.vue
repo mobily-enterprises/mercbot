@@ -6,7 +6,7 @@ import { accountTitle } from "./appsCatalogue.js";
 import { pluginsApi } from "./pluginsApi.js";
 
 // Each connected account's Request pace (D-96): how fast Mercbot sends the app requests, as a share of the app's own
-// limit. Gentle is every account's until someone who may change the account chooses another: a home's account, its
+// limit. Normal is every account's until someone who may change the account chooses another: a home's account, its
 // owners and admins; a person's own, that person. A choice is sent once: the choices are pending (v-pending) until the
 // answer.
 const PACES = [
@@ -45,7 +45,7 @@ async function choose(account, pace) {
     <div class="mb-people__box">
       <p class="mb-people__line">
         How fast Mercbot sends {{ plugin.name }} requests: Gentle uses a tenth of what {{ plugin.name }} allows, Normal
-        four tenths, Fast nine tenths. When {{ plugin.name }} asks Mercbot to wait, it waits.
+        (the default) four tenths, Fast nine tenths. When {{ plugin.name }} asks Mercbot to wait, it waits.
       </p>
       <div v-for="account in accounts" :key="account.id" class="mb-people__row">
         <span>{{ accountTitle(account) }}</span>

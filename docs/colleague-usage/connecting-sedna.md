@@ -55,7 +55,7 @@ credentials is no longer in the home, they're removed with their other accounts,
 again.
 
 **Request pace.** Sedna allows 100 requests a second per credential, and the organisation's other programs may use the
-same one. Mercbot uses a tenth of that (**Gentle**) unless an owner or admin chooses **Normal** or **Fast** under
+same one. Mercbot uses four tenths of that (**Normal**) unless an owner or admin chooses **Gentle** or **Fast** under
 **Request pace** on Sedna's page in Connect apps: see [Choose how fast Mercbot uses an app](request-pace.md).
 
 ## Who each person is in Sedna

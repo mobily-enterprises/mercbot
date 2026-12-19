@@ -347,6 +347,12 @@ export function buildAccountTools({
     })
   );
   Object.assign(tools, buildMailTools({ appFor, attempt, removed, failed, account, statusLine, personAsked, untrustedMail }));
+  // One key object per account for the reply, given each call's own token and fetch: a provider keeps what a reply needs
+  // only once on its key (Google's warm-up search, googleApps.js findContacts), and the tools are made again per reply.
+  // Calls at once may send with each other's token and fetch: both are the account's own, and what ends a request and
+  // hears its waits is its own call's (appWaits.js), read when it's sent.
+  const contactKeys = new Map();
+  const replyKey = ({ id, key }) => Object.assign(contactKeys.get(id) ?? contactKeys.set(id, {}).get(id), key);
   async function findContact({ name, account: wanted }) {
     try {
       const app = appFor("find_contact");
@@ -355,7 +361,7 @@ export function buildAccountTools({
         Promise.all(
           accounts.map(async (entry) => ({
             account: entry.account,
-            people: await CONTACTS[entry.pluginId].findContacts(entry.key, name)
+            people: await CONTACTS[entry.pluginId].findContacts(replyKey(entry), name)
           }))
         ),
         "Looking up contacts"

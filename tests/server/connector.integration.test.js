@@ -229,8 +229,8 @@ test("an app's actions are read over two pages and run, answering as JSON, as ev
 });
 
 // D-96: the account's next turn is kept with it for every server, moved on by the pace's spacing for each request. Tasks
-// allows 6000 requests a minute, so Gentle (a tenth of it, half of that spread) spaces them 200 ms apart, from a clock
-// the test stands still.
+// allows 6000 requests a minute, so Normal, the pace of an account that never chose one (four tenths of it, half of that
+// spread), spaces them 50 ms apart, from a clock the test stands still.
 test("each listing page and action waits its turn in the account's Request pace", async (context) => {
   const { knex, fake, accountId, serve, as } = await setup(context);
   const now = Date.now();
@@ -242,7 +242,7 @@ test("each listing page and action waits its turn in the account's Request pace"
   await integrations.connectors.actions(accountId, as);
   await integrations.connectors.use(accountId, "list-tasks", {}, as);
   await integrations.connectors.use(accountId, "add-task", { content: "Buy a card" }, as);
-  assert.equal((await turn()).next_at.toISOString(), new Date(now + 4 * 200).toISOString(), "two listing pages and two actions, 200 ms apart");
+  assert.equal((await turn()).next_at.toISOString(), new Date(now + 4 * 50).toISOString(), "two listing pages and two actions, 50 ms apart");
 });
 
 test("an action switched off in Connect apps isn't offered, and isn't run", async (context) => {

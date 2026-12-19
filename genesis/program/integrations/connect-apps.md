@@ -387,9 +387,9 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 the general connector's actions and listings, a credentials kind's reads and the home's Drive storage use it.
 - Each plugin that reaches a service declares the service's published limit, `limits: { requests, seconds, source,
   says }` in plugin.json (one a second when none is declared). An account's `pace` (`plugin_accounts.pace`, null for
-  every account that never chose one, which is Gentle) takes a share of it: Gentle a tenth, Normal four tenths, Fast nine
-  tenths; half that share may go at once and the rest is spread evenly over the limit's window (a turn every
-  `seconds / (share / 2)`, rounded up to a whole millisecond, as the turn is kept).
+  every account that never chose one, which is Normal, `DEFAULT_PACE`) takes a share of it: Gentle a tenth, Normal four
+  tenths, Fast nine tenths; half that share may go at once and the rest is spread evenly over the limit's window (a turn
+  every `seconds / (share / 2)`, rounded up to a whole millisecond, as the turn is kept).
 - One request carrying several of the app's calls (Gmail's batch, Graph's `$batch`) takes one turn per call it carries:
   the account's `fetch` takes `init.turns` (a whole number, 1 unless given, never sent to the app) and moves the next
   turn on by that many, since the service counts each call (`fetchFor`).
@@ -409,9 +409,17 @@ the general connector's actions and listings, a credentials kind's reads and the
 - Each wait is told before it to whoever the work in progress listens (`@local/account/app-waits`, `appWaiting(app,
   why, ms)`: `busy` for a wait inside the app's hold-off, this request's busy answer or another's, `pace` for any other
   turn still to come), which a bot's step does, so its status line names the app holding it up (turns.md).
+- A request ends with its signal, as fetch's own does: the one it gives (`init.signal`), and the end of the work sending
+  it (`endingAppRequests(signal, work)`, `appRequestsEnd()` in `@local/account/app-waits`), which each bot's tool call
+  carries, its AI SDK `abortSignal`, so its turn's Stop (D-172) reaches every app's request without a tool passing it.
+  One whose signal has aborted takes no turn and sends nothing; one waiting its turn stops waiting at once, rejecting
+  with the signal's reason, and isn't sent; the app's fetch gets the signal, so one under way ends too. A turn taken and
+  then not used stays taken. The work's end ends only what it sends while it runs: a context the work leaves behind (a
+  timer or an emitter made in it) keeps the store, and a request sent from there later isn't the work's. An app's
+  script the work runs is the work's: the script pool answers each run's host calls in the run's own context.
 - `PUT …/plugin-accounts/:accountId/pace` (`integrations.choosePace`) changes it: the person who added the account and
   the home's owners and admins (403 for anyone else, 404 for an account of another home). The app's page shows **Request pace** with
-  a choice per connected account (`MercbotRequestPace.vue`); the list's accounts carry `pace` (`gentle` when unset).
+  a choice per connected account (`MercbotRequestPace.vue`); the list's accounts carry `pace` (`normal` when unset).
 - A general connector's session handshake (initialize, initialized, ending the session) is the protocol's own and goes
   unpaced; making a key (sign-in, renewal, a credentials kind's `mint`) is too.
 

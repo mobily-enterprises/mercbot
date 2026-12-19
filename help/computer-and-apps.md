@@ -295,11 +295,11 @@ With several accounts, a bot reads all of them unless you name one, and groups i
 
 Every app limits how many requests it takes from one account, and Mercbot keeps each connected account to a share of that limit, from all your bots and routines together. An app's page shows **Request pace** with three choices for each connected account:
 
-- **Gentle** (the default, for every account until someone changes it) uses a tenth of what the app allows. Keep it when other programs use the same account, such as your Sedna organisation's other integrations.
-- **Normal** uses four tenths.
+- **Gentle** uses a tenth of what the app allows. Choose it when other programs use the same account, such as your Sedna organisation's other integrations.
+- **Normal** (the default, for every account until someone changes it) uses four tenths.
 - **Fast** uses nine tenths: close to the app's limit, never over it.
 
-The person who added an account and the home's owners and admins choose its pace. Sedna, for example, allows 100 requests a second: Gentle sends at most 10. Sorting or reading many emails at once uses a turn for each, so the next request may wait a little longer.
+The person who added an account and the home's owners and admins choose its pace. Sedna, for example, allows 100 requests a second: Normal sends at most 40, Gentle at most 10. Sorting or reading many emails at once uses a turn for each, so the next request may wait a little longer.
 
 If an app asks Mercbot to wait, Mercbot sends that account nothing until the wait is over, and a bot or card says, for example, **Sedna is busy: try again in 30 seconds. Nothing was done.** It says the same when the account's pace has no turn free in the next 20 seconds because your bots already used it. Try again after the time it names. A routine that meets a busy app reads the same new mail on its next run, so nothing is skipped.
 

@@ -69,7 +69,7 @@ function toAccount(account, { lacksAccess, github, keyKindOf }, names, options, 
     addedBy: names.get(account.userId) || "",
     addedByYou: account.userId === String(accounts.personOf(options) ?? ""),
     canChange: accounts.mayChange(account, options),
-    // Its Request pace (D-96): the one chosen in Connect apps, or Gentle.
+    // Its Request pace (D-96): the one chosen in Connect apps, or Normal.
     pace: paceOf(account),
     // The account's own address, for an app each person reaches at theirs (D-265).
     ...(account.address ? { address: account.address } : {}),

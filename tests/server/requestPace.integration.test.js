@@ -20,7 +20,7 @@ import { createSednaCredentials } from "../../packages/integrations/src/server/s
 // Each connected account's requests in its Request pace (D-96), through the whole chain against the disposable test
 // database and the stand-in Sedna (fakeSedna.mjs), which keeps Sedna's rate limit when `state.window` names one: a busy
 // Sedna answers once, and nothing more reaches it while it asked to wait; matching a home's people costs Sedna the pages
-// of its users, not a request per person; and the pace an account never chose is Gentle, its turns spaced by Gentle's
+// of its users, not a request per person; and the pace an account never chose is Normal, its turns spaced by Normal's
 // share of Sedna's published limit (plugins/sedna/plugin.json). The pace's waits and Sedna's window pass on one clock the
 // test moves (moduleClock on appRequests.js, the stand-in's `now`), never in real time.
 const VAULT = randomBytes(32).toString("base64");
@@ -125,7 +125,9 @@ test("a busy Sedna answers once: the read stops and says when to try again, and 
   const clock = moduleClock(context, "integrations/src/server/appRequests.js", { dates: true });
   const start = Date.now();
   const setUp = await setup(context, { now: () => start + clock.now() });
-  const { sedna, connections, account, pat, as, good } = setUp;
+  const { knex, sedna, connections, account, pat, as, good } = setUp;
+  // Pat chose Gentle in Connect apps, so the read's requests wait their turns.
+  await knex("plugin_accounts").where({ id: account.id }).update({ pace: "gentle" });
   await connections.saveCredentials(account.id, good, as(pat, true));
   // Pat has looked at their recent mail before (D-225); then a morning's mail in Pat's team, and Sedna taking 8 requests
   // a minute from these credentials (the organisation's other programs use the rest).
@@ -170,7 +172,7 @@ test("matching a home's people costs Sedna the pages of its users, not a request
   assert.equal(counts[40].people, 2, "People reads Sedna's 150 users in two pages");
 });
 
-test("an account that never chose a pace is Gentle: its turns are spaced by a tenth of Sedna's own limit", async (context) => {
+test("an account that never chose a pace is Normal: its turns are spaced by four tenths of Sedna's own limit", async (context) => {
   // The pacer's now stands still while the test runs: a turn `ahead` ms off stays that far off however slow the
   // machine, rather than falling due while the request is on its way.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
@@ -187,8 +189,8 @@ test("an account that never chose a pace is Gentle: its turns are spaced by a te
     return new Date((await turns().first()).next_at).getTime() - at;
   }
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).pace, null);
-  // Sedna allows 100 requests a second; Gentle uses 10, half of them spread evenly: a turn every 200 ms.
-  assert.equal(await spacing(500), 200);
+  // Sedna allows 100 requests a second; Normal uses 40, half of them spread evenly: a turn every 50 ms.
+  assert.equal(await spacing(500), 50);
   // Fast uses 90, 45 of them spread: a turn every 22.2 ms, kept as 23 (rounded up to a whole millisecond).
   await knex("plugin_accounts").where({ id: account.id }).update({ pace: "fast" });
   assert.equal(await spacing(500), 23);

@@ -106,24 +106,28 @@ test("a person's server is reached over https only, each request within a time l
   await via("https://dav.example/");
   const own = new AbortController();
   await via("https://dav.example/", { signal: own.signal });
-  assert.equal(sent[1].signal, own.signal, "a caller's own limit is kept");
+  const stopped = new Error("Stopped.");
+  own.abort(stopped);
+  assert.equal(sent[1].signal.reason, stopped, "a caller's own limit is kept");
 });
 
-// A server that accepts the connection and never answers would hold the sync for ever: a request no one gave a limit is
-// given up at 30 seconds, on the clock the test moves.
-test("a request to a person's server that no one gave a time limit is given up at 30 seconds", async (context) => {
+/**
+ * A server that accepts the connection and never answers, asked with `init`: answers whether the request had ended just
+ * before 30 seconds and how it ended at 30, on the clock the test moves. AbortSignal.timeout keeps its own timer, which
+ * the mocked clock doesn't move: it is stood in for by one that aborts as it does (a TimeoutError) on the test's
+ * setTimeout, which the test moves.
+ */
+async function silentServerAt30s(context, init) {
   let asked = () => {};
   const reached = new Promise((resolve) => { asked = resolve; });
-  const silent = cappedFetch((url, init) => new Promise((_resolve, reject) => {
-    if (!init?.signal) {
+  const silent = cappedFetch((url, sent) => new Promise((_resolve, reject) => {
+    if (!sent?.signal) {
       reject(new Error(`${url} was asked with no time limit`));
       return;
     }
-    init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+    sent.signal.addEventListener("abort", () => reject(sent.signal.reason), { once: true });
     asked();
   }));
-  // AbortSignal.timeout keeps its own timer, which the mocked clock doesn't move: it is stood in for by one that aborts as
-  // it does (a TimeoutError) on the test's setTimeout, which the test moves.
   context.mock.timers.enable({ apis: ["setTimeout"] });
   context.mock.method(AbortSignal, "timeout", (ms) => {
     const control = new AbortController();
@@ -131,14 +135,31 @@ test("a request to a person's server that no one gave a time limit is given up a
     return control.signal;
   });
   let ended = null;
-  silent("https://dav.example/").then(() => { ended = "answered"; }, (error) => { ended = error; });
+  silent("https://dav.example/", init).then(() => { ended = "answered"; }, (error) => { ended = error; });
   await reached;
   const turn = () => new Promise((resolve) => setImmediate(resolve));
   context.mock.timers.tick(29999);
   // jskit-test: fixed-wait - one turn of the loop on a clock standing still, to prove the request has not ended yet.
   await turn();
-  assert.equal(ended, null, "still waiting just before 30 seconds");
+  const before = ended;
   context.mock.timers.tick(1);
   await turn();
-  assert.equal(ended?.name, "TimeoutError", "given up at 30 seconds");
+  return { before, at30: ended };
+}
+
+// A server that accepts the connection and never answers would hold the sync for ever: a request no one gave a limit is
+// given up at 30 seconds, on the clock the test moves.
+test("a request to a person's server that no one gave a time limit is given up at 30 seconds", async (context) => {
+  const { before, at30 } = await silentServerAt30s(context);
+  assert.equal(before, null, "still waiting just before 30 seconds");
+  assert.equal(at30?.name, "TimeoutError", "given up at 30 seconds");
+});
+
+// A bot's tool call gives every request to an app its turn's signal (appWaits.js endingAppRequests), which ends only at a
+// Stop or the turn's own deadline: the server's 30 seconds still hold.
+test("a request given a signal of its own, as a bot's turn gives every one, is still given up at 30 seconds", async (context) => {
+  const turn = new AbortController();
+  const { before, at30 } = await silentServerAt30s(context, { signal: turn.signal });
+  assert.equal(before, null, "still waiting just before 30 seconds");
+  assert.equal(at30?.name, "TimeoutError", "given up at 30 seconds");
 });

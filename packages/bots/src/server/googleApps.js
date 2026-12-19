@@ -812,12 +812,24 @@ export async function deleteContact(key, { contactId }) {
   return { id: contactId, removed: true };
 }
 
+// Google asks for one empty search before searching, to warm its cache: once, not before each search. The warm-up is
+// kept per key, which find_contact holds for an account for its whole reply (accountTools.js), so a reply's later searches
+// skip it and the next reply warms again. A busy refusal leaves it to the next search; any other failure counts as done,
+// as the search works without it.
+const warmedUp = new WeakMap();
+
 /** People in the person's Google Contacts whose name or address matches. */
 export async function findContacts(key, name) {
   const url = (query) =>
     "https://people.googleapis.com/v1/people:searchContacts?" +
     new URLSearchParams({ query, readMask: "names,emailAddresses,phoneNumbers", pageSize: "10" });
-  await call(key, url("")).catch(unlessBusy(null)); // Google asks for one empty search first, to warm its cache.
+  if (!warmedUp.has(key)) {
+    warmedUp.set(key, call(key, url("")).catch(unlessBusy(null)).catch((error) => {
+      warmedUp.delete(key);
+      throw error;
+    }));
+  }
+  await warmedUp.get(key);
   const { results = [] } = await call(key, url(name));
   return results.map(({ person }) => ({
     name: person.names?.[0]?.displayName || "",

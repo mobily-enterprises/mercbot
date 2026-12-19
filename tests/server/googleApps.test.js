@@ -414,6 +414,33 @@ test("Gmail, Google Calendar, Contacts and Drive, Outlook and OneDrive send ever
   }
 });
 
+// Google asks for one empty search to warm its cache before searching, not one before each search: an account's key,
+// made once for a reply, warms it once.
+test("Google Contacts' warm-up search is sent once per key, and a new key sends its own", async (context) => {
+  const calls = fakeApis(context, { "people:searchContacts": [200, { results: [] }] });
+  const queries = () => calls.map((call) => new URL(call.url).searchParams.get("query"));
+  const key = appKey("key-c", { app: "Google Contacts" });
+  await google.findContacts(key, "Daniel Lee");
+  await google.findContacts(key, "Daniel");
+  assert.deepEqual(queries(), ["", "Daniel Lee", "Daniel"]);
+  await google.findContacts(appKey("key-c", { app: "Google Contacts" }), "Daniel");
+  assert.deepEqual(queries(), ["", "Daniel Lee", "Daniel", "", "Daniel"]);
+});
+
+// A warm-up Google turns away as busy isn't kept as done: once Google's wait is over, the key's next search warms again
+// and searches, rather than giving the old busy answer.
+test("a Google Contacts warm-up refused as busy is sent again by the key's next search", async (context) => {
+  const routes = { "people:searchContacts": [429, { error: { message: "Too many requests" } }, { "retry-after": "120" }] };
+  const calls = fakeApis(context, routes);
+  const clock = pacerClock(context);
+  const key = appKey("key-c", { app: "Google Contacts", clock });
+  await assert.rejects(google.findContacts(key, "Ana"), { code: "integrations_app_busy" });
+  routes["people:searchContacts"] = [200, { results: [] }];
+  await clock.advance(120_000);
+  assert.deepEqual(await google.findContacts(key, "Ana"), []);
+  assert.deepEqual(calls.map((call) => new URL(call.url).searchParams.get("query")), ["", "", "Ana"]);
+});
+
 test("a busy Google or Microsoft answer stops at once and says when to try again; a short one is waited out once", async (context) => {
   const calls = fakeApis(context, {
     "/gmail/v1/users/me/messages?": [429, { error: { message: "Too many requests" } }, { "retry-after": "120" }],

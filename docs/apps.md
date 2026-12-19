@@ -154,8 +154,8 @@ another program uses with Sedna's API as a username and password (Basic auth) ar
 the client ID, the password the client secret. Mercbot asks Sedna for a key with them first, and uses them as Basic
 auth when Sedna gives none; the account works the same either way.
 
-Every request to Sedna waits its turn in the account's Request pace (D-96): Gentle, every account's until an owner or
-admin chooses Normal or Fast, sends at most 10 a second of the 100 Sedna allows per key or address, which the
+Every request to Sedna waits its turn in the account's Request pace (D-96): Normal, every account's until an owner or
+admin chooses Gentle or Fast, sends at most 40 a second of the 100 Sedna allows per key or address, which the
 organisation's other programs may share. A busy answer (429) holds every server's requests off for as long as Sedna
 asks, and the bot says Sedna is busy and when to try again; a turn the pace gives more than 20 s later is said as the
 pace ("Keeping to your Request pace for Sedna: next request in …"), never as Sedna being busy.
