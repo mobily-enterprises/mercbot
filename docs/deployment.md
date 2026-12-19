@@ -22,7 +22,9 @@ Releases are numbered `MAJOR.MINOR.PATCH` (D-289), starting at 0.2.0. A person's
 (the newest unless `--version` names one), from GitHub's source archive of its tag. To cut one:
 
 1. On main, with `npm run verify` passed on that tree: set the version in `package.json` and `package-lock.json`
-   (`npm version X.Y.Z --no-git-tag-version`), add what's new to `help/release-notes.md`, and commit.
+   (`npm version X.Y.Z --no-git-tag-version`), add what's new to `help/release-notes.md` and its short dated line to the
+   bots' `packages/bots/skills/whats-new.md` (`tests/server/skills.test.js` holds them to the same newest day), and
+   commit.
 2. Tag that commit `vX.Y.Z` (`git tag -a vX.Y.Z -m "Mercbot X.Y.Z"`) and push the tag.
 3. Make the GitHub release from the tag (`gh release create vX.Y.Z --verify-tag --title "Mercbot X.Y.Z" --notes-file
    <notes>`); it becomes `releases/latest`, which the installer takes. Nothing is uploaded: the installer refuses an

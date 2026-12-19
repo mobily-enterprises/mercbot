@@ -58,10 +58,13 @@ With **Auto-review** on (it's on unless you turn it off), these are the rules Me
 | Saving or updating a draft in your mailbox, making or renaming a label | Only if one of your rules says so |
 | Making, editing, moving or copying files and folders in your Drive or OneDrive | Only if one of your rules says so |
 | Setting up or changing a routine | Only if one of your rules says so |
+| Running a command on the bot's computer | Only if one of your rules says so |
 | Adding, moving or renaming an event on your calendar with no guests | Only if one of your rules says so |
 | Sending or forwarding an email | Yes, unless you asked for exactly that |
 | Deleting a saved draft or a mail label | Yes, unless you asked for exactly that |
 | Inviting people to an event, removing an event, answering an invitation | Yes, unless you asked for exactly that |
+| Any change on a calendar someone else in your home connected, or sending or forwarding an email from a mailbox they connected | Always, even when you asked for it or Auto-review is off |
+| Changing more than 5 records of a table your home shares at once, or emptying a list of things someone else added | Yes, always, even when you asked for it; the card says how many someone else added, and who |
 | Sharing a file, or commenting on one in Google Drive | Yes, unless you asked for exactly that |
 | Any change on GitHub | Yes, unless you asked for exactly that |
 | In Sedna: a tag or job reference on or off a message, a draft saved, changed or given a file | Only if one of your rules says so |
@@ -77,7 +80,9 @@ Bots added from a template set up their routines paused, so nothing runs on a sc
 
 If your own message asked for exactly that action, with its details, that counts as your OK. "Invite `ana@example.com`", "send it to Sam" or "take the lunch off my calendar" are clear enough, so the bot just does it. Only one of your own **Always ask** rules can make it ask in that case.
 
-If the action is the bot's own idea, or your request was vaguer ("sort out the meeting"), it asks.
+If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation counts as yours only when your message names each address it goes to. Anything on a calendar someone else in your home connected, and sending or forwarding an email from a mailbox they connected, always asks: even when you asked for it, with Auto-review off, or with a rule that allows it. A calendar's card names it and who connected it. Changing your own accounts asks only as the table says.
+
+A bot uses its command line by itself, without asking, unless one of your **Always ask** rules matches what the command is for, such as "deleting any file": then it asks on a card first, and **Go ahead** runs the command.
 
 A request from another bot never counts as yours. When one bot asks another to do something for you, every action in it that needs approval shows you a card, however clearly the first bot worded it, and only you can tell a bot to send a draft. See [Hand work from one bot to another](/help/messaging#hand-work-from-one-bot-to-another).
 

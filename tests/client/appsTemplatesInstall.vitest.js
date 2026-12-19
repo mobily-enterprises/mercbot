@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buttonNamed, rendered, wordsIn } from "./ssrRendered.js";
+import { buttonNamed, elements, rendered, wordsIn } from "./ssrRendered.js";
 
 // Get BotApps (D-35, D-130, D-148, D-293): installing a template, what its notice says once its app opens (live when it
 // was published at once, its draft when it wasn't), another copy of one the home has (sharing the first one's things or
@@ -173,6 +173,14 @@ describe("another copy of a template the home has", () => {
       setup.installCopy();
     });
     expect(server.installs).toEqual([["courses", false, { again: true, fresh: true }]]);
+  });
+});
+
+describe("the kind-of-use filter chips", () => {
+  // The theme draws a pressed chip's check (aria-pressed); Vuetify's own filter check beside it would be a second tick.
+  it("show the chosen one with the theme's one check, not Vuetify's filter check too", async () => {
+    const { html } = await tab();
+    expect([elements(html, /aria-pressed="true"/u).length, html.includes("v-chip__filter")]).toEqual([1, false]);
   });
 });
 

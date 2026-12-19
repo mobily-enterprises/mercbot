@@ -51,7 +51,7 @@ const BotsFeature = defineFeature({
   systemScope: "run the bots' queued work and resume their replies in every home; seat a home's people in its chats as they join and leave, pausing what someone who left made; tell people of events from the apps they connected",
   provides: {
     bots: "mercbot.bots",
-    // Provided so the shutdown hook can drain the loops.
+    // The bots' background loops, which drain as the server stops, before its computers are put away (D-19).
     botLoops: "mercbot.bot-loops",
     // Connected apps for apps' scripts (D-136): the bots' own tools for one person, which apps read late.
     appConnected: "mercbot.app-connected"
@@ -144,8 +144,10 @@ const BotsFeature = defineFeature({
       warmUps.stop();
       await appStreams?.drain(5000);
     });
-    // Shutting down (D-19): close live streams so pages reconnect elsewhere; the shutdown hook then
-    // drains the loops, after the bots' computers were put away (serveComputers).
+    // Shutting down (D-19): the bots hand their turns over and drain before their computers are put away
+    // (serveComputers), so no turn is cut off by its computer going away; then live streams close so pages reconnect
+    // elsewhere.
+    computer.beforePutAway(() => botLoops.drain(20000));
     const streams = new Set();
     fastify.addHook("preClose", async () => {
       for (const stream of streams) stream.end();
@@ -177,9 +179,6 @@ const BotsFeature = defineFeature({
       ...createBuilderTakeover(bots.chat)
     });
     return { bots, botLoops, appConnected };
-  },
-  async shutdown(_dependencies, { outputs }) {
-    await outputs.botLoops.drain(20000);
   }
 });
 

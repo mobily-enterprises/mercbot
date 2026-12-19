@@ -4,6 +4,7 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { toolsDir } from "@local/files/gvisor";
+import { desktopZone } from "./desktopSandbox.js";
 import { programEnv } from "./programEnv.js";
 import { quote } from "./shellQuote.js";
 
@@ -346,8 +347,12 @@ const ended = (child) => new Promise((resolve) => {
   child.once("error", done);
 });
 
-/** `launchers`: [{id, label, icon, argv}] for the dock and the desktop's right-click menu. */
-export async function startDesktop({ dir, display, env, launchers }) {
+/**
+ * `launchers`: [{id, label, icon, argv}] for the dock and the desktop's right-click menu. `timeZone`: its home's, which
+ * the top bar's clock shows (D-310): the bars run outside the sandbox, so they're given it themselves, UTC for a home with
+ * none or with a name that isn't a time zone.
+ */
+export async function startDesktop({ dir, display, env, launchers, timeZone = "" }) {
   await rm(dir, { recursive: true, force: true });
   const theme = path.join(dir, "share", "themes", "Mercbot", "openbox-3");
   await mkdir(theme, { recursive: true });
@@ -368,7 +373,12 @@ export async function startDesktop({ dir, display, env, launchers }) {
   await writeFile(path.join(dir, "dock.tint2rc"), dock(placed));
 
   // The server's `env` names the programs; they get what they need and none of its secrets (programEnv.js).
-  const desktopEnv = programEnv(env, { DISPLAY: `:${display}`, XDG_DATA_HOME: path.join(dir, "share"), XDG_CONFIG_HOME: path.join(dir, "config") });
+  const desktopEnv = programEnv(env, {
+    DISPLAY: `:${display}`,
+    XDG_DATA_HOME: path.join(dir, "share"),
+    XDG_CONFIG_HOME: path.join(dir, "config"),
+    TZ: desktopZone(timeZone)
+  });
   const start = (command, args) => {
     const child = spawn(command, args, { env: desktopEnv, stdio: "ignore" });
     child.once("error", () => {});

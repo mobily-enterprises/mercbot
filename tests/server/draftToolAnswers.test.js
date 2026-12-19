@@ -48,6 +48,46 @@ test("a new draft from a connected mailbox whose to holds no email address is re
   assert.deepEqual(after, []);
 });
 
+/**
+ * A home's Gmail Tony (person 8) connected and Pat's own, the turn Pat's (person 7); no request reaches Gmail in these
+ * tests.
+ */
+function tonysMailbox(context) {
+  routeFetch(context, {}, { otherwise: (url) => { throw new Error(`No request reaches an app in these tests: ${url}`); } });
+  const rows = [
+    { id: "2", pluginId: "gmail", name: "", label: "office@example.org", status: "connected", userId: "8" },
+    { id: "3", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" }
+  ];
+  return {
+    integrations: {
+      reachableAccounts: async () => rows,
+      namesOf: async (userIds) => new Map(userIds.filter((id) => id === "8").map((id) => [id, "Tony"])),
+      connections: { accessToken: async () => accessOf("key-2") }
+    },
+    call: { context: { actor: { id: "7" } } },
+    skip: []
+  };
+}
+
+// The person, 18 Dec: a draft from the home's Gmail said only its address, so it read as the person's own.
+test("a new draft from a mailbox someone else connected says whose it is on its card", async (context) => {
+  const { tools, after } = draftTools({ app: tonysMailbox(context) });
+  await tools.showDraft.execute({ to: "kim@example.com", from: "office@example.org", subject: "Friday", text: "Hi Kim,\n\nFriday?\n\nPat" });
+  assert.deepEqual(after.map(({ body }) => body.mailbox), [{ app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Tony" }]);
+});
+
+test("a new draft from the person's own mailbox says it's theirs on its card", async (context) => {
+  const { tools, after } = draftTools({ app: tonysMailbox(context) });
+  await tools.showDraft.execute({ to: "kim@example.com", from: "pat@example.org", subject: "Friday", text: "Hi Kim,\n\nFriday?\n\nPat" });
+  assert.deepEqual(after.map(({ body }) => body.mailbox), [{ app: "Gmail", address: "pat@example.org", mine: true }]);
+});
+
+test("a new draft whose via names a connected mailbox's address is sent from that mailbox", async (context) => {
+  const { tools, after } = draftTools({ app: tonysMailbox(context) });
+  await tools.showDraft.execute({ to: "kim@example.com", via: "office@example.org", subject: "Friday", text: "Hi Kim,\n\nFriday?\n\nPat" });
+  assert.deepEqual(after.map(({ body }) => [body.from, body.via]), [["office@example.org", undefined]]);
+});
+
 test("send_draft with no draft card waiting says there's none to send, and settles nothing", async () => {
   const { tools, settles, asked } = draftTools();
   assert.deepEqual(await tools.sendDraft.execute({}), { error: "There's no draft waiting to be sent." });

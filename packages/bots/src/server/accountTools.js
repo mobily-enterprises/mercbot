@@ -97,7 +97,8 @@ const personAsked = z
   .optional()
   .describe(
     'True only when the person\'s own message asked for exactly this, with its details (e.g. "invite ana@example.com", "take the ' +
-      "lunch off my calendar\"); false when it's your idea"
+      "lunch off my calendar\"); false when it's your idea. A vague request never counts (\"sort out\", \"deal with\", \"handle\", " +
+      "\"get … sorted\"): the person must name the action (add, invite, remove, cancel) and what it's on"
   );
 
 const SEARCH_EMAIL_INPUT = z.object({

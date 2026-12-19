@@ -312,9 +312,12 @@ test("Versions lists the page's saves and Restore brings an earlier one back", a
   await view(page).getByRole("button", { name: "More" }).click();
   await page.getByRole("menu", { name: "More" }).getByRole("menuitem", { name: "Versions", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Versions of Probe page" });
-  await expect(versions.getByText(`Changed by ${bot.name} (showing)`, { exact: true })).toBeVisible();
+  // Each save is numbered, newest first, and Restore asks first (the review of 19 Dec).
+  await expect(versions.getByText(`Version 2 · Changed by ${bot.name} (showing)`, { exact: true })).toBeVisible();
   await versions.getByRole("button", { name: "Restore" }).click();
-  await expect(versions.getByText("Restored by you (showing)", { exact: true })).toBeVisible();
+  const asking = page.getByRole("dialog", { name: "Restore version 1?" });
+  await asking.getByRole("button", { name: "Restore" }).click();
+  await expect(versions.getByText("Version 3 · Restored by you (showing)", { exact: true })).toBeVisible();
   await expect(sealed(page).getByText("The first version.", { exact: true })).toBeVisible();
   await expect(page.getByText("Version restored", { exact: true })).toBeVisible();
 });

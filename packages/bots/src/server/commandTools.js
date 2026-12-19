@@ -1,6 +1,6 @@
 import { createTool, textPart } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { commandDataHandler } from "./bulkData.js";
+import { botGateCtx, commandDataHandler, createBulkData } from "./bulkData.js";
 import { listInWords } from "@local/account/list-in-words";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
 import { inputOnce } from "./toolInputs.js";
@@ -31,6 +31,77 @@ export function commandsLine(commands) {
   return `Ran ${commands.length} commands: ${named}`;
 }
 
+/** A command as its line in the chat keeps it: its reason, its script and the end of its output (D-48). */
+const commandEntry = (run, script, why) => ({
+  why,
+  script: script.slice(0, 4000),
+  output: String(run.output || "").slice(-3000),
+  exitCode: run.exitCode ?? null,
+  run: run.run,
+  running: run.status === "running"
+});
+
+/** The start of a command's script, as its card and the person's rules read it. */
+const scriptStart = (script) => (String(script).length > 300 ? `${String(script).slice(0, 300)}…` : String(script));
+
+/**
+ * run_command as an action (D-311): a command one of the person's own rules stopped for their OK, run once they say yes
+ * on its card, as its seat's, with what the turn would have run it with. Commands are the bot's own tool, so auto-review
+ * never asks about one (reversible), and work another bot asked for keeps the chat's and the home's files read-only on
+ * the card too (D-46). Its line in the chat says what ran and how it ended, which the bot reads to report back.
+ */
+export const COMMAND_ACTIONS = Object.freeze({
+  run_command: {
+    reversible: () => true,
+    describe: ({ why, script }) => `run a command on its computer: ${why}. The script: ${scriptStart(script)}`,
+    question: ({ why, script }) => `Shall I run this command (${why})? "${scriptStart(script)}"`,
+    async run(context, args) {
+      const { files, place, botId, chatBotId, userId, call } = context;
+      const { why, script, seconds, github, tables, onlyReads } = args;
+      const notRun = (reason) => {
+        const text = `Didn't run the command: ${why}`;
+        return { kind: "event", role: "system", body: { text, detail: `${text}. ${reason} Nothing ran.` } };
+      };
+      if (!files.shell.available()) return notRun("This server has no command line right now.");
+      if (!chatBotId) return notRun("The bot isn't in this chat any more.");
+      let secret = null;
+      if (github) {
+        const bot = { botId: String(botId), chatBotId: String(chatBotId), botName: (await context.bots.get(String(botId), call))?.name || "" };
+        const key = await githubCommandKey({ integrations: context.integrations, githubRepos: context.githubRepos, bot, call }, github);
+        if (key.error) return notRun(key.error);
+        if (key.card) return notRun(`It may no longer use ${github}: ask it to run the command again, and let it use ${github} on its card.`);
+        secret = key.secret;
+      }
+      // mercbot-data (D-183) with the bot's tables, through the gate as the bot, in the reach of everyone in the chat.
+      const gate = tables ? botGateCtx({ directory: context.directory, call, botId, chatReaders: context.chatReaders }) : null;
+      const data = gate ? { handle: commandDataHandler(createBulkData({ apps: context.apps, ctx: gate.ctx, call })) } : null;
+      const run = await files.shell.start({
+        place,
+        workspaceId: place.homeId,
+        botId,
+        chatBotId,
+        userId,
+        why,
+        script,
+        readOnly: onlyReads ? ["chat", "shared"] : [],
+        ...(seconds ? { maxSeconds: seconds } : {}),
+        ...(secret ? { secret } : {}),
+        ...(data ? { data } : {})
+      });
+      if (run.status === "unavailable" || run.status === "busy") return notRun(run.error);
+      const command = commandEntry(run, script, why);
+      const ended = command.running
+        ? `It carries on in the background as run ${run.run}; you're woken when it ends.`
+        : `It ended with exit code ${command.exitCode}. Its output${run.truncated ? `, cut (all of it is in /runs/${run.run}.log)` : ""}: ${command.output}`;
+      return {
+        kind: "event",
+        role: "system",
+        body: { text: commandsLine([command]), icon: "command", commands: [command], detail: `Ran the command the person said yes to: ${why}. ${ended}` }
+      };
+    }
+  }
+});
+
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
 const CHECK_COMMAND_INPUT = z.object({ run: z.string().min(1).max(30) });
 const READ_COMMAND_OUTPUT_INPUT = z.object({ run: z.string().min(1).max(30), from_line: z.number().int().min(1).optional() });
@@ -56,6 +127,8 @@ const READ_COMMAND_OUTPUT_INPUT = z.object({ run: z.string().min(1).max(30), fro
  * @param {import("./types.js").GithubRepoRepository} shared.githubRepos the repositories they let bots use
  * @param {string} shared.botName
  * @param {object[]} shared.after the cards under the reply, where a bot asks to use a repository
+ * @param {(actionId: string, input: object) => Promise<object | null>} shared.waitsForOk whether the person's OK is needed
+ *   first (botTools.js): run_command's card and what the bot is told, or null to run it (D-311)
  * @param {ReturnType<typeof import("./bulkData.js").createBulkData> | null} [shared.bulkData] the bot's bulk actions, which its
  *   commands reach with `mercbot-data` (D-183). The tool's words offer it wherever the bot has them (D-274: work another
  *   bot asked for sends the same start); a command another bot asked for, whose files are only read, is refused it
@@ -76,6 +149,7 @@ export function buildCommandTools({
   githubRepos,
   botName,
   after,
+  waitsForOk,
   bulkData = null
 }) {
   const tools = {};
@@ -86,14 +160,7 @@ export function buildCommandTools({
   const githubReady = !viaBot && githubOffered;
   const failed = (error) => ({ error: error.message });
   const recordCommand = (run, script, why) => {
-    const command = {
-      why,
-      script: script.slice(0, 4000),
-      output: String(run.output || "").slice(-3000),
-      exitCode: run.exitCode ?? null,
-      run: run.run,
-      running: run.status === "running"
-    };
+    const command = commandEntry(run, script, why);
     const last = before.at(-1);
     const commands =
       last?.kind === "event" && last.body.icon === "command" && last.body.commands ? [...last.body.commands, command] : [command];
@@ -124,6 +191,14 @@ export function buildCommandTools({
       if (key.error) return { error: key.error };
       if (key.card) return askForRepository(key.card);
       secret = key.secret;
+    }
+    // One of the person's own rules may stop it for their OK (D-311): nothing runs, and its card runs it once they say
+    // yes, getting its own key then. The rules are read by what it's for and how its script starts.
+    const asked = { why, script, ...(seconds ? { seconds } : {}), ...(github ? { github } : {}), ...(tables ? { tables } : {}) };
+    const waiting = await waitsForOk("run_command", viaBot ? { ...asked, onlyReads: true } : asked).catch(failed);
+    if (waiting) {
+      await Promise.resolve(secret?.ended()).catch((error) => console.warn(`Withdrawing a command's GitHub key failed: ${error?.message}`));
+      return waiting;
     }
     try {
       // Asked by another bot, not the person (D-46): the chat's files and the home's can only be read, so nothing a

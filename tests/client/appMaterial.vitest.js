@@ -134,6 +134,14 @@ describe("a list's items", () => {
     expect(text(html)).toBe("Dairy Milk 2 Bakery Bread 1 Dairy Cheese 1");
   });
 
+  // To-dos' "2 subtasks" overline (bug 55): a row whose overline says nothing is a line shorter, not a three-line row
+  // with an empty first line.
+  it("count an overline only on the rows it says something on", async () => {
+    const rows = [{ id: "1", name: "Milk", aisle: "Dairy", qty: "2" }, { id: "2", name: "Bread", aisle: "", qty: "1" }];
+    const html = await render(AppList, { node: { type: "list", rows: "=data.all", overline: "=row.aisle", title: "=row.name", supporting: "=row.qty" }, path: "content/0" }, { runtime: screenRuntime(rows) });
+    expect([...html.matchAll(/v-list-item--(\w+)-line/gu)].map((found) => found[1])).toEqual(["three", "two"]);
+  });
+
   it("put a checkbox's tick apart from the item's open: a tick runs the checkbox's steps, a tap on the item opens it", async () => {
     const both = { ...checklist, onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] };
     expect(itemTap(both)).toBe("open");

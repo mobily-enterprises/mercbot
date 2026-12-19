@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
 
 // Settings → General's account email and microphone (MercbotSettingsGeneral.vue): Copy email puts the person's email on
 // the clipboard and says so, a copy the browser refused is passed on as a failure; the Microphone list is the system
 // default, then each microphone the browser lists, but its own "default" entry, one without a name called by its place.
-// The account route is a stand-in; the browser's clipboard and devices (navigator) are stand-ins under browser.js.
+// The account route is a stand-in; the browser's clipboard and devices (navigator) are stand-ins under browser.js. An
+// account still on JSKIT's default time zone, UTC, takes the browser's once on each device (browserTimeZone.js, D-140):
+// the account's preferences route is a stand-in that keeps what it's sent.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
@@ -14,11 +16,20 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { useHomes: () => ({ current: ref(null), manages: ref(false), load: async () => {} }) };
 });
 vi.mock("../../src/components/mercbot/MercbotSettingsNotifications.vue", () => ({ default: { render: () => null } }));
+const account = vi.hoisted(() => ({ timeZone: "UTC", sent: [] }));
 vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => ({
   ...(await importOriginal()),
-  accountApi: { settings: async () => ({ data: { attributes: { profile: { email: "ana@example.com" } } } }) }
+  accountApi: {
+    settings: async () => ({ data: { attributes: { profile: { email: "ana@example.com" }, preferences: { timeZone: account.timeZone } } } }),
+    async setTimeZone(timeZone) {
+      account.sent.push(timeZone);
+      account.timeZone = timeZone;
+    }
+  }
 }));
 const { default: MercbotSettingsGeneral } = await import("../../src/components/mercbot/MercbotSettingsGeneral.vue");
+const { takeBrowserTimeZone } = await import("../../src/components/mercbot/browserTimeZone.js");
+const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
 
 const browser = { written: [], copy: async (text) => { browser.written.push(text); }, devices: [] };
 beforeEach(() => {
@@ -78,5 +89,21 @@ describe("Settings → General's Microphone list", () => {
     const { page } = await general();
     expect(page.setup.microphones).toEqual([{ value: "", label: "System default" }]);
     page.unmount();
+  });
+});
+
+describe("an account still on the default time zone", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    shellPreferences.accountZoneChecked = false;
+    Object.assign(account, { timeZone: "UTC", sent: [] });
+  });
+
+  it("takes a Perth browser's zone, once on this device", async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Australia/Perth" });
+    await takeBrowserTimeZone();
+    account.timeZone = "UTC";
+    await takeBrowserTimeZone();
+    expect(account.sent).toEqual(["Australia/Perth"]);
   });
 });

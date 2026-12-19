@@ -310,6 +310,33 @@ export function setTicks(document, items) {
   return changed;
 }
 
+/** A checklist item's words, as the person reads them, for finding it again in a page saved anew. */
+const itemWords = (item) => textOf(item).replace(/\s+/gu, " ").trim();
+
+/**
+ * A page saved again whole keeps its ticks (D-74): when the new page ticks none of its checklist items itself, each
+ * item ticked in the page it replaces (`before`) is ticked again, found by its words wherever it moved, as tabs added
+ * around a checklist move its items. Items with the same words (Plan B's Passport and Plan C's) are matched in order,
+ * so only the one ticked is ticked again. Answers how many.
+ */
+export function carryTicks(document, before) {
+  const items = checklistItems(document);
+  if (items.some((item) => attrOf(item, "data-done") !== null)) return 0;
+  // Each item's words, with its place among the page's items with those words.
+  const keyed = (list) => {
+    const seen = new Map();
+    return list.map((item) => {
+      const words = itemWords(item);
+      seen.set(words, (seen.get(words) || 0) + 1);
+      return { item, key: `${seen.get(words)}\n${words}` };
+    });
+  };
+  const done = new Set(keyed(checklistItems(before)).filter(({ item }) => attrOf(item, "data-done") !== null).map(({ key }) => key));
+  const ticked = keyed(items).filter(({ key }) => done.has(key)).map(({ item }) => item);
+  for (const item of ticked) setAttr(item, "data-done", "");
+  return ticked.length;
+}
+
 // Addresses that run a script: browsers ignore spaces and control characters inside the scheme.
 const SCRIPT_ADDRESS = /^(javascript|vbscript|data:text\/html)/iu;
 const ADDRESS_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "xlink:href", "data", "poster"]);

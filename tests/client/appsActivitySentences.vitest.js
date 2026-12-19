@@ -60,6 +60,27 @@ describe("the audit trail's sentence", () => {
   });
 });
 
+// A script's change is its person's, through its app, as the server names them on its via (auditReads.js namedVias).
+describe("who the audit trail says made a script's change", () => {
+  const SCRIPT = { type: "script", id: "s1", name: "addItem" };
+  const added = async (via) => (await lines({ action: "create", tableId: "t1", recordId: "4", changes: {}, actor: SCRIPT, via }))[0];
+
+  it("is the person it ran for, through its app", async () => {
+    expect(await added({ kind: "script", appId: "a1", person: "7", personName: "Pat", appName: "Shopping" })).toBe("Pat added #4 (through Shopping)");
+  });
+
+  it("is its app's job when it ran for no one", async () => {
+    expect(await added({ kind: "script", appId: "a1", appName: "Shopping" })).toBe("Shopping's job added #4");
+  });
+
+  it("says an app, mid-sentence or first, when its app is gone", async () => {
+    expect([
+      await added({ kind: "script", appId: "a1", person: "7", personName: "Pat", appName: null }),
+      await added({ kind: "script", appId: "a1", appName: null })
+    ]).toEqual(["Pat added #4 (through an app)", "An app's job added #4"]);
+  });
+});
+
 describe("where the audit trail says a change was made", () => {
   it.each([
     ["an import of a file", { kind: "import", file: "list.csv" }, "Import of list.csv"],

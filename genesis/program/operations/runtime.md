@@ -80,17 +80,20 @@ for the downloaded programs, D-89; `files/shell.md`).
 
 `bin/server.js` runs `server.js`'s `serve`, and `bin/develop.js` runs `develop`;
 a copy built on Mercbot puts its own two in their place to give its options.
-`serve` drains on SIGTERM or SIGINT (D-19). It closes the app: live streams and
-screens close so pages reconnect elsewhere, and computers save their browsers
-while requests in progress finish (`serveComputers`, before Fastify waits for the
-server's connections, since the browsers' own come in through it, D-68). Then every
-feature's shutdown runs: the bots hand over at once every routine and watch run, app
-task, connect follow-up, person's reply, bot request step and discussion round still
-running (each stops at its next step, a model call there and then, keeps its steps and
-ends its lease or marks its run stale, `runLease.js` `handOverRuns`), and tell every
-server through a notice (`routines`, `apps-jobs`, `connect-follow-ups`, `replies`,
-`bots-requests`, `discussions`), whose runners claim them straight away;
-one that doesn't stop within 5 seconds keeps its lease, which lapses by itself. The rest
-of the background work gets up to 20 seconds. It exits after at most 25 seconds. `docs/deployment.md` lists what a
-deployment of disposable servers needs.
+`serve` drains on SIGTERM or SIGINT (D-19). It closes the app: live screens close
+so pages reconnect elsewhere, and while requests in progress finish the bots hand over
+at once every routine and watch run, app task, connect follow-up, person's reply, bot
+request step and discussion round still running (each stops at its next step, a model
+call there and then, keeps its steps and ends its lease or marks its run stale,
+`runLease.js` `handOverRuns`), and tell every server through a notice (`routines`,
+`apps-jobs`, `connect-follow-ups`, `replies`, `bots-requests`, `discussions`), whose
+runners claim them straight away; one that doesn't stop within 5 seconds keeps its
+lease, which lapses by itself. The rest of the background work gets up to 20 seconds.
+Only then, or 15 seconds in at most, so they keep 10 seconds to save, do the computers
+save their browsers (`serveComputers`, whose `beforePutAway` the bots' drain is,
+2026-12-18: put away first, they went from under turns still running), before Fastify
+waits for the server's connections, since the browsers' own come in through it (D-68).
+A person's reply whose model call fails once its server is stopping is handed over too
+(`replyHandover.js` `handOverFailed`), never apologised for. It exits after at most 25
+seconds. `docs/deployment.md` lists what a deployment of disposable servers needs.
 

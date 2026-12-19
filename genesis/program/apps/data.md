@@ -317,7 +317,11 @@ home, with every change audited and nothing ever deleted (D-35).
   `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id; From and To are whole days in the home's time
   zone, To running to its next midnight there (`homeZone.js` `dayStart`), and one that isn't a day such as 2026-12-01
   is refused 400 `apps_activity_day_invalid` saying so; a change to a person field names the person, "Former member"
-  once gone, with one read of names whatever the page). The person-or-bot filter's list is two statements however
+  once gone, with one read of names whatever the page). A script's change, in a record's history and in Activity, is
+  said as the person it ran for through its app ("Pat added it (through Shopping)") or, for no one, as "Shopping's job"
+  (`appRuntime.js` `changedBy`): the reads name `via.personName` in that same read of names and `via.appName` in one
+  read of the page's apps (`auditReads.js` `namedVias`), and a script's actor is named by its key, never its summary
+  (2026-12-18). The person-or-bot filter's list is two statements however
   many actors: the audit_events handle's `distinctValues` over `actor_id` lists the home's actor ids, jumping from one
   to the next along `ix_audit_events_actor_id` (home, actor id), ownership applied by the handle (the first 1,000
   actors, `ACTORS_MAX`, the handle's page limit, with `actorsMore: true` when there are others, and the filter says
@@ -376,9 +380,13 @@ home, with every change audited and nothing ever deleted (D-35).
   once (a member's or a bot's person from the call, a job's runs-as person, none once they left) and every gate read,
   get, totals, count, history, related, create, change, import and file goes through `tableAs` (403
   `apps_table_private`); a link into an unreadable table is `{ id, label: null }`, a roll-up over one reads empty,
-  related records leave it out, and table lists leave it out (`gate.canReach`). A visitor keeps to visitor access.
+  related records leave it out, and table lists leave it out (`gate.canReach`), but a bot's `data_tables` names one
+  closed to the person it helps under `closed` (D-138, amended 2026-12-18). A visitor keeps to visitor access.
 - **The home's time zone (D-140):** `app_settings.time_zone` (null is UTC), chosen by owners and admins
-  (`PUT /api/w/:home/apps-time-zone`, audited); `homeZone.js` holds it (kept a minute a home) around every gate call
+  (`PUT /api/w/:home/apps-time-zone`, audited); until one is (`GET …/apps-theme` answers `timeZoneChosen`), an owner's
+  or admin's page sets it from their browser's (`browserTimeZone.js`, with `unlessChosen`, which leaves a zone set
+  meanwhile), so a home's apps take their creator's zone, and
+  an account still on JSKIT's default UTC takes the browser's too, once on each device; `homeZone.js` holds it (kept a minute a home) around every gate call
   and screen query, so `today()` in a filter follows it, and every date function reads a date and time field as the day
   it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`).
   A number that isn't whole is shown with at most 10 significant digits (`showValue`), so arithmetic's noise never shows. Totals group a date field by day, week, month or year

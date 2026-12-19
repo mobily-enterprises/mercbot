@@ -48,6 +48,8 @@ const attempted = [];
 const turn = (person) => buildAppTools({
   apps, directory: records.directory, call: person, botId, chatBotId: chat.chatBotIds.get(botId), userId, isBuilder: false,
   after: [], attempted, via: null, postLead: async () => {}, attempt: async () => ({}),
+  // The person's rules let a change of many records through (D-311): these are the bulk actions' own steps.
+  waitsForOk: async () => null,
   // As the file store answers one (files.store.existingFile): its real path, its folder and its stat.
   fileAt: async (wanted) => ({ real: real(wanted), folder: "chat", stat: await stat(real(wanted)) }),
   writeFile: async (wanted, text) => {

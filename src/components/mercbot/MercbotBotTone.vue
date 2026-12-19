@@ -53,8 +53,8 @@ async function choose(value) {
 <template>
   <section class="mb-bot-tone" aria-labelledby="mb-bot-tone-title">
     <p id="mb-bot-tone-title" class="mb-bot-tone__title">Tone</p>
+    <!-- The choice across the card, what it means under it: side by side, a long meaning squeezed the choice. -->
     <div class="mb-bot-tone__row">
-      <span class="mb-bot-tone__meaning">{{ meaning }}</span>
       <MercbotSettingsSelect
         v-if="canChange"
         :model-value="shown"
@@ -64,6 +64,7 @@ async function choose(value) {
         @update:model-value="choose"
       />
       <span v-else class="mb-bot-tone__value" data-bot-tone>{{ nameOf(kept) }}</span>
+      <span class="mb-bot-tone__meaning">{{ meaning }}</span>
     </div>
     <p v-if="saving" class="mb-bot-tone__note" role="status">Saving…</p>
     <p v-else-if="refusal" class="mb-bot-tone__note mb-bot-tone__refusal" role="alert">{{ refusal }}</p>
@@ -85,21 +86,28 @@ async function choose(value) {
 
 .mb-bot-tone__row {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.mb-bot-tone__row :deep(.mb-select) {
+  width: 100%;
+  max-width: none;
+}
+
+.mb-bot-tone__row :deep(.mb-select__value) {
+  flex: 1;
+  text-align: start;
 }
 
 .mb-bot-tone__meaning {
-  flex: 1;
   min-width: 0;
   font-size: 13px;
   line-height: 18px;
 }
 
 .mb-bot-tone__value {
-  flex: none;
-  max-width: 60%;
   overflow: hidden;
   font-size: 13px;
   text-overflow: ellipsis;

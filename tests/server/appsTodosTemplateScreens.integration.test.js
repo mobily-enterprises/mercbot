@@ -63,6 +63,17 @@ const TESTS = [
     name: "A to-do with no due date goes under No due date",
     given: [todo("Sort the loft", { status: "To do" })],
     steps: [{ expect: { shows: ["No due date", "Sort the loft", "No date"] } }]
+  },
+  {
+    name: "A to-do's card says how many of its subtasks are still open",
+    given: [
+      garden,
+      todo("Plan the party", { status: "To do", todo_list: "Garden" }),
+      todo("Book the hall", { status: "To do", parent: "Plan the party" }),
+      todo("Send the invites", { status: "Doing", parent: "Plan the party" }),
+      todo("Buy balloons", { status: "Done", parent: "Plan the party" })
+    ],
+    steps: [{ expect: { shows: ["2 subtasks", "Plan the party"] } }]
   }
 ].map((entry) => ({ today: DAY, ...entry }));
 

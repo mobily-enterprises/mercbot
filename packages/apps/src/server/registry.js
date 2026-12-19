@@ -7,7 +7,7 @@ import { isFileField } from "../shared/formulas.js";
 import { STORAGE_TYPES, fieldStorage, uniqueViolationOf } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { fillRollup, rollupWhere } from "./rollups.js";
-import { ACCESS_LEVELS, OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
+import { ACCESS_LEVELS, OWNER_KEY, changeWithinRead, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 import { CASELESS_TYPES, LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
 import { cleanValueOf } from "./validate.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
@@ -808,9 +808,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       throw new RegistryError(400, `Who may read or change a table is one of: ${ACCESS_LEVELS.join(", ")}.`, { code: "apps_table_access_invalid" });
     }
     const people = [...new Set((input?.people || []).map(String))].slice(0, 100);
-    // Narrowest last: whoever may change must be among those who may read.
-    const rank = { everyone: 0, people: 1, managers: 2 };
-    if (rank[change] < rank[read]) {
+    if (!changeWithinRead(read, change)) {
       throw new RegistryError(400, "Whoever may change a table's records must be able to read them: choose no more people to change than to read.", {
         code: "apps_table_access_wider_change"
       });

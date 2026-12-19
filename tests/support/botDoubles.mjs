@@ -257,7 +257,7 @@ export function serviceDoubles(options) {
 
 /**
  * The bots service made from serviceDoubles(options), its background work drained when the test ends and before its
- * database closes, as BotsFeature's shutdown drains it (D-19). A reply leaves work behind it, such as its compaction
+ * database closes, as a stopping server's bots drain it (botLoops.js drain, D-19). A reply leaves work behind it, such as its compaction
  * check: left running, its next query asks the closing Knex pool for a connection, which waits out the pool's 60 s
  * acquire timeout and keeps the file's process alive.
  * @param {{ after: (work: () => unknown) => void }} cleanup the test's cleanups, newest first (cleanupStack), with the

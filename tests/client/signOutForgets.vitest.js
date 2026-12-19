@@ -2,9 +2,10 @@ import { effectScope } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubGlobalForFile } from "./fileGlobals.js";
 
-// Signing out forgets the person on this device (D-284): the chats' unsent drafts, the home used last and the values an
-// app's form remembers for its next record, none of them kept by person, go before the session ends, and a shell still
-// open saves no draft back; what isn't the person's (the theme, the reminders' choice, the shell's layout) stays.
+// Signing out forgets the person on this device (D-284): the chats' unsent drafts and a message waiting to be sent, the
+// home used last and the values an app's form remembers for its next record, none of them kept by person, go before the
+// session ends, and a shell still open saves no draft back; what isn't the person's (the theme, the reminders' choice,
+// the shell's layout) stays.
 // JSKIT's sign-out runs every step a package added (auth-web's addSignOutStep): the stand-in keeps them as JSKIT does and
 // runs them as its sign-out does. The browser's storage is a stand-in; the clock is the test's.
 const signOutSteps = vi.hoisted(() => new Set());
@@ -49,9 +50,10 @@ afterEach(() => {
 });
 
 describe("signing out on this device", () => {
-  it("forgets the drafts, the home used last and an app form's remembered values, and nothing else", async () => {
+  it("forgets the drafts, a message waiting to be sent, the home used last and an app form's remembered values, and nothing else", async () => {
     configureSignOutForgets();
     stored.set("mercbot.chatDrafts", JSON.stringify({ 7: "Pick up milk" }));
+    stored.set("mercbot.chatSend", JSON.stringify({ chatId: "31", text: "Compare this app with its template.", at: 1 }));
     rememberHome("rossi");
     stored.set("mercbot.app.rossi.expenses.payer", JSON.stringify({ value: "Anna" }));
     for (const kept of ["mercbot.shell", "mercbot.notify.noReminders", "jskit.themePreference", "mercbot.appNotice.party"]) stored.set(kept, "1");

@@ -307,3 +307,62 @@ test("a stopping server hands its person's replies over at once: each stops mid 
   assert.deepEqual(answers.map((message) => message.body.text), ["Carried on by the other server."], "one answer");
   assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "freed by the server that answered");
 });
+
+test("a reply whose model call fails while its server runs ends with its account of it, posted as before", async (context) => {
+  context.mock.method(console, "error", () => {});
+  let mine = null;
+  // The agent loop as a failed model call ends it: told to throwIf, it ends with its account unless that says throw.
+  const { knex, as, userId, bot, service, drain, seatId } = await setup(context, async (current, _history, _tools, _state, _prompt, { throwIf }) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    const error = new Error("The provider is down.");
+    if (throwIf(error, [])) throw error;
+    const account = "Something went wrong on my side before I could look.";
+    return { text: account, transcript: [{ role: "assistant", content: account }], account };
+  });
+  mine = bot.id;
+  const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `f-${Date.now()}` }, as(userId));
+  await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  await drain(10000);
+  const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
+  assert.deepEqual(answers.map((message) => message.body.text), ["Something went wrong on my side before I could look."]);
+  assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed, for nobody to carry on");
+});
+
+test("a reply whose model call fails once its server is stopping is handed over, posting nothing, and carried on after a restart with no other server", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const passes = [];
+  let mine = null;
+  const gates = passGates();
+  const failing = Promise.withResolvers();
+  const reply = async (current, _history, _tools, _state, _prompt, { throwIf }) => {
+    if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
+    passes.push(true);
+    gates.begin(passes.length);
+    if (passes.length > 1) return { text: "Carried on after the restart.", transcript: [] };
+    // The stopping server's model call fails (its connection reset as the server went down), as the agent loop tells it.
+    await failing.promise;
+    const error = new Error("The connection was reset.");
+    if (throwIf(error, [])) throw error;
+    const account = "The request: what files do I have?";
+    return { text: account, transcript: [{ role: "assistant", content: account }], account };
+  };
+  const { knex, as, userId, bot, service, seatId } = await setup(context, reply);
+  mine = bot.id;
+  const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `r-${Date.now()}` }, as(userId));
+  const replying = service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  await gates.started(1);
+  const handingOver = service.handOverReplies();
+  failing.resolve();
+  await Promise.all([handingOver, replying]);
+  assert.deepEqual(await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }), [], "nothing posted");
+  assert.ok(await knex("agent_runs").where({ conversation_id: seatId }).first(), "its run is kept for a server to carry on");
+
+  // The same copy's one server, started again on the same database: its resumer carries the reply on.
+  const restarted = await startChatTurns(context, { reply });
+  await restarted.turns.resumeStalled();
+  await gates.started(2);
+  await restarted.drain(10000);
+  const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
+  assert.deepEqual(answers.map((message) => message.body.text), ["Carried on after the restart."]);
+  assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "freed by the server that answered");
+});

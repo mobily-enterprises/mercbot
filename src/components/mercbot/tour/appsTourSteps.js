@@ -39,7 +39,8 @@ const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
  * A step's card at one of its stages: "show" (nothing to wait for), "wait" (for the real thing), "done" (it happened),
  * or a fallback when it can't ("missing": no Calendar; "failed": Calendar didn't finish opening; "working" and "late":
- * the chat's bot hasn't added the event yet; "nochat": no chat with a bot is open; "none": no app is open to close).
+ * the chat's bot hasn't added the event yet; "question": it is asking the person something first; "nochat": no chat with
+ * a bot is open; "none": no app is open to close).
  * @param {{ step: string, stage: string, phone: boolean, appName: string, botName: string, chatBot: string, slug?: string }} at
  *   `appName` the home's Calendar's name, `botName` its bot's, `chatBot` the open chat's one bot ("" for several), `slug`
  *   Calendar's
@@ -75,6 +76,8 @@ export function cardFor({ step, stage, phone, appName, botName, chatBot, slug = 
       `You don't need to open an app to use it. Your message is ready below: send it, and ${chatter} adds the event to ${app}.`,
       [{ label: "Go to the message", action: "toMessage", kind: "main" }, SKIP_STEP], ["composer"]),
     "chat/working": () => card("Use it from any chat", `Waiting for ${chatter} to add it to ${app}…`, [SKIP_STEP], ["composer"]),
+    "chat/question": () => card("Use it from any chat", `${capital(chatter)} is asking you something. Answer it, then the tour carries on.`,
+      [SKIP_STEP], ["question", "composer"]),
     "chat/late": () => card(`Nothing in ${app} yet`, `${capital(chatter)} may still be working on it. Wait a little longer, or skip this step.`,
       [SKIP_STEP], ["composer"]),
     "chat/nochat": () => card("Use it from any chat", "Open a chat with a bot to try this, or skip this step.", [SKIP_STEP]),

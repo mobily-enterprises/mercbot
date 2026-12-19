@@ -9,15 +9,17 @@ import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createPages } from "../../packages/files/src/server/pages.js";
 
 // A page's versions (D-63, D-74) come a page at a time, newest first, as an app's do: every version is kept, so a page
-// saved more often than one page holds still reaches its oldest, to read and Restore, through `before`.
+// saved more often than one page holds still reaches its oldest, to read and Restore, through `before`. Each is numbered,
+// as an app's are, counting from the oldest.
 
-test("a page's versions come 50 at a time, newest first, and the older ones follow", async (context) => {
+/** A home with a bot whose page has `count` saves, oldest first: the pages, the options to read them with, and their ids. */
+async function pageSaved(context, count) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
   const dir = await tempFolder(cleanup, "mercbot-page-versions-");
   const userId = String((await knex("users").first())?.id);
-  const [home] = await knex("workspaces").insert({ slug: `page-versions-${Date.now().toString(36)}`, name: "Versions", owner_user_id: userId, is_personal: false }).returning("id");
+  const [home] = await knex("workspaces").insert({ slug: `page-versions-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name: "Versions", owner_user_id: userId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   cleanup.after(() => knex("workspaces").where("id", homeId).del());
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");
@@ -28,11 +30,14 @@ test("a page's versions come 50 at a time, newest first, and the older ones foll
   const pages = createPages({ store, resources, systemContext, env: { AUTH_LOCAL_SESSION_SECRET: "pages-test-secret-0123456789abcdef" }, insecure: true });
   const options = { context: systemContext("the page versions test, as a person in the home").forWorkspace(homeId) };
   const page = { homeId, botId, path: "/files/bot/Pages/diary.html" };
-
-  // 55 saves of one page, oldest first.
-  const ids = (await knex("page_versions").insert(Array.from({ length: 55 }, (_, at) => ({
+  const ids = (await knex("page_versions").insert(Array.from({ length: count }, (_, at) => ({
     workspace_id: homeId, bot_id: botId, path: page.path, page_key: "diarykey00000001", kind: "save", content: `<p>${at + 1}</p>`
   }))).returning("id")).map((row) => String(row.id));
+  return { pages, options, page, ids, userId };
+}
+
+test("a page's versions come 50 at a time, newest first, and the older ones follow", async (context) => {
+  const { pages, options, page, ids, userId } = await pageSaved(context, 55);
 
   const first = await pages.versions(page, options);
   assert.deepEqual(first.versions.map((version) => version.id), ids.slice(5).reverse(), "the newest 50, newest first");
@@ -50,4 +55,11 @@ test("a page's versions come 50 at a time, newest first, and the older ones foll
   assert.equal(restored.more, true);
 
   await assert.rejects(pages.versions({ ...page, before: "latest" }, options), { statusCode: 400, code: "files_page_before_invalid" });
+});
+
+test("a page's versions are numbered from its oldest, the newest highest, on every page", async (context) => {
+  const { pages, options, page } = await pageSaved(context, 55);
+  const first = await pages.versions(page, options);
+  const rest = await pages.versions({ ...page, before: first.versions.at(-1).id }, options);
+  assert.deepEqual([...first.versions, ...rest.versions].map((version) => version.number), Array.from({ length: 55 }, (_, at) => 55 - at));
 });

@@ -33,7 +33,7 @@ async function desktopPrograms(context) {
   const bin = path.join(dir, "tools", "desktop", "usr", "bin");
   const seen = {
     started: path.join(dir, "hsetroot-started"), set: path.join(dir, "wallpaper-set"), bars: path.join(dir, "bars"), gate: path.join(dir, "gate"),
-    pid: path.join(dir, "hsetroot-pid")
+    pid: path.join(dir, "hsetroot-pid"), zones: path.join(dir, "zones")
   };
   context.after(async () => {
     const pid = Number(await readFile(seen.pid, "utf8").catch(() => ""));
@@ -43,11 +43,18 @@ async function desktopPrograms(context) {
   await mkdir(bin, { recursive: true });
   await standIn(path.join(dir, "openbox"), "exit 0");
   await standIn(path.join(bin, "hsetroot"), `echo $$ > '${seen.pid}'\n: > '${seen.started}'\nwhile [ ! -e '${seen.gate}' ]; do sleep 0.01; done\n: > '${seen.set}'`);
-  await standIn(path.join(bin, "tint2"), `if [ -e '${seen.set}' ]; then echo "$2 after the wallpaper"; else echo "$2 before the wallpaper"; fi >> '${seen.bars}'`);
+  await standIn(
+    path.join(bin, "tint2"),
+    `if [ -e '${seen.set}' ]; then echo "$2 after the wallpaper"; else echo "$2 before the wallpaper"; fi >> '${seen.bars}'\n` +
+      `echo "$2 $TZ" >> '${seen.zones}'`
+  );
   const env = { PATH: process.env.PATH, MERCBOT_TOOLS_DIR: path.join(dir, "tools"), MERCBOT_OPENBOX: path.join(dir, "openbox") };
   const started = (children) => Promise.all(children.map((child) => new Promise((resolve) => (child.exitCode === null ? child.once("exit", resolve) : resolve()))));
-  const bars = async () => (await readFile(seen.bars, "utf8")).split("\n").filter(Boolean).map((line) => line.replace(dir, "")).toSorted();
-  return { dir, seen, env, started, bars };
+  const lines = async (file) => (await readFile(file, "utf8")).split("\n").filter(Boolean).map((line) => line.replace(dir, "")).toSorted();
+  const bars = () => lines(seen.bars);
+  /** Each bar's time zone, its clock's (`TZ`), as it started. */
+  const zones = () => lines(seen.zones);
+  return { dir, seen, env, started, bars, zones };
 }
 
 test("a desktop's bars start once hsetroot has set the wallpaper, however long it takes within its 5 seconds", async (context) => {
@@ -71,4 +78,20 @@ test("a desktop's bars start after 5 seconds when hsetroot hasn't ended by then"
   assert.notEqual(children, null, "the desktop started, its bars with it");
   await started(children);
   assert.deepEqual(await bars(), ["/desktop/dock.tint2rc before the wallpaper", "/desktop/top.tint2rc before the wallpaper"]);
+});
+
+// The person, 18 Dec: the top bar's clock showed the server's time while the home is in another zone. The bars run
+// outside the computer's sandbox, so they get its home's zone themselves (D-310).
+test("a desktop's bars, the top bar's clock with them, run in the home's time zone", async (context) => {
+  const { dir, seen, env, started, zones } = await desktopPrograms(context);
+  await writeFile(seen.gate, "");
+  await started(await startDesktop({ dir: path.join(dir, "desktop"), display: 99, env, launchers: [], timeZone: "Pacific/Auckland" }));
+  assert.deepEqual(await zones(), ["/desktop/dock.tint2rc Pacific/Auckland", "/desktop/top.tint2rc Pacific/Auckland"]);
+});
+
+test("a desktop's bars run on UTC for a home whose time zone isn't one", async (context) => {
+  const { dir, seen, env, started, zones } = await desktopPrograms(context);
+  await writeFile(seen.gate, "");
+  await started(await startDesktop({ dir: path.join(dir, "desktop"), display: 99, env, launchers: [], timeZone: "Mars/Olympus" }));
+  assert.deepEqual(await zones(), ["/desktop/dock.tint2rc UTC", "/desktop/top.tint2rc UTC"]);
 });

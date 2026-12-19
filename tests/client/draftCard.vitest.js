@@ -79,3 +79,27 @@ describe("a draft's Send that may have gone", () => {
     card.unmount();
   });
 });
+
+// The person, 18 Dec: a draft from the home's Gmail showed only its address, so it read as their own mailbox.
+describe("a draft from a connected mailbox", () => {
+  it("says whose mailbox it goes from: the home's, by who connected it, or the person's own", () => {
+    const via = (mailbox) => {
+      const card = bareMount(MercbotDraftCard, { message: { ...DRAFT, body: { ...DRAFT.body, from: mailbox.address, via: "Gmail", mailbox } }, onSettle: () => {} });
+      const said = card.setup.via;
+      card.unmount();
+      return said;
+    };
+    expect([
+      via({ app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Tony" }),
+      via({ app: "Gmail", address: "pat@example.org", mine: true })
+    ]).toEqual(["the home's Gmail (office@example.org, connected by Tony)", "your Gmail (pat@example.org)"]);
+  });
+
+  // The card is the chat's: someone else in the room sees whose own mailbox it is by name, never "your".
+  it("names the person it's for when someone else looks at a draft from that person's own mailbox", () => {
+    const mailbox = { app: "Gmail", address: "pat@example.org", mine: true };
+    const card = bareMount(MercbotDraftCard, { message: { ...DRAFT, body: { ...DRAFT.body, from: mailbox.address, via: "Gmail", mailbox } }, waitingFor: "Pat", onSettle: () => {} });
+    expect(card.setup.via).toBe("Pat's Gmail (pat@example.org)");
+    card.unmount();
+  });
+});

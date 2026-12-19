@@ -53,8 +53,8 @@ export function codingFollowUp(apps, systemContext) {
 
 /**
  * The bots' background loops (D-15, D-19): started only on a server that is serving, so tests and
- * tools that build the app without listening never claim work, and drained on shutdown, after the
- * bots' computers were put away.
+ * tools that build the app without listening never claim work, and drained as the server stops, before
+ * the bots' computers are put away (BotsFeature, serveComputers' beforePutAway).
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records: the routines' work
  * @param {(reason: string) => object} dependencies.systemContext the bots' system context: the loops claim in every home
@@ -110,7 +110,7 @@ export function createBotLoops({ records, systemContext, notices, files, apps, c
     // whose turn ran it; runs whose server stopped are found by any server.
     files.shell.startSweeping();
     // The run's own home queues it (a run row, snake_case, as the shell keeps it), for its seat's bot. It keeps
-    // listening through the drain, as coding runs do: Files shuts down after Bots, which requires it, and its drain
+    // listening through the drain, as coding runs do: Files shuts down after the bots' drain, and its own drain
     // stops each command still running, which is reported too (another server runs the task).
     files.shell.onEnd(async (run) => {
       const inHome = { context: systemContext("a finished command's follow-up").forWorkspace(String(run.workspace_id)) };
@@ -126,8 +126,8 @@ export function createBotLoops({ records, systemContext, notices, files, apps, c
       }, inHome);
     });
     // A coding run on a bot's computer wakes its bot to report, the same way.
-    // It keeps listening through the drain: computers are put away before it, and a run they stop is
-    // reported too.
+    // It keeps listening after the drain: computers are put away after it, and a run they stop is
+    // reported too, a task another server runs.
     computer?.onCodingEnd(codingFollowUp(apps, systemContext));
     // A held computer's bot gets a turn to keep what's on its screen, 5 minutes before the hold's hour ends (D-153).
     computer?.onHoldEnding(bots.holdEnding);

@@ -329,12 +329,13 @@ async function newApp() {
           <!-- A returning person's way to start an app (D-235): straight to the Builder's chat. -->
           <MercbotPill v-if="createEntry" data-testid="create-app-entry" @click="newApp"><v-icon icon="$add" size="16" aria-hidden="true" />Create an app</MercbotPill>
         </div>
-        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed. -->
-        <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" role="group" aria-label="Show">
-          <v-chip value="all" size="small" filter role="button" :aria-pressed="showing === 'all'">All</v-chip>
-          <v-chip value="apps" size="small" filter role="button" :aria-pressed="showing === 'apps'">Apps</v-chip>
-          <v-chip value="views" size="small" filter role="button" :aria-pressed="showing === 'views'">Views</v-chip>
-          <v-chip v-if="state.retired.length" value="retired" size="small" filter role="button" :aria-pressed="showing === 'retired'">Removed</v-chip>
+        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed, with
+             the theme's check alone (Vuetify's filter check, which the theme's chip groups turn on, would be a second tick). -->
+        <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory :filter="false" class="mb-2" role="group" aria-label="Show">
+          <v-chip value="all" size="small" role="button" :aria-pressed="showing === 'all'">All</v-chip>
+          <v-chip value="apps" size="small" role="button" :aria-pressed="showing === 'apps'">Apps</v-chip>
+          <v-chip value="views" size="small" role="button" :aria-pressed="showing === 'views'">Views</v-chip>
+          <v-chip v-if="state.retired.length" value="retired" size="small" role="button" :aria-pressed="showing === 'retired'">Removed</v-chip>
         </v-chip-group>
         <div v-if="showing === 'retired'" class="apps-home__grid">
           <v-card v-for="tile in state.retired" :key="tile.key" flat class="pa-4 apps-home__tile" :data-removed="tile.key">

@@ -239,7 +239,7 @@ watch(chatId, () => {
   });
 });
 
-// Mentions and skills in the composer are tokens (useComposerTokens): @ in a chat of several, "/" with one bot.
+// Mentions and skills in the composer are tokens (useComposerTokens): @ in every chat, "/" with one bot.
 const several = computed(() => hasSeveral(props.chat));
 const mentionBots = computed(() => mentionBotsOf(props.chat));
 // The people @ offers (D-114): the chat's others.

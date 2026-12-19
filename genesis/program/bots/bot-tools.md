@@ -143,7 +143,11 @@ this chat: another's run, which the chat's reader may reach by its number, is "T
 **Pages** (D-74, `genesis/program/files/pages.md`): `save_page` writes a page as HTML at `/files/bot/Pages/<slug>.html`
 (the same title, or the path given, updates it) and the reply gets a `page` card; in a Private chat it is kept at
 `/files/chat/Pages/<slug>.html` with a card asking "Share "<title>" as a page in my files?", and becomes a page only
-on the person's Yes, which posts "Shared" and the page's `page` card. Until then the bot calls it a file kept in the chat. `keep_page_copy` saves a standalone copy in `/files/chat/Copies` as a file card.
+on the person's Yes, which posts "Shared" and the page's `page` card. Until then the bot calls it a file kept in the chat.
+A change to a page already there (the path given, or the title's) asks "Update "<title>" in my files?" (or "in Home
+files?") and its Yes updates that page in place. A newer card for the same page replaces the bot's open one, in the same
+reply or a later one (`replaceShareCards`), so the person is asked once. `keep_page_copy` saves a standalone copy in
+`/files/chat/Copies` as a file card.
 
 **Pictures, charts and voice memos.** `make_picture` draws pictures on the images kind of AI (D-72,
 `pictureMaker.js`) at the `size` (Gemini's imageSize: 1K, 2K or 4K) and `aspectRatio` (Gemini's 14 shapes) the bot
@@ -302,7 +306,11 @@ only when it isn't UTC, else the zone the bot gives from the state note; another
 sets it, and only those two accounts' calendars, and keys, are read for it, however many are connected. A grouped tool's `action` picks one of several, each its own switch
 in Connect apps; a tool offers only the actions still on. Sorting mail, saved drafts and drive changes are
 reversible; sending, forwarding, deleting a draft or label, sharing, comments and every GitHub change go ahead only
-when the person asked for exactly that, otherwise they ask first. Reading a mailbox someone else in the home
+when the person asked for exactly that, otherwise they ask first. A vague request ("sort out", "get … sorted") is never
+that, and an invitation counts as asked for only when the person's latest message names each address; in a calendar
+someone else in the home connected, every change asks first, as do sending and forwarding from a mailbox they
+connected, even with auto-review off or a rule allowing it; a calendar's card names the account and who connected it
+(D-311). Reading a mailbox someone else in the home
 connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidden]", "[sign-in link hidden]", with
 `signInHidden` telling the bot why), erring towards hiding; such an email is never forwarded (`mailTools.js`
 `forwardable`, refused before the card and again when it runs), and a forward's event line hides its subject when the

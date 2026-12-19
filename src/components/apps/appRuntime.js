@@ -249,6 +249,19 @@ export function emptyOf(runtime, name, empty) {
 export const whenText = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 export const actorName = (actor, fallback = "Someone") => (actor?.type === "bot" ? `${actor.name} (bot)` : actor?.name || fallback);
 
+/**
+ * Who made a change, as a record's history and the Activity say it: a script's by the person it ran for, with its app
+ * said after what they did (`through`: "Pat added it (through Shopping)"), or by its app when it ran for no one
+ * ("Shopping's job"), never by the script; anyone else as actorName says them. The server names the person and the app
+ * on the change's `via` (auditReads.js namedVias).
+ * @param {{ actor?: { type?: string, name?: string }, via?: { personName?: string, appName?: string | null } }} event
+ */
+export function changedBy(event) {
+  if (event?.actor?.type !== "script") return { who: actorName(event?.actor), through: "" };
+  const app = event.via?.appName;
+  return event.via?.personName ? { who: event.via.personName, through: ` (through ${app || "an app"})` } : { who: `${app || "An app"}'s job`, through: "" };
+}
+
 // A field's type in words, as a table's Fields list names it (never the type's stored code), shared with a bot's card
 // (shared/fieldTypes.js).
 export { FIELD_TYPE_WORDS } from "@local/apps/shared";

@@ -744,7 +744,8 @@ export const templateSummaries = () => TEMPLATES.map((template) => ({
   // The same tables as the home will name them (the registry's label from the key), for the card: never a key.
   tableNames: [
     ...(template.uses || []).map((key) => CATALOG.get(key)?.label || humanize(key)),
-    ...template.tables.map((table) => table.label || humanize(table.key))
+    // A shared table it adds fields to (To-dos' todos) is named once, among those it uses.
+    ...template.tables.filter((table) => !(template.uses || []).includes(table.key)).map((table) => table.label || humanize(table.key))
   ],
   public: Boolean(template.definition.public),
   sample: Object.values(template.sample || {}).some((rows) => rows.length)

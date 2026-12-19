@@ -107,12 +107,35 @@ function resultText(result) {
 // keeps the two equal.
 export const CHART_SERIES_LIGHT = Object.freeze(["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]);
 
+const BAR_LABEL_LENGTH = 18;
+
+/** `name` in at most 18 characters: a longer one cut short, then "…" and `ending`. */
+function shortened(name, ending = "") {
+  const characters = [...name];
+  if (characters.length <= BAR_LABEL_LENGTH) return name;
+  return `${characters.slice(0, BAR_LABEL_LENGTH - 1 - [...ending].length).join("").trimEnd()}…${ending}`;
+}
+
+/**
+ * A bar chart's category names, each in at most 18 characters: a longer one cut to 17 and "…"; where two different
+ * names would then read the same, each keeps its last characters after the "…", and failing that its place, 1 first.
+ */
+function barCategories(names) {
+  const clashes = (labels, index) => labels.some((label, other) => label === labels[index] && names[other] !== names[index]);
+  const cut = names.map((name) => shortened(name));
+  const ends = names.map((name, index) => (clashes(cut, index) ? shortened(name, [...name].slice(-6).join("").trimStart()) : cut[index]));
+  return names.map((name, index) => (clashes(ends, index) ? shortened(name, ` ${index + 1}`) : ends[index]));
+}
+
 /**
  * The slides app's commands that draw a chart picture: the deck's six accent colours set to Mercbot's chart colours
  * first, so its series take them in order, then a blank slide and the chart. One series of columns: the highest stands
- * out in the second colour, as its own stacked series.
+ * out in the second colour, as its own stacked series. A bar chart's names sit in a narrow column beside its bars, where
+ * the app cuts a long one off unmarked, so each is shortened to 18 characters with "…", two that would read the same kept
+ * apart (the caption keeps the full names).
  */
 export function chartCommands({ title, type = "column", categories, series }) {
+  if (type === "bar") categories = barCategories(categories);
   let drawn = { type, series };
   if (type === "column" && series.length === 1) {
     const values = series[0].values;

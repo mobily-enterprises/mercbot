@@ -4,7 +4,7 @@ import { planningTools } from "@jskit-ai/agent-runtime/server";
 import { z } from "zod";
 import { ACTIONS, APPROVAL_OPTIONS } from "./botActions.js";
 import { buildAccountTools } from "./accountTools.js";
-import { buildAppTools } from "./appTools.js";
+import { buildAppTools, manyRecords } from "./appTools.js";
 import { botGateCtx, createBulkData } from "./bulkData.js";
 import { writeScriptRound } from "./scriptWriter.js";
 import { buildBotRequestTools } from "./botRequestTools.js";
@@ -135,6 +135,60 @@ export function inTime(work, what) {
       timer = setTimeout(() => reject(stillGoing()), STEP_MS);
     })
   ]);
+}
+
+/**
+ * How one reply asks the person first (docs/architecture.md §3.7), for the reply's cards `after`.
+ * askFirst: an action parked on a "Go ahead" / "Don't do it" card under the reply, run as it is if they say yes.
+ * `change`: what the card shows before and after, for a change of text (the bot's instructions, D-95). The same action
+ * asked again in the reply (a second pass after a check) gets no second card: the check and the push run together, with
+ * nothing awaited between them, so two tool calls at once can't both find no card.
+ * asTurnSays: work another bot asked for, and a routine's run (D-94), are never the person's own request (D-46):
+ * whatever the model says, the person approves anything that needs it.
+ * waitsForOk: whether an action waits for the person's OK, its card under the reply and what the bot is told meanwhile,
+ * or null when it goes ahead. A tool that does the work itself when it goes ahead (a command, D-311) asks this alone;
+ * the card runs the action once they say yes (botCards.js).
+ */
+function turnAsking({ approvals, call, viaBot, routineRun, after, workingRequestId }) {
+  function askFirst({ question, subline = "", change = null, action }) {
+    const same = JSON.stringify(action);
+    if (after.some((message) => message.kind === "choice" && message.body.purpose === "approval" && JSON.stringify(message.body.action) === same)) return;
+    after.push({
+      kind: "choice",
+      role: "bot",
+      body: {
+        purpose: "approval",
+        question,
+        ...(subline ? { subline } : {}),
+        ...(change ? { change } : {}),
+        options: APPROVAL_OPTIONS,
+        multi: false,
+        chosen: null,
+        action,
+        ...(workingRequestId ? { requestId: String(workingRequestId) } : {})
+      }
+    });
+  }
+  const asTurnSays = (input) => (viaBot || routineRun ? { ...input, personAsked: false } : input);
+  async function waitsForOk(actionId, input, change = null) {
+    const args = asTurnSays(input);
+    const action = ACTIONS[actionId];
+    const reversible = action.reversible(args);
+    // A routine's run leaves a card for a Sedna send or assignment unless a rule allows it (D-94).
+    const strict = routineRun && Boolean(action.asksInRoutines);
+    // An action that always asks (the bot's own instructions, D-95), and anything on an account someone else in the home
+    // connected (`mine` false: a calendar change, a mail sent, D-311), is never let through by a rule or auto-review off.
+    const always = action.alwaysAsks || args.mine === false;
+    const decision = always ? "ask" : await approvals.decide(action.describe(args), { reversible, strict }, call);
+    if (decision !== "ask") return null;
+    askFirst({ question: action.question(args), change, action: { id: actionId, args } });
+    return {
+      status: "waiting_for_approval",
+      note:
+        "Nothing has been done yet. The user has a card to approve or decline it; tell them briefly what you'd do and that it's waiting for their OK."
+    };
+  }
+  return { askFirst, asTurnSays, waitsForOk };
 }
 
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
@@ -303,55 +357,18 @@ export function buildTools({
     await post([{ kind: "event", role: "bot", body: { text: line, detail: line } }]);
   }
 
-  /**
-   * An action parked on a "Go ahead" / "Don't do it" card under the reply, run as it is if they say yes. `change`: what
-   * the card shows before and after, for a change of text (the bot's instructions, D-95). The same action asked again in
-   * the reply (a second pass after a check) gets no second card: the check and the push run together, with nothing
-   * awaited between them, so two tool calls at once can't both find no card.
-   */
-  function askFirst({ question, subline = "", change = null, action }) {
-    const same = JSON.stringify(action);
-    if (after.some((message) => message.kind === "choice" && message.body.purpose === "approval" && JSON.stringify(message.body.action) === same)) return;
-    after.push({
-      kind: "choice",
-      role: "bot",
-      body: {
-        purpose: "approval",
-        question,
-        ...(subline ? { subline } : {}),
-        ...(change ? { change } : {}),
-        options: APPROVAL_OPTIONS,
-        multi: false,
-        chosen: null,
-        action,
-        ...(workingRequestId ? { requestId: String(workingRequestId) } : {})
-      }
-    });
-  }
+  const { askFirst, asTurnSays, waitsForOk } = turnAsking({ approvals, call, viaBot, routineRun, after, workingRequestId });
 
   /**
    * lead: a status line posted only when the action goes ahead ("Adding it for Tuesday at 1pm"). change: what its card
    * shows before and after, for a change of text (the bot's instructions, D-95).
    */
   async function attempt(actionId, input, lead = "", change = null) {
-    // Work another bot asked for, and a routine's run (D-94), are never the person's own request (D-46): whatever the
-    // model says, the person approves anything that needs it.
-    const args = viaBot || routineRun ? { ...input, personAsked: false } : input;
+    const args = asTurnSays(input);
     attempted.push(actionId);
     const action = ACTIONS[actionId];
-    const reversible = action.reversible(args);
-    // A routine's run leaves a card for a Sedna send or assignment unless a rule allows it (D-94).
-    const strict = routineRun && Boolean(action.asksInRoutines);
-    // An action that always asks (the bot's own instructions, D-95) is never let through by a rule or auto-review.
-    const decision = action.alwaysAsks ? "ask" : await approvals.decide(action.describe(args), { reversible, strict }, call);
-    if (decision === "ask") {
-      askFirst({ question: action.question(args), change, action: { id: actionId, args } });
-      return {
-        status: "waiting_for_approval",
-        note:
-          "Nothing has been done yet. The user has a card to approve or decline it; tell them briefly what you'd do and that it's waiting for their OK."
-      };
-    }
+    const waiting = await waitsForOk(actionId, input, change);
+    if (waiting) return waiting;
     await postLead(lead);
     let ran;
     try {
@@ -559,7 +576,7 @@ export function buildTools({
       model,
       files,
       place,
-      offer: (card) => after.push(card),
+      offer: (card, replaces = () => false) => after.splice(0, after.length, ...after.filter((message) => !replaces(message)), card),
       attempt,
       office,
       postLead,
@@ -578,6 +595,10 @@ export function buildTools({
   );
   // The command line (D-47), where this server has it, for a bot seated in this chat: its runs are its seat's. What its
   // folders allow depends on the chat (private, or work another bot asked for), so it's the chat's own.
+  // The reply's changes of many records of a shared table, by its data tools and its commands alike (D-311). Everyone
+  // who can open this chat reads what the bot writes in it (D-112).
+  const appsGate = botGateCtx({ directory: records.directory, call, botId, via: appsVia, chatReaders: readersOfChat });
+  const many = manyRecords({ gate: apps.gate, ...appsGate, after, waitsForOk, userId });
   const commandTools = seated && commandLineOffered(env)
     ? buildCommandTools({
       call,
@@ -596,12 +617,9 @@ export function buildTools({
       githubRepos: records.githubRepos,
       botName: seat.name,
       after,
-      bulkData: createBulkData({
-        apps,
-        // Everyone who can open this chat reads what the bot writes in it (D-112).
-        ctx: botGateCtx({ directory: records.directory, call, botId, via: appsVia, chatReaders: readersOfChat }).ctx,
-        call
-      })
+      // The person's own rules may stop a command for their OK, auto-review never (D-311).
+      waitsForOk,
+      bulkData: createBulkData({ apps, ctx: appsGate.ctx, call, writes: many.fromCommand })
     })
     : {};
 
@@ -727,6 +745,8 @@ export function buildTools({
     drewPicture: (wanted) => pictures.some((images) => images.some((image) => image.path === wanted)),
     postLead,
     attempt,
+    // A change of many records of a shared table waits for the person's OK (D-311).
+    many,
     scriptModel: (prompt) => writeScriptRound(model, prompt, meter),
     // Everyone who can open this chat reads what the bot writes in it, so it uses only the private tables they all may (D-112).
     chatReaders: readersOfChat,

@@ -18,7 +18,7 @@ import { createBotArchive } from "./botArchive.js";
 import { createBotTeams } from "./botTeams.js";
 import { createBotLibrary } from "./botLibrary.js";
 import { createBotPlans } from "./botPlans.js";
-import { createTemplateDrafts, writeWith } from "./templateDrafts.js";
+import { createTemplateDrafts, wordsWith, writeWith } from "./templateDrafts.js";
 import { createHandOverNotes, writeNoteWith } from "./handOverNotes.js";
 import { createBotTeaching } from "./botTeaching.js";
 
@@ -81,7 +81,7 @@ export function createBotsService({
   checkClaims,
   writeSkill = (lines) => writeSkillFromDemo(model, lines),
   writeTemplate = writeWith(model),
-  writePlan = writeWith(model),
+  writePlan = wordsWith(model),
   writeNote = writeNoteWith(model),
   writeMemory
 }) {

@@ -10,6 +10,7 @@ import { beforeShell, showsIntroSlides } from "@/components/mercbot/shellChat.js
 import { ONBOARDING_BLACK } from "@/theme/palettes.js";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
+import { takeBrowserTimeZone } from "@/components/mercbot/browserTimeZone.js";
 
 // A person's first visit to a home (plan 4.1): with no chats yet, their welcome chat is made, their direct chat with the
 // home's main bot (POST /chats/welcome, which makes the main bot too in a new home), then the intro slides when this is
@@ -75,7 +76,11 @@ async function openWelcomeChat() {
   if (welcomeChatId && !query.chat) await router.replace({ query: { ...query, chat: welcomeChatId } });
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  // Where nobody chose a time zone, the home's apps and the account take the person's (D-140), without holding the page.
+  takeBrowserTimeZone();
+});
 </script>
 
 <template>

@@ -183,6 +183,13 @@ export const accountApi = {
     headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
     body: { data: { type: "user-profiles", attributes: { displayName } } }
   }),
+  // The account's time zone (JSKIT's settings.preferences.update, which takes it alone), set from the browser's while
+  // it's still JSKIT's default (browserTimeZone.js).
+  setTimeZone: (timeZone) => client.request("/api/settings/preferences", {
+    method: "PATCH",
+    headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
+    body: { data: { type: "user-preferences", attributes: { timeZone } } }
+  }),
   // The home's vault (D-110): its routes are the home's.
   // A page of it (accountService.js vault): { kind, q, after } as the Vault's list asks (vaultList.js); { items, next, counts }.
   vault: (params = {}) => {

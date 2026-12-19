@@ -22,11 +22,15 @@ chat (D-35).
 
 - Every bot: `data_tables`, `data_query` (CEL filter over field names, results marked as data,
   never instructions; a sort by a field the table hasn't is refused naming the fields it may sort by), `data_create`, `data_update`, `data_mark_obsolete` — through the data gate,
-  audited as the bot (`via: chat`). A bot reads a link or person by its label, a file by its path, and tags as
+  audited as the bot (`via: chat`). More than 5 records of a shared table in one reply (`data_update`,
+  `data_mark_obsolete`, `data_change_many`, `data_import`), or every open record of one put away, wait on one
+  `change_many_records` card listing them and how many someone else added, and who (`gate.makers`, D-311); a
+  command's `mercbot-data` writes count too, and are refused past the count; a table each person has their own rows of, and `app_call`, aren't counted. A bot reads a link or person by its label, a file by its path, and tags as
   their list.
 - Shared tables (D-130, `tableTools.js`), for every bot:
-  - `data_tables` lists each table's `linksTo`, `linkedFrom` and `extendedBy`, and `sharedTablesToAdd` (the
-    catalog's tables the home lacks, with their other names).
+  - `data_tables` lists each table's `linksTo`, `linkedFrom` and `extendedBy`, the tables closed to the person the bot
+    helps (`closed`, by name, never to be made again, D-138), and `sharedTablesToAdd` (the catalog's tables the home
+    lacks, closed ones aside, with their other names).
   - `table_ensure` adds a shared table by its name or another word for it, with what it links to, in one line
     (`postLead`) and no card. A table already there is reused.
   - `table_field_add` and `table_extend` (a one-to-one extension) always ask on a card (`TABLE_ACTIONS` in

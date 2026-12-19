@@ -663,7 +663,8 @@ export function createScripts({
       // The caller's options, its transaction with them when it runs in one (a template update's tests): it sees and
       // writes what the caller did.
       options: passedOn(options),
-      actor: { type: "script", id: row.id, name: row.summary.slice(0, 80) },
+      // Named by its key, never its description: a change it makes is said as its person's, through its app (auditReads.js).
+      actor: { type: "script", id: row.id, name: row.key },
       via: { kind: "script", appId: row.appId, scriptId: row.id, script: row.key, trigger: via },
       ...reachedBy(reach),
       // Private tables as its person (D-138); personal tables, everyone's records, each new one naming whose (D-145).

@@ -2,7 +2,8 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { CALENDARS, zoneName } from "./botActions.js";
 import {
-  ConnectedAppError, EVENT_WORDS, accountKey, connectedAccounts, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy, zoned
+  ConnectedAppError, EVENT_WORDS, accountKey, connectedAccounts, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy,
+  whoseAccounts, zoned
 } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import { inputOnce } from "./toolInputs.js";
@@ -344,13 +345,36 @@ export function buildCalendarTools({
   const describedCalendar = async () => {
     // A change with no chat behind it (the calendar layer's, an app's script's) names its calendar itself.
     if (conversationId == null) return "";
-    const latest = await turns.latestMessage(conversationId, { role: "user", kind: "text", authorUserId: String(userId) }, call);
-    const picked = await turns.latestMessage(conversationId, { kind: "choice", answeredQuestion: true, ...(latest ? { afterId: String(latest.id) } : {}) }, call);
+    const { said, picked } = await latestWords();
     if (picked) return "";
-    const said = String(latest?.body?.text || "");
     const kind = /\b(?:my|our|the)\s+([a-z]+)\s+calendar\b/iu.exec(said)?.[1]?.toLowerCase();
     if (kind && !["own", "main", "primary", "usual", "normal", "personal"].includes(kind)) return kind;
     return /\b([A-Z][a-z]+)'s\s+calendar\b/u.exec(said)?.[1]?.toLowerCase() || "";
+  };
+  /** The person's latest message in this chat, and their pick on a question card since it, if any. */
+  const latestWords = async () => {
+    const latest = await turns.latestMessage(conversationId, { role: "user", kind: "text", authorUserId: String(userId) }, call);
+    const picked = await turns.latestMessage(conversationId, { kind: "choice", answeredQuestion: true, ...(latest ? { afterId: String(latest.id) } : {}) }, call);
+    return { said: String(latest?.body?.text || ""), picked };
+  };
+  /**
+   * Whether the person asked for these invitations themselves (D-311): only when their latest message, or their pick on
+   * a card since, names every address invited. "Get Sam and Priya sorted" names none, so the invitations ask first,
+   * whatever the model set. A change with no chat behind it keeps what it was given.
+   */
+  const askedToInvite = async (personAsked, attendees = []) => {
+    if (!personAsked || !attendees.length || conversationId == null) return Boolean(personAsked);
+    const { said, picked } = await latestWords();
+    const words = `${said} ${[].concat(picked?.body?.chosen ?? []).join(" ")}`.toLowerCase();
+    return attendees.every((address) => words.includes(String(address).toLowerCase()));
+  };
+  /**
+   * Whose the calendar is, kept with the change (D-311): one someone else in the home connected asks first for anything
+   * reaching other people, and its card names it and who connected it. An app's script is told no one's (whoseAccounts).
+   */
+  const whoseCalendar = async (toolId, entry) => {
+    const whose = (await whoseAccounts(appFor(toolId), [entry])).get(entry.id);
+    return whose ? { mine: whose.mine, ...(whose.connectedBy ? { connectedBy: whose.connectedBy } : {}) } : {};
   };
   const hourLater = (start) => new Date(Date.parse(`${start.slice(0, 16)}:00Z`) + 3600000).toISOString().slice(0, 16);
   // One event goes in one calendar: a second add of it in the same reply is refused.
@@ -385,8 +409,10 @@ export function buildCalendarTools({
           ...input,
           end: end || hourLater(input.start),
           account: entry.account,
+          ...await whoseCalendar("add_calendar_event", entry),
           timeZone: timezone,
-          attendees: input.attendees || []
+          attendees: input.attendees || [],
+          personAsked: await askedToInvite(input.personAsked, input.attendees)
         },
         acknowledgement
       ).catch((error) => {
@@ -443,6 +469,7 @@ export function buildCalendarTools({
       event,
       base: {
         account: entry.account,
+        ...await whoseCalendar(toolId, entry),
         eventId,
         calendarId,
         timeZone: timezone,
@@ -458,7 +485,16 @@ export function buildCalendarTools({
       const { base } = await findEvent("change_calendar_event", which);
       return await attempt(
         "change_calendar_event",
-        { ...base, title: title || base.title, start, end, location, description, attendees: attendees || [] },
+        {
+          ...base,
+          title: title || base.title,
+          start,
+          end,
+          location,
+          description,
+          attendees: attendees || [],
+          personAsked: await askedToInvite(base.personAsked, attendees)
+        },
         acknowledgement
       );
     } catch (error) {

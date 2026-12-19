@@ -2,7 +2,8 @@ import { reactive, watch } from "vue";
 
 // Per-device shell choices that survive reloads: the sidebar, the details panel, the accent, the microphone, the
 // language, the time zone, the voice, the width of the app beside the chats, the sidebar's sections folded in each home, whether the first-time notice about
-// public rooms was dismissed here, and whether BotApp Center's "Create an app" explanation was read here.
+// public rooms was dismissed here, whether BotApp Center's "Create an app" explanation was read here, and whether the
+// account's time zone and each home's apps' zone were checked here against the person's (browserTimeZone.js).
 const STORAGE_KEY = "mercbot.shell";
 const DEFAULTS = Object.freeze({
   compact: false,
@@ -26,7 +27,10 @@ const DEFAULTS = Object.freeze({
   voiceName: "",
   voiceRate: 1,
   publicNoticeSeen: false,
-  appsIntroSeen: false
+  appsIntroSeen: false,
+  accountZoneChecked: false,
+  // The homes, by slug, whose apps' time zone this device's owner or admin checked.
+  homeZonesChecked: {}
 });
 
 function readStored() {
@@ -59,7 +63,9 @@ export const shellPreferences = reactive({
   voiceName: typeof stored.voiceName === "string" ? stored.voiceName : DEFAULTS.voiceName,
   voiceRate: [0.8, 1, 1.25, 1.5].includes(stored.voiceRate) ? stored.voiceRate : DEFAULTS.voiceRate,
   publicNoticeSeen: stored.publicNoticeSeen === true,
-  appsIntroSeen: stored.appsIntroSeen === true
+  appsIntroSeen: stored.appsIntroSeen === true,
+  accountZoneChecked: stored.accountZoneChecked === true,
+  homeZonesChecked: stored.homeZonesChecked && typeof stored.homeZonesChecked === "object" && !Array.isArray(stored.homeZonesChecked) ? stored.homeZonesChecked : {}
 });
 
 // The language and time zone in use: the chosen ones, or the browser's.

@@ -110,9 +110,12 @@ test("a field removal card reads as asked, the person deciding on the card", () 
   ]);
 });
 
-test("an app draft card reads as saved, for the person to preview and publish", () => {
+test("an app draft card reads as saved, leaving whether it's live now to the Current state note", () => {
   assert.deepEqual(read("app_draft", { name: "Vet visits", summary: "a table of visits and a list" }), [
-    { role: "assistant", content: "(Draft of the app \"Vet visits\" saved: a table of visits and a list. The person previews and publishes it.)" }
+    {
+      role: "assistant",
+      content: "(Draft of the app \"Vet visits\" saved: a table of visits and a list. Whether it's live now is in the Current state note.)"
+    }
   ]);
 });
 
@@ -165,5 +168,15 @@ test("a request the bot made of another reads as whom it asked, for whom, the br
 test("a request another bot made of this one reads as who asked it, for whom, the brief and how it stands", () => {
   assert.deepEqual(read("bot_request", { side: "answerer", other: { name: "Otto" }, person: "Pat", brief: "a menu for Friday", status: "done" }), [
     { role: "assistant", content: "(Mercbot's record: Otto asked you, for Pat: \"a menu for Friday\". Now answered.)" }
+  ]);
+});
+
+// A Stop of a routine's or a task's run (D-172) doesn't drop the person's own job, so the bot whose run it was reads the
+// line as people do; only a Stop of the person's own request, which drops it (`dropped`), tells the bot so.
+test("a Stop line reads as dropping the request only when the stop dropped the bot's job", () => {
+  const line = (more) => ({ id: "41", kind: "event", role: "system", body: { text: "Stopped", detail: "Pat stopped Mercbot's work here before it finished.", stopped: true, by: "Pat", botId: BOT, ...more } });
+  assert.deepEqual(toModelHistory([line({})], { botId: BOT }), [{ role: "user", content: "(Mercbot: Pat stopped Mercbot's work here before it finished.)" }]);
+  assert.deepEqual(toModelHistory([line({ dropped: true })], { botId: BOT }), [
+    { role: "user", content: "(Mercbot: Pat stopped your work on the request above. It's dropped: don't do it unless they ask you to carry on.)" }
   ]);
 });

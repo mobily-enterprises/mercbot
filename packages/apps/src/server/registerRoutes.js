@@ -814,7 +814,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     }
   }));
 
-  // The home's look for its apps, and an app's own colour and density.
+  // The home's look for its apps, and an app's own colour and density; its time zone, and whether anyone chose it
+  // (`timeZoneChosen`: until then an owner's or admin's page sets it from their browser's, D-140).
   router.register(
     "GET",
     "/api/w/:workspaceSlug/apps-theme",
@@ -822,13 +823,16 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     handle(async (_request, ctx) => ({
       theme: await apps.homeTheme(ctx.options),
       timeZone: await appsRuntime.homeZone.zoneOf(ctx.options),
+      timeZoneChosen: await appsRuntime.homeZone.zoneChosen(ctx.options),
       canManage: ctx.canManage
     }))
   );
-  // The home's time zone for its apps (D-140): owners and admins choose, checked before anything else.
+  // The home's time zone for its apps (D-140): owners and admins choose, checked before anything else; `unlessChosen`
+  // (a page filling it from its browser's) leaves one already chosen.
   router.register("PUT", "/api/w/:workspaceSlug/apps-time-zone", home, handle(async (request, ctx) => {
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose the apps' time zone.", "apps_time_zone_forbidden");
-    return { timeZone: await appsRuntime.homeZone.chooseZone(ctx.actor, body(request).timeZone, ctx.options) };
+    const { timeZone, unlessChosen } = body(request);
+    return { timeZone: await appsRuntime.homeZone.chooseZone(ctx.actor, timeZone, ctx.options, { unlessChosen: unlessChosen === true }) };
   }));
   router.register("PUT", "/api/w/:workspaceSlug/apps-theme", home, handle(async (request, ctx) => {
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can change how apps look.", "apps_style_manage_forbidden");

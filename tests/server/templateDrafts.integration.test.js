@@ -199,6 +199,18 @@ test("an answer that isn't a whole template is asked for once more with its prob
   assert.match(writes[3].messages[2].content, /tag: Another template already has this tag\./u);
 });
 
+test("an answer cut off twice at the most a draft may hold is refused as too long to finish, with its problems", async (context) => {
+  const cut = { text: JSON.stringify(draftOf(freshTag())).slice(0, 60), finishReason: "length" };
+  const { bots, as, pat, writes } = await setup(context, { answers: [cut, cut] });
+  await assert.rejects(bots.draftTemplate({ purpose: "new", describe: "keep our garden watered" }, as(pat)), (error) => {
+    assert.deepEqual([error.statusCode, error.code, error.message, error.params], [
+      422, "bots_template_draft_cut", "Its template was too long to finish.", { problems: [{ field: "answer", text: "It isn't one JSON object." }] }
+    ]);
+    return true;
+  });
+  assert.equal(writes.length, 2, "asked once more first");
+});
+
 test("drafting from a bot needs mayChangeBot: its maker or the home's owners and admins", async (context) => {
   const { bots, as, bot, someone, writes } = await setup(context);
   const guarded = await bot({ name: "Guarded", library_template: "general" });

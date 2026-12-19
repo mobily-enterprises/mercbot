@@ -36,6 +36,7 @@ Open the account menu, then **Help and support** → **Take the apps tour**, or 
 - **No Calendar here**: if your home has no Calendar, the tour says so and offers **Open BotApp Center** or **Skip this step**, which also skips the steps that need Calendar.
 - **Calendar didn't open**: if **Ask Planner** doesn't appear within 20 seconds, the tour says so. Open Calendar again from the bar, or skip the step.
 - **Nothing in Calendar yet**: if no event has arrived a minute and a half after your message, the tour says your bot may still be working. It keeps watching, so the event still shows if it comes; or skip the step.
+- **Your bot asks you something first**: if your bot answers your message with a question, the tour points at it and waits. Answer it, and the tour carries on; the minute and a half doesn't count the time the question was waiting.
 - **No chat with a bot**: if the chat that's open has no bot, the tour asks you to open a chat with one, or skip the step.
 
 ## Questions

@@ -10,7 +10,7 @@ import { createHandOverNotes, writeNoteWith } from "../../packages/bots/src/serv
 import { createJoiningIn } from "../../packages/bots/src/server/joiningIn.js";
 import { createChatModel } from "../../packages/bots/src/server/model.js";
 import { writeScriptRound } from "../../packages/bots/src/server/scriptWriter.js";
-import { createTemplateDrafts, writeWith } from "../../packages/bots/src/server/templateDrafts.js";
+import { createTemplateDrafts, wordsWith, writeWith } from "../../packages/bots/src/server/templateDrafts.js";
 import { LIBRARY_TAGS } from "../../packages/bots/src/server/templates.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
@@ -98,7 +98,7 @@ test("Add bots' plans for two homes carry one key of their own, after the same s
     homeTemplates: { list: async () => [] }
   };
   const names = { 1: "Salon", 2: "Bakery" };
-  const plans = createBotPlans({ records, workspaces: { findById: async (id) => ({ name: names[id] }) }, meter: stand.meter, write: writeWith(stand.model) });
+  const plans = createBotPlans({ records, workspaces: { findById: async (id) => ({ name: names[id] }) }, meter: stand.meter, write: wordsWith(stand.model) });
   for (const home of ["1", "2"]) {
     const options = requestContextOptions({ user: { id: "7" }, workspace: { id: home, slug: `home-${home}` }, membership: { roleSid: "owner" } });
     await stand.meter.track({ userId: "7", workspaceId: home }, () => plans.propose({ describe: "I run a small shop" }, options));
@@ -129,6 +129,8 @@ test("template drafts for two homes with different tags taken carry one key of t
     await drafts.draftTemplate({ purpose: "new", describe: "plan the staff rota" }, options);
   }
   const [first, second] = sameStart(stand, /^mercbot-template-draft-[0-9a-f]{24}$/u);
+  // Each asks for at most 16,000 tokens, and is opened for that, so a home's hold covers the whole answer or caps it.
+  assert.deepEqual(stand.opened.map((call) => [call.mostOutput, call.capsOutput]), [[16000, true], [16000, true]]);
   assert.doesNotMatch(first.messages[0].content, /\bgarden\b/u, "no home's tags in the system text");
   // The library's tags and the home's own, in order, each home's alone.
   const asked = (homeTags) => "Write a template for bots that will: plan the staff rota\n\n" +

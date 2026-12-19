@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { createApprovals, matchRules } from "../../packages/bots/src/server/approvals.js";
+import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
 
 // A person's approval rules (approvals.js): how the model's answer on which rules apply is read (matchRules), how a
-// rule is cleaned before it's kept (cleanRule), and what decide() does when matching fails. The model is a stand-in
-// answering a fixed text; the meter only runs the call.
+// rule is cleaned before it's kept (cleanRule), what decide() does when matching fails, and what the matcher reads of a
+// command. The model is a stand-in answering a fixed text; the meter only runs the call.
 
 /** A model answering `text` to the rule matcher. */
 const answering = (text) => new MockLanguageModelV4({
@@ -34,6 +35,22 @@ test("a rule number the matcher gives outside the person's list is dropped", asy
 
 test("a matcher answer that isn't JSON matches no rule", async () => {
   assert.deepEqual(await matched("Rule 1 applies."), []);
+});
+
+test("a command is matched against the person's rules by what it's for and how its script starts", async () => {
+  const prompts = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async ({ prompt }) => {
+      prompts.push(prompt.at(-1).content.map((part) => part.text).join(""));
+      return { content: [{ type: "text", text: "{\"matches\": [1]}" }], finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
+    }
+  });
+  const rules = [{ id: "r1", action: "Deleting any file", behaviour: "ask" }];
+  const action = ACTIONS.run_command.describe({ why: "Deleting fridge-note.txt", script: "rm /files/chat/fridge-note.txt" });
+  assert.deepEqual((await matchRules(model, rules, action, meter)).map((rule) => rule.id), ["r1"]);
+  assert.deepEqual(prompts, [
+    "Action: run a command on its computer: Deleting fridge-note.txt. The script: rm /files/chat/fridge-note.txt\nRules:\n1. When the bot wants to Deleting any file"
+  ]);
 });
 
 test("with no rules, the matcher isn't asked", async () => {

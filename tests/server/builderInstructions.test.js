@@ -6,6 +6,7 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { wholeInstructions } from "../../packages/bots/src/server/botAgent.js";
 import { buildBuilderTools } from "../../packages/bots/src/server/builderTools.js";
 import { SCRIPT_GUIDE } from "../../packages/bots/src/server/scriptWriter.js";
+import { buildViewTools } from "../../packages/bots/src/server/viewTools.js";
 import { field } from "../support/appFields.mjs";
 
 // What the model is given, read once: the Builder's instructions and another bot's, with Mercbot's notes on each (the
@@ -231,4 +232,17 @@ test("the Builder is told that records.totals and a screen's totals answer at mo
   assert.ok(SCRIPT_GUIDE.includes("params, all: true | page: 1 }) → with all: true every group, [{ key, count, total? }], the largest first (the most records when it counts; ties by the group), a record call for each 100 groups; with page, that page's 100 as { totals, capped, next } (capped: more groups follow; next: the page with them, else null). Each call says all or page, or the script isn't saved"), "script guide: records.totals");
   assert.ok(SKILL.includes("a script reads every group with records.totals' all: true, or a page at a time with page"), "skill: a script's totals");
   assert.ok(SKILL.includes("Totals answer at most 100 groups, the largest first (by a period, the newest 100), and past them the totals or chart part says \"Only the 100 largest are shown\""), "skill: totals");
+});
+
+// Two things the Builder got wrong (owner's observations, 2026-12-18): it made a budget's amounts number fields, then
+// formatted them by hand, and it saved a view only to try a query, which every person then saw as a version. Its skill
+// says amounts are money fields, which show formatted by themselves; view_save's description, as the model is shown it,
+// and the Views skill say to try a query with data_query instead. This checks the wording the model gets; no model is called.
+test("the Builder is told amounts are money fields and never to save a view to try something", async () => {
+  assert.ok(SKILL.includes("Any price, cost, budget or total is a money field, never a number: it shows formatted as money by itself"));
+  const VIEWS = await readFile(new URL("../../packages/bots/skills/views.md", import.meta.url), "utf8");
+  const { viewSave } = buildViewTools({ views: {}, call: {}, botId: "1", userId: "10", isBuilder: true, ctx: async () => null, failed: (error) => ({ error }), after: [] });
+  for (const [where, text] of [["view_save", shown(viewSave)], ["Views skill", VIEWS]]) {
+    assert.ok(text.includes("Never save a view to try a query: use data_query. Every save is a version people see."), where);
+  }
 });

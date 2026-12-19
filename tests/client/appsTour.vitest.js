@@ -42,6 +42,10 @@ function walk({ calendar = true, calendarLater = false, calendarAt = 2, phone = 
   const tick = (ms = 250) => vi.advanceTimersByTimeAsync(ms);
   const send = (text = SUGGESTION) => page.messages.push({ id: `m${page.messages.length + 1}`, role: "user", authorUserId: "u1", body: { text } });
   const reply = (text = "Done.") => page.messages.push({ id: `m${page.messages.length + 1}`, role: "bot", authorBotId: "b1", body: { text } });
+  /** The bot asks the person something (`extra`: someone else), a question card with its options, not answered yet. */
+  const ask = (extra = {}) => page.messages.push({ id: `m${page.messages.length + 1}`, role: "bot", authorBotId: "b1", kind: "choice", body: { question: "Which calendar?", options: ["Home", "Work"], ...extra } });
+  /** The person answers the bot's question. */
+  const answer = () => (page.messages.at(-1).body.chosen = "Home");
   /** The person's own way to `id`: Next, opening Calendar, opening Ask Planner. */
   async function to(id) {
     const order = ["what", "many", "open", "ask", "chat", "close"];
@@ -65,7 +69,7 @@ function walk({ calendar = true, calendarLater = false, calendarAt = 2, phone = 
       if (order.indexOf(tour.step.value?.id) <= order.indexOf(now)) throw new Error(`stuck at ${at()}`);
     }
   }
-  return { tour, openApps, page, said, at, tick, send, reply, to, stop: () => scope.stop() };
+  return { tour, openApps, page, said, at, tick, send, reply, ask, answer, to, stop: () => scope.stop() };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -269,6 +273,53 @@ describe("the apps tour's walk", () => {
     reply();
     await tick();
     expect(at()).toBe("chat/done");
+    stop();
+  });
+
+  it("waits while the bot asks the person something, and carries on once it's answered", async () => {
+    const { tour, at, tick, send, ask, answer, to, stop } = walk();
+    await tour.start("welcome");
+    await to("chat");
+    send();
+    await tick();
+    ask();
+    await tick();
+    const asking = at();
+    answer();
+    await tick();
+    expect([asking, at()]).toEqual(["chat/question", "chat/working"]);
+    stop();
+  });
+
+  it("doesn't count the time the bot's question is open toward saying nothing is in Calendar yet", async () => {
+    const { tour, at, tick, send, ask, answer, to, stop } = walk();
+    await tour.start("welcome");
+    await to("chat");
+    send();
+    await tick();
+    await tick(60_000);
+    ask();
+    await tick();
+    await tick(120_000);
+    const asking = at();
+    answer();
+    await tick();
+    await tick(29_500);
+    const before = at();
+    await tick(500);
+    expect([asking, before, at()]).toEqual(["chat/question", "chat/working", "chat/late"]);
+    stop();
+  });
+
+  it("doesn't wait on a question the bot asks someone else", async () => {
+    const { tour, at, tick, send, ask, to, stop } = walk();
+    await tour.start("welcome");
+    await to("chat");
+    send();
+    await tick();
+    ask({ for: { id: "u2", name: "Ben" } });
+    await tick();
+    expect(at()).toBe("chat/working");
     stop();
   });
 

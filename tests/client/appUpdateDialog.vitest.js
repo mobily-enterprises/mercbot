@@ -4,11 +4,12 @@ import { rendered } from "./ssrRendered.js";
 // Has updates (D-162, D-169): an update that failed (its records couldn't come along, or it doesn't fit the home) changed
 // nothing, and the app still follows its template, its update still there to take; the dialog shows the server's
 // warning instead of closing, and opens the Builder's chat for the app, where the Builder has already taken it over.
-// The apps routes and the router are stand-ins.
-const api = vi.hoisted(() => ({ answer: null, pushed: [] }));
+// A fork's Explore the differences sends its complete request to the Builder in the app's chat, which comes to the front.
+// The apps routes, the router and asking the Builder are stand-ins.
+const api = vi.hoisted(() => ({ answer: null, pushed: [], asked: [] }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async (to) => api.pushed.push(to) }) }));
-vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));
+vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async (_router, where) => { api.asked.push(where); } }));
 vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, requestInHome: async () => ({}) }));
 vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   ...(await original()),
@@ -64,6 +65,20 @@ describe("an update that failed", () => {
   it("an update that goes through still says so and closes", async () => {
     api.answer = { updated: true, forked: false };
     expect(await dialog((setup) => setup.update())).toEqual([["updated", "Orders is on its new version."]]);
+  });
+});
+
+describe("a fork's Explore the differences", () => {
+  it("sends the Builder its complete request in the app's chat, and closes", async () => {
+    api.asked = [];
+    const emitted = await dialog((setup) => setup.explore());
+    expect(api.asked).toEqual([{
+      chat: "/w/casa/",
+      appSlug: "orders",
+      line: "Its template has an update. Before changing anything, compare this app with its template's latest version and explain what would change and how, including which of my changes would be kept. Don't apply it yet.",
+      send: true
+    }]);
+    expect(emitted).toEqual([["close"]]);
   });
 });
 

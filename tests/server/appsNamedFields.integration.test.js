@@ -32,11 +32,21 @@ async function homeWith(context, apps, { records } = {}) {
   return { knex, home, ids: rows.map((row) => row.id), actor };
 }
 
-test("an app found by id is read for its id, name, slug and kind alone", async (context) => {
+test("an app found by id is read for its id, name, slug, kind and versions alone", async (context) => {
   const { knex, home, ids: [id] } = await homeWith(context, [{ slug: "ledger", name: "Ledger" }]);
   const { answer, rows } = await rowsDuring(knex, () => home.apps.apps.findApp(id, home.options));
-  assert.deepEqual(answer, { id, name: "Ledger", slug: "ledger", kind: "app" });
+  assert.deepEqual(answer, { id, name: "Ledger", slug: "ledger", kind: "app", liveVersionId: null, liveVersion: null, draftVersionId: null });
   assert.deepEqual(unneeded(rows), [], "an app's other columns were read");
+});
+
+test("an app found by id with a live version and a draft is read for the live one's number alone", async (context) => {
+  const { knex, home, ids: [id] } = await homeWith(context, [{ slug: "ledger", name: "Ledger" }]);
+  const version = (number, publishedAt) => ({ app_id: id, workspace_id: home.workspaceId, number, definition: { note: UNNEEDED }, published_at: publishedAt });
+  const [live, draft] = await knex("app_versions").insert([version(2, new Date()), version(null, null)]).returning("id");
+  await knex("apps").where({ id }).update({ live_version_id: live.id, draft_version_id: draft.id });
+  const { answer, rows } = await rowsDuring(knex, () => home.apps.apps.findApp(id, home.options));
+  assert.deepEqual(answer, { id, name: "Ledger", slug: "ledger", kind: "app", liveVersionId: String(live.id), liveVersion: 2, draftVersionId: String(draft.id) });
+  assert.deepEqual(unneeded(rows), [], "a version's definition was read");
 });
 
 test("views searched by name are read for their slug and name alone", async (context) => {

@@ -96,7 +96,8 @@ export function buildViewTools({ views, call, botId, userId, isBuilder, ctx, fai
       Object.freeze({
         id: "view_save",
         description:
-          "Make a view, or change one (give its key in view): live figures from the home's tables, always up to date, that opens at once with no publishing. Read the Views skill first. If it can't be saved, the errors say where and why.",
+          "Make a view, or change one (give its key in view): live figures from the home's tables, always up to date, that opens at once with no publishing. Read the Views skill first. Never save a view to try a query: use data_query. Every save is a version people see. " +
+          "If it can't be saved, the errors say where and why.",
         inputSchema: VIEW_SAVE_INPUT,
         execute: (input, options) => viewSave(input, options)
       })

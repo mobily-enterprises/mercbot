@@ -5,7 +5,8 @@ import { queriesDuring } from "../support/queryCount.mjs";
 
 // A record's history and the home's Activity come a page at a time, never a capped read shown as complete: a record
 // changed 250 times shows its creation once its older pages are asked for, and the Activity filter's people are read
-// only when the page asks for them, not on every page and filter change.
+// only when the page asks for them, not on every page and filter change. A script's change names the person it ran for
+// and its app, never the script.
 
 /** A home whose member is its owner, with Contacts, and its routes as the member calls them. */
 async function home(context, slug) {
@@ -41,6 +42,47 @@ test("a record changed 250 times shows its creation once its older changes are a
   const events = pages.flatMap((page) => page.events);
   assert.deepEqual([events[0].action, events.at(-1).action, events.at(-2).action], ["update", "create", "update"]);
   assert.equal(new Set(events.map((event) => event.id)).size, 251, "each change once");
+});
+
+test("a script's change in a record's history names the person it ran for and its app", async (context) => {
+  const h = await home(context, "apps-history-script");
+  const app = await h.apps.apps.createApp(h.person, { name: "Shopping" }, h.options);
+  // The script's run as scripts.js makes it: a button the member pressed.
+  const run = { options: h.options, actor: { type: "script", id: "s1", name: "addItem" }, via: { kind: "script", appId: app.id, script: "addItem" } };
+  const ana = await h.apps.gate.create(run, "contacts", { name: "Ana" });
+  const answer = await h.call("GET", `/api/w/${h.workspace.slug}/app-data/tables/contacts/records/${ana.id}/history`);
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  const user = await h.knex("users").where({ id: h.userId }).first("display_name", "username");
+  assert.deepEqual(answer.body.events.map((event) => [event.via.personName, event.via.appName]), [[user.display_name || user.username, "Shopping"]]);
+});
+
+test("naming the people and apps of scripts' changes takes the same statements for a page of 5 as for a full page", async (context) => {
+  const h = await home(context, "apps-history-script-reads");
+  const contact = await h.apps.gate.create(h.ctx, "contacts", { name: "Ana" });
+  const made = await h.knex("audit_events").where({ workspace_id: h.workspaceId, record_id: String(contact.id) }).first("table_id");
+  // `count` changes to one record, each by a script of its own app, run for the member.
+  const changes = (recordId, count) => h.knex.batchInsert("audit_events", Array.from({ length: count }, (_, index) => ({
+    workspace_id: h.workspaceId, actor: { type: "script", id: `s-${index}`, name: "addItem" },
+    via: { kind: "script", appId: `app-${index}`, script: "addItem", person: String(h.userId) },
+    table_id: made.table_id, record_id: recordId, action: "update", changes: {}
+  })), 500);
+  const statements = async (path) => {
+    let answer = null;
+    const sent = await queriesDuring(h.knex, async () => (answer = await h.call("GET", `/api/w/${h.workspace.slug}${path}`)));
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return [answer.body.events.length, sent];
+  };
+  await changes("few", 5);
+  await changes("many", 100);
+  const history = (recordId) => statements(`/app-data/tables/contacts/records/${recordId}/history`);
+  const [few, full] = [await history("few"), await history("many")];
+  assert.deepEqual([few[0], full[0], full[1]], [5, 50, few[1]], "a record's history");
+  // The Activity's first page is the newest 50 of the home's changes: 5 more first, then 50 of the many.
+  await h.knex("audit_events").where({ workspace_id: h.workspaceId }).where((rest) => rest.whereNot({ record_id: "few" }).orWhereNull("record_id")).delete();
+  const before = await statements("/app-activity");
+  await changes("many", 100);
+  const after = await statements("/app-activity");
+  assert.deepEqual([before[0], after[0], after[1]], [5, 50, before[1]], "the Activity");
 });
 
 test("the Activity's people are read only when the page asks for them", async (context) => {

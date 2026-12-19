@@ -12,7 +12,7 @@ import { fileReads } from "../support/fileReads.mjs";
 // The Current state note's lines that say how things are only when they are so (botTurns.js currentState, D-14): the
 // chat's computer not started or in a person's hands, a hand-over or secure form waiting, a chat with no leader, the
 // everyone chat, a bot alone in its chat, what the home switched off, a private chat's folders, whose each connected
-// account is, accounts waiting for a sign-in, recent files that can't be listed, and a chat for an app. And the pictures
+// account is, accounts waiting for a sign-in, recent files that can't be listed, and a chat for an app with its live version and draft. And the pictures
 // a turn loads for the model (withPictures): one over PICTURE_LIMIT stays a note. Every read is a stand-in answering as
 // the records, the computer, the files and the apps do.
 
@@ -181,9 +181,25 @@ test("recent files on a Google Drive to sign in again say so, in the Drive's wor
     "unavailable: This home's files are in Google Drive, which needs signing in again.");
 });
 
-test("an app's chat says which app it's for, by name and slug", async () => {
-  const lines = await stateLines(turnsWith({ app: { name: "Recipes", slug: "recipes" } }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } } });
-  assert.equal(lineOf(lines, "- This chat is for"), '- This chat is for the app "Recipes" (slug recipes); work on that app here.');
+test("an app's chat says which app it's for, by name and slug, and which version is live with no draft waiting", async () => {
+  const app = { name: "Recipes", slug: "recipes", liveVersionId: "40", liveVersion: 2, draftVersionId: null };
+  const lines = await stateLines(turnsWith({ app }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } } });
+  assert.equal(lineOf(lines, "- This chat is for"),
+    '- This chat is for the app "Recipes" (slug recipes); work on that app here. Live version 2, no draft waiting.');
+});
+
+test("an app's chat with a draft waiting says it has a draft not yet published", async () => {
+  const app = { name: "Recipes", slug: "recipes", liveVersionId: "40", liveVersion: 2, draftVersionId: "41" };
+  const lines = await stateLines(turnsWith({ app }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } } });
+  assert.equal(lineOf(lines, "- This chat is for"),
+    '- This chat is for the app "Recipes" (slug recipes); work on that app here. Live version 2; it has a draft not yet published.');
+});
+
+test("an app's chat for an app never published says so", async () => {
+  const app = { name: "Recipes", slug: "recipes", liveVersionId: null, liveVersion: null, draftVersionId: "41" };
+  const lines = await stateLines(turnsWith({ app }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } } });
+  assert.equal(lineOf(lines, "- This chat is for"),
+    '- This chat is for the app "Recipes" (slug recipes); work on that app here. Not published yet; it has a draft not yet published.');
 });
 
 test("a picture over the size the model takes stays a note, and one at that size is loaded", async (context) => {

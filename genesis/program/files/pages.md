@@ -45,12 +45,14 @@ and the files routes call it.
   their `/files/…` path. At most 60 files, 10 MB each, 40 MB in all, 10 seconds each (however slowly a
   site sends, redirects included) and a minute in all, 3 redirects; a file is kept only when its content
   type fits where the page uses it. What can't be copied is taken out and listed for the bot. The same
-  title saves the same page and keeps its key.
+  title saves the same page and keeps its key, and its ticks when the new HTML ticks nothing itself: each item
+  ticked before is ticked again by its words, items with the same words matched in order (`carryTicks`).
 - **Changed with a command:** a page file the bot's command line changed is saved again the same way
   (`edited`), as an edit with its own card (`botTools.js`).
 - **Versions:** every save, edit and restore whose result differs is a `page_versions` row with the whole
-  document; `versions` lists them a page of 50 at a time, newest first, with `more` while older ones follow (`before`, the last
-  one shown, reads the next page; amended 2026-12-11: it was the newest 50 alone), and `restore` writes an earlier one back as the newest,
+  document; `versions` lists them a page of 50 at a time, newest first, each numbered from 1, the oldest kept, with `more`
+  while older ones follow (`before`, the last one shown, reads the next page; amended 2026-12-11: it was the newest 50
+  alone), and `restore` writes an earlier one back as the newest,
   keeping the current key, by the person who asked. A page in a bot's folder has that bot's versions; one in the
   home's folder (`/files/shared`) is any bot's, so its versions are the page's, whichever bot saved them or is named in
   the route (2026-12-11).
@@ -113,8 +115,8 @@ page-only address carries no session.
   card, a reply's inline link to the page's path (`richText.js`, `data-page`), the Library and search
   open it.
 - `MercbotPageView.vue` replaces the chat (the chat stays where it was, hidden, under it; the composer
-  stays): Close, the title, Share and a ⋯ menu with Versions (a page at a time, Older versions adding the next) and Download a copy. A Restore in Versions is sent
-  once, saying Restoring… while the others wait; a doorway's app that can't open, or Share's refused read (in the
+  stays): Close, the title, Share and a ⋯ menu with Versions (a page at a time, Older versions adding the next, each row "Version N · who") and Download a copy. A
+  Restore in Versions asks "Restore version N?" first, as a view's does, and is sent once, saying Restoring… while the others wait; a doorway's app that can't open, or Share's refused read (in the
   server's words), is said as an error. A new card of the same
   page reloads it. On a phone the shell's chats menu button gives way to its Close (`MercbotShell.vue`).
 - `MercbotPageFrame.vue` frames the page with `sandbox="allow-scripts"`, `credentialless`, no referrer and

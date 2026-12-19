@@ -236,7 +236,14 @@ never lose their website sign-ins when a machine goes.
   progress finish, and no computer starts there again; routine runs and background
   work get their 20 seconds after. Puppeteer and Stagehand reach a browser through
   the server's own port (D-68), so the server's close waited for them, and computers
-  left to be put away after it never were.*
+  left to be put away after it never were.* *Since 2026-12-18 the bots hand their turns
+  over and drain before the computers are put away (`serveComputers`' `beforePutAway`):
+  put away first, the computers went from under the turns still running, which failed
+  and summed up only the request again. The drain holds the put-away up for 15 seconds
+  at most, so the computers keep 10 of the 25 to save their browsers. A person's reply whose model call fails once
+  its server is stopping is handed over too, not apologised for, and a goal round that
+  had done nothing says "I was interrupted by an update before I could finish this step.
+  I'll carry on in a moment." and its goal carries on on another server.*
 - Pages retry sends and replies that were cut off (about 15 seconds in all) without
   doubling them, and catch up after reconnecting. *Since 2026-12-08 they catch up on the first connection too: a page
   reads its chats, open chat and team before its news stream opens (a ticket and a connection later, slow on a loaded
@@ -3855,14 +3862,18 @@ steps, a plan card in chat and a `propose_bots` tool on every bot.
   library** (each with why, **View** for everything it's told, and its app for an owner or admin, ticked), **Your home's
   templates** and **New, written for this home** (each with its job, why, **Asks first**: its Setup interview's first
   three questions, **Read it all** and **Edit**, on the draft screen with Ask for changes and Undo, then **Use this**;
-  "Writing its template…" meanwhile; "Couldn't write this one" with **Try again** and **Remove**). No reading is
+  "Writing its template…" meanwhile, written once more by itself when that failed; then why it couldn't be, "Mercbot
+  couldn't finish this bot's template." for Mercbot's own failure, with **Try again** and **Remove**; amended
+  2026-12-18). No reading is
   required before adding (amending D-98's whole preview, for a suggestion only). Every bot is ticked but those already
   in the home, shown unticked as **Already in this home** (**Archived in this home** when all its bots are archived,
   as D-108's team screen says); **Already doing it in this home** lists `covered`. A note
   says new templates are kept in this home, in Settings → Templates, and ask before anything leaves the chat.
   **Section in your sidebar** starts as the plan's name. **Not quite right?** plans again from the plan before, keeping
-  the templates written for the new bots it keeps (one written for a plan since changed is dropped). **Add N bots** waits
-  until each new bot ticked is written.
+  the templates written for the new bots it keeps with the same name and job (one renamed or given another job is
+  written again, amended 2026-12-18; one written for a plan since changed is dropped). **Add N bots** waits while a new
+  bot ticked is being written, and counts and adds only the ticked bots that are ready (amended 2026-12-18: it waited
+  for every one, a failed one too).
 - **One path.** `POST /api/w/:workspaceSlug/bots/batch` with `{ section, bots }`, each `{ library }`, `{ home, name,
   shape, color }` or `{ draft, name, shape, color }`, makes them as a team's are (D-105): `botTeams.js` `addBots` and
   `addTeam` share one `make`, in one transaction, all or none, the home locked, each new template checked whole as Save
@@ -4499,7 +4510,9 @@ What people do in chats with other people, beside what the bots do there:
   or any other, opens the same viewer. A file the viewer has no preview for says its kind and size, with Download.
   `tests/client/composerPreview.vitest.js`, `tests/e2e/attachment-preview.spec.ts`.*
 - **@-mentioning people.** In a chat of several, @ offers everyone, the chat's other people (never the person writing),
-  its bots and the person's apps. A person chosen is sent as `<@person:ID>` and kept on the message by name
+  its bots and the person's apps. *Amended 2026-12-18 (tutorial bug 35): @ works in every chat. A direct chat's @
+  offered nothing, so its apps couldn't be named; it now offers the person's apps, without everyone or its one bot, who
+  answers anyway (`useComposerTokens.js`).* A person chosen is sent as `<@person:ID>` and kept on the message by name
   (`body.mentionedPeople`, apart from the bots in `body.mentions`); the model, what the bots remember (D-113: digest,
   "since then", recall and read_chat) and previews read it as "@Name". Only the chat's other people are mentioned: a
   marker naming anyone else (the author, someone not in the chat, another home's person, no one) marks nobody and reads
@@ -4930,7 +4943,9 @@ Decided:
 - **News stays with a chat's people.** A faded room sends nothing; no broadcast to the whole home.
 - **Opening a faded public room joins it** (`useRoomJoin.js`, `POST …/chats/:chatId/join`), however it's opened: Rooms,
   search, a link. Not the everyone chat, an archived room (409), a private or a direct chat. It follows the chat shown,
-  so a room left while it's open stays left until it's opened again. A faded row's tip says "opening it joins you".
+  so a room left while it's open stays left until it's opened again. *Amended 2026-12-18 (tutorial bug 38): choosing
+  its row again, even while it's the room on screen, opens it again and joins it (`joinShown`).* A faded row's tip says
+  "opening it joins you".
 - **Leave room**: a labelled, outlined button in the header of a public room the person is in ("Leave" on a phone),
   asking first, as the details panel's Leave room does; its question says "opening it again brings you back".
 - **No automatic leaving** after days away, for now.
@@ -5753,6 +5768,13 @@ readableByAll). So its data tools, links, roll-ups and the calculated fields fro
 queries and the rules on its saves reach it no further than the chat may; direct reads are refused 403
 `apps_table_private`. Proved by `chatTableReach.integration.test.js`, seen to fail first.*
 
+*Amended 2026-12-18 (a member's bot offered to make a table again that they couldn't open): lists of tables still
+leave out what the asker may not read, but a bot's table list (data_tables, `bulkData.js` tables) names a table the
+person it helps may not open under `closed`, with a note saying whom it's private to (the home's owners and admins, or
+also the people chosen) and to suggest they ask the home's owner (or an admin) for access, never making another table
+for it, and never lists a shared table the home has, closed or not, among those to add. A table only
+someone else in the chat may not read stays unnamed (D-112). Proved by `appsPrivateTables.integration.test.js`.*
+
 ## D-139 — Scripts belong to an app's draft (2026-11-27)
 
 *Amended by D-175 (2026-11-30): an app's tests are part of its definition, so Publish copies them, and Publish is
@@ -5775,6 +5797,18 @@ Proved by `tests/server/appsScriptDrafts.integration.test.js`.
 
 *Amended by D-179 (2026-11-30): every date function reads a moment as the day it falls on in the home's time zone, and
 `formatDate` gives a moment's time of day there.*
+
+*Amended 2026-12-18 (tutorial bug 45): a home's time zone no longer stays UTC until someone chooses one. `GET
+…/apps-theme` answers `timeZoneChosen` (whether `app_settings.time_zone` is set, UTC too), and while it's false the
+first owner's or admin's page to open the home sets it from their browser's (or the zone chosen on that device), so a
+new home's apps take their creator's zone, and an older home nobody set takes its next owner's or admin's. That page
+sends `unlessChosen`, and the server leaves a zone already set, read in the write's transaction, so another server's
+minute-old `timeZoneChosen` never undoes one. An account still on JSKIT's default time zone, UTC, takes the browser's
+the same way (`PATCH /api/settings/preferences`, the zone alone). Each is checked once on a device
+(`browserTimeZone.js`, kept in the device's preferences), so a zone chosen later is never undone; an account that chose
+UTC itself is changed once on each device, as help's Settings page says, and keeps UTC once chosen again. Proved by
+`tests/server/appsDates.integration.test.js`, `tests/client/homeFirstVisit.vitest.js` and
+`tests/client/settingsGeneralAccount.vitest.js`.*
 
 The research of 2026-11-27 found where everyday apps hit a wall (a form couldn't pick a deal's contact, a list
 stopped at 100 records, an invoice couldn't add up its lines, no calendar or board, no PDF). The owner: "Fix
@@ -6771,7 +6805,10 @@ person's to choose:
 - **A fork, in two steps.** The dialog says the update must be merged with the person's changes: first the Builder
   explores the differences and explains what would change and how, changing nothing; then, when the person says so,
   it applies them as a draft to check and publish. Both are AI work, counted in Spending, applying more. Explore the differences
-  opens the app's Builder chat with the request ready to send. The Builder's new `template_compare`
+  opens the app's Builder chat with the request ready to send. *Amended 2026-12-18 (observation): the request is
+  complete, so it is sent as the chat opens, the chat in front (`askBuilder`'s `send`,
+  `sendFromOutside.js`), and the Builder starts exploring at once. It is sent once, only in that chat, and only if the
+  chat opens within a minute without the person going to another chat first; signing out forgets it (D-284).* The Builder's new `template_compare`
   (`compareWithTemplate`) answers the screens and scripts the update adds, removes or changes, each changed one as the
   app has it and as the template has it (compared by content, since stored definitions come back in the database's key
   order; a script's settings as saving keeps them, its defaults filled in and its table by key without the label
@@ -7674,6 +7711,14 @@ Stop that really stops, for replies and for everything else a bot runs in a chat
   carries the work on until the person asks; the bots asked after the stopped one in the same turn don't start. A
   stopped reply whose server went away is taken over by the resumer and ended the same way at once. A one-off routine
   is removed after a stopped run as after any other.
+- **Stop drops the job** *(2026-12-18)*. A stopped job was picked up again by the next turn: its to-do card stayed open
+  and its job notes stayed, and the state note showed both, so the bot carried on with work the person had stopped. The
+  same transaction now marks the bot's open to-do card in the chat `stopped` (it shows "Stopped", its unfinished items
+  struck through, and is no longer the list `currentTodos` answers, so the next list is a new card) and clears the
+  seat's job notes; and the bot whose work it was reads the line as "<Name> stopped your work on the request above.
+  It's dropped: don't do it unless they ask you to carry on." (`toModelHistory`; the line keeps who stopped it, `by`,
+  and whose work it was, `botId`). The others read it as people do. A stopped routine's or task's run, which has no
+  list or notes of its own, leaves the seat's job alone, as it leaves its goal.
 - **Only the person it works for.** Nobody else may stop it, a manager included: Stop with only other people's work
   running is refused, 403 `bots_stop_not_yours`, and marks nothing; with nothing running it answers `{ stopped: 0 }`,
   which the page says. The working events and a chat's read name the person each bot works for (`forUserId`), so only
@@ -7687,7 +7732,9 @@ Stop that really stops, for replies and for everything else a bot runs in a chat
 
 Proved by `tests/server/workStops.integration.test.js` (a stand-in model that streams for 20 seconds and then saves a
 skill: stopped on the same server and from another, a reply, a goal round, a routine's run and a watch's run, the skill
-never saved; another person's Stop refused; a Stop during a tool call that never answers), `tests/client/stopWork.vitest.js`
+never saved; another person's Stop refused; a Stop during a tool call that never answers; the next turn reading no
+to-do list or notes for the stopped job, and the dropped line), `tests/client/todoCard.vitest.js` (a stopped list),
+`tests/client/stopWork.vitest.js`
 (the button, its name and place beside the live region, whom each bot works for, what pressing it says) and
 `tests/e2e/stop-work.spec.ts` (the button only for the person the bot works for, pressed from the keyboard, marking the
 run).
@@ -8050,7 +8097,8 @@ Reshaping Contacts, To-dos and Study and looking at each screen found platform g
 - A record page's rows that say nothing leave the page (`hideEmpty`, set by the record piece unless a field says
   `"always": true`): no wall of "Not set".
 - A list row's empty supporting or overline line is left out, never a "—"; tryouts read it the same way and show each
-  row's group heading.
+  row's group heading. A row whose overline is left out is a line shorter than the rows that show theirs (To-dos'
+  "2 subtasks" shows on a to-do with open subtasks alone).
 - Initials come from letters and digits only: "🪐 Solar System" is "SS".
 - A tryout (and so a saved test) hides what's inside a row its showIf hides, as the screen does.
 - A tags field's row has its tag icon.
@@ -8455,7 +8503,7 @@ away as the bot went on working.
   while a bot works and its computer is awake, its screen is live under the working line, moving down with the chat;
   otherwise its newest open "Your turn" card shows it. An open card that isn't the live one folds to its row ("Your
   turn · task"), which opens on its screenshot. The screen's name opens the live view to watch.
-- **A new hand-over replaces the bot's open ones** (`messageRepository.js` `replaceHandovers`, in the reply's
+- **A new hand-over replaces the bot's open ones** (`messageRepository.js` `replaceCards`, in the reply's
   transaction): the older cards read "Replaced", and the bot reads each as replaced, unanswered.
 
 Proved by `tests/server/typedTextChrome.test.js` (a real Chromium: a five-line post with a blank line, quotes, accents
@@ -12190,7 +12238,9 @@ statement), each seen failing first (`.git/genesis/passes/apps-tour/logs/toursta
 - **Each step waits for the real thing, with a fallback**: Calendar on show in the bar; Ask Planner's chat open, or
   "Calendar didn't open" if its button isn't there 20 s on; the person's own message sent, then an event named as it in
   Calendar's events (`/app-data/tables/events/records?search=`) that wasn't there as the step began, read after each bot
-  message and every 5 s, with "Nothing in Calendar yet" 90 s after the message (still watching); no chat with a bot
+  message and every 5 s, with "Nothing in Calendar yet" 90 s after the message (still watching; while the bot's newest
+  message is a question card for the person not yet answered, the card says the bot is asking and points at it, and that time isn't
+  counted, amended 2026-12-18); no chat with a bot
   says so; the bar gone. A home without Calendar says "No Calendar here" with **Open BotApp Center** (seen, then there)
   or **Skip this step**, which passes every step that needs it; the home's apps are read again as the step opens and
   every 5 s while it says so, as the open that adds the sample Calendar may still be adding it (concurrent first reads
@@ -13356,7 +13406,8 @@ WebGL names, no page property rewritten, no challenge solved for it.
 Decided:
 - **Its home's time zone.** The computer's desktop, its browser with it, runs in the time zone of its home (the one its
   apps keep, D-140; UTC for a home with none), set as `TZ` in its sandbox (`desktopSandbox.js` `desktopEnv`), so a page's
-  `Intl.DateTimeFormat().resolvedOptions().timeZone` and its dates are the home's. It is read when the computer starts
+  `Intl.DateTimeFormat().resolvedOptions().timeZone` and its dates are the home's, and for the desktop's bars, which run
+  outside it (`desktop.js` `startDesktop`), so the top bar's clock shows the home's time too. It is read when the computer starts
   (`computers.js` `homeTimeZone`, as the computer feature's system context in that home), so a home whose time zone
   changes has it on its computers' next start; a read that fails starts it on UTC.
 - **Its language: English (US).** Mercbot keeps no language for a home or a person (the person's page gives its
@@ -13390,3 +13441,50 @@ environment and how it is read), `tests/server/clickDirectly.test.js` (a mouse c
 for an element without a box), `tests/server/personTyping.test.js` (keys with their pauses, Shift+Enter between lines,
 a long text inserted, a login typed key by key) and, with a real Chromium, `tests/server/typedTextChrome.test.js`; each
 seen failing first but the long text's, which keeps what was.
+
+## D-311 — Asking first holds: commands, calendars someone else connected, and many records (the owner, 2026-12-18)
+
+*Amends D-47 (bots use their command line by themselves), D-42 (a change the person asked for in so many words is
+theirs) and D-35 and D-183 (bots add and edit records freely).*
+
+The tutorial found three ways round asking first: "delete fridge-note.txt" done by a command ran although the person's
+own Always ask rule said to ask before deleting a file; an invitation went out from a calendar another person in the
+home had connected, on a request as vague as "get Sam and Priya sorted"; and a bot emptied a list the whole home
+shares. The owner chose that each asks first.
+
+Decided:
+- **A command is checked against the person's own rules.** `run_command` is an action (`commandTools.js`
+  `COMMAND_ACTIONS`), described to the rule matcher by its why and the first 300 characters of its script, so the why
+  says plainly what it does ("Deleting fridge-note.txt"). It counts as reversible, so auto-review never asks about a
+  command: only one of the person's Always ask rules stops it (and a person without rules pays for no matcher call).
+  Stopped, nothing runs and the bot is told it waits; the card's **Go ahead** runs the command as the bot's seat, with
+  the repository key and tables it was asked with, and its line in the chat gives the bot how it ended. Work another bot
+  asked for keeps the chat's and the home's files read-only on the card too (D-46).
+- **An account someone else connected always asks first.** A calendar change carries whose the account is
+  (`whoseAccounts`), and so do sending a mailbox's draft and forwarding an email (`mine`): on an account someone else
+  in the home connected, adding, changing, removing an event, answering an invitation, sending and forwarding always
+  ask (`waitsForOk` in `botTools.js`, as for an action that always asks), whatever the person said, with auto-review
+  off, and whatever rule allows it; a calendar's card names the account and who connected it. The person who connected
+  an account changing it asks only by the usual rules.
+- **A vague request isn't the person's own.** `personAsked` counts only when the person named the action (add, invite,
+  remove, cancel) and its object; "sort out", "deal with", "handle" and "get … sorted" never do. The server checks
+  invitations: with `personAsked`, every address invited must be in the person's latest message (or their pick on a card
+  since), else it asks.
+- **Many records of a shared table ask first.** More than 5 records of one table in one reply (`data_update`,
+  `data_mark_obsolete`, `data_change_many`, `data_import`), or every open record of one put away when someone else added
+  some of them (a list emptied of others' things, however few), wait on one card listing them (`change_many_records`), even when the person asked for exactly that; the reply's
+  further changes of that table join the card. The card says how many of the records someone else added, and who
+  ("change 8 records of Shopping, 3 added by Julian: …"), from each record's creation in the home's trail
+  (`gate.makers`, one read however many). Changes are counted the moment they're asked, so calls of one reply at once
+  count each other, and a command's `mercbot-data import` or `change` counts with them: past the count it is refused,
+  naming `data_import` or `data_change_many`, since a command shows no card. A file's change is checked first, so nothing is asked that would be
+  refused, and the card's yes reads the file again and changes nothing if it changed since. A table each person has
+  their own rows of (D-145) isn't shared and isn't counted, and neither is an app's own function (`app_call`, D-164):
+  what it changes is the app's behaviour, under its own rules. A shared table's records are everyone's, so this card
+  always asks: no rule, and not Auto-review off, lets the change through (the owner, 19 Dec). Ticking off the last
+  things the person added themselves empties a list without asking: only others' things ask.
+
+Proved by `tests/server/commandToolAnswers.test.js` and `tests/server/approvalsRules.test.js` (commands),
+`tests/server/calendarInviteAsks.test.js` and `tests/server/botRequests.test.js` (calendars and mailboxes) and
+`tests/server/botDataTools.test.js` and `tests/server/appsRecordMakers.integration.test.js` (many records), each seen
+failing first.

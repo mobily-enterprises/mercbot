@@ -10,7 +10,7 @@ Choose:
 - An **app** when people need to enter or change things: ask the home's Builder. Only the Builder makes apps and tables.
 - If the figures aren't in a table yet, say so, and that the Builder can make one. Use data_tables to see what exists.
 
-Keep one view per question. When the person asks to change a view, read it with view_get and save it again with its key; never make a second one. Use view_list to find one made earlier.
+Keep one view per question. When the person asks to change a view, read it with view_get and save it again with its key; never make a second one. Use view_list to find one made earlier. Never save a view to try a query: use data_query. Every save is a version people see.
 
 A view has:
 - data: named queries. A list: { "from": "<table>", "where": "=<formula>", "sort": "-<field>", "limit": 10 }. One record: { "record": "<table>", "id": "=params.id" }. Totals: { "from": "<table>", "groupBy": "<field>", "sum": "<number or money field>", "grandTotal": true } (or avg, or just groupBy to count; grandTotal adds one Total line).

@@ -31,25 +31,45 @@ export const COMPUTER_OWNS = Object.freeze([
   mercbotSettingResource
 ]);
 
+// The longest the work that ends before the put-away holds it up (D-19): the computers then still have 10 of the stop's
+// 25 seconds (server.js DRAIN_MS) to close their browsers and save them, while work still going carries on.
+const PUT_AWAY_WITHIN_MS = 15000;
+
 /**
  * Serves `computers`' screens and browsers through `fastify`'s own server (D-68) and puts them away as it closes (D-19).
- * Live screens and `streams` end first, so pages reconnect to another server. Every computer here is then put away,
- * its browser saved, before the server waits for its connections to end: Puppeteer and Stagehand reach each browser
- * through this same server, so it can't close while a computer is awake, and a put-away left until it had closed never
- * came.
+ * Live screens and `streams` end first, so pages reconnect to another server. The work that uses the computers then
+ * ends (`beforePutAway`: the bots hand their turns over to other servers and drain), so no turn here is cut off by its
+ * computer going away; it holds the put-away up for 15 seconds at most (PUT_AWAY_WITHIN_MS). Every computer here is
+ * then put away, its browser saved, before the server waits for its connections to end: Puppeteer and Stagehand reach
+ * each browser through this same server, so it can't close while a computer is awake, and a put-away left until it had
+ * closed never came. Fastify runs its preClose hooks one after another in the order they were added, and the bots'
+ * feature, which requires this one, is set up after it: so the bots' hand-over is awaited here rather than in a hook of
+ * their own, which would run after this one.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeFastify} fastify
  * @param {import("./types.js").Computer} computers
  * @param {Set<import("node:http").ServerResponse>} streams The computers' live status streams.
+ * @returns {{ beforePutAway: (work: () => Promise<unknown>) => void }} adds work that ends before the computers are put
+ *   away
  */
 export function serveComputers(fastify, computers, streams) {
   const closeScreens = attachVncBridge(fastify.server, computers);
   const closeBrowsers = computers.attachBrowserBridge(fastify.server);
+  const before = [];
   fastify.addHook("preClose", async () => {
     closeScreens();
     for (const stream of streams) stream.end();
+    const ending = Promise.allSettled(before.map((work) => work())).then((ended) => {
+      for (const { reason } of ended.filter((one) => one.status === "rejected")) {
+        console.warn("Work ending before the computers are put away failed; they're put away all the same.", reason);
+      }
+    });
+    let late;
+    await Promise.race([ending, new Promise((resolve) => (late = setTimeout(resolve, PUT_AWAY_WITHIN_MS)))]);
+    clearTimeout(late);
     await computers.shutdown();
     closeBrowsers();
   });
+  return { beforePutAway: (work) => void before.push(work) };
 }
 
 // Each chat's computer (D-197), on whichever server runs it (D-15), with its routes and live screens. A computer runs on
@@ -124,8 +144,10 @@ const ComputerFeature = defineFeature({
     // A move of a home's files puts its computers to sleep first, as they write to its folders (D-80).
     files.moves.whenStarting((homeId) => computers.sleepHome(homeId));
     const streams = new Set();
-    serveComputers(fastify, computers, streams);
+    const { beforePutAway } = serveComputers(fastify, computers, streams);
     const computer = Object.freeze({
+      // Work that ends before this server's computers are put away as it stops (D-19): the bots' hand-over and drain.
+      beforePutAway,
       register: computers.register,
       servers: computers.servers,
       answer: computers.answer,

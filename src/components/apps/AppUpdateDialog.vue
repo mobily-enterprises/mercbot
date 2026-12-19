@@ -68,7 +68,7 @@ function openBuilderChat() {
 async function explore() {
   busy.value = true;
   try {
-    await askBuilder(router, { chat: paths.page("/"), appSlug: props.app.slug, line: EXPLORE });
+    await askBuilder(router, { chat: paths.page("/"), appSlug: props.app.slug, line: EXPLORE, send: true });
     emit("close");
   } catch (error) {
     emit("failed", errorText(error, "The Builder's chat couldn't open. Try again."));

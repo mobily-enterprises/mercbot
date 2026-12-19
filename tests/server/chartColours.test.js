@@ -24,3 +24,27 @@ test("a one-series column chart's highest column stands out in the second chart 
   assert.equal(commands[2], `insert.chart=${JSON.stringify({ type: "stackedColumn", rect: [40, 30, 880, 480], categories: ["Mon", "Tue"], series: [
     { name: "Sales", values: [3, 0] }, { name: "Highest", values: [0, 7] }] })}`);
 });
+
+test("a bar chart shortens a long category name with an ellipsis", () => {
+  const long = "Household cleaning and laundry supplies"; // 39 characters
+  const commands = chartCommands({ title: "Spend", type: "bar", categories: [long, "Food"], series: [{ name: "Spend", values: [3, 7] }] });
+  assert.deepEqual(JSON.parse(commands[2].slice("insert.chart=".length)).categories, ["Household cleanin…", "Food"]);
+});
+
+test("a column chart keeps a long category name whole", () => {
+  const long = "Household cleaning and laundry supplies";
+  const commands = chartCommands({ title: "Spend", type: "column", categories: [long, "Food"], series: [{ name: "Spend", values: [3, 7] }] });
+  assert.deepEqual(JSON.parse(commands[2].slice("insert.chart=".length)).categories, [long, "Food"]);
+});
+
+test("a bar chart keeps two long category names that start alike apart", () => {
+  const categories = ["Household cleaning supplies, north", "Household cleaning supplies, south", "Food"];
+  const commands = chartCommands({ title: "Spend", type: "bar", categories, series: [{ name: "Spend", values: [3, 7, 2] }] });
+  assert.deepEqual(JSON.parse(commands[2].slice("insert.chart=".length)).categories, ["Household cl…north", "Household cl…south", "Food"]);
+});
+
+test("a bar chart numbers two long category names that start and end alike", () => {
+  const categories = ["Household cleaning (A) supplies", "Household cleaning (B) supplies"];
+  const commands = chartCommands({ title: "Spend", type: "bar", categories, series: [{ name: "Spend", values: [3, 7] }] });
+  assert.deepEqual(JSON.parse(commands[2].slice("insert.chart=".length)).categories, ["Household clean… 1", "Household clean… 2"]);
+});

@@ -270,8 +270,9 @@ test("a checkbox whose tick only sets its done field says unticking puts that fi
   const guide = guideOf("todos", withTick);
   const lines = guide.split("\n");
   const list = lines.indexOf("- list of =data.all, each item =row.title");
-  assert.deepEqual(lines.slice(list - 2, list + 2), [
-    "### To-dos (screen todos)",
+  // To-dos' screen reads its shared todos table, so its Reads come between its heading and what it shows.
+  assert.equal(lines.findLast((line, at) => at < list && line.startsWith("#")), "### To-dos (screen todos)");
+  assert.deepEqual(lines.slice(list - 1, list + 2), [
     "Shows:",
     "- list of =data.all, each item =row.title",
     "  - its checkbox, ticked when =row.done: ticking it changes =row (done); unticking it changes =row (done)"

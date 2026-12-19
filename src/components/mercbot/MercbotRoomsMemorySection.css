@@ -56,11 +56,8 @@
 }
 
 .mb-memory__text {
-  margin: 0;
   font-size: 13px;
   line-height: 20px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .mb-memory__common {

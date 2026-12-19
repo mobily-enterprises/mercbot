@@ -352,7 +352,8 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
         type: "form",
         table: node.from,
         fields,
-        buttons: [{ type: "button", label: "Add", icon: "add", emphasis: "primary", disabled: "=!form.valid", do: [{ create: { table: node.from, values: "=form.values", ...presets } }, { closeDialog: adding }, { notify: "Added." }] }]
+        // Never disabled while the form is wrong: pressed then, it shows each field's problem and adds nothing (AppForm.vue).
+        buttons: [{ type: "button", label: "Add", icon: "add", emphasis: "primary", do: [{ create: { table: node.from, values: "=form.values", ...presets } }, { closeDialog: adding }, { notify: "Added." }] }]
       }, at)]
     }, at));
   }

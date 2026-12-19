@@ -187,7 +187,8 @@ async function broughtBack({ beforeSave, checkLinks, checkPeople, guard }, ctx, 
  * @param {object} dependencies
  * @param {{ auditEvents: import("@jskit-ai/resource-runtime/server/types").ResourceHandle }} dependencies.resources
  * @param {{ latestActors: (actorIds: string[], options: object) => Promise<object[]>,
- *   recordMaker: (tableId: string, id: string, options: object) => Promise<{ query: object }> }} dependencies.repository
+ *   recordMaker: (tableId: string, id: string, options: object) => Promise<{ query: object }>,
+ *   recordMakers: (tableId: string, ids: string[], options: object) => Promise<Map<string, string>> }} dependencies.repository
  * @param {import("./types.js").Anyapi} dependencies.anyapi
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").Practices} dependencies.practices
@@ -223,8 +224,8 @@ export function createDataGate({
   const { membersByName, checkPeople, uniqueCleared, uniqueRefusal, uniqueTakenIn, labelPeople } = createRecordChecks({ people });
   const { written, patchedMany } = createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
-  const audits = createAuditReads({ auditEvents, repository, masked: guard.maskActivity, people, registry });
-  const { newestAudits, activity, actors, actorsListed } = audits;
+  const audits = createAuditReads({ auditEvents, apps: resources.apps, repository, masked: guard.maskActivity, people, registry });
+  const { newestAudits, nameHistory, activity, actors, actorsListed } = audits;
   const ending = (ctx) => filesEnding(ctx, ctx.txOptions); // what a ctx's transaction removes if it's undone
   const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update, ending });
   const relatedRecords = createRelatedRecords({ tableAs: guard.tableAs, canRead: guard.canRead, read });
@@ -558,7 +559,8 @@ export function createDataGate({
 
   /**
    * A record's changes, newest first, HISTORY_PAGE at a time: `before` (an entry id) gives the page older than it, and
-   * `more` says there are older ones. Read by the record index (workspace_id, table_id, record_id, id DESC).
+   * `more` says there are older ones. Read by the record index (workspace_id, table_id, record_id, id DESC). A bot's or
+   * script's change names the person it was for and a script's its app (auditReads.js nameHistory).
    */
   async function history(ctx, tableIdOrKey, id, { before = null } = {}) {
     refuse(ctx);
@@ -566,7 +568,21 @@ export function createDataGate({
     const { table } = await guard.tableAs(ctx, tableIdOrKey);
     if (isPersonal(table)) await get(ctx, table.id, id); // someone else's record answers 404
     const events = await newestAudits({ ...filters, tableId: table.id }, HISTORY_PAGE + 1, ctx.options);
-    return { events: events.slice(0, HISTORY_PAGE), more: events.length > HISTORY_PAGE };
+    return { events: await nameHistory(ctx, events.slice(0, HISTORY_PAGE)), more: events.length > HISTORY_PAGE };
+  }
+
+  /**
+   * Who added each of a table's records given (`ids`): the person who made it, or whom a bot or script made it for, as a
+   * Map of record id → { id, name }, without those no person made. Two statements however many there are (D-311: a bot's
+   * card of many records says whose they are). A draft's practice records have no trail, so none is named.
+   */
+  async function makers(ctx, tableIdOrKey, ids) {
+    refuse(ctx);
+    const { table } = await guard.tableAs(ctx, tableIdOrKey);
+    if (ctx.practice || !ids.length) return new Map();
+    const made = await repository.recordMakers(table.id, ids, ctx.options);
+    const named = made.size ? await people.names([...new Set(made.values())], ctx.options) : new Map();
+    return new Map([...made].map(([id, person]) => [id, { id: person, name: named.get(person) ?? "Someone" }]));
   }
 
   // Grouped totals, at most TOTALS_GROUPS groups, `capped` past them (totalsRead.js, D-164 amended 2026-12-12).
@@ -750,6 +766,7 @@ export function createDataGate({
     markObsolete,
     restore,
     history,
+    makers,
     totals,
     // Those as { totals, capped }: capped when there were more groups than TOTALS_GROUPS (a screen's, D-164 amended
     // 2026-12-12); with `page` and `pages`, those pages of them, capped when more follow (a script's records.totals).

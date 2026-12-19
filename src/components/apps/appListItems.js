@@ -4,10 +4,14 @@
 
 import { checkboxUndo } from "@local/apps/shared";
 
-/** How many lines an item has, by what the list gives: a title, then an overline and supporting text. */
-export function lineCount(node) {
+/**
+ * How many lines an item has, by what the list gives: a title, then an overline and supporting text. `overline` says
+ * whether the overline counts: a row's that says nothing ("" for a to-do without subtasks) isn't drawn, so its item is a
+ * line shorter.
+ */
+export function lineCount(node, overline = node.overline !== undefined) {
   // A life indicator's words start the second line (D-171), with the supporting text or without.
-  const count = 1 + (node.overline !== undefined ? 1 : 0) + (node.supporting !== undefined || node.life ? 1 : 0);
+  const count = 1 + (overline ? 1 : 0) + (node.supporting !== undefined || node.life ? 1 : 0);
   return ["one", "two", "three"][count - 1];
 }
 

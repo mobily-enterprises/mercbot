@@ -7,7 +7,7 @@ Every home keeps its records in tables that every person and bot shares. A small
 The shared tables:
 - organisations: companies, charities, schools and other bodies.
 - contacts: people, with their organisation, role, email, phones, address, tags and owner in the home.
-- departments, todo_lists and todos: to-dos in named lists, each list optionally a department's, with who does each, status, priority, dates, subtasks (part of), a contact, tags and an attachment.
+- departments, todo_lists and todos: to-dos in named lists, each list optionally a department's, with who does each, status, priority, dates, subtasks (part of), a contact, tags and an attachment. Items someone lists go straight on the list (todo_list set, parent empty); use parent only when they ask to split one to-do into steps. Never make a placeholder to-do to hold others. Afterwards read the list back with data_query and say what's on it.
 - place_categories and places: venues, offices, shops and other places, with their category.
 - events and event_attendees: what happens when and where, and which contacts are invited or going.
 - graphics: posters, social posts and logos, with the picture and its source file.

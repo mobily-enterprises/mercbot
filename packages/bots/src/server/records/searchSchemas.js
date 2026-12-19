@@ -204,6 +204,18 @@ export const MESSAGE_SEARCH = Object.freeze({
   // ix_messages_open_choice's own, written out, so the newest is read by that index however many cards were answered.
   openCardFor: openCard(false),
   openOrUnaddressedCardFor: openCard(true),
+  // A bot's share cards still open for some places (`share.to`), which a newer one replaces (replaceCards). With
+  // a chat's id, ix_messages_open_choice reads them, as its conditions are among these.
+  openShareTo: Object.freeze({
+    type: "array",
+    items: { type: "string", maxLength: 500 },
+    applyFilter(query, places, { column }) {
+      const body = column("body");
+      query
+        .whereRaw("?? ->> 'purpose' = 'share-file' and ?? ->> 'chosen' is null and ?? ->> 'inactive' is null", [body, body, body])
+        .whereRaw("?? -> 'share' ->> 'to' = any(?::text[])", [body, places.map(String)]);
+    }
+  }),
   // A page's cards, deleted from the Library together, and the cards that name one slug (rewriteCards).
   bodyPath: bodyText((query, body, value) => query.whereRaw("?? ->> 'path' = ?", [body, value])),
   bodySlug: bodyText((query, body, value) => query.whereRaw("?? ->> 'slug' = ?", [body, value])),

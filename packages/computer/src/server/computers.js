@@ -206,7 +206,11 @@ function desktopApps({ placeOf, botPlaceOf }, env, files, boxes) {
     async command(computerId, display, virtualPath) {
       const app = appFor(virtualPath);
       const box = boxes.get(String(computerId));
-      if (!app || !box) throw new Error("There's no app for that file here.");
+      if (!box) throw new Error("The computer's desktop isn't running.");
+      // The office apps not installed on this server (scripts/install-tools.sh): said as the step that failed (D-23).
+      if (!app || !existsSync(path.join(toolsDir(env), "apps"))) {
+        throw new AppError(503, "There's no app for this file on the computer.", { code: "computer_open_failed" });
+      }
       return craftCommand(box, app, virtualPath);
     },
     /** The office apps open on the computer's desktop now, each with its file, oldest first (D-181, openApps.js). */
@@ -440,16 +444,17 @@ export function createComputers({
       const place = filePlace(files, found);
       const folders = place ? await files.store.prepare(place).catch(() => null) : null;
       await boxes.get(String(computerId))?.stop().catch(() => {});
+      const timeZone = await zoneOfHome(found?.workspaceId ?? null);
       const box = await startDesktopSandbox({
         runtimeEnv: env,
         computerId,
         display: options.display,
         profile: options.profile,
         folders,
-        timeZone: await zoneOfHome(found?.workspaceId ?? null)
+        timeZone
       });
       boxes.set(String(computerId), box);
-      return { program: box.chrome, debugPort: box.debugPort, cdpSocket: box.cdpSocket, chromeLog: box.chromeLog };
+      return { program: box.chrome, debugPort: box.debugPort, cdpSocket: box.cdpSocket, chromeLog: box.chromeLog, timeZone };
     },
     cdp,
     starts: toldStarts({ starts: startRecords, notices, serverId: () => me })

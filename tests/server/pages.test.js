@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import {
+  carryTicks,
   describePage,
   isPagePath,
   pageKeyOf,
@@ -74,6 +75,25 @@ test("ticks are saved into the file, by each checklist item's place", () => {
   assert.match(html, /<li data-done="">Map<\/li>/u);
   assert.match(html, /<li>Not a checklist<\/li>/u);
   assert.equal(setTicks(document, [{ tick: 0, done: true }]), 0, "a tick already there changes nothing");
+});
+
+// Plan B and Plan C both list a Passport: ticking Plan B's ticks only Plan B's when the page is saved again with Plan D.
+test("a page saved again ticks items with the same words as often, and in the order, they were ticked before", () => {
+  const document = readPage(
+    "<ul class='checklist'><li>Passport</li><li>Snacks</li></ul><ul class='checklist'><li>Passport</li><li>Map</li></ul>" +
+      "<ul class='checklist'><li>Passport</li></ul>"
+  );
+  const before = readPage("<ul class='checklist'><li data-done>Passport</li><li>Snacks</li></ul><ul class='checklist'><li>Passport</li><li data-done>Map</li></ul>");
+  assert.equal(carryTicks(document, before), 2);
+  assert.deepEqual(writePage(document).match(/<li[^>]*>[^<]*<\/li>/gu), [
+    '<li data-done="">Passport</li>', "<li>Snacks</li>", "<li>Passport</li>", '<li data-done="">Map</li>', "<li>Passport</li>"
+  ]);
+});
+
+test("a page saved again that ticks items itself keeps its own ticks, none carried from before", () => {
+  const document = readPage("<ul class='checklist'><li>Raincoat</li><li data-done>Snacks</li></ul>");
+  assert.equal(carryTicks(document, readPage("<ul class='checklist'><li data-done>Raincoat</li><li>Snacks</li></ul>")), 0);
+  assert.match(writePage(document), /<li>Raincoat<\/li><li data-done="">Snacks<\/li>/u);
 });
 
 test("a page without its scripts keeps its text and loses every way to run one", () => {
@@ -282,6 +302,33 @@ test("saving a page asks where the home keeps its files as often with 30 of its 
   const many = await asks(30);
   assert.equal(many, few, `with 3 of each ${few} asks, with 30 ${many}`);
   assert.equal(few, 3, "once for the page's folder, once for the files it names, and once for the folder its copies are written in");
+});
+
+/** Pages on the test's own store, their versions kept by a stand-in that holds none. */
+const pagesIn = (store) => createPages({
+  store,
+  resources: { pageVersions: { query: async () => ({ records: [] }), create: async () => null } },
+  systemContext: () => ({ forWorkspace: () => ({}) }),
+  env: {}
+});
+
+// A bot saving a whole page again (adding Plan C's tab) writes its checklist without the person's ticks: each comes
+// back on the item with the same words, wherever it moved.
+test("a page saved again keeps the ticks of the items it still has, found by their words", async (context) => {
+  const { store, place } = await pageStore(context);
+  const pages = pagesIn(store);
+  await pages.save({ place, title: "Trip", slug: "trip", content: "<ul class='checklist'><li>Raincoat</li><li>Snacks</li><li>Map</li></ul>" });
+  const real = await store.resolve(place, "/files/bot/Pages/trip.html");
+  await writeFile(real, (await readFile(real, "utf8")).replace("<li>Raincoat", "<li data-done>Raincoat").replace("<li>Map", "<li data-done>Map"));
+  await pages.save({
+    place,
+    title: "Trip",
+    slug: "trip",
+    content: "<section class='tabs'><section title='Plan B'><ul class='checklist'><li>Snacks</li><li> Map </li></ul></section>" +
+      "<section title='Plan C'><ul class='checklist'><li>Raincoat</li><li>Umbrella</li></ul></section></section>"
+  });
+  const items = writePage(readPage(await readFile(real, "utf8"))).match(/<li[^>]*>[^<]*<\/li>/gu);
+  assert.deepEqual(items, ["<li>Snacks</li>", '<li data-done=""> Map </li>', '<li data-done="">Raincoat</li>', "<li>Umbrella</li>"]);
 });
 
 // A standalone copy (GET …/pages/copy, anyone in the home) puts the page's style sheets inside it, and theirs inside

@@ -3,8 +3,9 @@ import test from "node:test";
 import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
-// The home's time zone for its apps (D-140): owners and admins choose it, "today" in a screen's filter follows it, and
-// totals group a date by month in it, in time order, labelled as people read them.
+// The home's time zone for its apps (D-140): owners and admins choose it, the apps' theme says whether anyone has,
+// "today" in a screen's filter follows it, and totals group a date by month in it, in time order, labelled as people
+// read them.
 
 // Noon in UTC on 27 November, on a clock the test sets (or an audit entry's stamp): already the 28th in Kiribati, still
 // the 27th in American Samoa.
@@ -45,6 +46,24 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
   await apps.publish(person, "tasks", {}, options);
   const appId = (await apps.find("tasks", options)).id;
   const due = async () => (await runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "due" })).records.map((row) => row.title);
+
+  await context.test("the apps' theme says no time zone was chosen until someone chooses one, UTC too", async () => {
+    const owner = home.browser({ member: { userId, workspace } });
+    const theme = async () => {
+      const { body } = await owner("GET", `/api/w/${workspace.slug}/apps-theme`);
+      return { timeZone: body.timeZone, timeZoneChosen: body.timeZoneChosen };
+    };
+    assert.deepEqual(await theme(), { timeZone: "UTC", timeZoneChosen: false });
+    await owner("PUT", `/api/w/${workspace.slug}/apps-time-zone`, { timeZone: "UTC" });
+    assert.deepEqual(await theme(), { timeZone: "UTC", timeZoneChosen: true });
+  });
+
+  await context.test("a page filling the time zone where none was chosen leaves the one someone chose", async () => {
+    const owner = home.browser({ member: { userId, workspace } });
+    const route = `/api/w/${workspace.slug}/apps-time-zone`;
+    assert.deepEqual((await owner("PUT", route, { timeZone: "Australia/Perth", unlessChosen: true })).body, { timeZone: "UTC" });
+    assert.equal((await owner("GET", `/api/w/${workspace.slug}/apps-theme`)).body.timeZone, "UTC");
+  });
 
   await context.test("owners and admins choose the home's time zone by its route, and a member is refused", async () => {
     const owner = home.browser({ member: { userId, workspace } });

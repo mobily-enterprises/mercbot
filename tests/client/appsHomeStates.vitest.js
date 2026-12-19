@@ -156,6 +156,15 @@ describe("BotApp Center opened by an app removed from its own details", () => {
   });
 });
 
+describe("the Show filter chips", () => {
+  // The theme draws a pressed chip's check (aria-pressed); Vuetify's own filter check beside it would be a second tick.
+  it("show the chosen one with the theme's one check, not Vuetify's filter check too", async () => {
+    serve({ retired: [removedApp("old-shop", "Old shop", "2026-12-01T10:00:00Z")] });
+    const html = await page("apps", (setup) => setup.load());
+    expect([wordsIn(html, /aria-pressed="true"/u), html.includes("v-chip__filter")]).toEqual([["All"], false]);
+  });
+});
+
 describe("Bring back", () => {
   it("says it couldn't be brought back, in the error colour, when the server failed", async () => {
     serve({ retired: [removedApp("old-shop", "Old shop", "2026-12-01T10:00:00Z")] });

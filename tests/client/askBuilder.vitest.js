@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope, isRef, nextTick, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Ask Builder (D-41) opens the app's own chat with the Builder, which the server makes the first time anyone asks
 // (POST …/apps/:slug/chat), with the line about the app waiting in its composer; a view's Ask opens the person's direct
-// chat with the view's bot the same way.
+// chat with the view's bot the same way. Either brings the chat to the front: the app on show goes back to the bar.
+// Explore the differences (D-162) asks with a complete request, which the shell sends as the chat opens.
 const asked = vi.hoisted(() => ({ calls: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
@@ -17,13 +19,35 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   }
 }));
 const { askBuilder, askInChat, builderLine } = await import("../../src/components/apps/askInChat.js");
+const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
+const { useOpenApps } = await import("../../src/components/apps/useOpenApps.js");
+const { useSendFromOutside } = await import("../../src/components/mercbot/sendFromOutside.js");
 
 let stored;
 beforeEach(() => {
   asked.calls = [];
   stored = new Map();
-  vi.stubGlobal("window", { localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) } });
+  vi.stubGlobal("window", {
+    localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: (key) => stored.delete(key) },
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  });
 });
+const scopes = [];
+afterEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop();
+  vi.useRealTimers();
+});
+
+/** The shell's sending of a message left from outside, at a chat's address with that chat open (its id, or a ref the test moves): what it sent. */
+function shellAt(at) {
+  const address = isRef(at) ? at : ref(at);
+  const sent = [];
+  const scope = effectScope();
+  scopes.push(scope);
+  scope.run(() => useSendFromOutside({ currentChatId: () => address.value, addressedChatId: () => address.value, send: (payload) => sent.push(payload) }));
+  return sent;
+}
 
 const routerOf = () => {
   const pushed = [];
@@ -46,6 +70,48 @@ describe("asking about an app or a view", () => {
     expect(asked.calls).toEqual([["direct", "7"]]);
     expect(drafts()).toEqual({ 12: "About the view \"Rota\" (rota): " });
     expect(pushed).toEqual([{ path: "/w/rossi", query: { chat: "12" } }]);
+  });
+
+  it("Ask Builder from an app on show puts the app back in the bar, so the chat is in front", async () => {
+    setCurrentHome("rossi");
+    const openApps = useOpenApps("rossi");
+    openApps.open({ slug: "bookings", name: "Bookings" });
+    const { router } = routerOf();
+    await askBuilder(router, { chat: "/w/rossi", appSlug: "bookings", line: "About the app \"Bookings\", its Calendar screen: " });
+    expect([openApps.state.active, openApps.state.apps.map((app) => app.slug)]).toEqual(["", ["bookings"]]);
+  });
+});
+
+describe("asking with a complete request", () => {
+  it("sends it in the app's chat as the chat opens, once, leaving no draft", async () => {
+    const { pushed, router } = routerOf();
+    await askBuilder(router, { chat: "/w/rossi", appSlug: "bookings", line: "Compare this app with its template.", send: true });
+    const sent = shellAt("31");
+    const openedAgain = shellAt("31");
+    expect(pushed).toEqual([{ path: "/w/rossi", query: { chat: "31" } }]);
+    expect(sent).toEqual([{ text: "Compare this app with its template.", quotes: [], attachments: [], replyTo: null }]);
+    expect(openedAgain).toEqual([]);
+    expect(drafts()).toEqual({});
+  });
+
+  it("isn't sent once the person goes to another chat before it opens", async () => {
+    const { router } = routerOf();
+    const address = ref("5");
+    const sent = shellAt(address);
+    await askBuilder(router, { chat: "/w/rossi", appSlug: "bookings", line: "Compare this app with its template.", send: true });
+    address.value = "8";
+    await nextTick();
+    address.value = "31";
+    await nextTick();
+    expect(sent).toEqual([]);
+  });
+
+  it("isn't sent in a chat that opens more than a minute later", async () => {
+    vi.useFakeTimers();
+    const { router } = routerOf();
+    await askBuilder(router, { chat: "/w/rossi", appSlug: "bookings", line: "Compare this app with its template.", send: true });
+    vi.advanceTimersByTime(60_001);
+    expect(shellAt("31")).toEqual([]);
   });
 });
 

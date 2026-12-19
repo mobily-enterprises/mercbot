@@ -105,7 +105,11 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
    * D-59): once this server can't be sure it still holds it (another server took it over after this one stalled past
    * the staleness, or no heartbeat went through for most of it), or this server stops, the reply stops at its next
    * step, and what it would keep, post or free is refused, so it posts and frees nothing and only the server holding
-   * the run answers. `replyRun` is what replyTurn keeps and posts through.
+   * the run answers. `replyRun` is what replyTurn keeps and posts through. `handOverFailed` is for a reply that failed
+   * once this server is stopping (its model call failed as the server went down: replyTurn's throwIf, D-19): it is
+   * handed over like one its stop reached, its run marked stale at once, so another server carries it on from its saved
+   * steps, and it answers the RunTakenOver the reply ends with, posting nothing here; while the server runs it answers
+   * null, and the failure is the reply's own.
    * @param {object} seat
    * @param {import("./types.js").RunCheckpoint | null} held
    * @param {{ stopped?: boolean, keep?: object, own?: object }} handing how its server's stop reaches it (runReply)
@@ -133,7 +137,13 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
       // The step its status line says (stepLine.js), kept only while it holds the run.
       show: own.show
     };
-    return { own, lease, replyRun };
+    async function handOverFailed() {
+      if (!stopping) return null;
+      lease.handOver();
+      await own.handOver().catch((error) => console.warn(`${what}: marking its run for another server failed; it lapses instead.`, error));
+      return lease.signal.reason;
+    }
+    return { own, lease, replyRun, handOverFailed };
   }
 
   /**

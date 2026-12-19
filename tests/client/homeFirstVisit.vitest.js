@@ -1,5 +1,7 @@
 import { h } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 import { renderedWithPresses } from "./ssrPresses.js";
 
 // A person's first visit to a home (src/pages/w/[workspaceSlug]/index.vue, plan 4.1): with no chats yet, their welcome
@@ -8,8 +10,9 @@ import { renderedWithPresses } from "./ssrPresses.js";
 // the chats can't be read on the way to the shell, the page says so, with Try again. The chat and homes routes are
 // stand-ins: the list answers `world.chats` (failing while `world.listFailures` is above 0), the welcome route makes
 // the welcome chat; the intro, the shell and Mercbot's face are stand-ins that say what they show. The two seconds pass
-// on a moved clock.
-const world = vi.hoisted(() => ({ chats: [], homes: [], listFailures: 0, lists: 0, welcomed: 0, kept: {}, setup: null }));
+// on a moved clock. As the page opens, a home whose apps' time zone nobody chose takes an owner's or admin's (D-140): the
+// apps' and the account's routes are stand-ins too (`world.theme`, `world.zonesSet`), the account's zone already chosen.
+const world = vi.hoisted(() => ({ chats: [], homes: [], listFailures: 0, lists: 0, welcomed: 0, kept: {}, setup: null, theme: null, themeReads: 0, zonesSet: [] }));
 vi.mock("@/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
     async list() {
@@ -27,6 +30,22 @@ vi.mock("@/components/mercbot/chatsApi.js", () => ({
   }
 }));
 vi.mock("@/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ load: async () => world.homes }) }));
+vi.mock("@/components/apps/appsApi.js", () => ({
+  appsApi: {
+    async theme() {
+      world.themeReads += 1;
+      return world.theme;
+    },
+    async setTimeZone(timeZone, options) {
+      world.zonesSet.push([timeZone, options]);
+      return { timeZone };
+    }
+  }
+}));
+vi.mock("@/components/mercbot/accountApi.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  accountApi: { settings: async () => ({ data: { attributes: { preferences: { timeZone: "Europe/Rome" } } } }) }
+}));
 vi.mock("@/components/mercbot/MercbotShell.vue", () => ({
   default: { props: ["initialChats", "initialSections", "initialArchivedCount"], setup: (props) => () => h("div", `The shell on ${props.initialChats.map((chat) => chat.title).join(", ")}`) }
 }));
@@ -35,13 +54,17 @@ vi.mock("@/components/mercbot/MercbotAvatar.vue", () => ({
   default: { props: ["bot", "size"], setup: (props) => () => h("span", `${props.bot.name}'s face, ${props.bot.color}, ${props.size}px`) }
 }));
 const { default: HomePage } = await import("../../src/pages/w/[workspaceSlug]/index.vue");
+const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
+const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
 
 const ROSSI = { id: "1", slug: "rossi", name: "Rossi" };
 const BRUNI = { id: "2", slug: "bruni", name: "Bruni" };
 
 afterEach(() => {
   vi.useRealTimers();
-  Object.assign(world, { chats: [], homes: [], listFailures: 0, lists: 0, welcomed: 0, kept: {}, setup: null });
+  vi.restoreAllMocks();
+  Object.assign(world, { chats: [], homes: [], listFailures: 0, lists: 0, welcomed: 0, kept: {}, setup: null, theme: null, themeReads: 0, zonesSet: [] });
+  Object.assign(shellPreferences, { homeZonesChecked: {}, accountZoneChecked: false });
 });
 
 /**
@@ -151,5 +174,28 @@ describe("a first visit whose chats can't be read on the way to the shell", () =
     await failedAfterSlides();
     await world.kept.loading.onRetry();
     expect([world.setup.phase, world.setup.chats, world.lists, world.welcomed]).toEqual(["shell", [{ id: "1", kind: "direct", title: "Mercbot" }], 3, 1]);
+  });
+});
+
+describe("a home's apps' time zone as its page opens", () => {
+  /** The page opened in Rossi by someone whose browser is in Perth, once the apps' theme has answered. */
+  async function openedInPerth(theme) {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Australia/Perth" });
+    Object.assign(world, { homes: [ROSSI], chats: [{ id: "9", kind: "public", title: "Shopping" }], theme });
+    setCurrentHome("rossi");
+    const page = bareMount(HomePage);
+    await vi.waitFor(() => expect(world.themeReads).toBe(1));
+    await nextTurn();
+    page.unmount();
+  }
+
+  it("is set from an owner's browser when nobody chose one, unless someone has by the time it arrives", async () => {
+    await openedInPerth({ timeZone: "UTC", timeZoneChosen: false, canManage: true });
+    expect(world.zonesSet).toEqual([["Australia/Perth", { unlessChosen: true }]]);
+  });
+
+  it("is left unchosen by a member's page", async () => {
+    await openedInPerth({ timeZone: "UTC", timeZoneChosen: false, canManage: false });
+    expect(world.zonesSet).toEqual([]);
   });
 });

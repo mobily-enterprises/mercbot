@@ -83,10 +83,10 @@ describe("the composer's placeholder", () => {
 afterEach(() => vi.useRealTimers());
 
 describe("@ and / in a chat", () => {
-  it("offer no @ in a direct chat, and its one bot's skills under /: Mercbot's, since the chat is public", async () => {
+  it("offer only the person's apps under @ in a direct chat, and its one bot's skills under /: Mercbot's, since the chat is public", async () => {
     const { tokens, type } = composer({ ...chatOf(["Anna"], [CHEF]), kind: "public", directBotId: "7" });
     await type("@");
-    expect(tokens.mention.value).toBe(null);
+    expect(tokens.mentionRows.value.map((row) => row.label)).toEqual(["Gmail"]);
     await type("/");
     expect(tokens.skillRows.value.map((row) => row.name)).toEqual(["Weekly menu"]);
   });

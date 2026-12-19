@@ -146,9 +146,17 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     try {
       reply.send(await computer.open(computerId, virtualPath));
     } catch (error) {
-      // A refusal keeps its own status and code; an app that didn't start says so in the words it failed with.
-      if (error instanceof AppError) reply.code(error.statusCode).send({ error: error.message, code: error.code, params: error.params });
-      else reply.code(503).send({ error: error.message });
+      // A refusal keeps its own status and code (a missing app's is computer_open_failed too, computers.js).
+      if (error instanceof AppError) {
+        reply.code(error.statusCode).send({ error: error.message, code: error.code, params: error.params });
+        return;
+      }
+      // Anything else says which step failed, the computer's start or its app's, so the person knows what Try again
+      // retries; what went wrong, which may name the server's own folders, goes to the log.
+      const awake = (await computer.status(computerId).catch(() => null))?.state === "awake";
+      const step = awake ? "The app didn't start." : "The computer didn't start.";
+      console.warn(`Opening ${virtualPath} on computer ${computerId} failed: ${step}`, error);
+      reply.code(503).send({ error: step, code: "computer_open_failed" });
     }
   });
 

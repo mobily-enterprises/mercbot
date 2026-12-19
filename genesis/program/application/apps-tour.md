@@ -44,7 +44,8 @@ for real and says what to do when it can't happen. Which tour shows, and that it
    chat open in Calendar's frame (20 s for its button, else "Calendar didn't open"); a message of the person's own sent,
    then a new event named as the suggestion in Calendar's events (how many are named so, the server's count, grown
    since the step began: never one page of them, which a home that took the tour often outgrows), read after each bot message and every 5 s ("Nothing in
-   Calendar yet" at 90 s, still watching); the bar gone. No Calendar: "No Calendar here", with Open BotApp Center or a
+   Calendar yet" at 90 s, still watching; while the bot's newest message is a question card for the person still open, the card points
+   at it (`data-tour="question"`, on the newest open question the person answers) and waits, that time not counted); the bar gone. No Calendar: "No Calendar here", with Open BotApp Center or a
    skip past every step that needs it, the home's apps read again as the step opens and every 5 s meanwhile (the open
    that adds the sample Calendar may still be adding it). No chat with a bot: says so.
 4. **Ending**: Skip tour, Escape, Done, Not now and Open BotApp Center end it and tell the server once; a replay never.

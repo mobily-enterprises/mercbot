@@ -8,6 +8,7 @@ import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { within } from "../support/within.mjs";
+import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
@@ -29,8 +30,8 @@ const WORK_STOPS = "bots/src/server/workStops.js";
 
 /**
  * Pat and Kim's room with Pat's bot Chef, the turns of the server running its work (with `more`: apps), and
- * what Chef's model call saw. `before(tools, prompt)` runs at the start of each of Chef's calls; one it answers (a
- * reply) ends the call there, without streaming.
+ * what Chef's model call saw. `before(tools, prompt, { timeline, state })` runs at the start of each of Chef's calls; one
+ * it answers (a reply) ends the call there, without streaming.
  */
 async function setup(context, { before = async () => null, ...more } = {}) {
   // What the turns warn of is kept, and each test says what it expects (`warnings`).
@@ -41,11 +42,11 @@ async function setup(context, { before = async () => null, ...more } = {}) {
   const seen = { calls: 0, bots: [], start: () => underWay(), stoppedBy: null, stoppedAfter: null, stopAt: null, saved: [] };
   const mine = new Set();
   const integrations = { createSkill: async (skill) => (seen.saved.push(skill.name), { ...skill, id: "skill-1" }) };
-  const reply = async (bot, _timeline, tools, _state, prompt, { signal }) => {
+  const reply = async (bot, timeline, tools, state, prompt, { signal }) => {
     if (!mine.has(String(bot.id))) return { text: "", transcript: [] };
     seen.calls += 1;
     seen.bots.push(bot.name);
-    const answered = await before(tools, prompt);
+    const answered = await before(tools, prompt, { timeline, state });
     if (answered) return answered;
     seen.start();
     seen.stoppedBy = await new Promise((resolve) => {
@@ -106,16 +107,24 @@ async function patAsks(f, text = "make the plant app") {
   return f.turns.chat.reply(f.chat, { afterMessageId: sent.messages.at(-1).id }, undefined, options);
 }
 
-const STOPPED_LINE = { text: "Stopped", detail: "Pat stopped Chef's work here before it finished.", stopped: true };
+// A Stop of Pat's own request drops Chef's job (`dropped`, D-172); one of a routine's or a task's run doesn't.
+const STOPPED_LINE = (f, { dropped = true } = {}) => ({
+  text: "Stopped",
+  detail: "Pat stopped Chef's work here before it finished.",
+  stopped: true,
+  by: "Pat",
+  botId: f.chef,
+  ...(dropped ? { dropped: true } : {})
+});
 const botTexts = async (f) => (await f.knex("messages").where({ conversation_id: f.chat, role: "bot", kind: "text" }).orderBy("id")).map((row) => row.body.text);
 const lastEvent = async (f) => (await f.knex("messages").where({ conversation_id: f.chat, kind: "event" }).orderBy("id", "desc").first())?.body;
 
 /** What a Stop that ended Chef's model call leaves: no tool run after it, nothing said, the line, no run left. */
-async function assertStopped(f) {
+async function assertStopped(f, { dropped = true } = {}) {
   assert.equal(f.seen.stoppedBy?.message, `Bot ${f.chef}'s work in chat ${f.chat} was stopped by the person it works for.`, "the Stop ended its model call");
   assert.ok(f.seen.stoppedAfter < STREAMS_FOR_MS / 4, `long before the call would have ended (${Math.round(f.seen.stoppedAfter)} ms)`);
   assert.deepEqual(f.seen.saved, [], "the tool it would have called next never ran");
-  assert.deepEqual(await lastEvent(f), STOPPED_LINE, "one line says who stopped it");
+  assert.deepEqual(await lastEvent(f), STOPPED_LINE(f, { dropped }), "one line says who stopped it");
   assert.equal(await f.knex("agent_runs").where({ conversation_id: f.seat }).first(), undefined, "its run is let go, for nobody to carry on");
 }
 
@@ -137,6 +146,37 @@ test("Pat's Stop ends Chef's reply at once on this server, mid model call: the t
   const goal = await f.knex("agent_goals").where({ conversation_id: f.seat }).first();
   assert.deepEqual([goal.status, goal.rounds, goal.round_at], ["paused", 0, null], "its goal paused, no round run or queued");
   assert.equal(f.seen.calls, 1, "nothing carries the reply or its goal on");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+test("a stopped job is dropped: Chef's next turn reads no to-do list or notes for it, and reads that Pat dropped it", async (context) => {
+  let next = null;
+  const f = await setup(context, {
+    // The stopped reply writes its to-do list and notes first; the next one answers at once, keeping what it read.
+    before: async (tools, _prompt, read) => {
+      if (f.seen.calls > 1) {
+        next = read;
+        return { text: "Nothing's under way.", transcript: [] };
+      }
+      await tools.updateTodos.execute({ items: [{ text: "Make the tables", status: "doing" }, { text: "Make the screens", status: "todo" }] });
+      await tools.keepNotes.execute({ notes: ["The plants table is next."] });
+      return null;
+    }
+  });
+  const replying = patAsks(f);
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await replying;
+  await f.drain();
+  await patAsks(f, "anything under way?");
+  await f.drain();
+  const cards = await f.knex("messages").where({ conversation_id: f.chat, kind: "todos" });
+  assert.deepEqual(cards.map((card) => card.body.stopped), [true], "its to-do card shows it stopped");
+  assert.deepEqual(next.state.split("\n").filter((line) => /^Your (to-do list|notes) for/u.test(line)), [], "no to-do list or notes in the state note");
+  assert.deepEqual(
+    toModelHistory(next.timeline, { botId: f.chef }).filter((entry) => String(entry.content).startsWith("(Mercbot: Pat stopped")),
+    [{ role: "user", content: "(Mercbot: Pat stopped your work on the request above. It's dropped: don't do it unless they ask you to carry on.)" }]
+  );
   assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
@@ -191,7 +231,7 @@ test("a stopped reply whose server went away is ended by the server that takes i
   assert.equal(f.seen.calls, 0, "stopped before it carries on, it makes no model call");
   assert.deepEqual(f.seen.saved, [], "the tool never ran");
   assert.deepEqual(await botTexts(f), [], "nothing said");
-  assert.deepEqual(await lastEvent(f), STOPPED_LINE);
+  assert.deepEqual(await lastEvent(f), STOPPED_LINE(f));
   assert.equal(await f.knex("agent_runs").where({ conversation_id: f.seat }).first(), undefined, "its run is let go");
   assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
@@ -341,10 +381,28 @@ test("a Stop on another server ends a routine's run at its next heartbeat: the t
   assert.equal(f.seen.stoppedBy, null, "the run goes on until its server's next heartbeat");
   await f.heartbeat();
   await running;
-  await assertStopped(f);
+  await assertStopped(f, { dropped: false });
   assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
   const routine = await f.knex("bot_routines").where({ id: row.id }).first();
   assert.deepEqual([routine.enabled, routine.run_id, routine.failures, routine.run_stop_asked_at], [true, null, 0, null]);
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+test("a Stop of a routine's run leaves Chef's job in the chat alone: its open to-do list and notes stay", async (context) => {
+  const f = await setup(context);
+  const items = [{ text: "Make the tables", status: "done" }, { text: "Make the screens", status: "todo" }];
+  const [card] = await f.knex("messages").insert({
+    workspace_id: f.homeId, conversation_id: f.chat, author_bot_id: f.chef, kind: "todos", role: "bot", body: { list: String(f.seat), items }
+  }).returning("*");
+  await f.knex("chat_bots").where({ id: f.seat }).update({ job_notes: JSON.stringify(["The plants table is done."]) });
+  const [row] = await patsRoutineRun(f, "90 seconds");
+  const running = f.turns.runRoutine(claimedWork(row));
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await running;
+  await assertStopped(f, { dropped: false });
+  assert.deepEqual((await f.knex("messages").where({ id: card.id }).first()).body, { list: String(f.seat), items }, "the list stays open");
+  assert.deepEqual((await f.knex("chat_bots").where({ id: f.seat }).first()).job_notes, ["The plants table is done."]);
   assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
@@ -356,7 +414,7 @@ test("a Stop on another server ends a watch's run at its next heartbeat: the too
   assert.equal(f.seen.stoppedBy, null, "the run goes on until its server's next heartbeat");
   await f.heartbeat();
   await running;
-  await assertStopped(f);
+  await assertStopped(f, { dropped: false });
   assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
   const job = await f.knex("app_jobs").where({ id: row.id }).first();
   assert.deepEqual([job.status, job.lease_until], ["done", null], "its task ended, for no server to take over");

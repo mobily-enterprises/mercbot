@@ -95,7 +95,8 @@ anything else showing its words with no link (`MercbotTimeline.vue` `webLink`, t
 a chat of several people or bots (`messageAuthors.js`) the person's own messages on the right and everyone else's on
 the left, each run of one author's bubbles with their name above the first and their face (a bot's) or initials (a
 person's) beside the last, the name they wrote under once they've left (R2), mention tokens, a status line showing
-the working bots, and an @ menu (everyone, the chat's other people, its bots, apps; D-114) whose choices stay
+the working bots, and an @ menu (the person's apps in every chat, and in a chat of several everyone, the chat's other
+people and its bots; D-114) whose choices stay
 in the message box as one-piece tokens, reactions, hover actions (react,
 reply, more) beside the bubble at every width, so nothing but "Not sent." ever
 takes a line under a message (a message refused says the server's words, as do a reaction, a card's answer and

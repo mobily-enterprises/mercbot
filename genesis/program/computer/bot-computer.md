@@ -272,7 +272,9 @@ window closed at once. `tests/server/xtermWindow.test.js` starts one there with 
 `POST …/computer/open` (`{path}`, a path in the chat's or the home's files) wakes the computer
 where it runs (the `open` operation is forwarded like the others) and opens that
 file in its app; the viewer's "Edit on computer" calls it, then opens the live
-view in control. Archiving or deleting a bot never puts a chat's computer to sleep (D-197: where it led, the next bot
+view in control. A failure that isn't a refusal says which step failed, with `computer_open_failed`: "The computer
+didn't start.", "There's no app for this file on the computer." (the office apps aren't installed on that server) or
+"The app didn't start.", the real reason going to the server's log. Archiving or deleting a bot never puts a chat's computer to sleep (D-197: where it led, the next bot
 leads); `sleepHome(home)` puts every computer of the home to sleep when a move of its files starts (D-80).
 
 **Coding tools (`codingRuns.js`, `codingSandbox.js`, D-77).** Claude Code and

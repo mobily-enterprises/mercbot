@@ -16,10 +16,27 @@
     "todo_lists",
     "todos"
   ],
-  "tables": [],
+  "tables": [
+    {
+      "key": "todos",
+      "fields": [
+        {
+          "key": "open_subtasks",
+          "type": "number",
+          "label": "Open subtasks",
+          "rollup": {
+            "from": "todos",
+            "link": "parent",
+            "measure": "count",
+            "where": "=status == \"\" || status != \"Done\""
+          }
+        }
+      ]
+    }
+  ],
   "definition": {
     "home": "todos",
-    "brief": "You help with To-dos. Answer what's due, what's overdue and who has what from the app's own to-dos (title, assignee, status, priority, due, todo_list, parent), never from memory. A to-do is overdue when its due time has passed and it isn't Done; ticking one off marks it Done; a subtask is a to-do whose parent is another to-do. Say which list each belongs to.",
+    "brief": "You help with To-dos. Answer what's due, what's overdue and who has what from the app's own to-dos (title, assignee, status, priority, due, todo_list, parent), never from memory. A to-do is overdue when its due time has passed and it isn't Done; ticking one off marks it Done; a subtask is a to-do whose parent is another to-do. Say which list each belongs to. Items someone lists go straight on the list (todo_list set, parent empty); use parent only when they ask to split one to-do into steps. Never make a placeholder to-do to hold others. Afterwards read the list back with data_query and say what's on it.",
     "suggestions": {
       "todos": [
         "What's overdue?",
@@ -61,6 +78,7 @@
             "where": "=parent == \"\" && (status == \"\" || status != \"Done\")",
             "sort": "due",
             "name": "to-do",
+            "overline": "=subtask_words(row.open_subtasks)",
             "title": "=row.title",
             "supporting": "=row.todo_list",
             "groupBy": "=due_group(row.due)",
@@ -300,6 +318,7 @@
             "label": "To do",
             "icon": "check",
             "name": "to-do",
+            "overline": "=subtask_words(row.open_subtasks)",
             "title": "=row.title",
             "supporting": "=row.assignee",
             "chip": {
@@ -627,6 +646,12 @@
       }
     },
     "formulas": {
+      "subtask_words": {
+        "params": [
+          "open"
+        ],
+        "formula": "=open > 0.0 ? string(int(open)) + (open == 1.0 ? \" subtask\" : \" subtasks\") : \"\""
+      },
       "due_group": {
         "params": [
           "due"

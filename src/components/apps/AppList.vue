@@ -49,6 +49,8 @@ function shown(setting, record) {
   return isDay(result) ? dayText(result) : String(result);
 }
 const lines = computed(() => lineCount(props.node));
+// A row's overline, "" when the list has none or this row's says nothing: then it isn't drawn and its item is a line shorter.
+const overlineOf = (record) => (props.node.overline === undefined ? "" : shown(props.node.overline, record));
 const tap = computed(() => itemTap(props.node));
 // A row's trailing end holds its actions or the chevron saying a tap opens it, never both (Material 3): beside a button,
 // a menu or a swipe's button the chevron only crowds the words; the row still opens on a tap.
@@ -234,6 +236,7 @@ function undoLast() {
             @click="tapItem(entry.record)"
           >
             <v-list-item
+              :lines="lineCount(node, Boolean(overlineOf(entry.record)))"
               :link="Boolean(tap)"
               :active="pane.selected(node, entry.record)"
               class="app-list__item"
@@ -261,7 +264,7 @@ function undoLast() {
                   <span v-else class="mb-text-15" :role="avatarOf(entry.record).failed ? 'img' : undefined" :aria-label="avatarOf(entry.record).failed || undefined">{{ avatarOf(entry.record).letter }}</span>
                 </v-avatar>
               </template>
-              <div v-if="node.overline !== undefined && shown(node.overline, entry.record)" class="app-list__overline mb-text-12 text-on-surface-variant">{{ shown(node.overline, entry.record) }}</div>
+              <div v-if="overlineOf(entry.record)" class="app-list__overline mb-text-12 text-on-surface-variant">{{ overlineOf(entry.record) }}</div>
               <v-list-item-title class="app-list__title">{{ shown(node.title, entry.record) }}</v-list-item-title>
               <v-list-item-subtitle v-if="node.life" class="app-list__supporting app-list__supporting--life">
                 <span class="app-life__words" :style="{ color: lifeOf(entry.record).color }">{{ lifeWords(entry.record) }}</span>

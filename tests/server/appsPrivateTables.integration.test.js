@@ -190,6 +190,34 @@ test("a private table's records reach only whom its owners chose, every way in",
   });
 });
 
+// A table the person a bot helps can't open is named to it as closed to them (D-138, amended 2026-12-18), with whom it's
+// kept for, so the bot says so and suggests asking the home's owner instead of offering to make it again ("The bills are
+// private to the home's owners and admins. Ask Tony."): a shared table closed to them is never one to add.
+test("a member's bot lists a shared table only owners and admins may open as closed to them, and never as one to add", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-private-closed" });
+  const { userId, workspace, options } = home;
+  await ownerIn(home);
+  const kim = await personIn(home, cleanup, "Kim", "member");
+  const { registry, gate } = appsParts(home, { context });
+  const catalog = createTableCatalog({ registry, gate });
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  await catalog.ensureTable(home.ctx(owner), "organisations");
+  await registry.chooseAccess(owner, "organisations", { read: "managers", change: "managers" }, options);
+  const tools = buildAppTools({
+    apps: { registry, gate, catalog }, directory: { findBot: async () => ({ name: "Otto" }) }, call: home.memberOptions(kim, workspace, { role: "member", permissions: [] }),
+    botId: "1", chatBotId: null, userId: kim, isBuilder: false, after: [], attempted: [], via: null
+  });
+  const listed = await tools.dataTables.execute({}, {});
+  assert.deepEqual(listed.tables, []);
+  assert.deepEqual(listed.closed, [{
+    table: "organisations",
+    label: "Organisations",
+    note: "Private to the home's owners and admins, so the person you work for may not open it: say so, and suggest they ask the home's owner (or an admin) for access. Never make another table for it."
+  }]);
+  assert.deepEqual(listed.sharedTablesToAdd.map((entry) => entry.table), catalog.entries().map((entry) => entry.key).filter((key) => key !== "organisations"));
+});
+
 test("a job watching a private table hears its changes as its person, who may read them", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-private-watch" });

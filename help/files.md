@@ -194,13 +194,13 @@ A page arrives as a card under the bot's message, with a look at its top. Select
 
 ### Change a page
 
-Ask the bot: "add the café's opening hours to the page". It changes the same page instead of making a new one, and the card shows the new version. Every version is kept: select **…** then **Versions** to see them, newest first (**Older versions** shows more), and **Restore** an earlier one. A restored version comes back as it was then, with its ticks.
+Ask the bot: "add the café's opening hours to the page". It changes the same page instead of making a new one, and the card shows the new version. Every version is kept: select **…** then **Versions** to see them, newest first (**Older versions** shows more), and **Restore** an earlier one, which asks first. A restored version comes back as it was then, with its ticks.
 
 ### Share a page
 
 Pages are kept in the bot's folder, so everyone in the home can open them. Select **Share** at the top of a page to see who can open it: everyone in your home, by its name.
 
-In a Private chat, a bot can't make a page by itself, because the page would reach more people than the chat's members. It keeps what it wrote as a file in the chat's folder and asks on a card whether to make it a page in the bot's files, with **Share it** and **Keep it in this chat**. **Share it** makes it a page in the bot's folder and posts its page card in the chat, which opens it; **Keep it in this chat** leaves it a file only the chat's members can open.
+In a Private chat, a bot can't make a page by itself, because the page would reach more people than the chat's members. It keeps what it wrote as a file in the chat's folder and asks on a card whether to make it a page in the bot's files, with **Share it** and **Keep it in this chat**. **Share it** makes it a page in the bot's folder and posts its page card in the chat, which opens it; **Keep it in this chat** leaves it a file only the chat's members can open. When the bot changes a page that's already there, the card asks whether to update it instead, and **Share it** updates that page, keeping its ticks.
 
 To show a page to someone outside the home, publish it to your website (below), or keep a copy and send them that.
 

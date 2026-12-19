@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { catalogue, findSkill, pickable, useAddedSkills } from "../../packages/bots/src/server/skills.js";
+
+const RELEASE_NOTES = new URL("../../help/release-notes.md", import.meta.url);
 
 /** The library as a bot reads it: each skill its catalogue lists ("- <name>: <description>"), found by its name. */
 const library = () => catalogue().split("\n").map((line) => findSkill(line.slice("- ".length, line.indexOf(": "))));
@@ -66,4 +68,27 @@ test("a copy's added skills join Mercbot's by file name; one with a skill's file
   useAddedSkills([]);
   assert.deepEqual(library().map((skill) => skill.id), before, "none added: Mercbot's own alone");
   assert.equal(findSkill("b-stocktaking"), null);
+});
+
+// What's new (b-whats-new) answers from its own short notes, which follow help/release-notes.md: a bot asked what's new
+// never answers from notes older than the help's, nor tells of history from before the notes start.
+test("what's new's newest note is the release notes' newest day", async () => {
+  const [, day, month, year] = /^## (\d{1,2}) (\w+) (\d{4})$/mu.exec(await readFile(RELEASE_NOTES, "utf8"));
+  const newest = new Date(`${day} ${month} ${year} UTC`).toISOString().slice(0, 10);
+  const [, noted] = /^- (\d{4}-\d{2}-\d{2}): /mu.exec(findSkill("b-whats-new").instructions);
+  assert.equal(noted, newest);
+});
+
+test("neither what's new nor the release notes tell of what came before the notes", async () => {
+  const told = [findSkill("b-whats-new").instructions, await readFile(RELEASE_NOTES, "utf8")].filter((text) => /nothing made before/iu.test(text));
+  assert.deepEqual(told, []);
+});
+
+// Listed to-dos (bug 55): a bot put the items someone listed under a placeholder to-do instead of on the list. The Shared
+// tables skill and To-dos' brief, as bots read them, put them on the list itself and have the bot read it back.
+test("bots are told to put listed to-dos on the list itself, never under a placeholder, and read the list back", async () => {
+  const guidance = "Items someone lists go straight on the list (todo_list set, parent empty); use parent only when they ask to split " +
+    "one to-do into steps. Never make a placeholder to-do to hold others. Afterwards read the list back with data_query and say what's on it.";
+  const { definition } = JSON.parse(await readFile(new URL("../../packages/apps/templates/todos.json", import.meta.url), "utf8"));
+  assert.deepEqual([findSkill("b-shared-tables").instructions.includes(guidance), definition.brief.includes(guidance)], [true, true]);
 });

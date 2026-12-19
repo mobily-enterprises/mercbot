@@ -26,6 +26,9 @@ import {
 
 // An awake computer nobody has used for 5 minutes goes to sleep, unless it's busy (computerRoom.js busy).
 const IDLE_MS = 5 * 60 * 1000;
+// How long a page read before it loaded (a site still filling in its results) has for its network to go quiet before its
+// picture, which is taken anyway after it: well inside the picture's own limit (OPEN_LIMITS.screenshot).
+const QUIET_MS = 3000;
 
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
 // would load at start, and only a bot's computer uses them, so they load when the first one starts.
@@ -261,9 +264,10 @@ async function allEnded(steps) {
  * @param {(computerId: string, kept: object) => string[] | null} dependencies.apps.openAgain One opened again (D-181).
  * @param {ReturnType<typeof import("./codingRuns.js").createCodingRuns>} dependencies.coding Coding runs, one per computer.
  * @param {(computerId: string, options: object) =>
- *   Promise<{ program: string, debugPort: number, cdpSocket: string, chromeLog?: string } | null>}
+ *   Promise<{ program: string, debugPort: number, cdpSocket: string, chromeLog?: string, timeZone?: string } | null>}
  *   dependencies.browser The browser in the computer's gVisor sandbox (D-49): its program, its remote-control port where it
- *   runs and the Unix socket that leads there; when it says no, the computer doesn't start.
+ *   runs and the Unix socket that leads there, and its home's time zone, which the desktop's bars get too (D-310); when
+ *   it says no, the computer doesn't start.
  * @param {ReturnType<typeof import("./cdpBridge.js").createCdpBridge>} dependencies.cdp How Stagehand and
  *   Puppeteer reach a browser's Unix socket (D-68).
  * @param {(computerId: string, start: () => Promise<unknown>) => Promise<unknown>} dependencies.withTime Starts the computer
@@ -393,7 +397,7 @@ export function createComputerManager({
     computer.profile = profile;
     await computer.run.phase("sandbox");
     const sandbox = (await browser(computer.computerId, { profile, display })) || {};
-    const { program: chrome, debugPort, cdpSocket, chromeLog } = sandbox;
+    const { program: chrome, debugPort, cdpSocket, chromeLog, timeZone } = sandbox;
     if (!chrome) throw new Error("This server can't sandbox the bot's browser, so its computer can't start.");
     computer.chromeLog = chromeLog;
     await computer.run.phase("desktop");
@@ -407,7 +411,8 @@ export function createComputerManager({
       dir: path.join(dataDir, "computers", `desktop-${computer.computerId}`),
       display,
       env,
-      launchers
+      launchers,
+      timeZone
     });
     await startScreen(computer, displayEnv);
     // Chrome starts in the computer's gVisor sandbox (D-47); Stagehand connects to it there.
@@ -637,11 +642,13 @@ export function createComputerManager({
 
   /**
    * What the bot reads of a page once it has drawn (pagePicture.js), with a screenshot, each within its limit (OPEN_LIMITS):
-   * a page that stops answering is an error that says so, and one whose screenshot doesn't come is read without one.
+   * a page that stops answering is an error that says so, and one whose screenshot doesn't come is read without one. The
+   * picture waits up to `QUIET_MS` for the page's network to go quiet, so a page still filling in is pictured loaded.
    */
   async function readWithScreenshot(computer, page, from = 0) {
     const read = await bounded(painted(page).then(() => readPage(page, from)), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
-    const picture = bounded(saveScreenshot(computer, page, { waited: true }).then(pictured), OPEN_LIMITS.screenshot, "");
+    const quiet = page.waitForNetworkIdle({ idleTime: 500, timeout: QUIET_MS }).catch(() => {});
+    const picture = bounded(quiet.then(() => saveScreenshot(computer, page, { waited: true })).then(pictured), OPEN_LIMITS.screenshot, "");
     return { ...read, ...(await picture.catch(() => ({ screenshot: null }))), tabs: await listTabs(computer) };
   }
 

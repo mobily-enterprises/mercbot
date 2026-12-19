@@ -1,16 +1,17 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { errorText } from "@/components/apps/appsApi.js";
 import { whenText } from "@/components/apps/appRuntime.js";
 import { pagesApi } from "./filesApi.js";
+import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotPill from "./MercbotPill.vue";
 
 // A page's versions (D-63, D-74), as views have them: every save, change and restore is kept, newest
-// first, a page at a time, Older versions adding the next page under the list while older ones follow, and Restore brings
-// an earlier one back as the newest. Its link, if it has one, stays the same. A Restore is sent
-// once: its button says Restoring… and is pending (v-pending) until the answer, and the others wait for it. Mercbot's
+// first and numbered, a page at a time, Older versions adding the next page under the list while older ones follow, and
+// Restore, once its question is agreed to, brings an earlier one back as the newest. Its link, if it has one, stays the
+// same. A Restore is sent once: its button says Restoring… and is pending (v-pending) until the answer, and the others wait for it. Mercbot's
 // dialog frame (docs/ui-style.md, section 6) holds them, the list's shape showing while it's read (section 9).
 const open = defineModel({ type: Boolean, default: false });
 const props = defineProps({
@@ -34,6 +35,17 @@ const loadFailed = ref(false);
 // The version being restored, by id, or "".
 const restoring = ref("");
 const restoreLabel = (version) => (restoring.value === version.id ? "Restoring…" : "Restore");
+// The version Restore was pressed on, while its question is asked, as a view's Versions asks (ViewActions.vue).
+const asking = ref(null);
+const askingOpen = computed({
+  get: () => Boolean(asking.value),
+  set: (now) => {
+    if (!now) asking.value = null;
+  }
+});
+const askRestore = (version) => {
+  asking.value = version;
+};
 
 function label(version) {
   if (version.kind === "restore") return version.userId && version.userId === props.me ? "Restored by you" : "Restored";
@@ -105,17 +117,25 @@ async function restore(version) {
       <v-list-item
         v-for="version in versions"
         :key="version.id"
-        :title="`${label(version)}${version.current ? ' (showing)' : ''}`"
+        :title="`Version ${version.number} · ${label(version)}${version.current ? ' (showing)' : ''}`"
         :subtitle="whenText(version.at)"
       >
         <template #append>
-          <v-btn v-if="!version.current" v-pending="Boolean(restoring)" variant="text" size="small" @click="restore(version)">{{ restoreLabel(version) }}</v-btn>
+          <v-btn v-if="!version.current" v-pending="Boolean(restoring)" variant="text" size="small" @click="askRestore(version)">{{ restoreLabel(version) }}</v-btn>
         </template>
       </v-list-item>
     </v-list>
     <v-btn v-if="versions && more" v-pending="readingOlder" variant="text" size="small" @click="older">{{ readingOlder ? "Reading…" : "Older versions" }}</v-btn>
     <p v-if="problem" class="mb-versions__problem" role="alert">{{ problem }}</p>
     <v-btn v-if="loadFailed" variant="text" size="small" class="mt-1" @click="retry">Try again</v-btn>
+    <MercbotConfirmDialog
+      v-model="askingOpen"
+      :title="`Restore version ${asking?.number ?? ''}?`"
+      text="It becomes a new live version; nothing is lost."
+      confirm-label="Restore"
+      :danger="false"
+      @confirm="restore(asking)"
+    />
     <template #actions>
       <MercbotPill @click="open = false">Close</MercbotPill>
     </template>

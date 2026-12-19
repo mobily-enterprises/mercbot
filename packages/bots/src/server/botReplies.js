@@ -17,9 +17,41 @@ import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WA
 import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.js";
 import { thinker } from "./records/thoughtRepository.js";
 import { askCardFor, tellAsked } from "./askCards.js";
+import { replaceShareCards } from "./fileTools.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
+
+// What a goal round says when its server's stop cut it off before it did anything (D-19), in place of the agent loop's
+// account, which only says the request again. Its goal carries on by itself on another server, so nobody is asked.
+const INTERRUPTED = "I was interrupted by an update before I could finish this step. I'll carry on in a moment.";
+
+/**
+ * How a turn's failed model call ends (the agent loop's throwIf). Background work (a routine, a watch run, a task) that
+ * fails before doing anything ends with its error, which its runner posts and counts; one that fails part-way still
+ * ends with its account of what it did, and counts as failed all the same (`seen.failed`). Once this server is stopping
+ * (D-19, `stopping`), a person's reply or a goal round ends with its error too, never the loop's account, which says
+ * the request again when nothing was done: a reply is handed over (replyOnRun's handOverFailed), and a goal round that
+ * did nothing says it was interrupted (`seen.interrupted`, INTERRUPTED). A connect follow-up's reply (`checkpoint`) is
+ * handed over with its follow-up.
+ * @param {{ routineRun: boolean, checkpointed: boolean, checkpoint: object | null, replyRun: object | null }} turn
+ * @param {() => boolean} stopping
+ */
+function turnFailures({ routineRun, checkpointed, checkpoint, replyRun }, stopping) {
+  const seen = { failed: false, interrupted: false };
+  const throwIf = routineRun
+    ? (_error, steps) => {
+        seen.failed = true;
+        return !steps.length;
+      }
+    : (_error, steps) => {
+        if (!checkpointed || checkpoint || !stopping()) return false;
+        seen.interrupted = !replyRun && !steps.length;
+        return Boolean(replyRun) || seen.interrupted;
+      };
+  return { seen, throwIf };
+}
+
 /**
  * What a request's turn reads after the steps its earlier turns kept (O22): its next turn carries on from them as planned,
  * so it isn't told a server stopped (CHECKS.resumed), which a person's reply carried on from a stopped server is.
@@ -349,26 +381,15 @@ export function createBotReplies({
       ending: replyRun?.signal ?? checkpoint?.signal ?? signal ?? undefined,
       tools: shownTools
     });
-    /**
-     * Background work (a routine, a watch run, a task) that fails before doing anything ends with
-     * its error, which its runner posts and counts; one that fails part-way still ends with its
-     * account of what it did, and counts as failed all the same.
-     */
-    let failed = false;
+    const failures = turnFailures({ routineRun, checkpointed, checkpoint, replyRun }, () => handover.handingOver());
     /**
      * Where a routine's run read each events feed up to (D-94) is kept only when the run went well, by the server still
      * holding it, before the run ends: a failed run, or one another server took over, reads the same events again.
      */
     const keepFeeds = async (options) => {
-      const feeds = routine?.runId && !failed ? run.feeds() : null;
+      const feeds = routine?.runId && !failures.seen.failed ? run.feeds() : null;
       if (feeds) await records.work.changeRoutineRun(routine, { feeds: { ...(routine.feeds || {}), ...feeds } }, options);
     };
-    const throwIf = routineRun
-      ? (_error, steps) => {
-          failed = true;
-          return !steps.length;
-        }
-      : undefined;
     try {
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
@@ -401,7 +422,7 @@ export function createBotReplies({
           onSteps,
           followUp: followUp || Boolean(discussion?.mayPass),
           carriesOn: checkpointed,
-          throwIf,
+          throwIf: failures.throwIf,
           signal: stops.signal ?? discussion?.signal,
           ...discussion?.model,
           onReasoning,
@@ -488,7 +509,8 @@ export function createBotReplies({
       await run.finish();
     } catch (error) {
       // Stopped by its person: whatever the stop ended with (the model call's abort, a tool's), it ends as stopped.
-      if (!stops.stopped()) throw error;
+      if (!stops.stopped() && !failures.seen.interrupted) throw error;
+      if (failures.seen.interrupted) [replyText, transcript] = [INTERRUPTED, [{ role: "assistant", content: INTERRUPTED }]];
     } finally {
       stops.end();
       await line.stop();
@@ -500,7 +522,7 @@ export function createBotReplies({
     replyText = await secrets.text(replyText);
     const [before, after] = await Promise.all([secrets.messages(run.before), secrets.messages(run.after)]);
     // The card, the waiting state and the bot's open cards it replaces (D-187) are written together, so they agree (D-14).
-    const handover = after.find((message) => message.kind === "handover");
+    const handoverCard = after.find((message) => message.kind === "handover");
     const answers = Math.max(asked, Number.isFinite(heard.upTo) ? heard.upTo : 0);
     // "@Name" for a bot of the chat is written as its mention (R3's follow-up round reads them).
     const body = withMentions({
@@ -521,17 +543,19 @@ export function createBotReplies({
       await keepFeeds(txOptions);
       // A routine's or a task's run ends with its result, so only the server holding it posts it; a person's reply's run
       // gives up what would carry it on, as its reply is posted.
-      const ending = checkpoint ? await checkpoint.settle(txOptions, { failed }) : [];
+      const ending = checkpoint ? await checkpoint.settle(txOptions, { failed: failures.seen.failed }) : [];
       // A person's reply posts only while it still holds its run: one another server took over posts nothing.
       if (replyRun) {
         if (!(await replyRun.settle(txOptions))) throw new RunTakenOver(`Bot ${seat.id}'s reply in chat ${seat.chat_id}`);
       } else if (checkpointed) {
         await chatHistory.runs.settle(seat.chat_bot_id, txOptions);
       }
-      if (handover) {
-        await records.messages.replaceHandovers(seat.chat_id, seat.id, txOptions);
-        if (seat.chat_bot_id) await records.chats.updateChatBot(seat.chat_bot_id, { waiting_task: handover.body.task }, txOptions);
+      if (handoverCard) {
+        await records.messages.replaceCards(seat.chat_id, seat.id, { kind: "handover", bodyStatus: "pending" }, { status: "replaced" }, txOptions);
+        if (seat.chat_bot_id) await records.chats.updateChatBot(seat.chat_bot_id, { waiting_task: handoverCard.body.task }, txOptions);
       }
+      // A share card asks about its page once: its earlier cards for the same page close (pageOnCard).
+      await replaceShareCards(records.messages, seat, after, txOptions);
       return say(seat, [
         ...before,
         ...(replyText ? [{ kind: "text", role: "bot", body }] : []),
@@ -642,7 +666,7 @@ export function createBotReplies({
    * @param {{ stopped?: boolean, keep?: object, own?: object }} [handing] how its server's stop reaches it (runReply)
    */
   async function replyOnRun(seat, input, call, held = null, present = null, handing = {}) {
-    const { own, lease, replyRun } = await handover.holdRun(seat, held, handing);
+    const { own, lease, replyRun, handOverFailed } = await handover.holdRun(seat, held, handing);
     let answered = Number(input.asked) || 0;
     // Whether this server still holds the follow-up it runs: one another server took over is that server's to end.
     let mine = true;
@@ -686,7 +710,9 @@ export function createBotReplies({
         stopped = appended.some((message) => message.kind === "event" && message.body?.stopped);
         // A follow-up that posted ended with its post; one with nothing new ends here.
         if (held && !appended.length) mine = Boolean(await held.end({ failed: false }, call));
-      } catch (error) {
+      } catch (caught) {
+        // A reply that failed once this server is stopping is handed over, not apologised for (D-19).
+        const error = !held && !(caught instanceof RunTakenOver) ? (await handOverFailed()) ?? caught : caught;
         if (error instanceof RunTakenOver) {
           // Stopped for its lease (keepLease said why), or another server holds it: nothing is posted here.
           if (!held?.signal?.aborted && !lease.signal.aborted) console.warn(error.message);

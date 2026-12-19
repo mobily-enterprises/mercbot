@@ -588,12 +588,11 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   }
 
   /**
-   * A bot's open "Your turn" cards in a chat, closed as replaced: the newer card it's posting asks for its computer now,
-   * so the chat shows one live screen of it. Answers them.
+   * A bot's cards in a chat that a newer card it's posting replaces (`filters`: its open "Your turn" cards, or its open
+   * share cards for a page), each given `fields` (closed as replaced, or inactive). Answers them.
    */
-  async function replaceHandovers(conversationId, botId, txOptions) {
-    const filters = { conversationId: String(conversationId), madeBy: String(botId), kind: "handover", bodyStatus: "pending" };
-    return rewriteBodies(filters, mergedBody({ status: "replaced" }), txOptions);
+  async function replaceCards(conversationId, botId, filters, fields, txOptions) {
+    return rewriteBodies({ ...filters, conversationId: String(conversationId), madeBy: String(botId) }, mergedBody(fields), txOptions);
   }
 
   /**
@@ -648,7 +647,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     // readable-check: allow setter-seam - not a slot: saves a message's new body
     setBody,
     mergeBody,
-    replaceHandovers,
+    replaceCards,
     // readable-check: allow setter-seam - not a slot: writes one reaction on a message
     setReaction,
     claimBody,

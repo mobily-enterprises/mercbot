@@ -13,8 +13,9 @@ export const READ_EVERY_MS = 5_000;
 /**
  * The apps tour (D-278): where the person is in it (`step`, `stage`, the card), and its waits, each for the real thing:
  * Calendar open in the home's bar, Ask Planner's chat open in its frame, the person's own message sent, the event in
- * Calendar, the bar gone with the last app. Skipping or finishing tells the server it was seen (`seen`), once; a replay
- * (`mode` "replay") never does. Its only AI call is the person's own message, which it puts in the chat's box.
+ * Calendar (its late timer stopped while the bot asks the person something), the bar gone with the last app. Skipping
+ * or finishing tells the server it was seen (`seen`), once; a replay (`mode` "replay") never does. Its only AI call is
+ * the person's own message, which it puts in the chat's box.
  * @param {{
  *   openApps: ReturnType<typeof import("../../apps/useOpenApps.js").useOpenApps>,
  *   readCalendar: () => Promise<{ app: { slug: string, name: string }, botName: string } | null>,
@@ -57,6 +58,9 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
   let botsRead = 0;
   let readAt = 0;
   let reading = false;
+  // While the bot's question is open: the stage it interrupted, and how long that stage had run.
+  let resumeAs = "working";
+  let workedFor = 0;
 
   // Another dialog holds the page: the tour waits under it (D-278, amended 2026-12-07).
   const paused = computed(() => running.value && Boolean(blocked()));
@@ -106,6 +110,13 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
   }
   const mine = (message, me) => message.role === "user" && String(message.authorUserId ?? "") === String(me) && !message.pending && !message.failed;
   const botsSince = (messages) => messages.filter((message) => message.role === "bot" && !known.has(String(message.id))).length;
+  // The bot asking the person something: its newest message, new since the step started, a question card for them (or
+  // for no one named) not yet answered nor closed.
+  const asking = (messages, me) => {
+    const newest = messages.findLast((message) => message.role === "bot");
+    const forThem = !newest?.body?.for || String(newest.body.for.id) === String(me);
+    return Boolean(newest && !known.has(String(newest.id)) && newest.kind === "choice" && forThem && !newest.body?.chosen && !newest.body?.inactive);
+  };
 
   function enter(at) {
     if (at >= TOUR_STEPS.length) {
@@ -195,7 +206,7 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
       const open = probe.askOpen(slug());
       if (open === true) show("done");
       else if (at === "ask/wait" && open === null && since >= ASK_WAIT_MS) show("failed");
-    } else if (id === "chat" && ["wait", "working", "late"].includes(stage.value)) tickChat(since);
+    } else if (id === "chat" && ["wait", "working", "question", "late"].includes(stage.value)) tickChat(since);
     else if (at === "close/wait" && !openApps.state.apps.length) show("done");
   }
 
@@ -207,6 +218,19 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
       show("working");
       botsRead = botsSince(open.messages);
       readAt = Date.now();
+      return;
+    }
+    // A question the bot asks first: the card points at it and waits, the late timer stopped, until it's answered.
+    if (stage.value === "question") {
+      if (asking(open.messages, open.me)) return;
+      show(resumeAs);
+      stageAt -= workedFor;
+      return;
+    }
+    if (asking(open.messages, open.me)) {
+      resumeAs = stage.value;
+      workedFor = since;
+      show("question");
       return;
     }
     if (stage.value === "working" && since >= LATE_MS) show("late");

@@ -34,8 +34,9 @@ const MARKED = new Set(["bot", "person", "app", "skill"]);
 const SKILLS_PAUSE = 150;
 
 /**
- * Mentions: in a chat of several (more than one bot or more than one person), @ opens a menu of everyone, the chat's
- * other people (D-114), its bots and the person's apps. A chosen one stays in the text as "@Name" and acts as one unit:
+ * Mentions: @ opens a menu of the person's apps in every chat, and in a chat of several (more than one bot or more than
+ * one person) of everyone, the chat's other people (D-114) and its bots too: a direct chat's one bot answers anyway, so
+ * it isn't offered. A chosen one stays in the text as "@Name" and acts as one unit:
  * Backspace or Delete takes the whole token, and the caret can't stop inside it. A layer behind the masked text draws
  * tokens in the bot's colour with its avatar over the "@", a person's with a person's glyph on a light tint, each glyph
  * as wide as the field's (MercbotChatPanel.css). Sending turns them into markers.
@@ -128,9 +129,9 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
     if (!mention.value) return [];
     const query = mention.value.query.toLowerCase();
     const rows = [
-      { key: "everyone", kind: "everyone", label: "everyone", type: "everyone" },
+      ...(several.value ? [{ key: "everyone", kind: "everyone", label: "everyone", type: "everyone" }] : []),
       ...mentionPeople.value.map((person) => ({ key: `person-${person.id}`, kind: "person", id: person.id, label: person.name, type: "person" })),
-      ...mentionBots.value.map((bot) => ({ key: `bot-${bot.id}`, kind: "bot", id: bot.id, label: bot.name, bot, type: "bot" })),
+      ...(several.value ? mentionBots.value : []).map((bot) => ({ key: `bot-${bot.id}`, kind: "bot", id: bot.id, label: bot.name, bot, type: "bot" })),
       ...(apps.value || []).map((app) => ({
         key: `app-${app.id}`,
         kind: "app",
@@ -161,7 +162,7 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
   function updateMention() {
     updateSlash();
     const field = input.value;
-    if (!several.value || !field) {
+    if (!field) {
       mention.value = null;
       return;
     }

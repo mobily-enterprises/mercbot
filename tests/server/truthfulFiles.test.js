@@ -4,8 +4,9 @@ import { mkdir, readFile, truncate, writeFile, utimes } from "node:fs/promises";
 import path from "node:path";
 import { withoutPaths } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
-import { __testables, shareFile, sharedOnCard } from "../../packages/bots/src/server/fileTools.js";
+import { __testables, replaceShareCards, shareFile, sharedOnCard } from "../../packages/bots/src/server/fileTools.js";
 import { claimsFiles } from "../../packages/bots/src/server/replyChecks.js";
+import { isPagePath } from "../../packages/files/src/server/pageDocument.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
@@ -90,28 +91,37 @@ test("read_file reads a text file whole, and refuses one too big to hold, a log 
   }
 });
 
-/** A private chat's save_page of "Trip plan", kept in the chat with its share card (D13); pages save as the store lets them. */
-async function privatePageSaved(context) {
+/**
+ * A private chat's save_page of "Trip plan", kept in the chat with its share card (D13); pages save as the store lets
+ * them, at the path given or the title's. `given` is the path the bot names, and `there` a page already at it.
+ */
+async function privatePageSaved(context, { given = null, there = false } = {}) {
   const store = fileStoreIn(await tempFolder(context, "mb-page-"));
   const place = store.placeFor({ homeId: "1", chatId: "4", chatKind: "private", botId: "2" });
   await store.list(place);
+  const write = async (where, pagePath, content) => {
+    const real = await store.resolve(where, pagePath);
+    await mkdir(path.dirname(real), { recursive: true });
+    await writeFile(real, content);
+  };
+  if (there) await write(store.widened(place), given, "<h1>Trip plan</h1><p>Rome.</p>");
   const saves = [];
   // A private chat's place only reads /files/bot.
   const pages = {
-    save: async ({ place: where, title, content, slug }) => {
-      const real = await store.resolve(where, `/files/bot/Pages/${slug}.html`);
-      await mkdir(path.dirname(real), { recursive: true });
-      await writeFile(real, content);
+    isPagePath,
+    save: async ({ place: where, title, content, given: at, slug }) => {
+      const pagePath = at || `/files/bot/Pages/${slug}.html`;
+      await write(where, pagePath, content);
       saves.push(title);
-      return { path: `/files/bot/Pages/${slug}.html`, title, summary: "Rome in May.", removed: [] };
+      return { path: pagePath, title, summary: "Rome in May.", removed: [] };
     }
   };
   const files = { store, pages, apps: { session: () => ({ close() {} }) } };
   const run = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, files, place, seat: SEAT }));
   const content = "<h1>Trip plan</h1><p>Rome in May.</p>";
-  const saved = await run.tools.savePage.execute({ title: "Trip plan", content });
+  const saved = await run.tools.savePage.execute({ title: "Trip plan", content, ...(given ? { path: given } : {}) });
   const card = run.after.find((message) => message.body?.purpose === "share-file");
-  return { store, place, files, saves, content, saved, card };
+  return { store, place, files, saves, content, saved, card, run };
 }
 
 // A private chat's page goes wider only on its person's yes (D13): the bot's save is kept in the chat, with a card.
@@ -149,4 +159,36 @@ test("Share it on a private chat's page card says Shared, then posts the page's 
     },
     { kind: "page", role: "bot", body: { path: "/files/bot/Pages/trip-plan.html", title: "Trip plan", summary: "Rome in May." } }
   ]);
+});
+
+// The person is asked once about a page (bug 31): a bot that saves it again in the same reply leaves one card, its newest.
+test("in a private chat two saves of the same page in one reply leave one share card", async (context) => {
+  const { run } = await privatePageSaved(context);
+  await run.tools.savePage.execute({ title: "Trip plan", content: "<h1>Trip plan</h1><p>Rome and Florence in May.</p>" });
+  assert.deepEqual(run.after.filter((message) => message.body?.purpose === "share-file").map((card) => card.body.share.to), ["/files/bot/Pages/trip-plan.html"]);
+});
+
+// A later reply's card for the same page closes the open one, in the transaction that posts it (botReplies.js).
+test("a reply's share card closes the bot's open ones in its chat for the same page, and a reply without one closes none", async (context) => {
+  const { card } = await privatePageSaved(context);
+  const closed = [];
+  const messages = { replaceCards: async (...args) => closed.push(args) };
+  const line = { kind: "text", role: "bot", body: { text: "Here it is." } };
+  await replaceShareCards(messages, SEAT, [line, card], { transaction: "first" });
+  await replaceShareCards(messages, SEAT, [line], { transaction: "second" });
+  assert.deepEqual(closed, [["4", "2", { kind: "choice", openShareTo: ["/files/bot/Pages/trip-plan.html"] }, { inactive: true }, { transaction: "first" }]]);
+});
+
+// A private chat's change to a page already in the home's files updates that page, never a copy beside it (bug 47).
+test("in a private chat a change to a page in the home's files offers to update that page", async (context) => {
+  const { card } = await privatePageSaved(context, { given: "/files/shared/Pages/rome.html", there: true });
+  assert.deepEqual([card.body.question, card.body.subline], ['Update "Trip plan" in Home files?', "This chat is private. Everyone in the home can open that page already."]);
+  assert.deepEqual(card.body.share, { from: "/files/chat/Pages/trip-plan.html", to: "/files/shared/Pages/rome.html", page: { title: "Trip plan" } });
+});
+
+test("Share it on a card updating a page in the home's files saves the change at that page", async (context) => {
+  const { store, place, files, content, card } = await privatePageSaved(context, { given: "/files/shared/Pages/rome.html", there: true });
+  assert.deepEqual(await shareFile(files, place, card.body.share), { path: "/files/shared/Pages/rome.html", title: "Trip plan", summary: "Rome in May." });
+  assert.equal(await readFile((await store.existingFile(place, "/files/shared/Pages/rome.html")).real, "utf8"), content);
+  await assert.rejects(store.existingFile(place, "/files/bot/Pages/trip-plan.html"), { code: "files_file_gone" });
 });

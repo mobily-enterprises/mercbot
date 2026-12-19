@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createReplyHandover } from "../../packages/bots/src/server/replyHandover.js";
-import { HAND_OVER_MS } from "../../packages/bots/src/server/runLease.js";
+import { HAND_OVER_MS, RunTakenOver } from "../../packages/bots/src/server/runLease.js";
 import { moduleClock } from "../support/moduleClock.mjs";
 
 // A stopping server hands its person's replies over in rounds (replyHandover.js handOverReplies, D-19): a reply that
 // starts while it hands over is handed over in a further round, and the rounds end once one hands nothing over, as when
 // a reply is stuck in a tool's call that doesn't end; that reply keeps its run, which lapses once the server has gone.
+// A reply that fails once its server is stopping is handed over too, never apologised for (holdRun's handOverFailed).
 
 /** Turns of the event loop, for what the hand-over starts to settle. */
 async function turns(count = 20) {
@@ -73,4 +74,26 @@ test("a reply that doesn't stop in time ends the hand-over's rounds and keeps it
   assert.equal(clock.timeouts(), 0, "no further round waits");
   assert.deepEqual(released, [], "the stuck reply keeps its run");
   assert.deepEqual(told, [], "nothing handed over, so nobody is told");
+});
+
+test("a reply that fails once its server is stopping is handed over: its run is marked for another server at once, and it posts nothing", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const marked = [];
+  // Its hold on its run, as the chat's runs give it (botHistory's): `handOver` marks the run stale for another server.
+  const own = { beat: async () => true, handOver: async () => marked.push("stale") > 0 };
+  const handover = createReplyHandover({
+    notices: { publish: async () => {}, subscribe: () => () => {} },
+    chatHistory: { runs: { hold: async () => own, limits: { staleSeconds: 90, heartbeatMs: 15_000 } } }
+  });
+  const { lease, handOverFailed } = await handover.holdRun({ id: "4", chat_id: "7", chat_bot_id: "9" }, null, {});
+  context.after(() => lease.stop());
+  assert.equal(await handOverFailed(), null, "while its server runs, a failure is the reply's own");
+
+  await handover.handOverReplies();
+  const ended = await handOverFailed();
+  assert.equal(ended instanceof RunTakenOver, true);
+  assert.equal(ended.message, "Bot 4's reply in chat 7: its run is no longer this server's (another server took it over, or it was removed), so its result isn't posted.");
+  assert.deepEqual(marked, ["stale"], "another server carries it on at once");
+  assert.equal(lease.signal.aborted, true, "it stops at its next step");
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [["Bot 4's reply in chat 7: this server is stopping, so it hands the run over to another."]]);
 });

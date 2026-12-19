@@ -16,9 +16,9 @@ import { firstNeeds, toggled } from "./useBotPlan.js";
 // library bots first, each with why, Read it all (everything it's told) and, for someone who may set up apps, the app it works
 // with; then the home's own templates; then new bots, written for this home, each with its job, why and what it learns
 // as it works (D-203), Read it all and Edit (the draft screen, MercbotTemplateDraft.vue) once its template is written,
-// "Writing its template…" until then, and "Couldn't write this one" with Try again and Remove. A library bot already
+// "Writing its template…" until then, and why it couldn't be written with Try again and Remove. A library bot already
 // in the home is shown unticked, and the home's bots that already do a job are listed with why. "Not quite right?"
-// plans again with what to change; Add N bots adds the bots ticked to the team. A template or the home's apps that
+// plans again with what to change; Add N bots adds the bots ticked and ready to the team. A template or the home's apps that
 // couldn't be read say why in place (the server's words, else Mercbot's), with Try again.
 const props = defineProps({
   // The plan's state (useBotPlan.js), made by Add bots.
@@ -28,7 +28,7 @@ const props = defineProps({
   homeTags: { type: Array, default: () => [] }
 });
 const emit = defineEmits(["add", "back"]);
-const { describe, plan, bots, drafts, unticked, adding, ready, batch, asking, failure, suggest, write, tick, useDraft } = props.planner;
+const { describe, plan, bots, drafts, unticked, addable, writing, ready, batch, asking, failure, suggest, write, tick, useDraft } = props.planner;
 
 const GROUPS = [
   { id: "library", name: "From Mercbot's library", has: (bot) => Boolean(bot.library) },
@@ -94,12 +94,11 @@ async function change() {
   if (await suggest(describe.value, words)) changeWords.value = "";
 }
 
-const waiting = computed(() => adding.value.some((bot) => bot.new && drafts.value[bot.key]?.state !== "ready"));
 const hasNew = computed(() => bots.value.some((bot) => bot.new));
 
 function add() {
   if (!ready.value || props.busy) return;
-  const library = adding.value.filter((bot) => bot.library).map((bot) => ({ slug: bot.library, appTemplate: bot.appTemplate }));
+  const library = addable.value.filter((bot) => bot.library).map((bot) => ({ slug: bot.library, appTemplate: bot.appTemplate }));
   emit("add", { ...batch.value, apps: appsFor(library, apps.value, new Set([...withoutApp.value].map((key) => key.replace(/^library:/u, "")))) });
 }
 </script>
@@ -172,7 +171,7 @@ function add() {
 
               <template v-if="bot.new">
                 <p v-if="drafts[bot.key]?.state === 'failed'" class="mb-plan__failed" role="alert">
-                  Couldn't write this one: {{ drafts[bot.key].message }}
+                  {{ drafts[bot.key].message }}
                   <button type="button" class="mb-plan__link" :disabled="busy" @click="write(bot.key)">Try again</button>
                   <button v-if="ticked(bot)" type="button" class="mb-plan__link" :disabled="busy" @click="tick(bot.key)">Remove</button>
                 </p>
@@ -223,10 +222,10 @@ function add() {
     </div>
     <p v-if="error || failure" class="mb-ctemp__error" role="alert">{{ error || failure }}</p>
     <div class="mb-ctemp__foot">
-      <span v-if="waiting" class="mb-ctemp__hint">Waiting for the new templates…</span>
+      <span v-if="writing" class="mb-ctemp__hint">Waiting for the new templates…</span>
       <MercbotPill :disabled="busy" @click="emit('back')">Back</MercbotPill>
       <MercbotPill v-pending="busy" tone="dark" :disabled="!ready || asking" @click="add">
-        {{ addLabel(adding.length, busy) }}
+        {{ addLabel(addable.length, busy) }}
       </MercbotPill>
     </div>
   </template>

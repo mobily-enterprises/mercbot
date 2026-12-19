@@ -4,7 +4,7 @@ import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
 import { appsApi, errorText } from "./appsApi.js";
-import { actorName, showValue, whenText as when } from "./appRuntime.js";
+import { actorName, changedBy, showValue, whenText as when } from "./appRuntime.js";
 
 // The audit trail (D-35): who changed what, where, and each field's old → new value. The same
 // list serves the whole home, one app (`app`) or one table (`table`).
@@ -116,7 +116,9 @@ function clearFromSheet() {
   filtersOpen.value = false;
 }
 
-const who = (event) => actorName(event.actor);
+// Who made it, and for a script's change the app it came through, after what they did (changedBy).
+const who = (event) => changedBy(event).who;
+const through = (event) => changedBy(event).through;
 
 function where(event) {
   const via = event.via || {};
@@ -251,7 +253,7 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
     <div v-if="events.length" class="d-flex flex-column ga-3" role="list" aria-label="Changes">
       <v-card v-for="event in events" :key="event.id" flat class="pa-3 activity-event" role="listitem">
         <div class="activity-event__what">
-          <strong>{{ who(event) }}</strong> {{ summary(event) }}
+          <strong>{{ who(event) }}</strong> {{ summary(event) }}{{ through(event) }}
           <a v-if="proposalOf(event)" :href="proposalOf(event).url" target="_blank" rel="noopener noreferrer">{{ proposalOf(event).label }}</a>
         </div>
         <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>

@@ -265,9 +265,10 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - **Drafted templates (D-98, amended 20 November):** `POST …/bots/templates/draft` with
   `{ purpose: "new" | "from-bot" | "change", botId?, describe?, draft?, request?, foldAdditions?, templateId? }`
   answers `{ draft, problems }` and keeps nothing (`createTemplateDrafts`, `templateDrafts.js`): one
-  `generateOnce` on the chat kind, metered as chat work to the home, the person and the bot, refused
+  `generateText` (`writeWith`, at most 16,000 tokens, with how it ended) on the chat kind, metered as chat work to the home, the person and the bot, refused
   while the home is paused; an answer that isn't a whole valid template is asked for once more with
-  its problems (a second call), then refused 422 `bots_template_draft_failed`. From a bot it needs
+  its problems (a second call), then refused 422 `bots_template_draft_failed` with its problems in `params`, or
+  `bots_template_draft_cut` ("Its template was too long to finish.", logged) when that answer was cut off. From a bot it needs
   `mayChangeBot` (403) and reads only the bot's template, its additions when folded, and, from the requesting
   person's direct chat with the bot (never a chat with others, whose words would go into a template the whole home
   sees), that chat's newest summary and the bot's routines there; another home's
@@ -340,9 +341,11 @@ them and taking no second press. Add bots' A ready-made set and the welcome
   `addBots`; each `{library}`, `{home, name, shape, color}` or `{draft, name, shape, color}`, at most 8 and 4 drafts,
   400 `bots_add_*`) makes them through `make` as a team's are, each draft checked whole (422).
   The page: `MercbotDescribeBox.vue` on Add bots' start, `useBotPlan.js` (the plan, each new bot's `plan-bot` draft
-  written at once, ticks, a change keeping drafts, the batch) and `MercbotPlanReview.vue` (the groups, a library bot's Read it all, which a Hide it while it loads keeps hidden, Learns as it works: the Getting started skill's first
+  written at once and once more by itself after a 422 or 5xx, ticks, a change keeping the drafts of bots with the same
+  name and job, the batch of the ticked bots that are ready, `addable`) and `MercbotPlanReview.vue` (the groups, a library bot's Read it all, which a Hide it while it loads keeps hidden, Learns as it works: the Getting started skill's first
   three facts, each up to its first colon or full stop, Read it all, Edit on the draft screen, Try again and Remove, Not quite right?, Add N bots); a
-  plan or draft the server refused says its words, any other failure Mercbot's ("Mercbot couldn't suggest bots just
+  plan or draft the server refused says its words, a draft Mercbot couldn't finish (422 or 5xx, twice) "Mercbot couldn't
+  finish this bot's template.", any other failure Mercbot's ("Mercbot couldn't suggest bots just
   now. Try again."), and Describe's and Add's buttons stay pending while they run. Add bots shows a chosen template's
   shape while it loads and a failed load in place (Try again, but for a link whose bot is gone), and the home's own
   templates' failure on One bot. The stand-in

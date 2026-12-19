@@ -44,6 +44,41 @@ test("opening a file on a computer that refused keeps the refusal's own status a
   });
 });
 
+// The person, 18 Dec: Edit on computer said only "The computer couldn't open it.", whichever step failed. Each step's
+// failure is said by its step, with one code; what really went wrong is in the server's log.
+const OPEN = "POST /api/w/:workspaceSlug/chats/:chatId/computer/open";
+
+test("opening a file on a computer that didn't start says the computer didn't start", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const call = routes({
+    status: async () => ({ state: "asleep", url: "", error: "The bot's browser didn't start." }),
+    open: async () => { throw new Error("The bot's browser didn't start."); }
+  });
+  assert.deepEqual(await call(OPEN, { body: { path: "/files/chat/plan.docx" } }), {
+    status: 503,
+    body: { error: "The computer didn't start.", code: "computer_open_failed" }
+  });
+});
+
+test("opening a file whose app didn't start on the computer says the app didn't start", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const call = routes({ open: async () => { throw new Error("The app didn't start on the computer's desktop."); } });
+  assert.deepEqual(await call(OPEN, { body: { path: "/files/chat/plan.docx" } }), {
+    status: 503,
+    body: { error: "The app didn't start.", code: "computer_open_failed" }
+  });
+});
+
+test("a failed open is logged with what really went wrong", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const failure = new Error("runsc: exec failed");
+  const call = routes({ open: async () => { throw failure; } });
+  await call(OPEN, { body: { path: "/files/chat/plan.docx" } });
+  assert.deepEqual(warned.mock.calls.map((called) => called.arguments), [
+    ["Opening /files/chat/plan.docx on computer 5 failed: The app didn't start.", failure]
+  ]);
+});
+
 test("a file no app on the computer opens is refused with its code", async () => {
   const call = routes({ open: async () => assert.fail("nothing opens") });
   assert.deepEqual(await call("POST /api/w/:workspaceSlug/chats/:chatId/computer/open", { body: { path: "/files/chat/notes.zip" } }), {

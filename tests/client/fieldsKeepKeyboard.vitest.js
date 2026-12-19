@@ -19,8 +19,8 @@ const fieldState = (html, pattern) => elements(html, pattern).map((field) => ["d
 
 /** A plan being changed: Suggested bots' planner (useBotPlan.js) while Mercbot answers "Not quite right?". */
 const asking = () => ({
-  describe: ref("a cook"), plan: ref({ summary: "" }), bots: ref([]), drafts: ref({}), unticked: ref(new Set()), adding: ref([]),
-  ready: ref(false), batch: ref({}), asking: ref(true), failure: ref(""),
+  describe: ref("a cook"), plan: ref({ summary: "" }), bots: ref([]), drafts: ref({}), unticked: ref(new Set()), adding: ref([]), addable: ref([]),
+  writing: ref(false), ready: ref(false), batch: ref({}), asking: ref(true), failure: ref(""),
   suggest: () => {}, write: () => {}, tick: () => {}, useDraft: () => {}
 });
 

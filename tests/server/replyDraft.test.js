@@ -14,7 +14,8 @@ function draftTools(context, from) {
     payload: { headers: [{ name: "From", value: from }, { name: "Subject", value: "Your parcel" }], mimeType: "text/plain", body: { data: "" } }
   }), { status: 200, headers: { "content-type": "application/json" } }));
   const rows = [{ id: 8, pluginId: "gmail", name: "", label: "pat@example.com", status: "connected" }];
-  const app = { integrations: { reachableAccounts: async () => rows, connections: { accessToken: async () => accessOf("key-8") } }, reach: { userId: 7 }, skip: [] };
+  const integrations = { reachableAccounts: async () => rows, namesOf: async () => new Map(), connections: { accessToken: async () => accessOf("key-8") } };
+  const app = { integrations, reach: { userId: 7 }, skip: [] };
   const after = [];
   const tools = buildDraftTools({ turns: {}, call: {}, conversationId: "1", viaBot: false, settleDraft: async () => ({}), appFor: () => app, after });
   return { tools, after };

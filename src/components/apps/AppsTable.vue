@@ -11,8 +11,8 @@ import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { linksOf } from "./tableLinks.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { accessOf, isCalculated, isPersonal, isPrivate, isRollup } from "@local/apps/shared";
-import { FIELD_TYPE_WORDS, actorName, showValue, whenText as when } from "./appRuntime.js";
+import { accessOf, changeWithinRead, isCalculated, isPersonal, isPrivate, isRollup } from "@local/apps/shared";
+import { FIELD_TYPE_WORDS, changedBy, showValue, whenText as when } from "./appRuntime.js";
 import { exportTable, importProblemsLead, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
@@ -58,6 +58,13 @@ const LEVELS = [
 ];
 const access = reactive({ open: false, read: "everyone", change: "everyone", people: [], busy: false, problem: "" });
 useReturnFocus(() => access.open);
+// The server's rule (registry.js chooseAccess): whoever may change its records must be among those who may see them, so
+// who can change has the choices wider than who can see turned off, and narrows with it.
+const changeChoice = (level) => ({ disabled: !changeWithinRead(access.read, level.value) });
+function chooseRead(read) {
+  access.read = read;
+  if (!changeWithinRead(read, access.change)) access.change = read;
+}
 const tableEntry = computed(() => tables.value.find((entry) => entry.key === key.value));
 const personItems = computed(() => people.value.map((person) => ({ value: String(person.id), title: person.name })));
 function openAccess() {
@@ -405,8 +412,8 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <div class="text-on-surface-variant mb-4">
         Anyone not chosen here can't open its records anywhere: in apps, here, through bots, searches, exports or scripts. Owners and admins always can.
       </div>
-      <v-select v-model="access.read" :items="LEVELS" label="Who can see its records" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
-      <v-select v-model="access.change" :items="LEVELS" label="Who can change them" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
+      <v-select :model-value="access.read" :items="LEVELS" label="Who can see its records" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" @update:model-value="chooseRead" />
+      <v-select v-model="access.change" :items="LEVELS" :item-props="changeChoice" label="Who can change them" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
       <SelectField
         v-if="access.read === 'people' || access.change === 'people'"
         v-model="access.people"
@@ -458,7 +465,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
         <v-skeleton-loader v-if="history.loading && !history.events.length" type="list-item-two-line@3" />
         <div v-else-if="!history.events.length && !history.problem" class="text-on-surface-variant">No changes recorded.</div>
         <v-card v-for="event in history.events" :key="event.id" flat class="pa-3 mb-2">
-          <div><strong>{{ actorName(event.actor) }}</strong> {{ what[event.action] || event.action }}</div>
+          <div><strong>{{ changedBy(event).who }}</strong> {{ what[event.action] || event.action }}{{ changedBy(event).through }}</div>
           <div class="mb-text-12 text-on-surface-variant">{{ when(event.at) }}</div>
           <div v-for="(pair, fieldId) in event.changes" :key="fieldId">
             {{ fieldById(fieldId)?.label || "A removed field" }}:

@@ -2,7 +2,8 @@
 import { computed, ref } from "vue";
 
 // A bot's to-do list for a job of several steps (D-48): one card, updated in place as it ticks
-// items off. A finished list folds to one line, which opens again on a click.
+// items off. A finished list folds to one line, which opens again on a click. A list its person's
+// Stop dropped (D-172) says "Stopped", its unfinished items struck through.
 const props = defineProps({
   message: { type: Object, required: true }
 });
@@ -10,10 +11,13 @@ const props = defineProps({
 const items = computed(() => props.message.body.items || []);
 const done = computed(() => items.value.filter((item) => item.status === "done").length);
 const finished = computed(() => items.value.length > 0 && done.value === items.value.length);
+const stopped = computed(() => Boolean(props.message.body.stopped) && !finished.value);
+// An unfinished item of a stopped list is dropped: no longer to do, nor under way.
+const statusOf = (item) => (stopped.value && item.status !== "done" ? "dropped" : item.status);
 const opened = ref(false);
 const shown = computed(() => !finished.value || opened.value);
-const ICON = { todo: "$circle", doing: "$clockLoaderHalf", done: "$checkCircleFilled" };
-const LABEL = { todo: "To do", doing: "Doing now", done: "Done" };
+const ICON = { todo: "$circle", doing: "$clockLoaderHalf", done: "$checkCircleFilled", dropped: "$circle" };
+const LABEL = { todo: "To do", doing: "Doing now", done: "Done", dropped: "Not done" };
 </script>
 
 <template>
@@ -24,12 +28,12 @@ const LABEL = { todo: "To do", doing: "Doing now", done: "Done" };
       <v-icon icon="$expand" size="18" class="mb-todos__chevron" :class="{ 'mb-todos__chevron--open': opened }" />
     </button>
     <div v-else class="mb-todos__head">
-      <span class="mb-todos__title">To-do</span>
+      <span class="mb-todos__title">{{ stopped ? "Stopped" : "To-do" }}</span>
       <span class="mb-todos__count">{{ done }} of {{ items.length }} done</span>
     </div>
     <ol v-if="shown" class="mb-todos__list">
-      <li v-for="(item, index) in items" :key="index" class="mb-todos__item" :class="`mb-todos__item--${item.status}`">
-        <v-icon :icon="ICON[item.status]" size="16" class="mb-todos__mark" :class="`mb-todos__icon--${item.status}`" :aria-label="LABEL[item.status]" />
+      <li v-for="(item, index) in items" :key="index" class="mb-todos__item" :class="`mb-todos__item--${statusOf(item)}`">
+        <v-icon :icon="ICON[statusOf(item)]" size="16" class="mb-todos__mark" :class="`mb-todos__icon--${statusOf(item)}`" :aria-label="LABEL[statusOf(item)]" />
         <span class="mb-todos__text">{{ item.text }}</span>
       </li>
     </ol>
@@ -118,12 +122,14 @@ const LABEL = { todo: "To do", doing: "Doing now", done: "Done" };
   font-weight: 600;
 }
 
-.mb-todos__item--done .mb-todos__text {
+.mb-todos__item--done .mb-todos__text,
+.mb-todos__item--dropped .mb-todos__text {
   color: rgb(var(--v-theme-on-surface-variant));
   text-decoration: line-through;
 }
 
-.mb-todos__icon--todo {
+.mb-todos__icon--todo,
+.mb-todos__icon--dropped {
   color: rgb(var(--v-theme-on-surface-variant));
 }
 

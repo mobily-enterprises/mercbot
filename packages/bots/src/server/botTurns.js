@@ -23,6 +23,17 @@ function builderLine(builder, seat) {
   return String(builder.id) === String(seat.id) ? "- You are this home's Builder." : `- This home's Builder: ${builder.name}.`;
 }
 
+/**
+ * The state note's line for an app's chat (owner, 2026-10-30): which app, which version of it is live and whether a draft
+ * is waiting, so its Builder never takes a draft published since for one still waiting.
+ * @param {{ name: string, slug: string, liveVersion: number | null, draftVersionId: string | null }} app apps.findApp's
+ */
+function chatAppLine(app) {
+  const live = app.liveVersion ? `Live version ${app.liveVersion}` : "Not published yet";
+  const draft = app.draftVersionId ? "; it has a draft not yet published." : ", no draft waiting.";
+  return `- This chat is for the app "${app.name}" (slug ${app.slug}); work on that app here. ${live}${draft}`;
+}
+
 /** The most of the home's other bots the state note says the job of (D-299); past them, their names alone. */
 export const BOTS_DESCRIBED = 40;
 
@@ -429,7 +440,7 @@ export function createBotTurns({
       // Here at the end of the request, never in the instructions or tools (D-274's layers 1–3), so a change costs nothing
       // cached and applies on the next reply; a chat inside an app is never more playful than Neutral (D-276).
       toneLine(turnTone({ homeTone, botTone: seat.tone, inApp: Boolean(seat.chat.app_id || seat.chat.bot_app_id) })),
-      ...(chatApp ? [`- This chat is for the app "${chatApp.name}" (slug ${chatApp.slug}); work on that app here.`] : []),
+      ...(chatApp ? [chatAppLine(chatApp)] : []),
       ...(leads ? computerLines(status, seat) : [elsewhereLine(lead, seat)]),
       `- Waiting for their approval: ${approvals.length ? approvals.join("; ") : "nothing"}.`,
       `- Secure form: ${

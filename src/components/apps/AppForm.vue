@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, onBeforeUnmount, provide, reactive, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, provide, reactive, ref, watch } from "vue";
 import { calculate, celSchema, isFileField, isRollup, isWorkedOut, limitProblem } from "@local/apps/shared";
 import AppNode from "./AppNode.vue";
 import { formulaRecord, refersToRemovedField, showValue } from "./appRuntime.js";
@@ -289,6 +289,11 @@ const valid = computed(() => entries.value.filter(shown).every((entry) => !probl
 const shownProblem = (entry) => (creating.value && !touched.has(entry.field) ? "" : problem(entry));
 const changed = computed(() => entries.value.some((entry) => String(draft[entry.field] ?? "") !== String(typedValue(entry.def, record.value?.[entry.field]) ?? "")));
 const buttonScope = computed(() => formScope(valid.value, changed.value));
+// The fields still wrong, by label, and whether a button the app's Builder disabled while the form is wrong (its rule
+// reads form.valid) is disabled now: the form then says what to fill in under its buttons, so it never just waits.
+const wrongFields = computed(() => entries.value.filter((entry) => shown(entry) && problem(entry)).map((entry) => entry.def.label));
+const waitsForFields = computed(() => !valid.value && (props.node.buttons || []).some((button) =>
+  typeof button?.disabled === "string" && button.disabled.includes("form.valid") && runtime.evaluate(button.disabled, buttonScope.value) === true));
 
 // What this form shows now, for the app's chat (D-147): read as the person sends a message (appSnapshot.js).
 const onScreen = () => formOnScreen({
@@ -309,8 +314,24 @@ onBeforeUnmount(() => forms?.delete(props.path));
 // cancelled takes the record away again: nothing is saved half-done, and the form keeps its values and the file, with
 // Try again.
 const fileGoingUp = computed(() => Boolean(attaching.field));
+const card = ref(null);
+/** The button whose steps are `steps` (`<path>/buttons/<n>/do`), or null. */
+const buttonOf = (steps) => (props.node.buttons || [])[Number(/\/buttons\/(\d+)\/do$/u.exec(String(steps))?.[1] ?? -1)] ?? null;
+/** Whether a button's steps send what the form holds (`form.values`, a field of `form`): those wait for a right form. */
+const sendsForm = (steps) => /\bform\.[A-Za-z_]/u.test(JSON.stringify(buttonOf(steps)?.do ?? []));
+/** A form pressed while wrong: every field's problem shows, and the first wrong field takes the focus. */
+async function showProblems() {
+  for (const entry of entries.value) if (shown(entry)) touched.add(entry.field);
+  await nextTick();
+  // The card is in the page once the form shows its fields; the server's render has none to focus.
+  const element = card.value?.$el;
+  const first = element ? element.querySelector(".v-input--error input, .v-input--error textarea") : null;
+  if (first) first.focus();
+}
 async function submit(steps) {
   if (fileGoingUp.value) return;
+  // A button sending a wrong form runs nothing, and says what's wrong where it is.
+  if (!valid.value && sendsForm(steps)) return showProblems();
   Object.assign(attaching, { failed: "", problem: "", steps });
   const result = await runtime.run(steps, { formValues: storedValues() });
   if (!result || !creating.value) return;
@@ -369,6 +390,7 @@ provide(APP_FORM_KEY, {
   <!-- In a dialog the form is the dialog's own content: no card of its own, the text the surface's, and room above for a
        field's floating label (a card clips what pokes out of it). -->
   <v-card
+    ref="card"
     flat
     :variant="inDialog ? 'text' : undefined"
     :color="inDialog ? 'on-surface' : undefined"
@@ -517,6 +539,7 @@ provide(APP_FORM_KEY, {
           </template>
         </template>
       </v-defaults-provider>
+      <p v-if="waitsForFields" class="app-form__missing">Fill in: {{ wrongFields.join(", ") }}</p>
       <div v-if="(node.buttons || []).length > (inBar ? 1 : 0)" class="d-flex justify-end ga-2">
         <template v-for="(button, index) in node.buttons" :key="index">
           <AppNode v-if="!(inBar && index === mainIndex)" :node="button" :path="`${path}/buttons/${index}`" :scope="buttonScope" />
@@ -551,6 +574,12 @@ provide(APP_FORM_KEY, {
 /* A switch has no outline for its message line to sit inside: its hint starts under its label, on the form's keyline. */
 .app-form :deep(.v-switch .v-input__details) {
   padding-inline: 0;
+}
+.app-form__missing {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .app-form--in-dialog {
   overflow: visible;

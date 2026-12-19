@@ -49,16 +49,25 @@ export function createHomeZone({ resources }) {
   const { appSettings, auditEvents } = resources;
   const kept = new Map();
 
-  /** The home's time zone, or "UTC" when none is set. */
-  async function zoneOf(options) {
+  /** The home's stored time zone: `zone`, "UTC" when none is set, and whether one was `chosen` (UTC too). */
+  async function storedZone(options) {
     const home = homeIdOf(options);
     const known = kept.get(home);
-    if (known && known.until > Date.now()) return known.zone;
+    if (known && known.until > Date.now()) return known;
     const { records: [settings] } = await appSettings.query({ fields: ["timeZone"], page: { size: 1 } }, passedOn(options));
-    const zone = settings?.timeZone || "UTC";
-    kept.set(home, { zone, until: Date.now() + KEPT_MS });
-    return zone;
+    const stored = { zone: settings?.timeZone || "UTC", chosen: Boolean(settings?.timeZone), until: Date.now() + KEPT_MS };
+    kept.set(home, stored);
+    return stored;
   }
+
+  /** The home's time zone, or "UTC" when none is set. */
+  const zoneOf = async (options) => (await storedZone(options)).zone;
+
+  /**
+   * Whether anyone chose the home's time zone (D-140, amended): until someone does, an owner's or admin's page sets it
+   * from their browser's, so a home's apps take their creator's zone rather than UTC.
+   */
+  const zoneChosen = async (options) => (await storedZone(options)).chosen;
 
   /** Runs `work` with "today" in the home's time zone; a call already inside one keeps it. */
   async function inHomeZone(options, work) {
@@ -69,13 +78,21 @@ export function createHomeZone({ resources }) {
   /** Today's date ("YYYY-MM-DD") in the home's time zone: a script's today() (D-166, amended). */
   const today = (options) => inHomeZone(options, () => day.getStore() ?? homeDay(new Date().toISOString()));
 
-  /** Sets the home's time zone (owners and admins: the route checks who), audited; null goes back to UTC. */
-  async function chooseZone(actor, zone, options) {
+  /**
+   * Sets the home's time zone (owners and admins: the route checks who), audited; null goes back to UTC. With
+   * `unlessChosen` (a page filling it from its browser's, D-140 amended) a zone already chosen stays, read from the
+   * database: another server's minute-old answer that none was chosen never undoes one. Answers the zone in use.
+   */
+  async function chooseZone(actor, zone, options, { unlessChosen = false } = {}) {
     const wanted = zone ? String(zone) : null;
     if (wanted && !isTimeZone(wanted)) {
       throw new GateError(400, `"${wanted}" isn't a time zone, such as Europe/Rome.`, { code: "apps_time_zone_invalid", params: { zone: wanted } });
     }
-    await appSettings.withTransaction(options, async (txOptions) => {
+    const inUse = await appSettings.withTransaction(options, async (txOptions) => {
+      if (unlessChosen) {
+        const { records: [settings] } = await appSettings.query({ fields: ["timeZone"], page: { size: 1 } }, txOptions);
+        if (settings?.timeZone) return settings.timeZone;
+      }
       // The audit row first: it names the home, so the home is held before the settings row is locked, the order its
       // delete takes them (D-130); the other way round the two deadlocked.
       await auditEvents.create({ actor, via: { kind: "app" }, action: "schema", changes: { timeZone: wanted } }, { ...txOptions, returning: "none" });
@@ -84,13 +101,15 @@ export function createHomeZone({ resources }) {
         onConflict: { keys: ["workspaceId"], action: "merge", merge: ["timeZone"] },
         returning: "none"
       });
+      return wanted || "UTC";
     });
     kept.delete(homeIdOf(options));
-    return wanted || "UTC";
+    return inUse;
   }
 
   return Object.freeze({
     zoneOf,
+    zoneChosen,
     inHomeZone,
     today,
     chooseZone

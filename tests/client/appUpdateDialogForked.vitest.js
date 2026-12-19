@@ -52,12 +52,12 @@ describe("a forked app's update", () => {
     expect((await draw(FORKED)).drawn.filter((each) => each.name === "MercbotPill").map((pill) => pill.words)).toEqual(["Not now", "Explore the differences"]);
   });
 
-  it("Explore the differences opens the Builder's chat asking it to compare and explain, then closes", async () => {
+  it("Explore the differences opens the Builder's chat and sends its request to compare and explain, then closes", async () => {
     api.refuse = null;
     const { drawn, emitted } = await draw(FORKED);
     await pressOf(drawn, "MercbotPill", "Explore the differences")();
     await promiseSteps();
-    expect([api.asked, emitted]).toEqual([[{ chat: "/w/casa/", appSlug: "orders", line: EXPLORE }], [["close"]]]);
+    expect([api.asked, emitted]).toEqual([[{ chat: "/w/casa/", appSlug: "orders", line: EXPLORE, send: true }], [["close"]]]);
   });
 
   it("says the Builder's chat couldn't open, and stays open, when it couldn't", async () => {

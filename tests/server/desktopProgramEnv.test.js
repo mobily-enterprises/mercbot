@@ -66,8 +66,9 @@ test("a computer's display, screen sharing, window manager, wallpaper, bars and 
     store: async () => "",
     state: { restore: async () => ({ cookies: [], url: "", apps: [] }), save: async () => {} },
     apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
-    // The sandbox's browser program: a stand-in that ends at once, so the wake stops once every program has started.
-    browser: async () => ({ program: chrome, debugPort: 9222, cdpSocket: path.join(dir, "cdp.sock") }),
+    // The sandbox's browser program: a stand-in that ends at once, so the wake stops once every program has started. Its
+    // home's time zone is the desktop's (D-310).
+    browser: async () => ({ program: chrome, debugPort: 9222, cdpSocket: path.join(dir, "cdp.sock"), timeZone: "Europe/Rome" }),
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
     withTime: (_computerId, start) => start(),
@@ -80,7 +81,7 @@ test("a computer's display, screen sharing, window manager, wallpaper, bars and 
   const DISPLAY = (await readFile(path.join(seen, "Xvfb.args"), "utf8")).split("\n")[0];
   assert.match(DISPLAY, /^:\d+$/u);
   const desktop = path.join(dir, "computers", "desktop-9");
-  const onDesktop = { ...BASICS, DISPLAY, XDG_DATA_HOME: path.join(desktop, "share"), XDG_CONFIG_HOME: path.join(desktop, "config") };
+  const onDesktop = { ...BASICS, TZ: "Europe/Rome", DISPLAY, XDG_DATA_HOME: path.join(desktop, "share"), XDG_CONFIG_HOME: path.join(desktop, "config") };
   assert.deepEqual(await envOf(seen, "Xvfb"), { ...BASICS, DISPLAY });
   assert.deepEqual(await envOf(seen, "x11vnc"), { ...BASICS, DISPLAY });
   assert.deepEqual(await envOf(seen, "openbox"), onDesktop);

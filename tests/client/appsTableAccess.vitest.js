@@ -50,8 +50,11 @@ async function tablePage() {
   return page;
 }
 
-/** The table's page drawn after `steps` (its setup, its tables and records read): its HTML. */
-async function drawn(steps = () => {}) {
+/**
+ * The table's page drawn after `steps` (its setup, its tables and records read): its HTML. `made` sees each component
+ * as it is made, with the props the page gave it.
+ */
+async function drawn(steps = () => {}, made = () => {}) {
   const app = createSSRApp({ render: () => h(VLayout, () => h(AppsTable)) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   app.config.warnHandler = () => {};
@@ -60,6 +63,8 @@ async function drawn(steps = () => {}) {
     await this.$.setupState.loadTables();
     await this.$.setupState.load();
     await steps(this.$.setupState);
+  }, created() {
+    made(this.$props || {});
   } });
   return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+(?:-s)?/gu, "");
 }
@@ -130,6 +135,34 @@ describe("a table's Who can see it", () => {
     page.setup.openAccess();
     await page.setup.saveAccess();
     expect([page.setup.access.problem, page.setup.access.open, page.setup.snackbar.open]).toEqual(["That didn't save.", true, false]);
+    page.unmount();
+  });
+
+  // The server refuses a change wider than who can see (D-138: whoever changes them must see them), so the form never
+  // offers that pair: the select's choices are its items less those its item props turn off, as Vuetify reads them.
+  it("offers who can change them no more people than who can see them", async () => {
+    serve({ access: { read: "people", change: "people", people: [5] } });
+    const offered = [];
+    const choices = ({ items, itemProps }) => items.filter((item) => !itemProps?.(item)?.disabled).map((item) => item.value);
+    await drawn((setup) => setup.openAccess(), (props) => props.label === "Who can change them" && props.items && offered.push(choices(props)));
+    expect(offered).toEqual([["managers", "people"]]);
+  });
+
+  it("narrows who can change them when who can see them narrows past it", async () => {
+    serve({ access: null });
+    const page = await tablePage();
+    page.setup.openAccess();
+    page.setup.chooseRead("managers");
+    expect([page.setup.access.read, page.setup.access.change]).toEqual(["managers", "managers"]);
+    page.unmount();
+  });
+
+  it("keeps who can change them when who can see them widens", async () => {
+    serve({ access: { read: "managers", change: "managers", people: [] } });
+    const page = await tablePage();
+    page.setup.openAccess();
+    page.setup.chooseRead("everyone");
+    expect([page.setup.access.read, page.setup.access.change]).toEqual(["everyone", "managers"]);
     page.unmount();
   });
 

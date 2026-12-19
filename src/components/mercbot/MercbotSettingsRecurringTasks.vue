@@ -169,8 +169,9 @@ function menuOf(task) {
       </p>
 
       <div v-if="list.tasks.length" class="mb-tasks__tools">
-        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed. -->
-        <v-chip-group v-model="filter" mandatory selected-class="mb-tasks__chip--on" role="group" aria-label="Show">
+        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed, with
+             the theme's check alone (Vuetify's filter check, which the theme's chip groups turn on, would be a second tick). -->
+        <v-chip-group v-model="filter" mandatory :filter="false" selected-class="mb-tasks__chip--on" role="group" aria-label="Show">
           <v-chip v-for="entry in filters" :key="entry.value" :value="entry.value" size="small" variant="outlined" class="mb-tasks__chip" role="button" :aria-pressed="filter === entry.value">
             {{ entry.label }}
           </v-chip>

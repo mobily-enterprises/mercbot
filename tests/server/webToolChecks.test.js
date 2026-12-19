@@ -66,6 +66,19 @@ test("a page with something covering it says what, and to deal with it before sa
   ]);
 });
 
+// "Pages it used" under the reply shows the pages the bot read, never a search engine's results that led to them.
+test("a search engine's results page gets no picture under the reply, a site's page does", async () => {
+  const pages = {
+    "https://www.google.com/search?q=rome+museums": { title: "rome museums - Google Search", screenshot: "1.jpg" },
+    "https://www.bing.com/search?q=rome": { title: "rome - Search", screenshot: "2.jpg" },
+    "https://duckduckgo.com/?q=rome": { title: "rome at DuckDuckGo", screenshot: "3.jpg" },
+    "https://museums.example/rome?q=open": { title: "Rome's museums", screenshot: "4.jpg" }
+  };
+  const { openWebPage, screenshots } = tools({ computer: { browse: async (_id, url) => ({ url, status: 200, text: "", ...pages[url] }) } });
+  for (const url of Object.keys(pages)) await openWebPage.execute({ url });
+  assert.deepEqual(screenshots, [{ name: "4.jpg", caption: "Rome's museums" }]);
+});
+
 test("a tab with no title yet is listed so, and one tab is said as one", async () => {
   const tabs = [{ tab: 1, title: "", url: "about:blank", current: true }];
   const { browserTabs, browser } = tools({ computer: { tabs: async () => ({ tabs }) } });

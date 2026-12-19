@@ -76,7 +76,8 @@ const SEND_VOICE_MEMO_INPUT = z.object({ text: z.string().min(2).max(3000) });
 const MAKE_CHART_INPUT = z.object({
   title: z.string().min(2).max(100),
   type: z.enum(["column", "bar", "line", "pie", "doughnut", "area", "stackedColumn"]).optional(),
-  categories: z.array(z.string().min(1).max(40)).min(1).max(40),
+  categories: z.array(z.string().min(1).max(40)).min(1).max(40)
+    .describe("Short names, 18 characters at most: a bar chart shortens longer ones with …, so give full names in the caption"),
   series: z
     .array(z.object({ name: z.string().min(1).max(60), values: z.array(z.number()).min(1).max(40) }))
     .min(1)
@@ -139,7 +140,8 @@ const USE_APP_INPUT = z.object({
  * @param {import("./types.js").ChatModel} shared.model
  * @param {import("@local/files/server/types").Files} shared.files
  * @param {import("./types.js").Place} shared.place
- * @param {(card: object) => void} shared.offer puts a card under the reply (the turn's `after`)
+ * @param {(card: object, replaces?: (card: object) => boolean) => void} shared.offer puts a card under the reply (the turn's
+ *   `after`), in place of those it `replaces`
  * @param {(actionId: string, input: object) => Promise<object>} shared.attempt the turn's way to an action (botTools.js):
  *   transfer_file's always asks on a card
  * @param {import("./types.js").OfficeSession} shared.office
@@ -439,7 +441,7 @@ export function buildFileTools({
       const page = await files.pages.save({ place, title: title.trim(), content, given: given?.endsWith(".html") ? given : null, slug })
         .catch((error) => (error?.code === WIDER_NEEDS_CARD ? null : Promise.reject(error)));
       // D13: in a private chat a page goes to /files/bot or /files/shared only when a person puts it there.
-      if (!page) return await pageOnCard({ title: title.trim(), content, slug });
+      if (!page) return await pageOnCard({ title: title.trim(), content, slug, given });
       pages.set(page.path, { path: page.path, title: page.title, summary: page.summary });
       return {
         status: "saved",
@@ -558,9 +560,15 @@ export function buildFileTools({
     })
   );
 
-  /** A page this private chat can't save wider: kept in /files/chat as a file, with a card to make it a page. */
-  async function pageOnCard({ title, content, slug }) {
+  /**
+   * A page this private chat can't save wider: kept in /files/chat as a file, with a card to make it a page, or to update
+   * the page it names (`given`, else its title's) where one is already there. A newer card for the same page replaces one
+   * offered earlier in the turn, so the person is asked once (replaceShareCards does so across turns).
+   */
+  async function pageOnCard({ title, content, slug, given }) {
     const draft = `/files/chat/Pages/${slug}.html`;
+    const to = given && files.pages.isPagePath(given) ? given : `/files/bot/Pages/${slug}.html`;
+    const existing = Boolean(await files.store.existingFile(place, to).catch(() => null));
     await files.store.write(place, draft, content);
     saved.add(draft);
     offer({
@@ -568,20 +576,22 @@ export function buildFileTools({
       role: "bot",
       body: {
         purpose: "share-file",
-        question: `Share "${title}" as a page in my files?`,
-        subline: `This chat is private. ${SHARE_REACH}`,
+        question: existing ? `Update "${title}" in ${PLACE_WORDS[folderOf(to)]}?` : `Share "${title}" as a page in ${PLACE_WORDS[folderOf(to)]}?`,
+        subline: `This chat is private. ${existing ? SHARED_ALREADY : SHARE_REACH}`,
         options: SHARE_OPTIONS,
         multi: false,
         chosen: null,
-        share: { from: draft, to: `/files/bot/Pages/${slug}.html`, page: { title } }
+        share: { from: draft, to, page: { title } }
       }
-    });
+    }, (card) => card.body?.purpose === "share-file" && card.body.share?.to === to);
     return {
       status: "waiting_for_approval",
       path: draft,
-      note:
-        `This chat is private, so it isn't a page yet: it's kept as a file in this chat until the person chooses ${SHARE_OPTIONS[0]} on ` +
-        `the card under your reply, and then it opens as a page. Say exactly that in one line, and don't call it a page before then.`
+      note: existing
+        ? `This chat is private, so the page isn't changed yet: the change is kept as a file in this chat until the person chooses ${SHARE_OPTIONS[0]} on ` +
+          `the card under your reply, and then the page is updated. Say exactly that in one line, and don't say the page has changed before then.`
+        : `This chat is private, so it isn't a page yet: it's kept as a file in this chat until the person chooses ${SHARE_OPTIONS[0]} on ` +
+          `the card under your reply, and then it opens as a page. Say exactly that in one line, and don't call it a page before then.`
     };
   }
   return tools;
@@ -589,6 +599,8 @@ export function buildFileTools({
 
 // Who opens a page made from a private chat's card, in the bot's files for every chat.
 const SHARE_REACH = "Everyone in the home will be able to open it.";
+// The same for a change to a page already there, in the bot's files or the home's.
+const SHARED_ALREADY = "Everyone in the home can open that page already.";
 const SHARE_OPTIONS = Object.freeze(["Share it", "Keep it in this chat"]);
 
 /** Which of the bot's folders a path is in: "chat", "bot" or "shared", or null outside them. */
@@ -652,23 +664,24 @@ const WIDER_NEEDS_CARD = "files_wider_needs_card";
 const ASKED_ONLY_READS = "files_asked_only_reads";
 
 /**
- * The person's Yes on a share card (D13): the chat's page draft made a page in the bot's folder (pageOnCard), or, on a
- * card from before transfer_file, the chat's file copied to the wider folder, through the place the store widens for a
- * person's own action. Answers the new path, and a page's title and summary.
+ * The person's Yes on a share card (D13): the chat's page draft made the page the card names, or updated it (pageOnCard),
+ * or, on a card from before transfer_file, the chat's file copied to the wider folder, through the place the store widens
+ * for a person's own action. Answers the new path, and a page's title and summary.
  * @param {import("@local/files/server/types").Files} files
  * @param {import("./types.js").Place} place the chat's place
  * @param {{ from: string, to: string, page?: { title: string } | null }} share the card's
  * @returns {Promise<{ path: string, title?: string, summary?: string }>}
  */
 export async function shareFile(files, place, { from, to, page = null }) {
-  if (!String(from).startsWith("/files/chat/") || !/^\/files\/(?:bot|shared)\/(?:Pages\/)?[^/]+$/u.test(String(to))) {
+  const wider = page ? files.pages.isPagePath(String(to)) : /^\/files\/(?:bot|shared)\/(?:Pages\/)?[^/]+$/u.test(String(to));
+  if (!String(from).startsWith("/files/chat/") || !wider) {
     throw new Error("A share card names a file of the chat and a wider folder.");
   }
   // Opened before it's read or copied, and the file opened checked (store.withFile), so no link swapped in leads it.
   return files.store.withFile(place, from, async ({ real }) => {
     if (page) {
-      const slug = String(to).split("/").pop().replace(/\.html$/u, "");
-      const saved = await files.pages.save({ place: files.store.widened(place), title: String(page.title), content: await readFile(real, "utf8"), given: null, slug });
+      // The page the card names: updated in place where it's already there, keeping its key and its ticks.
+      const saved = await files.pages.save({ place: files.store.widened(place), title: String(page.title), content: await readFile(real, "utf8"), given: String(to) });
       return { path: saved.path, title: saved.title, summary: saved.summary };
     }
     await files.store.write(files.store.widened(place), to, createReadStream(real));
@@ -693,6 +706,19 @@ export async function sharedOnCard(files, place, { share, for: person = null }) 
     body: { text: "Shared", name: shared.path.split("/").pop(), detail: `${person?.name || "The person"} agreed: ${share.from} is now also at ${shared.path}.` }
   };
   return share.page ? [line, { kind: "page", role: "bot", body: shared }] : [line];
+}
+
+/**
+ * A reply's share cards (pageOnCard) replace the bot's open ones in its chat for the same places, closed as a card the
+ * person typed past is, so a page is asked about once, on its newest card. Written in the transaction that posts them.
+ * @param {{ replaceCards: Function }} messages records.messages
+ * @param {{ id: string, chat_id: string }} seat the bot's seat in the chat
+ * @param {object[]} cards the cards the reply posts
+ * @param {object} txOptions
+ */
+export async function replaceShareCards(messages, seat, cards, txOptions) {
+  const places = [...new Set(cards.filter((card) => card.body?.purpose === "share-file" && card.body.share).map((card) => card.body.share.to))];
+  if (places.length) await messages.replaceCards(seat.chat_id, seat.id, { kind: "choice", openShareTo: places }, { inactive: true }, txOptions);
 }
 
 /** Pure helpers and data the tests reach directly (rule 64). */

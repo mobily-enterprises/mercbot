@@ -34,8 +34,11 @@ const loading = ref(true);
 const editable = computed(() => Boolean(props.chatId) && !String(props.file.path).startsWith("/files/bot/") &&
   EDITABLE.has(props.file.name.split(".").pop().toLowerCase()));
 const opening = ref(false);
-// Why Edit on computer didn't work, said beside it; the file stays shown.
+// Why Edit on computer didn't work, said beside it; the file stays shown. When the computer or its app failed, or
+// nothing answered, its button says Try again (`editAgain`); a refusal (the person in control, a file that's gone) stays
+// as it is.
 const editProblem = ref("");
+const editAgain = ref(false);
 // Its download's address: "" inside a phone app until its signed link comes (serverAddress.js), when Download isn't
 // offered, never as a link to "".
 const download = computed(() => fileUrl(props.botId, props.file.path, { chat: props.chatId }));
@@ -45,11 +48,14 @@ async function edit() {
   if (opening.value) return;
   opening.value = true;
   editProblem.value = "";
+  editAgain.value = false;
   try {
     await openOnComputer(props.chatId, props.file.path);
     emit("opened", { chatId: props.chatId });
   } catch (error) {
     editProblem.value = saidByServer(error, "The computer couldn't open it.");
+    const status = Number(error?.status) || 0;
+    editAgain.value = status < 400 || status >= 500;
   } finally {
     opening.value = false;
   }
@@ -88,6 +94,7 @@ async function load() {
   problem.value = "";
   again.value = false;
   editProblem.value = "";
+  editAgain.value = false;
   loading.value = true;
   source.value = false;
   sheetIndex.value = 0;
@@ -129,7 +136,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
       </div>
       <span v-if="editProblem" class="mb-viewer__edit-problem" role="alert">{{ editProblem }}</span>
       <MercbotPill v-if="editable" v-pending="opening" tone="dark" @click="edit">
-        <v-icon icon="$screenshotMonitor" size="16" />{{ opening ? "Opening…" : "Edit on computer" }}
+        <v-icon icon="$screenshotMonitor" size="16" />{{ opening ? "Opening…" : editAgain ? "Try again" : "Edit on computer" }}
       </MercbotPill>
       <MercbotIconButton v-if="download" icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="download" :download="file.name" />
       <MercbotIconButton icon="$close" label="Close" tone="secondary" size="small" :icon-size="18" @click="emit('close')" />

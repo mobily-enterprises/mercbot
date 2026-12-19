@@ -240,8 +240,30 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     return { query };
   }
 
+  // Knex: newest-per-group - who made each record of a table given (`ids`), as recordMaker reads one: the person of its
+  // first create in the home's trail that names one, in one statement however many there are (ix_audit_events_record),
+  // as a Map of record id → person id, without those no person made (D-311)
+  async function recordMakers(tableId, ids, options) {
+    if (!ids.length) return new Map();
+    const { query } = await auditEvents.scopedQuery({ alias: "e" }, options);
+    const columns = [audit("actor"), audit("actor"), audit("via")];
+    const rows = await query
+      .distinctOn(audit("recordId"))
+      .select(
+        { recordId: audit("recordId") },
+        auditEvents.raw("(case when ?? ->> 'type' = 'person' then ?? ->> 'id' else ?? ->> 'person' end) as maker", columns)
+      )
+      .where(audit("tableId"), String(tableId))
+      .where(audit("action"), "create")
+      .whereIn(audit("recordId"), ids.map(String))
+      .whereRaw("(case when ?? ->> 'type' = 'person' then ?? ->> 'id' else ?? ->> 'person' end) is not null", columns)
+      .orderBy([audit("recordId"), audit("id")]);
+    return new Map(rows.map((row) => [String(row.recordId), String(row.maker)]));
+  }
+
   return Object.freeze({
     recordMaker,
+    recordMakers,
     waitingTasks,
     watchesWithNews,
     watchingScriptsWithNews,

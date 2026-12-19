@@ -33,6 +33,18 @@ const siteOf = (address) => {
   }
 };
 
+// The search engines whose results pages are only a way to a source, never one (Google's in any country).
+const SEARCH_SITES = /(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com)$/u;
+/** Whether an address is a search engine's results page: its /search, or a `q` query (DuckDuckGo's /?q=…). */
+const searchResults = (address) => {
+  try {
+    const url = new URL(address);
+    return SEARCH_SITES.test(url.hostname.toLowerCase()) && (url.pathname.startsWith("/search") || url.searchParams.has("q"));
+  } catch {
+    return false;
+  }
+};
+
 /** A step's failure in words for the bot: one still going (inTime) didn't fail, so it isn't said to have. */
 const failed = (prefix, error) => (error?.stillGoing ? error.message : `${prefix}: ${error.message}`);
 
@@ -129,6 +141,13 @@ export function buildWebTools({
 }) {
   const tools = {};
   /**
+   * A page's screenshot under the reply, among the pages it used, captioned with its title: none of a search engine's
+   * results, which only led to the pages, nor of one whose screenshot didn't come in time (a heavy page read without it).
+   */
+  const pictured = (page) => {
+    if (page.screenshot && !searchResults(page.url)) screenshots.push({ name: page.screenshot, caption: page.title || page.url });
+  };
+  /**
    * The browser's tabs as the computer answered them (D-186), kept for the reply's check and told to the bot as they are:
    * what it says of its tabs is this list, nothing else.
    */
@@ -192,8 +211,7 @@ export function buildWebTools({
           ...pageText(page, untrusted)
         };
       }
-      // A heavy page may be read without its screenshot, which didn't come in time.
-      if (page.screenshot) screenshots.push({ name: page.screenshot, caption: page.title || page.url });
+      pictured(page);
       return {
         url: page.url,
         title: untrusted(page.title || ""),
@@ -221,7 +239,7 @@ export function buildWebTools({
   async function browserTabs({ action, tab, from = 0 }) {
     try {
       const answered = await inTime(computer.tabs(String(computerId), { action, tab, from }), "The tabs");
-      if (action === "switch" && answered.screenshot) screenshots.push({ name: answered.screenshot, caption: answered.title || answered.url });
+      if (action === "switch") pictured(answered);
       const page = action === "switch"
         ? { url: answered.url, title: untrusted(answered.title || ""), ...pageText(answered, untrusted), ...coveredBy(answered), ...pictureTold(answered) }
         : {};
@@ -297,8 +315,7 @@ export function buildWebTools({
     try {
       const given = text ? { text, replace } : file ? { file } : null;
       const result = await inTime(computer.act(String(computerId), instruction, given), "That step");
-      // A step whose screenshot didn't come is answered without one.
-      if (result.screenshot) screenshots.push({ name: result.screenshot, caption: result.title || result.url });
+      pictured(result);
       if (final && result.success) browser.finished = true;
       // What the box holds after typing is the page's, shown so the bot says only what's really in it.
       const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};

@@ -496,3 +496,23 @@ describe("a file sent with a message", () => {
     expect(html.match(/<div[^>]*class="[^"]*mb-viewer\b[^"]*"[^>]*aria-label="([^"]*)"/u)?.[1]).toBe("WoDC7 Freo poster - for sharing.jpg");
   });
 });
+
+// The apps tour points at the question its bot is asking (D-278, `data-tour="question"`): the newest the reader can answer.
+describe("the question the apps tour points at", () => {
+  const tourMarks = (html) => [...html.matchAll(/data-message-id="(\d+)"/gu)].map((found) => found[1])
+    .filter((id) => item(html, { id }).includes('data-tour="question"'));
+
+  it("is the newest open question, when several are on screen", async () => {
+    const older = card("choice", "7", { question: "Which wood?", options: ["Oak", "Walnut"] });
+    const newer = card("choice", "7", { question: "Which colour?", options: ["Red", "Blue"] });
+    const html = await timeline({ chat: DIRECT, messages: [older, said(ANNA, "Hmm"), newer] });
+    expect(tourMarks(html)).toEqual([newer.id]);
+  });
+
+  it("is never a question answered, nor one waiting for someone else", async () => {
+    const forBen = card("choice", "7", { question: "Which wood?", options: ["Oak", "Walnut"], for: { id: "2", name: "Ben" } });
+    const answered = card("choice", "7", { question: "Which colour?", options: ["Red", "Blue"], chosen: "Red" });
+    const html = await timeline({ chat: KITCHEN, messages: [forBen, answered] });
+    expect(tourMarks(html)).toEqual([]);
+  });
+});

@@ -92,7 +92,7 @@ In a draft preview, the button's other steps work on the draft's practice data, 
 
 ## Changes that always need a person
 
-Bots add and edit records freely, because every change is recorded, nothing is deleted, and anything can be put right. Some things, though, no bot can do on its own:
+Bots add and edit records freely, because every change is recorded, nothing is deleted, and anything can be put right. A bot changing more than 5 records of a table your home shares at once, or emptying a list of things someone else added, always asks first, even when you asked for it: the card lists the records and says how many someone else added, and who ("3 added by Julian"), and **Go ahead** makes the changes. A table where each person has their own records isn't counted, and neither is an app's own tool. Some things, though, no bot can do on its own:
 
 | Change | Who does it |
 |---|---|

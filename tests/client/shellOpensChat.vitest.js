@@ -5,7 +5,8 @@ import { bareMount } from "./bareMount.js";
 // The shell (MercbotShell.vue) opening a chat for the person: Edit on a routine (from Settings → Recurring tasks or a
 // bot's card) opens the routine's chat and puts the request naming it in that chat's message box, with the focus; and a
 // chat opened with unread messages has the "new" divider after where the person had read up to, for this visit, and is
-// marked seen, while a chat with none has no divider and marks nothing. The shell is mounted whole, its children stood
+// marked seen, while a chat with none has no divider and marks nothing; and choosing the row of a public room the person
+// just left while it's on screen joins it again. The shell is mounted whole, its children stood
 // in; the router moves the address the test reads, and every request waits unless it's the home's lists, noted by URL.
 const world = vi.hoisted(() => ({ asked: [], focused: [], route: null }));
 vi.mock("@jskit-ai/http-runtime/client", async (original) => ({
@@ -60,6 +61,7 @@ vi.mock("../../src/components/mercbot/MercbotSettingsDialog.vue", stub);
 vi.mock("../../src/components/mercbot/MercbotSidebar.vue", stub);
 vi.mock("../../src/components/mercbot/MercbotIconButton.vue", stub);
 const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
+const { useOpenApps } = await import("../../src/components/apps/useOpenApps.js");
 const { default: MercbotShell } = await import("../../src/components/mercbot/MercbotShell.vue");
 
 const CHEF = { id: "7", name: "Chef", color: "#E65100", shape: "cloud", isMain: true, archivedAt: null, createdAt: "2026-11-01T10:00:00.000Z" };
@@ -137,5 +139,26 @@ describe("a chat opened with nothing unread", () => {
   it("has no new divider and marks nothing read", async () => {
     const setup = await shellAt([KITCHEN], "4");
     expect([setup.unreadAfterByChat["4"], markedRead()]).toEqual([null, []]);
+  });
+});
+
+describe("choosing the row of the room on screen", () => {
+  it("joins it again when the person has just left it (D-125)", async () => {
+    const setup = await shellAt([{ ...room("5", "Garden"), everyone: false }], "5");
+    setup.store.updateChat({ id: "5", visiting: true });
+    setup.selectChat("5");
+    expect(world.asked.filter((url) => url.endsWith("/join"))).toEqual(["/api/w/rossi/chats/5/join"]);
+  });
+});
+
+describe("an app on show going back to the bar", () => {
+  it("puts the focus left in its frame in the chat's message box, as Ask Builder brings the chat to the front", async () => {
+    vi.stubGlobal("document", { activeElement: { tagName: "IFRAME" }, addEventListener: () => {}, removeEventListener: () => {} });
+    const openApps = useOpenApps("rossi");
+    openApps.open({ slug: "bookings", name: "Bookings" });
+    await shellAt([KITCHEN], "4");
+    openApps.hide();
+    await vi.waitFor(() => expect(world.focused).toEqual(["4"]));
+    openApps.close("bookings");
   });
 });

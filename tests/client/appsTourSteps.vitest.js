@@ -122,6 +122,18 @@ describe("the apps tour's steps", () => {
     });
   });
 
+  it("says the chat's bot is asking something, and the tour carries on once it's answered", () => {
+    expect(words("chat", "question")).toEqual({
+      title: "Use it from any chat",
+      body: "Mercbot is asking you something. Answer it, then the tour carries on.",
+      buttons: ["Skip this step", "Skip tour"]
+    });
+  });
+
+  it("points at the bot's question while it asks, else at the message box", () => {
+    expect(cardFor({ step: "chat", stage: "question", ...names, slug: "calendar" }).anchors).toEqual(["question", "composer"]);
+  });
+
   it("says when there's no chat with a bot to send it to", () => {
     expect(words("chat", "nochat")).toEqual({
       title: "Use it from any chat",
@@ -180,7 +192,7 @@ describe("the apps tour's steps", () => {
 
   it("opens the sidebar for the cards that point into it", () => {
     const cards = ["what/show", "many/show", "open/wait", "open/done", "open/missing", "ask/wait", "ask/done", "ask/failed", "chat/wait",
-      "chat/working", "chat/late", "chat/nochat", "chat/done", "close/wait", "close/done", "close/none"];
+      "chat/working", "chat/question", "chat/late", "chat/nochat", "chat/done", "close/wait", "close/done", "close/none"];
     const inSidebar = cards.filter((at) => cardFor({ step: at.split("/")[0], stage: at.split("/")[1], ...names }).inSidebar);
     expect(inSidebar).toEqual(["what/show", "many/show", "open/wait"]);
   });

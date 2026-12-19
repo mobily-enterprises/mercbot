@@ -5,6 +5,12 @@
 export const ACCESS_LEVELS = ["everyone", "managers", "people"];
 const MANAGERS = new Set(["owner", "admin"]);
 
+// Narrowest last: everyone, then named people (owners and admins among them), then owners and admins alone.
+const NARROWNESS = { everyone: 0, people: 1, managers: 2 };
+
+/** Whether change level `change` lets in no one read level `read` leaves out, as whoever changes records must read them. */
+export const changeWithinRead = (read, change) => NARROWNESS[change] >= NARROWNESS[read];
+
 /** A table's access, filled in: { read, change, people }. */
 export const accessOf = (table) => ({
   read: table?.access?.read || "everyone",

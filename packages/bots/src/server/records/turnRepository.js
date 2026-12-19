@@ -94,7 +94,8 @@ export function createTurnRepository({ resources, work }) {
         const seat = await seatOf(chatBotId);
         if (!seat) return undefined;
         const card = await latestMessage(String(seat.conversationId), { kind: "todos", todoList: String(chatBotId) }, options);
-        return card ? { id: card.id, body: card.body } : undefined;
+        // A list its person's Stop dropped (D-172) is no longer the job's: the next list is a new card.
+        return card && !card.body.stopped ? { id: card.id, body: card.body } : undefined;
       },
       mergeTodos: (cardId, body) => work.patchCards([String(cardId)], body, options),
       async jobNotes(chatBotId) {

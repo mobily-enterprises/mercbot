@@ -513,7 +513,8 @@ other text as it is; and documents, other spreadsheets, slides and PDFs as page 
 open, the viewer shows that one, a late preview of the one before never showing; it takes the keyboard's focus as it
 opens, keeps Tab inside it and gives focus back as it closes (`useViewerFocus.js`); Escape closes it first, unless
 it ends a word still being composed (`useEscapeToClose.js`), and Edit on computer refused says the server's words,
-else "The computer couldn't open it.". Inside a phone app, where a picture or a link sends no cookie, a file's preview, picture and
+else "The computer couldn't open it.", its button becoming Try again when the computer or its app failed or nothing
+answered. Inside a phone app, where a picture or a link sends no cookie, a file's preview, picture and
 Download take a signed link to their path (`serverAddress.js`, which the application shell explains): Download, in the
 viewer, the file browser's menu and an old page's Share, is offered only once its link has arrived, never as an empty
 address that would download the page.

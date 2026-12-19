@@ -267,7 +267,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   sends it; on the server a form writes only the stored fields it shows, and `form.<field>` of a
   calculated field follows the form's values. On a create form, `form.<field>` of a file or picture field is the chosen
   file's name until the record is made and the file goes up (empty before one is chosen or once it's put aside), so a
-  button can wait for one (`form.picture == ""`, Study's Add my picture; `AppForm.vue`). The save check refuses calculated fields in a
+  button can wait for one (`form.picture == ""`, Study's Add my picture; `AppForm.vue`). A button whose steps send the
+  form (`form.`), pressed while the form is wrong, runs nothing: every field's problem shows and the first wrong field
+  takes the focus; a list's ready-made Add is never disabled for it, and a Builder's button disabled by a rule reading
+  `form.valid` gets "Fill in: Name, Amount" over the buttons while the form is wrong (2026-12-18). The save check refuses calculated fields in a
   query's `where`, `sort` and `groupBy`, and in `create.values`, `preset` and `update.set`; a
   visitor reads one only with the fields it is worked out from, and never writes it.
 - Queries also take `limit` (a list's 1 to 100 rows) and `grandTotal` (a totals query's one figure across

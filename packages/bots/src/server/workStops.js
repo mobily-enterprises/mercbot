@@ -102,7 +102,10 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
    * lines), then one line says who stopped it; nothing it would have said, and no card it would have shown, is posted.
    * A routine's or an Apps task's run (`checkpoint`) ends unfailed, a reply's run gives up what would carry it on, so
    * nobody carries it on, and a goal open in the seat pauses, so no round takes the work up again: the person asks to
-   * carry on when they want it. Answers the messages posted.
+   * carry on when they want it. A reply's or a goal round's job is dropped with it: its open to-do list shows it stopped
+   * and is no longer the bot's (currentTodos), and its job notes are cleared, so the next turn's state note doesn't take
+   * it up again; a routine's or a task's run has no to-do list or notes of its own, and leaves the seat's job alone.
+   * Answers the messages posted.
    * @param {object} seat
    * @param {{ before: object[] }} run the turn's tools' run (turnTools)
    * @param {{ checkpoint: import("./types.js").RunCheckpoint | null, replyRun: object | null, checkpointed: boolean,
@@ -110,7 +113,20 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
    */
   async function ended(seat, run, { checkpoint, replyRun, checkpointed, call }) {
     const name = (await records.chats.names([seat.user_id], call)).get(seat.user_id) || "The person it worked for";
-    const line = { kind: "event", role: "system", body: { text: "Stopped", detail: `${name} stopped ${seat.name}'s work here before it finished.`, stopped: true } };
+    // Who stopped it and whose work it was (`by`, `botId`), for the line the bot reads in its history (toModelHistory).
+    const line = {
+      kind: "event",
+      role: "system",
+      body: {
+        text: "Stopped",
+        detail: `${name} stopped ${seat.name}'s work here before it finished.`,
+        stopped: true,
+        by: name,
+        botId: String(seat.id),
+        // A Stop of the person's own request drops the bot's job (dropJob), which the bot then reads (toModelHistory).
+        ...(checkpointed ? { dropped: true } : {})
+      }
+    };
     const appended = await records.chats.withTransaction(call, async (txOptions) => {
       const ending = checkpoint ? await checkpoint.settle(txOptions, { failed: false }) : [];
       if (replyRun) {
@@ -118,6 +134,7 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
       } else if (checkpointed) {
         await runs.settle(seat.chat_bot_id, txOptions);
       }
+      if (checkpointed) await dropJob(String(seat.chat_bot_id), txOptions);
       return say(seat, [...run.before, line, ...ending], txOptions);
     });
     if (checkpointed) {
@@ -125,6 +142,19 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
         .catch((error) => console.warn("Pausing the goal of a stopped turn failed; its next round runs.", error));
     }
     return appended;
+  }
+
+  /**
+   * The stopped job, dropped with its turn: the bot's open to-do card in the seat is marked stopped (it shows so, and is
+   * no longer the list it works on), and its job notes are cleared.
+   * @param {string} chatBotId
+   * @param {import("./types.js").CallOptions} txOptions
+   */
+  async function dropJob(chatBotId, txOptions) {
+    const planning = records.turns.planning(txOptions);
+    const card = await planning.currentTodos(chatBotId);
+    if (card?.body.items.some((item) => item.status !== "done")) await records.work.patchCards([card.id], { stopped: true }, txOptions);
+    await planning.setJobNotes(chatBotId, []);
   }
 
   /**

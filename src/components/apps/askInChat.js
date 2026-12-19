@@ -1,13 +1,27 @@
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
+import { currentHome } from "@/components/mercbot/homeApi.js";
+import { sendFromOutside } from "@/components/mercbot/sendFromOutside.js";
 import { saveDraft, startDraft } from "@/components/mercbot/useDrafts.js";
+import { embedMode } from "./appEmbed.js";
+import { useOpenApps } from "./useOpenApps.js";
 
 /**
- * Opens a chat on the home's chat page (usePaths().page("/")) with a first line ready to finish and send; with `keep`,
- * a message the person had begun there stays instead.
+ * Brings the home's chat page (usePaths().page("/")) to the front at `query`: an app on show goes back to the bar, so
+ * the chat isn't left behind it, and the shell puts the focus in its message box. In an app's frame the page around
+ * it does that as it takes the address (useAppDock's `go`): the open apps are the page's.
+ */
+async function toChats(router, page, query) {
+  if (!embedMode({ search: globalThis.window?.location?.search || "" }).mode) useOpenApps(currentHome()).hide();
+  await router.push({ path: page, query });
+}
+
+/**
+ * Opens a chat on the home's chat page with a first line ready to finish and send; with `keep`, a message the person
+ * had begun there stays instead.
  */
 async function openWithLine(router, page, chat, line, keep = false) {
   (keep ? startDraft : saveDraft)(String(chat.id), line);
-  await router.push({ path: page, query: { chat: String(chat.id) } });
+  await toChats(router, page, { chat: String(chat.id) });
 }
 
 /**
@@ -22,7 +36,7 @@ export async function askInChat(router, { chat, botId, line, keep = false }) {
   try {
     direct = (await chatsApi.direct(botId)).chat;
   } catch {
-    await router.push({ path: chat, query: { bot: String(botId) } });
+    await toChats(router, chat, { bot: String(botId) });
     return;
   }
   await openWithLine(router, chat, direct, line, keep);
@@ -30,13 +44,19 @@ export async function askInChat(router, { chat, botId, line, keep = false }) {
 
 /**
  * Ask Builder (D-41): the app's chat with the Builder, which every home has (D-169), made the first time anyone asks,
- * with a first line. A refusal (an app that isn't there, 404) is the caller's to explain.
+ * with a first line. With `send`, the line is a complete request, sent as the chat opens (Explore the differences,
+ * D-162), not left to finish. A refusal (an app that isn't there, 404) is the caller's to explain.
  * @param {import("vue-router").Router} router
- * @param {{ chat: string, appSlug: string, line: string }} where `chat` is the home's chat page.
+ * @param {{ chat: string, appSlug: string, line: string, send?: boolean }} where `chat` is the home's chat page.
  */
-export async function askBuilder(router, { chat, appSlug, line }) {
+export async function askBuilder(router, { chat, appSlug, line, send = false }) {
   const { chat: appChat } = await chatsApi.appChat(appSlug);
-  await openWithLine(router, chat, appChat, line);
+  if (!send) {
+    await openWithLine(router, chat, appChat, line);
+    return;
+  }
+  sendFromOutside(appChat.id, line);
+  await toChats(router, chat, { chat: String(appChat.id) });
 }
 
 /**

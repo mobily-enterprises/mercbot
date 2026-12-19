@@ -89,7 +89,11 @@ test("show_draft's reply to an email in a mailbox someone else connected hides a
     { id: "1", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" },
     { id: "2", pluginId: "gmail", name: "", label: "kim@example.org", status: "connected", userId: "8" }
   ];
-  const integrations = { reachableAccounts: async () => accounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } };
+  const integrations = {
+    reachableAccounts: async () => accounts,
+    namesOf: async () => new Map([["8", "Kim"]]),
+    connections: { accessToken: async (id) => accessOf(`key-${id}`) }
+  };
   const app = { integrations, call: { context: { actor: { id: "7" } } }, skip: [] };
   const draftFrom = async (account) => {
     const after = [];

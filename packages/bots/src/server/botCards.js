@@ -272,7 +272,10 @@ export function createBotCards({
               // The home's tables (D-130): table_extend and table_field_add change them from this card.
               apps,
               // Everyone who can open the card's chat, whose reads the action's records keep to (D-112).
-              chatReaders: () => records.directory.chatReaders(seat.chat_id, options)
+              chatReaders: () => records.directory.chatReaders(seat.chat_id, options),
+              // A command a rule stopped (D-311): its repository's key as the turn would get it, and its tables as the bot.
+              githubRepos: records.githubRepos,
+              directory: records.directory
             },
             choice.body.action.args
           )

@@ -242,7 +242,7 @@ describe("a list item's life indicator", () => {
     const { html } = await render();
     for (const item of items(html)) expect(/<div class="v-list-item__prepend"[^>]*>([\s\S]*?)<div class="v-list-item__spacer"/u.exec(item)?.[1]).not.toMatch(/\bm[es]-\d/u);
     const source = await listSource();
-    const prepend = /<template v-if="node.leading \|\| node.life \|\| keepsSlot" #prepend>([\s\S]*?)<\/template>\n\s*<div v-if="node.overline/u.exec(source)?.[1] ?? "";
+    const prepend = /<template v-if="node.leading \|\| node.life \|\| keepsSlot" #prepend>([\s\S]*?)<\/template>\n\s*<div v-if="overlineOf/u.exec(source)?.[1] ?? "";
     expect(prepend).toContain("<AppLife");
     expect(prepend).not.toMatch(/class="me-4"/u);
   });

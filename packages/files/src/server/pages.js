@@ -4,6 +4,7 @@ import path from "node:path";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { FilesError, rewriteIfUnchanged } from "./fileStore.js";
 import {
+  carryTicks,
   cssAddresses,
   describePage,
   isPagePath,
@@ -173,7 +174,8 @@ export function createPages({ store, resources, systemContext, env, insecure = f
    * loads from outside copied in (anything that can't be is taken out and named in `removed`), as a
    * new version. `place` is the reply's, where the chat's own pictures are read; the page itself goes
    * in the bot's folder, at `given` or Pages/<slug>.html, where a page with that name is updated and
-   * keeps its key. A private chat's place only reads there, so the save is refused (files_wider_needs_card).
+   * keeps its key and the ticks the new page doesn't set itself (carryTicks). A private chat's place only reads there,
+   * so the save is refused (files_wider_needs_card).
    * @returns {Promise<{ path: string, title: string, summary: string, copied: number, removed: { address: string, why: string }[] }>}
    */
   async function save({ place, title, content, given = null, slug }) {
@@ -182,6 +184,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const current = await readDocument(place, pagePath).catch(() => null);
     const key = (current && pageKeyOf(current.document)) || newPageKey();
     const document = readPage(content);
+    if (current) carryTicks(document, current.document);
     const forbidden = prepareForSave(document, { title, key });
     const { copied, removed } = await files.bringIn(document, { place, pagePath });
     const html = writePage(document);
@@ -313,8 +316,9 @@ export function createPages({ store, resources, systemContext, env, insecure = f
   }
 
   /**
-   * A page of the page's versions, newest first, 50 at a time: { versions: [{ id, kind, userId, at, current }], more }.
-   * `before` (the last one shown) asks for the next page; `more` says older ones follow, as every version is kept.
+   * A page of the page's versions, newest first, 50 at a time: { versions: [{ id, number, kind, userId, at, current }],
+   * more }. `before` (the last one shown) asks for the next page; `more` says older ones follow, as every version is kept.
+   * Versions are numbered from 1, the oldest kept: the newest listed is the count of those up to it, the rest count down.
    */
   async function versions({ botId, path: pagePath, before = null }, options) {
     const older = before === null || before === undefined || before === "" ? null : String(before);
@@ -327,9 +331,17 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       fields: VERSION_FIELDS,
       page: { size: VERSIONS_SHOWN }
     }, passedOn(options));
+    // Counted up to the newest listed, so a version saved meanwhile never shifts the numbers.
+    const [{ upTo = 0 } = {}] = rows.length
+      ? await pageVersions.aggregate({
+        filters: { ...versionsOf(botId, pagePath), beforeId: String(BigInt(rows[0].id) + 1n) },
+        measures: { upTo: { count: "*" } }
+      }, passedOn(options))
+      : [];
     return {
       versions: rows.map((row, index) => ({
         id: String(row.id),
+        number: Number(upTo) - index,
         kind: row.kind,
         userId: row.userId == null ? null : String(row.userId),
         at: new Date(row.createdAt).toISOString(),

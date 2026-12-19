@@ -7,6 +7,12 @@ import { buttonNamed, rendered, textOf } from "./ssrRendered.js";
 // failed out of sight or nothing answered, never "Internal server error.", with Try again, which reads the file again.
 // The preview route is a stand-in `fetch` answering as each test says.
 vi.mock("../../src/components/mercbot/useViewerFocus.js", () => ({ useViewerFocus: () => {} }));
+// Edit on computer's request, a stand-in that fails with `failure`.
+const opening = vi.hoisted(() => ({ failure: null }));
+vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  openOnComputer: async () => { throw opening.failure; }
+}));
 const { default: MercbotFileViewer } = await import("../../src/components/mercbot/MercbotFileViewer.vue");
 
 const PROPS = { chatId: "5", file: { path: "/files/chat/report.pdf", name: "report.pdf" } };
@@ -46,5 +52,29 @@ describe("a file the viewer has no preview for", () => {
     const { html, text } = await rendered(MercbotFileViewer, { chatId: "5", file }, (setup) => setup.load());
     const meta = textOf(/<p class="mb-viewer__meta"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1] || "");
     expect([text.includes("notes.zip"), meta, text.includes("Download notes.zip")]).toEqual([true, "ZIP · 2 KB", true]);
+  });
+});
+
+// The person, 18 Dec: Edit on computer failed with no way to try again but closing the file. A failure of the computer
+// or its app says which step failed, beside the button, which becomes Try again; a refusal Try again can't help stays
+// as it is.
+describe("Edit on computer that didn't work", () => {
+  /** What the viewer's bar says, and whether its button offers Try again, once Edit on computer failed with `failure`. */
+  async function editFailed(failure) {
+    opening.failure = failure;
+    const { html } = await rendered(MercbotFileViewer, PROPS, (setup) => setup.edit());
+    const bar = html.slice(html.indexOf("mb-viewer__bar"), html.indexOf("mb-viewer__body"));
+    return [textOf(/<span class="mb-viewer__edit-problem"[^>]*>([\s\S]*?)<\/span>/u.exec(bar)?.[1] || ""), Boolean(buttonNamed(bar, "Try again"))];
+  }
+
+  it("says which step failed, with Try again, when the computer or its app failed", async () => {
+    expect(await editFailed(Object.assign(new Error("The computer didn't start."), { status: 503, code: "computer_open_failed" })))
+      .toEqual(["The computer didn't start.", true]);
+  });
+
+  it("says a refusal without Try again", async () => {
+    expect(await editFailed(Object.assign(new Error("Pat has control of this chat's computer. Wait until they hand it back."), {
+      status: 409, code: "computer_person_in_control"
+    }))).toEqual(["Pat has control of this chat's computer. Wait until they hand it back.", false]);
   });
 });

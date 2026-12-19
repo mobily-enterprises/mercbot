@@ -362,6 +362,11 @@ function isOpen(message) {
   return !message.body.chosen && !message.body.inactive;
 }
 
+// The question the apps tour points at while the bot waits for its answer (D-278, `data-tour="question"`): the newest
+// open one the reader answers, so several on screen give it one.
+const tourQuestionId = computed(() =>
+  props.messages.findLast((message) => message.kind === "choice" && isOpen(message) && !waitingFor(message))?.id ?? null);
+
 function clickOption(message, option) {
   if (!isOpen(message)) return;
   if (message.body.purpose === "bot-name") {
@@ -680,7 +685,7 @@ const fileDate = (iso) => {
       </div>
 
       <!-- What refused work needs one person to do first (D-281): only they can do it. -->
-      <MercbotAskCard v-else-if="message.kind === 'choice' && message.body.purpose === 'ask'" :message="message" :me="me" @answer="emit('answer', $event)" />
+      <MercbotAskCard v-else-if="message.kind === 'choice' && message.body.purpose === 'ask'" :message="message" :me="me" :data-tour="message.id === tourQuestionId ? 'question' : undefined" @answer="emit('answer', $event)" />
 
       <section
         v-else-if="message.kind === 'choice'"
@@ -688,6 +693,7 @@ const fileDate = (iso) => {
         :class="{ 'mb-choice--answered': message.body.chosen, 'mb-choice--inactive': message.body.inactive }"
         :style="choiceStyle(message)"
         :aria-label="questionOf(message)"
+        :data-tour="message.id === tourQuestionId ? 'question' : undefined"
       >
         <p class="mb-choice__question">{{ questionOf(message) }}</p>
         <p v-if="message.body.subline" class="mb-choice__subline">{{ message.body.subline }}</p>

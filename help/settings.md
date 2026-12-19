@@ -166,7 +166,7 @@ The version, with a button to copy it. Mercbot on your own computer is updated w
 
 - **Profile:** your picture (upload or **Remove avatar**) and **Display name**. Your email is shown but can't be changed here. Your picture also shows on the account button at the bottom of the sidebar; without one, the button shows your initials.
 - **Your homes:** every home you're in, each with your role in it (**Owner**, **Admin** or **Member**; a home you own says **You own this home**) and **Open**, which goes to it. **Make a new home** makes another, as the home switcher's **Create a home** does. If you're in no home yet, it says so.
-- **Preferences:** your language, time zone, date and number formats, currency and avatar size, saved with **Save preferences**.
+- **Preferences:** your language, time zone, date and number formats, currency and avatar size, saved with **Save preferences**. An account whose time zone is still UTC takes the device's the first time you open a home on it (the one chosen in **Settings** → **General**, or your browser's). Each device does this only once, so if you want UTC, choose it again here.
 - **Notifications:** this device's notifications and which news notifies you (see [Notifications](#notifications)).
 
 The theme and accent colour, your bots' rules and this month's spending are in **Settings** itself (**General**, **Permissions** and **Spending**), so they aren't repeated here.

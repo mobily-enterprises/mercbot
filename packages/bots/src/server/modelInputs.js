@@ -127,8 +127,8 @@ export const MODEL_INPUTS = Object.freeze([
   },
   {
     file: "packages/bots/src/server/templateDrafts.js",
-    calls: { generateOnce: 1 },
-    path: "Template drafts from a bot, for the whole home, and Add bots' plans (botPlans.js, through writeWith, under its " +
+    calls: { generateOnce: 1, generateText: 1 },
+    path: "Template drafts from a bot, for the whole home (writeWith), and Add bots' plans (botPlans.js, through wordsWith, under its " +
       "own key, bot-plan)",
     reads: "the bot's instructions, Knowledge and public chats, never a private chat's summary",
     reach: "public",

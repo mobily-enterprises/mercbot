@@ -31,6 +31,9 @@ function knownZone(zone) {
   }
 }
 
+/** The `TZ` a computer's desktop programs run in: its home's `zone`, UTC for none or a name that isn't a time zone. */
+export const desktopZone = (zone) => (knownZone(zone) ? zone : "UTC");
+
 /**
  * What every program on a computer's desktop runs with: its home folder and display, the proxy, and the time zone of
  * the home the computer is in (D-310: `TZ`, which Chrome's pages read as theirs, as a person's browser has its own
@@ -39,7 +42,7 @@ function knownZone(zone) {
  */
 const desktopEnv = ({ home, display, chat, timeZone }) => [
   "PATH=/usr/local/bin:/usr/bin:/bin",
-  `HOME=${home}`, `DISPLAY=:${display}`, "LANG=C.UTF-8", "LC_ALL=C.UTF-8", `TZ=${knownZone(timeZone) ? timeZone : "UTC"}`,
+  `HOME=${home}`, `DISPLAY=:${display}`, "LANG=C.UTF-8", "LC_ALL=C.UTF-8", `TZ=${desktopZone(timeZone)}`,
   "XDG_CACHE_HOME=/tmp/.cache", `XDG_CONFIG_HOME=${chat ? "/files/chat/.apps" : "/tmp/.config"}`,
   ...PROXY_ENV,
   `VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`, `__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`

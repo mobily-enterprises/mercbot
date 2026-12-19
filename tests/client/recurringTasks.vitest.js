@@ -164,6 +164,13 @@ describe("Settings → Recurring tasks", () => {
     ]]);
   });
 
+  // The theme draws a pressed chip's check (aria-pressed); Vuetify's own filter check beside it would be a second tick.
+  it("shows the chosen filter chip with the theme's one check, not Vuetify's filter check too", async () => {
+    listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
+    const { html } = await rendered(MercbotSettingsRecurringTasks, {}, (setup) => (setup.filter = "watch"));
+    expect([elements(html, /aria-pressed="true"/u).length, html.includes("v-chip__filter")]).toEqual([1, false]);
+  });
+
   it("offers every task again when a filter leaves none", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
     const html = await section({ bot: "99" });

@@ -6,11 +6,16 @@ import { refuse } from "./visitorAccess.js";
 // (the audit_events handle's page limit, tableResources.js queryMaxLimit).
 const ACTORS_MAX = 1000;
 
+/** A stored id as a string, or null for none (or an object, which no id is). */
+const plain = (value) => (value && typeof value !== "object" ? String(value) : null);
+
 /**
  * A home's audit trail as the Data tab's Activity reads it: entries by table, app, person and day, and everyone who
  * changed something. A visitor's ctx is refused, as for every read of the trail.
  * @param {object} dependencies
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.auditEvents
+ * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.apps the home's apps, whose
+ *   names say which app a script's change came through
  * @param {{ latestActors: (actorIds: string[], options: object) => Promise<object[]> }} dependencies.repository
  * @param {(ctx: object, entries: object[]) => Promise<object[]>} [dependencies.masked] the entries as the reader may see them
  * @param {{ activeIds: Function, names: Function }} dependencies.people the home's members and their names, as a page's
@@ -20,6 +25,7 @@ const ACTORS_MAX = 1000;
  */
 export function createAuditReads({
   auditEvents,
+  apps,
   repository,
   people,
   registry,
@@ -30,10 +36,41 @@ export function createAuditReads({
     return (await auditEvents.query({ filters, sort: ["-id"], page: { size: limit } }, options)).records;
   }
 
+  /** The person a bot's or script's change was made for (auditRow's via.person), or null. */
+  const actingFor = (entry) => plain(entry.via?.person);
+  /** The app a script's change came through, or null. */
+  const scriptApp = (entry) => (entry.actor?.type === "script" ? plain(entry.via?.appId) : null);
+
+  /**
+   * The entries with who a bot's or script's change was for and the app a script's came through named on its `via`
+   * (`personName`, "Someone" for a name not found; `appName`, null for an app not found), so a line says "Pat added it
+   * (through Shopping)" rather than the script. `named` holds the people's names, read with the page's others; the
+   * apps' are read here, in one read, only when a script made one.
+   */
+  async function namedVias(entries, named, options) {
+    const appIds = [...new Set(entries.map(scriptApp).filter(Boolean))];
+    const found = appIds.length ? await apps.queryAll({ filters: { id: appIds }, fields: ["name"] }, options) : [];
+    const appNames = new Map(found.map((app) => [String(app.id), app.name]));
+    return entries.map((entry) => {
+      const person = actingFor(entry);
+      const app = scriptApp(entry);
+      if (!person && !app) return entry;
+      const via = { ...entry.via, ...(person ? { personName: named.get(person) ?? "Someone" } : {}), ...(app ? { appName: appNames.get(app) ?? null } : {}) };
+      return { ...entry, via };
+    });
+  }
+
+  /** A record's history page, its bots' and scripts' changes named as namedVias says: one read of names at most. */
+  async function nameHistory(ctx, entries) {
+    const ids = [...new Set(entries.map(actingFor).filter(Boolean))];
+    return namedVias(entries, ids.length ? await people.names(ids, ctx.options) : new Map(), ctx.options);
+  }
+
   /**
    * The Activity tab's entries with each person field's values in their changes as { id, label }, as a page reads them
-   * back (recordChecks.js labelPeople): one read of names and one of who's in the home, whatever the entries, none when
-   * no change holds a person. The home's tables (cached) say which fields hold people, removed ones too.
+   * back (recordChecks.js labelPeople), and its bots' and scripts' changes named (namedVias): one read of names, and
+   * one of who's in the home when a change holds a person, whatever the entries. The home's tables (cached) say which
+   * fields hold people, removed ones too.
    */
   async function nameActivity(ctx, entries) {
     const tables = await registry.loadTables(ctx.options);
@@ -41,18 +78,18 @@ export function createAuditReads({
     const personFields = new Map(tables.map((table) => [table.id, new Set(personIds(table))]));
     const personChanges = (entry) =>
       Object.entries(entry.changes || {}).filter(([fieldId]) => personFields.get(entry.tableId)?.has(fieldId));
-    const plain = (value) => (value && typeof value !== "object" ? String(value) : null);
-    const values = entries.flatMap((entry) => personChanges(entry).flatMap(([, pair]) => [pair].flat().map(plain)));
-    const ids = [...new Set(values.filter(Boolean))];
-    if (!ids.length) return entries;
-    const named = await people.names(ids, ctx.options);
+    const values = entries.flatMap((entry) => personChanges(entry).flatMap(([, pair]) => [pair].flat().map(plain))).filter(Boolean);
+    const ids = [...new Set([...values, ...entries.map(actingFor).filter(Boolean)])];
+    const named = ids.length ? await people.names(ids, ctx.options) : new Map();
+    const vias = await namedVias(entries, named, ctx.options);
+    if (!values.length) return vias;
     const current = new Set((await people.activeIds(ctx.options)).map(String));
     const label = (value) => {
       const id = plain(value);
       if (!id) return value;
       return { id, label: current.has(id) ? (named.get(id) ?? "Someone") : "Former member" };
     };
-    return entries.map((entry) => {
+    return vias.map((entry) => {
       const changed = personChanges(entry);
       if (!changed.length) return entry;
       const labelled = changed.map(([fieldId, pair]) => [fieldId, Array.isArray(pair) ? pair.map(label) : label(pair)]);
@@ -122,6 +159,7 @@ export function createAuditReads({
 
   return Object.freeze({
     newestAudits,
+    nameHistory,
     activity,
     actors,
     actorsListed

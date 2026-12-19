@@ -371,7 +371,7 @@ screenshot couldn't load." in its tile. The composer invites an answer
 while the latest choice card waits for the person looking (`composerPlaceholder.js`).
 
 **Asking first** (architecture §3.7): an action (routines, final steps on a web page, mail, drive, GitHub, Sedna and
-connected-app changes, `change_additions`) first meets the asker's policy in this home, set in Settings →
+connected-app changes, `change_additions`, a command, more than 5 records of a shared table or a list emptied, D-311) first meets the asker's policy in this home, set in Settings →
 Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule wins, a matching "Allow without asking"
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
 are matched to the action by a model call that reads only the action and the asker's rules. Asking parks the action
@@ -428,7 +428,10 @@ task:
   here before it finished."), what its tools did before stays, a reply's run is let go (a stopped run that the resumer
   takes over from a server that went away is ended the same way at once), a routine's or a task's run ends unfailed
   (a routine runs again at its next time; a one-off is removed as after any run), and a goal open in the seat pauses,
-  so no round takes the work up again. Nothing more of the person's turn starts after it: the bots they asked after
+  so no round takes the work up again. A stopped reply's or goal round's job is dropped (2026-12-18): the bot's open to-do card is marked `stopped`
+  (it shows "Stopped", and the next list is a new card), its job notes are cleared, and the bot reads the line as
+  "Pat stopped your work on the request above. It's dropped: don't do it unless they ask you to carry on."
+  Nothing more of the person's turn starts after it: the bots they asked after
   the stopped one, a follow-up round and a message that arrived meanwhile wait for them to ask again. The Stop answers how many runs it reached (`{ stopped }`); with only other
   people's work running there it is refused, 403 `bots_stop_not_yours`, "Only the person a bot is working for can stop
   it.", and marks nothing; a run whose server stopped beating isn't counted as anyone's (`anyStoppableIn`, 2026-12-11),

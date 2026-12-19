@@ -35,6 +35,8 @@ vi.mock("@/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: ()
 vi.mock("@/components/mercbot/extensions.js", () => ({ default: {} }));
 vi.mock("@/components/mercbot/shellChat.js", () => ({ beforeShell: async () => {}, showsIntroSlides: () => false }));
 vi.mock("@/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ load: async () => [] }) }));
+// Taking the person's time zone where none was chosen asks the apps' and the account's routes, not the chats' (D-140).
+vi.mock("@/components/mercbot/browserTimeZone.js", () => ({ takeBrowserTimeZone: async () => {} }));
 const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
 const { default: HomePage } = await import("../../src/pages/w/[workspaceSlug]/index.vue");
 

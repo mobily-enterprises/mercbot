@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { nextTurn } from "./settle.js";
 
 // Add bots' suggestions on the page (D-109): a plan shows at once, every bot ticked but those already in the home, and
-// each new bot's template is written one call each, all at once; Add waits for the ones ticked; one that couldn't be
-// written says why, to try again or remove; a change keeps the templates written for the new bots it keeps, and a
-// template that answers after its plan changed is dropped. A plan names no section: the bots join the team (plan 5.2).
+// each new bot's template is written one call each, all at once, and once more by itself when that failed; Add waits
+// while the ones ticked are being written, and counts and adds only those ready; one that couldn't be written says why,
+// to try again or remove; a change keeps the templates written for the new bots it keeps with the same name and job,
+// rewrites one renamed or given another job, and drops a template that answers after its plan changed. A plan names no section: the bots join the team (plan 5.2).
 // The two routes (botsApi's suggestBots and draftTemplate) are a stand-in whose answers each test releases.
 const stand = vi.hoisted(() => ({ asked: [] }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => {
@@ -113,30 +114,60 @@ describe("a suggestion on the page", () => {
     expect(planner.ready.value, "nothing ticked").toBe(false);
   });
 
-  it("says when a template couldn't be written, to try again or remove; Edit's template takes its place", async () => {
-    const { asked } = routes();
-    const planner = useBotPlan();
-    const suggesting = planner.suggest("a shop");
-    asked[0].resolve({ plan: PLAN });
-    await suggesting;
+  it("writes a template once more by itself when the first try failed, asking the same", async () => {
+    const { asked, planner } = await suggested();
+    asked[1].reject(Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 }));
+    await nextTurn();
+    expect([asked.length, asked[3].body, planner.drafts.value["new:rota"].state]).toEqual([4, asked[1].body, "writing"]);
+    asked[3].resolve({ draft: draftOf("rota") });
+    await nextTurn();
+    expect(planner.drafts.value["new:rota"]).toEqual({ state: "ready", draft: draftOf("rota"), name: "rota", description: "Does new:rota." });
+  });
+
+  it("says Mercbot couldn't finish a template that failed twice, to try again or remove; Edit's template takes its place", async () => {
+    const { asked, planner } = await suggested();
     asked[1].reject(Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 }));
     asked[2].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
     await nextTurn();
+    asked[3].reject(Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 }));
+    asked[4].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
+    await nextTurn();
     expect([planner.drafts.value["new:rota"], planner.drafts.value["new:payroll"]]).toEqual([
-      { state: "failed", message: "Couldn't write a template from that. Try different words." },
-      { state: "failed", message: "It couldn't be written just now." }
+      { state: "failed", message: "Mercbot couldn't finish this bot's template." },
+      { state: "failed", message: "Mercbot couldn't finish this bot's template." }
     ]);
     planner.tick("new:payroll");
     expect(planner.adding.value.map((entry) => entry.key)).toEqual(["library:shop-stock-keeper", "new:rota"]);
     planner.write("new:rota");
     expect(planner.drafts.value["new:rota"].state).toBe("writing");
-    asked[3].resolve({ draft: draftOf("rota") });
+    asked[5].resolve({ draft: draftOf("rota") });
     await nextTurn();
     expect(planner.ready.value).toBe(true);
     planner.useDraft("new:rota", draftOf("rota2"));
     expect(planner.batch.value.bots[1].draft.tag).toBe("rota2");
   });
 
+  it("says a refusal with the server's words in them, and asks no more", async () => {
+    const { asked, planner } = await suggested();
+    asked[1].reject(Object.assign(new Error("Another template has the tag rota now. Remove this bot, or ask for the suggestions again."), { status: 400 }));
+    await nextTurn();
+    expect([asked.length, planner.drafts.value["new:rota"]]).toEqual([3, {
+      state: "failed", message: "Another template has the tag rota now. Remove this bot, or ask for the suggestions again."
+    }]);
+  });
+
+  it("counts and adds only the ticked bots that are ready, once none is being written", async () => {
+    const { asked, planner } = await suggested();
+    asked[1].resolve({ draft: draftOf("rota") });
+    asked[2].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
+    await nextTurn();
+    asked[3].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
+    await nextTurn();
+    expect([planner.adding.value.length, planner.addable.value.map((entry) => entry.key), planner.ready.value, planner.batch.value.bots.length])
+      .toEqual([3, ["library:shop-stock-keeper", "new:rota"], true, 2]);
+  });
+
+  // Rota comes back with the same name and job, so its template is still the one for it (a renamed one isn't: below).
   it("a change keeps the templates written for the new bots it keeps; one answering after the plan changed is dropped", async () => {
     const { asked } = routes();
     const planner = useBotPlan();
@@ -153,10 +184,22 @@ describe("a suggestion on the page", () => {
     await changing;
     expect(planner.describe.value, "what was described stays").toBe("a shop");
     expect(asked.slice(4).map((call) => call.body.bot.name), "only the new one is written").toEqual(["hiring"]);
-    expect(planner.drafts.value["new:rota"]).toEqual({ state: "ready", draft: draftOf("rota") });
+    expect(planner.drafts.value["new:rota"]).toEqual({ state: "ready", draft: draftOf("rota"), name: "rota", description: "Does new:rota." });
     asked[2].resolve({ draft: draftOf("payroll") });
     await nextTurn();
     expect(planner.drafts.value["new:payroll"], "payroll's plan is gone").toBeUndefined();
+  });
+
+  it("a change that renames a new bot on the same tag writes its template again", async () => {
+    const { asked, planner } = await suggested();
+    await writeBoth(asked);
+    const renamed = { ...PLAN, bots: [PLAN.bots[0], { ...PLAN.bots[2], name: "Shifts" }, PLAN.bots[3]] };
+    const changing = planner.suggest("a shop", "call the rota bot Shifts");
+    asked[3].resolve({ plan: renamed });
+    await changing;
+    expect([asked.slice(4).map((call) => call.body.bot), planner.drafts.value["new:rota"].state, planner.drafts.value["new:payroll"].state]).toEqual([
+      [{ name: "Shifts", tag: "rota", description: "Does new:rota." }], "writing", "ready"
+    ]);
   });
 
   it("a question is shown, with nothing to write, and a failure says why", async () => {

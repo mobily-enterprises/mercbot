@@ -173,10 +173,11 @@ async function install(template, sample, copy = {}) {
       {{ canManage ? "Each installs ready to use: its tables are added, or reused if this home has them already." : "Ask the Builder to install one; the home's owners and admins can install them here." }}
     </div>
     <div class="d-flex flex-wrap align-center ga-3 mb-4">
-      <!-- Filter chips: to a screen reader a group named Kind of use of toggle buttons, the one chosen pressed. -->
-      <v-chip-group v-model="audience" mandatory role="group" aria-label="Kind of use">
-        <v-chip value="all" size="small" filter role="button" :aria-pressed="audience === 'all'">All ({{ countOf("all") }})</v-chip>
-        <v-chip v-for="entry in TEMPLATE_AUDIENCES" :key="entry.key" :value="entry.key" size="small" filter role="button" :aria-pressed="audience === entry.key">{{ entry.label }} ({{ countOf(entry.key) }})</v-chip>
+      <!-- Filter chips: to a screen reader a group named Kind of use of toggle buttons, the one chosen pressed, with
+           the theme's check alone (Vuetify's filter check, which the theme's chip groups turn on, would be a second tick). -->
+      <v-chip-group v-model="audience" mandatory :filter="false" role="group" aria-label="Kind of use">
+        <v-chip value="all" size="small" role="button" :aria-pressed="audience === 'all'">All ({{ countOf("all") }})</v-chip>
+        <v-chip v-for="entry in TEMPLATE_AUDIENCES" :key="entry.key" :value="entry.key" size="small" role="button" :aria-pressed="audience === entry.key">{{ entry.label }} ({{ countOf(entry.key) }})</v-chip>
       </v-chip-group>
       <v-text-field
         :model-value="search"

@@ -227,6 +227,34 @@ function usedWithScreens({ app, slug, version, definition, changes, widened }) {
 }
 
 /**
+ * One app or view of the home by id, retired or not (`kind` narrows it), for the bots' chats and settings: with its
+ * live version's id and number (null before it's published) and its draft's id (null when none is waiting).
+ */
+const findAppOf = ({ appRows, appVersions }) => async function findApp(appId, options, { kind } = {}) {
+  const { records: [app] } = await appRows.query(
+    {
+      filters: { id: String(appId || ""), ...(kind ? { kind } : {}) },
+      fields: ["id", "name", "slug", "kind", "liveVersionId", "draftVersionId"],
+      page: { size: 1 }
+    },
+    passedOn(options)
+  );
+  if (!app) return null;
+  const live = app.liveVersionId
+    ? await appVersions.get(String(app.liveVersionId), { fields: ["number"] }, { ...passedOn(options), missing: "skip" })
+    : null;
+  return {
+    id: app.id,
+    name: app.name,
+    slug: app.slug,
+    kind: app.kind ?? "app",
+    liveVersionId: app.liveVersionId ? String(app.liveVersionId) : null,
+    liveVersion: live?.number ?? null,
+    draftVersionId: app.draftVersionId ? String(app.draftVersionId) : null
+  };
+};
+
+/**
  * A home's apps: their versions, their look and the Builder (D-35). Everyone in the home uses every one (D-66).
  * Definitions are stored by ids and handed out by name.
  * The Builder's changes go into one draft; a person publishes it as the next numbered version.
@@ -253,6 +281,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   const templateApps = templateAppsOf(appRows);
   const fork = forkOf(appRows);
   const nextNumber = nextNumberOf(appVersions);
+  const findApp = findAppOf({ appRows, appVersions });
   const addVersions = versionsAdder({ appRows, appVersions, auditEvents });
   const derived = createDerivedDefinitions();
 
@@ -290,15 +319,6 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     // A removed app's pin is kept for when it's brought back (D-149), and isn't one meanwhile.
     const listed = new Set(found.map((app) => app.id));
     return { apps: found.map(toApp), pins: pins.map((pin) => pin.appId).filter((id) => listed.has(id)) };
-  }
-
-  /** One app or view of the home by id, retired or not (`kind` narrows it), for the bots' chats and settings. */
-  async function findApp(appId, options, { kind } = {}) {
-    const { records: [app] } = await appRows.query(
-      { filters: { id: String(appId || ""), ...(kind ? { kind } : {}) }, fields: ["id", "name", "slug", "kind"], page: { size: 1 } },
-      passedOn(options)
-    );
-    return app ? { id: app.id, name: app.name, slug: app.slug, kind: app.kind ?? "app" } : null;
   }
 
   /** The home's views whose name has the text, in name order (D-55): every one, whoever's chat made it (D-66). */

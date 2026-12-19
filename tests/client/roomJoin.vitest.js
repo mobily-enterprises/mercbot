@@ -4,7 +4,8 @@ import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { joinsOnOpen, useRoomJoin } from "../../src/components/mercbot/useRoomJoin.js";
 
 // Opening a faded public room joins it (the owner, 23 Nov 2026), so its news reaches the person live; nothing else is
-// joined by opening, and a room just left while still open stays left until it's opened again.
+// joined by opening, and a room just left while still open stays left until it's opened again, or its row is chosen
+// while it's on screen (the shell's selectChat calls joinShown for the chat it already shows).
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { join: vi.fn() } }));
 
 const room = (id, extra = {}) => ({ id, kind: "public", visiting: true, directBotId: null, directPerson: null, everyone: false, archivedAt: null, ...extra });
@@ -15,8 +16,8 @@ function opening(first) {
   const store = { updateChat: vi.fn() };
   const reportFailure = vi.fn();
   scope = effectScope();
-  scope.run(() => useRoomJoin({ currentChat, store, reportFailure }));
-  return { currentChat, store, reportFailure };
+  const { joinShown } = scope.run(() => useRoomJoin({ currentChat, store, reportFailure }));
+  return { currentChat, store, reportFailure, joinShown };
 }
 const settled = async () => { await nextTick(); await Promise.resolve(); await Promise.resolve(); };
 
@@ -55,6 +56,23 @@ describe("opening a room", () => {
     currentChat.value = room("4");
     await settled();
     expect(chatsApi.join.mock.calls).toEqual([["4"]]);
+  });
+
+  it("joins a room just left when its row is chosen while it's still on screen", async () => {
+    const { currentChat, joinShown, store } = opening(room("4", { visiting: false }));
+    await settled();
+    currentChat.value = room("4");
+    await settled();
+    await joinShown();
+    expect(chatsApi.join.mock.calls).toEqual([["4"]]);
+    expect(store.updateChat).toHaveBeenCalledWith({ id: "4", visiting: false });
+  });
+
+  it("joins nothing when the row of a room the person is in is chosen while it's on screen", async () => {
+    const { joinShown } = opening(room("4", { visiting: false }));
+    await settled();
+    await joinShown();
+    expect(chatsApi.join).not.toHaveBeenCalled();
   });
 
   it("says so when joining fails, and leaves the room open to read", async () => {

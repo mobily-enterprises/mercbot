@@ -1,7 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { EMAIL_ADDRESS } from "./botActions.js";
-import { ConnectedAppError, appBusy, busyAnswer, connectedKey } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, busyAnswer, connectedAccounts, connectedKey, whoseAccounts } from "./connectedApps.js";
 import { MAIL } from "./mailTools.js";
 import { hiddenInEmail } from "./signInSecrets.js";
 
@@ -53,13 +53,25 @@ const DISCARD_DRAFT_INPUT = z.object({});
  */
 export function buildDraftTools({ turns, call, conversationId, viaBot, routineRun = false, appsVia = null, settleDraft, appFor, after }) {
   const tools = {};
+  /** The connected mailbox a `via` names by its address, the bot having put it there instead of in from; else "". */
+  async function viaMailbox(via) {
+    const address = String(via || "").match(EMAIL_ADDRESS)?.[0]?.toLowerCase();
+    if (!address) return "";
+    const accounts = await connectedAccounts(appFor("show_draft"), Object.keys(MAIL), "email").catch((error) => {
+      if (error instanceof ConnectedAppError) return [];
+      throw error;
+    });
+    return accounts.find((account) => String(account.address).toLowerCase() === address)?.address || "";
+  }
   async function showDraft({ replyTo, to, cc, via, from, subject, text }) {
     if (after.some((message) => message.kind === "draft")) return { status: "already shown" };
     const body = { ...(cc ? { cc: cc.trim() } : {}), text: text.trim(), status: "pending" };
     let doubt;
+    /** The connected mailbox it goes from, if any. */
+    let entry = null;
     try {
       if (replyTo) {
-        const entry = await connectedKey(appFor("show_draft"), Object.keys(MAIL), "email", replyTo.account);
+        entry = await connectedKey(appFor("show_draft"), Object.keys(MAIL), "email", replyTo.account);
         const original = await MAIL[entry.pluginId].readEmail(entry.key, replyTo.emailId);
         // The card is the chat's, which the bot reads back: from a mailbox someone else connected, its subject's
         // sign-in code or link stays hidden, as the mail tools hide it (D-111).
@@ -92,8 +104,9 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
         }
       } else {
         if (!to) return { error: "Say who it's for in to." };
+        from ||= await viaMailbox(via);
         if (from) {
-          await connectedKey(appFor("show_draft"), Object.keys(MAIL), "email", from);
+          entry = await connectedKey(appFor("show_draft"), Object.keys(MAIL), "email", from);
           if (!EMAIL_ADDRESS.test(to)) {
             return {
               error: "Put the recipients' email addresses in to, so it can be sent from the mailbox (find_contact can look them up)."
@@ -101,6 +114,11 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
           }
         }
         Object.assign(body, { to: to.trim(), ...(from ? { from: from.trim() } : {}), ...(subject ? { subject: subject.trim() } : {}) });
+      }
+      // Whose mailbox it goes from, for the card to say: the person's own, or the home's, connected by someone it names.
+      if (entry) {
+        const whose = (await whoseAccounts(appFor("show_draft"), [entry])).get(entry.id);
+        if (whose) body.mailbox = { app: entry.app, address: entry.address, ...whose };
       }
     } catch (error) {
       if (appBusy(error)) return busyAnswer(error);

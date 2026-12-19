@@ -3,6 +3,7 @@ import { stringify } from "csv-stringify/sync";
 import {
   NeedsAttention,
   PAGE_MAX,
+  accessOf,
   calculatedFormulas,
   celSchema,
   checkCalculated,
@@ -12,6 +13,7 @@ import {
   isCalculated,
   isPersonal,
   isRollup,
+  levelWords,
   matchColumns,
   planToIds,
   refersToRemovedField,
@@ -46,12 +48,22 @@ const fromCsvCell = (cell) => (typeof cell === "string" && cell.startsWith("'") 
 const cellName = (cell) => String(cell ?? "").trim().toLowerCase();
 
 /** A refusal of a bulk action, in the bot's words; `status` is the HTTP status a command's request answers with. */
-class BulkError extends Error {
+export class BulkError extends Error {
   constructor(message, status = 400) {
     super(message);
     this.status = status;
   }
 }
+
+/**
+ * What data_tables says of a table the person a bot works for may not open (D-138): whom it's kept for, and that the
+ * home's owner gives access ("The bills are private to the home's owners and admins. Ask Tony.").
+ */
+const closedNote = (table) => {
+  const { read, people } = accessOf(table);
+  return `Private to the home's ${levelWords(read, people)}, so the person you work for may not open it: say so, and suggest they ask ` +
+    "the home's owner (or an admin) for access. Never make another table for it.";
+};
 
 /**
  * The gate ctx a bot works in, as `ctx()`: the bot as the actor (its name read once), the turn's call options, and where
@@ -141,6 +153,20 @@ function parseCsv(csv) {
 }
 
 /**
+ * A CSV's rows before any is written, for a bot's change of many records, which asks first (appTools.js, D-311): each
+ * row's cells by column name (lowercase), its id, and whether it puts its record away (an obsolete column of yes).
+ * @param {string} csv
+ */
+export function csvRowsOf(csv) {
+  const [header = [], ...rows] = parseCsv(csv);
+  const names = header.map(cellName);
+  return rows.map((line) => {
+    const cells = Object.fromEntries(names.map((name, index) => [name, String(line[index] ?? "").trim()]));
+    return { id: cells.id || "", obsolete: YES.has(cellName(cells.obsolete)), cells };
+  });
+}
+
+/**
  * What a bot's command reaches through its gateway at http://data.mercbot (D-183), one handler a command, counting the
  * rows it writes: GET /tables, GET /tables/<table>/export?where=, and POST /tables/<table>/import or /change with a CSV
  * body (?check=1 checks without writing, ?file= names it for the audit). Answers `{ status, json }`, or an export's CSV
@@ -176,19 +202,26 @@ export function commandDataHandler(bulk) {
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
  * @param {() => Promise<object>} dependencies.ctx the gate ctx the bot works in (botGateCtx), with its chat's readers
  * @param {import("./types.js").CallOptions} dependencies.call
+ * @param {(table: object, change: { kind: "import" | "change", count: number, away: string[] }, write: () => Promise<object>) =>
+ *   Promise<object>} [dependencies.writes] how a file's records are written (`write`): `count` of them added or changed,
+ *   those of `away` put away. A command's are counted with the reply's other changes of the table, which may refuse them
+ *   (appTools.js manyRecords, D-311); a check is never passed through it
  */
-export function createBulkData({ apps, ctx, call }) {
+export function createBulkData({ apps, ctx, call, writes = (_table, _change, write) => write() }) {
   const { registry, gate } = apps;
 
   /**
    * The home's tables and how they're linked (D-130): what each links to, what links to it, and the one-to-one
-   * extensions that hold more about its records; and the shared tables the home doesn't have yet, for table_ensure.
+   * extensions that hold more about its records; those closed to the person the bot works for, by name; and the shared
+   * tables the home doesn't have yet, for table_ensure.
    */
   async function tables() {
     // Only the tables the person the bot works for may read (D-138), and in a chat everyone who can open it (D-112).
     const gateCtx = await ctx();
+    const { chatReaders, ...asker } = gateCtx;
     const live = (await registry.loadTables(call)).filter((table) => !table.obsolete);
-    const readable = await Promise.all(live.map((table) => gate.canReach(gateCtx, table, "read")));
+    const askerReads = await Promise.all(live.map((table) => gate.canReach(asker, table, "read")));
+    const readable = chatReaders ? await Promise.all(live.map((table) => gate.canReach(gateCtx, table, "read"))) : askerReads;
     const tables = live.filter((_table, index) => readable[index]);
     const links = tables.flatMap((table) => table.fields
       .filter((field) => !field.obsolete && field.type === "link")
@@ -198,7 +231,8 @@ export function createBulkData({ apps, ctx, call }) {
         unique: field.options.unique === true
       })));
     const keys = (list) => [...new Set(list)].filter(Boolean);
-    const have = new Set(tables.map((table) => table.key));
+    // Every table the home has, closed ones too: a shared table closed to them is never one to add again.
+    const have = new Set(live.map((table) => table.key));
     return {
       tables: tables.map((table) => ({
         table: table.key,
@@ -221,6 +255,11 @@ export function createBulkData({ apps, ctx, call }) {
             ...(isRollup(field) ? { rollup: rollupByNames(tables, field) } : {})
           }))
       })),
+      // A table the person themselves may not open is named as closed to them, so the bot never offers to make it; one
+      // only someone else in the chat may not open is left out, unnamed, as anything kept from them is (D-112).
+      closed: live
+        .filter((_table, index) => !askerReads[index])
+        .map((table) => ({ table: table.key, label: table.label, note: closedNote(table) })),
       sharedTablesToAdd: apps.catalog.entries()
         .filter((entry) => !have.has(entry.key))
         .map((entry) => ({ table: entry.key, label: entry.label, about: entry.description, alsoCalled: entry.aliases }))
@@ -293,7 +332,8 @@ export function createBulkData({ apps, ctx, call }) {
     if (missing.length) throw new BulkError(`The file has no column for ${missing.map((field) => field.key).join(", ")}, which every record needs.`);
     const importing = { ...context, via: { kind: "import", file: String(file).slice(0, 200) } };
     const records = rowsFromSheet(rows, columns);
-    const { imported, errors } = await gate.importRecords(importing, table.id, records, { dryRun, firstRow: 2 });
+    const write = () => gate.importRecords(importing, table.id, records, { dryRun, firstRow: 2 });
+    const { imported, errors } = await (dryRun ? write() : writes(table, { kind: "import", count: records.length, away: [] }, write));
     return { table: table.key, ...(dryRun && !errors.length ? { checked: records.length } : { imported }), errors, ignored, calculated };
   }
 
@@ -318,7 +358,9 @@ export function createBulkData({ apps, ctx, call }) {
     const unnamed = rows.flatMap((row, index) => (row.id ? [] : [{ row: index + 2, message: "It has no id." }]));
     if (unnamed.length) return { table: table.key, changed: 0, obsolete: 0, errors: unnamed.slice(0, 20), ignored, calculated };
     const changing = { ...context, via: { kind: "import", file: String(file).slice(0, 200) } };
-    const { changed, obsolete, errors } = await gate.changeRecords(changing, table.id, rows, { dryRun, firstRow: 2 });
+    const write = () => gate.changeRecords(changing, table.id, rows, { dryRun, firstRow: 2 });
+    const away = rows.filter((row) => row.obsolete).map((row) => row.id);
+    const { changed, obsolete, errors } = await (dryRun ? write() : writes(table, { kind: "change", count: rows.length, away }, write));
     return {
       table: table.key,
       ...(dryRun && !errors.length ? { checked: rows.length } : { changed, obsolete }),

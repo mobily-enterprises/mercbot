@@ -45,3 +45,15 @@ test("a routine's run never counts as the person's own request, so a forward it 
   assert.deepEqual([card.action.id, card.action.args.personAsked], ["forward_email", false]);
   assert.equal(card.question, "Shall I forward this email to kim@brokers.example?");
 });
+
+test("a calendar change counts as the person's own request only when they named the action, never for a vague one", () => {
+  const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } };
+  const { tools } = buildTools(turnDoubles({ computer: null, seat }));
+  const said = [tools.addCalendarEvent, tools.changeCalendarEvent, tools.deleteCalendarEvent, tools.answerInvitation]
+    .map((tool) => tool.inputSchema.shape.personAsked.description);
+  assert.deepEqual(new Set(said), new Set([
+    'True only when the person\'s own message asked for exactly this, with its details (e.g. "invite ana@example.com", "take the ' +
+      "lunch off my calendar\"); false when it's your idea. A vague request never counts (\"sort out\", \"deal with\", \"handle\", " +
+      "\"get … sorted\"): the person must name the action (add, invite, remove, cancel) and what it's on"
+  ]));
+});

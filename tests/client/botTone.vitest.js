@@ -58,6 +58,17 @@ describe("a bot's tone on its card", () => {
     expect([valueOf(html), text.includes("Clearly no jokes.")]).toEqual(["Serious", true]);
   });
 
+  it("says what the level means under the choice, not beside it", async () => {
+    const { text } = await toneOf({ ...CHEF, tone: "serious", toneEffective: "serious" });
+    expect(text.slice(0, 30)).toBe("Tone Serious Clearly no jokes.");
+  });
+
+  it("says what a read-only level means under its name", async () => {
+    server.canChange = false;
+    const { text } = await toneOf({ ...CHEF, tone: "serious", toneEffective: "serious" });
+    expect(text.slice(0, 30)).toBe("Tone Serious Clearly no jokes.");
+  });
+
   it("gives the bot its own level, and passes the bot as kept to its card", async () => {
     const changed = [];
     await toneOf(CHEF, (setup) => setup.choose("very_playful"), { onChanged: (bot) => changed.push(bot) });

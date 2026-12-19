@@ -63,7 +63,7 @@ A long job carries on by itself: if the bot runs out of time or steps in one go,
 
 ### Stop the bot
 
-While a bot is working for you, the status line ends with **Stop**. Select it and the bot stops within a few seconds, even part-way through a step: it takes no further step, and nothing it was about to say is posted. The chat shows a **Stopped** line saying who stopped it. If the job was carrying on by itself, that stops too, until you ask the bot to carry on, and so do the other bots you'd asked in the same message.
+While a bot is working for you, the status line ends with **Stop**. Select it and the bot stops within a few seconds, even part-way through a step: it takes no further step, and nothing it was about to say is posted. The chat shows a **Stopped** line saying who stopped it. If the job was carrying on by itself, that stops too, until you ask the bot to carry on, and so do the other bots you'd asked in the same message. The job is dropped: its to-do list shows **Stopped**, and the bot doesn't pick it up again unless you ask it to carry on.
 
 Stop works the same for a routine's run and a watch's run that's working for you. A routine that's stopped runs again at its next scheduled time.
 

@@ -45,6 +45,7 @@ import { useChatWork } from "./useChatWork.js";
 import { useChatActions } from "./useChatActions.js";
 import { useConnectApps } from "./useConnectApps.js";
 import { useDrafts } from "./useDrafts.js";
+import { useSendFromOutside } from "./sendFromOutside.js";
 import { useArchivedChats } from "./useArchivedChats.js";
 import { useNewChat } from "./useNewChat.js";
 import { useLiveView } from "./useLiveView.js";
@@ -318,7 +319,7 @@ followUnlistedChat({
 });
 
 // Opening a faded public room joins it, so its news reaches the person live.
-useRoomJoin({ currentChat, store, reportFailure });
+const { joinShown } = useRoomJoin({ currentChat, store, reportFailure });
 
 // The page loads the person's chats in use (hidden ones too): a draft of a chat neither in it nor archived is forgotten.
 const { drafts, currentDraft } = useDrafts({
@@ -438,10 +439,18 @@ function onComputer(news) {
 function focusComposer() {
   chatPanel.value?.focusComposer();
 }
+// The focus left on the page, or in an app's frame (an app's screen or the bar's button gone), goes to the chat's
+// message box.
+const focusLost = () => !document.activeElement || document.activeElement === document.body || document.activeElement.tagName === "IFRAME";
+const focusComposerIfLost = () => nextTick(() => focusLost() && focusComposer());
 // The last app closed from the bar takes the bar with it (D-202): the keyboard's focus, which was on its button, goes to
-// the chat's message box rather than to nowhere.
+// the chat's message box rather than to nowhere. So does the app on show going back to the bar, as a button that goes
+// to a chat (Ask Builder, a view's Ask) sends it: the chat comes to the front, ready to type in.
 watch(() => dock.state.apps.length, (now, before) => {
-  if (before && !now) nextTick(() => (!document.activeElement || document.activeElement === document.body) && focusComposer());
+  if (before && !now) focusComposerIfLost();
+});
+watch(() => dock.state.active, (now, before) => {
+  if (before && !now) focusComposerIfLost();
 });
 
 // Edit goes through the chat: the composer gets a request naming the routine, in the chat it's in.
@@ -539,6 +548,13 @@ provide(MERCBOT_CHAT_KEY, Object.freeze({
 const openAddBots = (screen) => (screen === "teams" ? openTeams() : openNewBot("", "start"));
 const { send, retry, react, answerChoice, settleDraft, answerSecureForm, endVoiceConversation, discuss, stopWork, cancelRequest, copyToClipboard, copyMessage, copyPicture } =
   useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me: () => me.value, drafts });
+// A complete request left from outside the shell (Explore the differences) is sent as its chat opens, an app in its
+// frame asking for the chat open already too.
+const { sendWaiting } = useSendFromOutside({ currentChatId, addressedChatId: () => addressedChatId.value, send });
+function goFromApp(path) {
+  dock.go(path);
+  sendWaiting();
+}
 
 // Cards a change in a card rewrote, such as a page deleted from a bot's Library, in their chat.
 function showChanged({ chatId, messages }) {
@@ -566,7 +582,9 @@ function selectChat(id) {
   dock.openApps.hide();
   if (id.startsWith("person:")) return openPerson(id.slice(7));
   if (id.startsWith("bot:")) return openDirect(id.slice(4));
-  // An open page closes too (D-74), and so does a member's card, so choosing the chat shown goes back to it.
+  // An open page closes too (D-74), and so does a member's card, so choosing the chat shown goes back to it. Choosing a
+  // public room left while it's shown joins it again (D-125).
+  if (id === currentChat.value?.id) joinShown();
   if (id === route.query.chat && !openPage.value && !memberKey.value) return;
   showChat(id);
 }
@@ -831,7 +849,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             @back="dock.openApps.back()"
             @told="dock.openApps.at"
             @resize="resizeDock"
-            @go="dock.go"
+            @go="goFromApp"
             @dragging="barReceiving = $event"
           />
           <div v-if="detailsShown && details && !geometry.detailsVisible" class="mb-shell__scrim" @click="closeDetails" />
@@ -883,7 +901,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           @close="dock.openApps.close"
           @hide="dock.openApps.hide()"
           @told="dock.openApps.at"
-          @go="dock.go"
+          @go="goFromApp"
           @beside="dock.openApps.beside"
         />
       </div>

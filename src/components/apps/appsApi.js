@@ -100,7 +100,8 @@ export const appsApi = {
     requestInHome(client, `/apps-templates/${encodeURIComponent(key)}/install`, { method: "POST", body: { sample, again, fresh } }),
   theme: () => requestInHome(client, "/apps-theme"),
   setTheme: (theme) => requestInHome(client, "/apps-theme", { method: "PUT", body: { theme } }),
-  setTimeZone: (timeZone) => requestInHome(client, "/apps-time-zone", { method: "PUT", body: { timeZone } }),
+  // `unlessChosen`: a page filling it from its browser's (browserTimeZone.js), which leaves a zone someone chose.
+  setTimeZone: (timeZone, { unlessChosen = false } = {}) => requestInHome(client, "/apps-time-zone", { method: "PUT", body: { timeZone, unlessChosen } }),
   setAppTheme: (slug, theme) => request(`${app(slug)}/theme`, { method: "PUT", body: { theme } }),
   setAppIcon: (slug, look) => request(`${app(slug)}/icon`, { method: "PUT", body: look }),
   // Owners and admins rename an app; its address stays: { slug, name }.

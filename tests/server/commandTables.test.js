@@ -12,6 +12,7 @@ const runCommandOf = (viaBot = false) => {
     place: {}, homeId: "1", botId: "2", chatBotId: "3", userId: "4", viaBot,
     before: [], attempted: [], saved: new Set(), call: {},
     integrations: { connections: { github: { ready: () => false } } }, githubRepos: {}, botName: "Ada", after: [],
+    waitsForOk: async () => null,
     bulkData: { tables: async () => ({ tables: [{ key: "contacts", name: "Contacts", rows: 3 }] }) }
   });
   return { run: (input) => tools.runCommand.execute(input, {}), started };

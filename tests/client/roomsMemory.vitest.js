@@ -5,6 +5,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { entryLine, useCommonKnowledge } from "../../src/components/mercbot/useCommonKnowledge.js";
 import { madeLine, useRoomsMemory } from "../../src/components/mercbot/useRoomsMemory.js";
+import { rendered } from "./ssrRendered.js";
 
 // What the bots remember, as people see it (D-113): a public chat's composer and first-time notice say who reads it and
 // which bots remember it, a private chat's say only its members read it; a bot's card reads its rooms memory and how
@@ -111,6 +112,16 @@ describe("a bot's Rooms memory on its card, and the home's common knowledge in S
       ["GET", "/api/w/casa/common-knowledge/count"]
     ]);
     expect(failures).toEqual([]);
+  });
+
+  it("shows the rooms memory formatted, its Markdown headings as headings", async () => {
+    routes();
+    const { default: MercbotRoomsMemorySection } = await import("../../src/components/mercbot/MercbotRoomsMemorySection.vue");
+    const { html } = await rendered(MercbotRoomsMemorySection, { bot: { id: "7", name: "Chef" }, tab: "details" }, async (setup) => {
+      await vi.waitFor(() => expect(setup.loaded).toBe(true));
+    });
+    const memory = /<div class="mb-memory__text mb-rich">([\s\S]*?)<\/div>/u.exec(html)?.[1];
+    expect(memory).toBe("<h2>Garden</h2>\n<ul>\n<li>[Garden · Anna] tomatoes</li>\n</ul>\n");
   });
 
   it("reads the home's common knowledge, pages through older entries and removes one", async () => {

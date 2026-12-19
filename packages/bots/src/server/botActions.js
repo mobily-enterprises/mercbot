@@ -1,6 +1,9 @@
 // The bot's actions, each a write that goes through approvals.decide() first, and what
 // the tools share with them: the calendar apps, how a time zone is said, an app's card and
 // finding a routine.
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { listInWords } from "@local/account/list-in-words";
 import { connectedKey, sendOrSimulate } from "./connectedApps.js";
 import * as caldav from "./caldavApps.js";
 import * as github from "./githubApps.js";
@@ -17,9 +20,11 @@ import { SIGN_IN_CODE_ACTIONS } from "./signInCodes.js";
 import { SEDNA_ACTIONS } from "./sednaActions.js";
 import { FILE_ACTIONS } from "./fileTools.js";
 import { ROOM_ACTIONS } from "./roomTools.js";
-import { TABLE_ACTIONS } from "./tableTools.js";
+import { TABLE_ACTIONS, tableCtx } from "./tableTools.js";
 import { LAYER_ACTIONS } from "./layerTools.js";
+import { COMMAND_ACTIONS } from "./commandTools.js";
 import { additionsChange, changeRefusal, mayChangeBot } from "./botAdditions.js";
+import { createBulkData } from "./bulkData.js";
 
 export const EMAIL_ADDRESS = /[^\s<>,;"]+@[^\s<>,;"]+\.[a-z]{2,}/iu;
 
@@ -100,6 +105,36 @@ const calendarEvent = (text, detail, { link: given, ...event }, app) => {
   };
 };
 
+/** A CSV's text as a card keeps it to compare (change_many_records): the file it reads at the yes must be the same. */
+export const csvPrint = (csv) => createHash("sha256").update(String(csv)).digest("hex");
+
+/**
+ * A change of many records as its card and the person's rules read it (D-311): "add 8 records to Shopping: Milk, Eggs,
+ * Bread, Rice, Tea and 3 more", "take 3 records off To-dos, 2 added by Julian: …, leaving it empty", "change 6 records
+ * of Deals, 3 added by Julian and 1 by Sam: …".
+ * @param {{ tableName?: string, table: string, changes?: Array<{ title: string, obsolete?: boolean }>, csv?: { kind: string, rows: number },
+ *   titles?: string[], whose?: Array<{ name: string, records: number }>, empties?: boolean }} args
+ */
+function manyRecordsWords(args) {
+  const name = args.tableName || args.table;
+  const count = args.changes ? args.changes.length : args.csv.rows;
+  const titles = args.changes ? args.changes.map((change) => change.title) : args.titles || [];
+  const records = `${count} record${count === 1 ? "" : "s"}`;
+  const away = args.changes ? args.changes.every((change) => change.obsolete) : false;
+  const what = args.csv?.kind === "import" ? `add ${records} to ${name}` : away ? `take ${records} off ${name}` : `change ${records} of ${name}`;
+  const shown = titles.slice(0, 5);
+  const more = count - shown.length;
+  const named = shown.length ? `: ${more > 0 ? `${shown.join(", ")} and ${more} more` : listInWords(shown)}` : "";
+  const whose = (args.whose || []).map(({ name: by, records: added }, index) => `${added} ${index ? "by" : "added by"} ${by}`);
+  return `${what}${whose.length ? `, ${listInWords(whose)}` : ""}${named}${args.empties ? `, leaving ${name} empty` : ""}`;
+}
+
+/** Whether `error` is a refusal of one record's change (the data gate's, in its words), not the server's own failure. */
+const refusal = (error) => {
+  const status = Number(error?.statusCode ?? error?.status);
+  return status >= 400 && status < 500;
+};
+
 /**
  * A link from outside (a calendar event's page, a drive file's, an app's) as a chat's message keeps it: only a web
  * address (http or https), else "", so one at any other (javascript:, data:) never reaches a page that would run it when
@@ -114,19 +149,29 @@ export function webLink(link) {
   }
 }
 
+/**
+ * A calendar a change is in, as its card says it: "your calendar", or one someone else in the home connected, by its
+ * account and who connected it (D-311). `mine` is unknown (undefined) for an app's script, which speaks to nobody.
+ */
+const calendarWords = ({ mine, account, connectedBy }) =>
+  mine === false ? `${account} (connected by ${connectedBy || "someone else in the home"})` : "your calendar";
+/** The same, for the person's rules: the person's calendar, or one someone else connected. */
+const calendarFor = ({ mine, account }) => (mine === false ? `${account}, a calendar someone else connected` : "the person's calendar");
+
 // The bot's actions. Each write goes through approvals.decide() first: when the
 // answer is "ask", the action is parked on a proceed / don't-proceed card instead of running.
 export const ACTIONS = {
   // Calendar changes. One the person asked for in so many words ("invite ana@…", "take
   // it off") is theirs, so only their own approval rules can make it ask; one the bot thought of
-  // asks when it reaches other people: guests, cancellations, answers to organisers.
+  // asks when it reaches other people: guests, cancellations, answers to organisers. In a calendar someone else
+  // connected (`mine` false), every change asks, whoever thought of it (botTools.js waitsForOk, D-311).
   add_calendar_event: {
     reversible: (args) => args.personAsked || !args.attendees?.length,
-    describe: ({ title, start, attendees }) =>
-      `add "${title}" at ${start} to the person's calendar${attendees?.length ? `, inviting ${attendees.join(", ")}` : ""}`,
-    question: ({ title, start, attendees }) =>
-      `Shall I add "${title}" (${start.replace("T", " ")}) to your ` +
-      `calendar${attendees?.length ? ` and invite ${attendees.join(", ")}` : ""}?`,
+    describe: (args) =>
+      `add "${args.title}" at ${args.start} to ${calendarFor(args)}${args.attendees?.length ? `, inviting ${args.attendees.join(", ")}` : ""}`,
+    question: (args) =>
+      `Shall I add "${args.title}" (${args.start.replace("T", " ")}) to ${calendarWords(args)}` +
+      `${args.attendees?.length ? ` and invite ${args.attendees.join(", ")}` : ""}?`,
     async run(context, args) {
       const { entry, app } = await calendarAccount(context, args.account);
       const guests = args.attendees || [];
@@ -141,14 +186,15 @@ export const ACTIONS = {
   },
   change_calendar_event: {
     reversible: (args) => args.personAsked || (!args.guests && !args.attendees?.length),
-    describe: ({ title, attendees }) =>
-      `change "${title}" on the person's calendar${attendees?.length ? `, inviting ${attendees.join(", ")}` : ""}`,
-    question: ({ title, start, attendees }) => {
+    describe: (args) =>
+      `change "${args.title}" on ${calendarFor(args)}${args.attendees?.length ? `, inviting ${args.attendees.join(", ")}` : ""}`,
+    question: (args) => {
+      const { title, start, attendees } = args;
       const changes = [
         start ? `move "${title}" to ${start.replace("T", " ")}` : `change "${title}"`,
         attendees?.length ? `invite ${attendees.join(", ")}` : ""
       ];
-      return `Shall I ${changes.filter(Boolean).join(" and ")}?`;
+      return `Shall I ${changes.filter(Boolean).join(" and ")}${args.mine === false ? ` in ${calendarWords(args)}` : ""}?`;
     },
     async run(context, args) {
       const { entry, app } = await calendarAccount(context, args.account);
@@ -179,10 +225,10 @@ export const ACTIONS = {
   },
   delete_calendar_event: {
     reversible: (args) => args.personAsked,
-    describe: ({ title, guests }) => `remove "${title}" from the person's calendar${guests ? ", telling its guests it's cancelled" : ""}`,
-    question: ({ title, start, guests }) =>
-      `Shall I remove "${title}" (${String(start).slice(0, 16).replace("T", " ")}) from your ` +
-      `calendar${guests ? " and tell its guests it's cancelled" : ""}?`,
+    describe: (args) => `remove "${args.title}" from ${calendarFor(args)}${args.guests ? ", telling its guests it's cancelled" : ""}`,
+    question: (args) =>
+      `Shall I remove "${args.title}" (${String(args.start).slice(0, 16).replace("T", " ")}) from ${calendarWords(args)}` +
+      `${args.guests ? " and tell its guests it's cancelled" : ""}?`,
     async run(context, args) {
       const { entry } = await calendarAccount(context, args.account);
       await sendOrSimulate(
@@ -201,8 +247,10 @@ export const ACTIONS = {
   },
   answer_invitation: {
     reversible: (args) => args.personAsked,
-    describe: ({ title, answer }) => `answer ${answer} to the invitation "${title}"`,
-    question: ({ title, answer }) => `Shall I ${answer === "maybe" ? "answer maybe to" : answer} the invitation "${title}"?`,
+    describe: (args) => `answer ${args.answer} to the invitation "${args.title}"${args.mine === false ? ` in ${calendarFor(args)}` : ""}`,
+    question: (args) =>
+      `Shall I ${args.answer === "maybe" ? "answer maybe to" : args.answer} the invitation "${args.title}"` +
+      `${args.mine === false ? ` in ${calendarWords(args)}` : ""}?`,
     async run(context, args) {
       const { entry } = await calendarAccount(context, args.account);
       await sendOrSimulate(
@@ -398,7 +446,54 @@ export const ACTIONS = {
   ...ROOM_ACTIONS,
   // A one-to-one extension or a new field of the home's tables, only once its person said yes on its card (D-130).
   ...TABLE_ACTIONS,
-  ...LAYER_ACTIONS
+  ...LAYER_ACTIONS,
+  // A command one of the person's own rules stopped for their OK, run once they said yes on its card (D-311).
+  ...COMMAND_ACTIONS,
+  // More than 5 records of a table the home shares changed in one reply, or a list emptied (appTools.js): only once its
+  // person said yes on a card listing them, even when they asked for exactly that (D-311). Made as the bot that asked,
+  // in the reach of everyone in the card's chat: one by one, as the bot would have (`changes`), or a CSV file as the
+  // card counted it (`csv`), refused when the file changed since.
+  change_many_records: {
+    // A shared table's records are everyone's: no rule or Auto-review off lets many of them change unasked (D-311).
+    alwaysAsks: true,
+    reversible: () => false,
+    describe: (args) => manyRecordsWords(args),
+    question: (args) => `Shall I ${manyRecordsWords(args)}?`,
+    async run({ apps, call, chatReaders, files, place }, args) {
+      const ctx = { ...tableCtx(call, args.as), ...(chatReaders ? { chatReaders } : {}) };
+      const name = args.tableName || args.table;
+      const said = (text, detail, result = null) => ({ kind: "event", role: "system", body: { text, detail }, ...(result ? { result } : {}) });
+      if (args.csv) {
+        const { kind, path: wanted } = args.csv;
+        const file = await files.store.existingFile(place, wanted).catch(() => null);
+        const csv = file ? await readFile(file.real, "utf8") : null;
+        if (csv === null || csvPrint(csv) !== args.csv.print) {
+          return said(`Didn't change ${name}`, `${wanted} changed or went after the card was made, so nothing was changed in ${name}. Ask again.`);
+        }
+        const bulk = createBulkData({ apps, ctx: async () => ctx, call });
+        const done = await (kind === "import" ? bulk.importCsv : bulk.changeCsv)({ table: args.table, csv, file: wanted.split("/").pop() });
+        if (done.errors.length) {
+          const why = done.errors.slice(0, 3).map((error) => `row ${error.row}: ${error.message}`).join("; ");
+          return said(`Didn't change ${name}`, `Nothing was changed in ${name}, as a row was refused (${why}).`);
+        }
+        const text = kind === "import" ? `Added ${done.imported} records to ${name}` : `Changed ${done.changed + done.obsolete} records of ${name}`;
+        return said(text, `${text}, as the card listed.`, done);
+      }
+      const refused = [];
+      for (const change of args.changes) {
+        try {
+          if (change.obsolete) await apps.gate.markObsolete(ctx, args.table, change.id);
+          else await apps.gate.update(ctx, args.table, change.id, change.values);
+        } catch (error) {
+          if (!refusal(error)) throw error;
+          refused.push(`${change.title} (${error.message})`);
+        }
+      }
+      const done = args.changes.length - refused.length;
+      const text = `Changed ${done} record${done === 1 ? "" : "s"} of ${name}`;
+      return said(text, `${text}, as the card listed.${refused.length ? ` Not changed: ${refused.join("; ")}` : ""}`);
+    }
+  }
 };
 
 /** What update_routine changes of a routine besides whether it runs. */

@@ -1,4 +1,5 @@
-import { generateOnce } from "@jskit-ai/agent/server";
+import { MODEL_RETRIES, REASONING, generateOnce } from "@jskit-ai/agent/server";
+import { generateText } from "ai";
 import { sendingFixedStart } from "@local/account/meter";
 import { managesHome } from "@local/account/manages-home";
 import { BotsError, botNotFound } from "./botsError.js";
@@ -17,6 +18,12 @@ import { templateBody, templateProblems } from "../shared/templateBody.js";
 
 /** The most each thing sent to the drafting call may hold. */
 const DRAFT_INPUT_LIMITS = Object.freeze({ describe: 600, request: 2000, summary: 1500, draft: 60000 });
+
+/**
+ * The most a drafting answer may hold, in tokens: a whole template at its limits (about 45,000 characters) fits, so an
+ * answer is cut off only when it runs far past them.
+ */
+const DRAFT_OUTPUT_TOKENS = 16000;
 
 /** The library template the system prompt shows as an example of how Mercbot's own are written. */
 const EXAMPLE = "blog-article-desk";
@@ -220,8 +227,8 @@ function typed(value, max, field, missing) {
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  * @param {import("@local/account/server/types").Meter} dependencies.meter
  * @param {(chatId: string) => Promise<string>} dependencies.summaryOf a chat's newest summary, "" for none
- * @param {(system: string, messages: Array<{ role: string, content: string }>) => Promise<string>} dependencies.write
- *   the model's answer to one call
+ * @param {(system: string, messages: Array<{ role: string, content: string }>) => Promise<string | { text: string, finishReason: string }>} dependencies.write
+ *   the model's answer to one call (writeWith), or its words alone
  */
 export function createTemplateDrafts({ records, meter, summaryOf, write }) {
   /** The user message and tags for a template made from a sentence. */
@@ -307,16 +314,26 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
 
   const PURPOSES = Object.freeze({ new: fromWords, "from-bot": fromBot, change: fromDraft, "plan-bot": fromPlan });
 
-  /** The model's draft, asked again once with its problems. */
+  /**
+   * The model's draft, asked again once with its problems. A second answer that can't be used is refused with its
+   * problems: one cut off at DRAFT_OUTPUT_TOKENS says so (`bots_template_draft_cut`, logged), as different words
+   * wouldn't help it.
+   */
   async function written(system, user, taken, rules) {
     const asked = [{ role: "user", content: withTakenTags(user, taken) }];
-    const first = await write(system, asked);
-    const read = readDraft(first, taken, rules);
+    const first = answerOf(await write(system, asked));
+    const read = readDraft(first.text, taken, rules);
     if (!read.problems.length) return read;
-    const again = [...asked, { role: "assistant", content: String(first || "") }, { role: "user", content: retryPrompt(read.problems) }];
-    const second = readDraft(await write(system, again), taken, rules);
+    const again = [...asked, { role: "assistant", content: first.text }, { role: "user", content: retryPrompt(read.problems) }];
+    const last = answerOf(await write(system, again));
+    const second = readDraft(last.text, taken, rules);
     if (!second.problems.length) return second;
-    throw new BotsError(422, "Couldn't write a template from that. Try different words.", { code: "bots_template_draft_failed" });
+    const params = { problems: second.problems };
+    if (last.finishReason === "length") {
+      console.warn(`A template draft was cut off at ${DRAFT_OUTPUT_TOKENS} tokens: ${second.problems.map(({ field, text }) => `${field}: ${text}`).join(" ")}`);
+      throw new BotsError(422, "Its template was too long to finish.", { code: "bots_template_draft_cut", params });
+    }
+    throw new BotsError(422, "Couldn't write a template from that. Try different words.", { code: "bots_template_draft_failed", params });
   }
 
   /**
@@ -338,5 +355,21 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
   return Object.freeze({ draftTemplate });
 }
 
-/** The model's answer to one drafting call, through the chat model. */
-export const writeWith = (model) => async (system, messages) => String(await generateOnce({ model, system, messages }) || "");
+/**
+ * One drafting call's answer: its words and how it ended (the AI SDK's finishReason, "length" when cut off). A writer
+ * that can't tell how its call ended answers its words alone.
+ * @param {string | { text?: string, finishReason?: string }} answer
+ */
+const answerOf = (answer) =>
+  (answer !== null && typeof answer === "object" ? { text: String(answer.text || ""), finishReason: String(answer.finishReason || "") } : { text: String(answer || ""), finishReason: "" });
+
+/** The model's answer to one drafting call, through the chat model, with how it ended, at most DRAFT_OUTPUT_TOKENS long. */
+export const writeWith = (model) => async (system, messages) => {
+  const result = await generateText({
+    model, system, messages, providerOptions: REASONING.off, maxRetries: MODEL_RETRIES, maxOutputTokens: DRAFT_OUTPUT_TOKENS
+  });
+  return { text: String(result.text || ""), finishReason: String(result.finishReason || "") };
+};
+
+/** The model's words alone for one call, through the chat model, as Add bots' plans read them (botPlans.js). */
+export const wordsWith = (model) => async (system, messages) => String(await generateOnce({ model, system, messages }) || "");

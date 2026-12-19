@@ -6,12 +6,14 @@ import {
   calculatedOrder,
   dataOnly,
   isCalculated,
+  isPersonal,
   storedFieldIds
 } from "@local/apps/shared";
 import { readFile } from "node:fs/promises";
 import { listInWords } from "@local/account/list-in-words";
 import { buildBuilderTools } from "./builderTools.js";
-import { BULK_LIMITS, botGateCtx, calculatedNamed, createBulkData, wherePlan } from "./bulkData.js";
+import { ACTIONS, csvPrint } from "./botActions.js";
+import { BULK_LIMITS, BulkError, botGateCtx, calculatedNamed, createBulkData, csvRowsOf, wherePlan } from "./bulkData.js";
 import { buildViewTools } from "./viewTools.js";
 import { buildTableTools } from "./tableTools.js";
 import { buildLayerTools } from "./layerTools.js";
@@ -22,6 +24,8 @@ import { buildLayerTools } from "./layerTools.js";
 const MAX_RECORDS = 50;
 // What data_query answers when its limit doesn't say.
 const DEFAULT_RECORDS = 20;
+// The most records of one shared table a reply changes without asking first (D-311).
+const MANY_RECORDS = 5;
 
 /**
  * The server's own failure, never a refusal of the data gate or an app (its words, a script's error): a fault in the code
@@ -154,6 +158,10 @@ const APP_CALL_INPUT = z.object({
  *   task), for the audit
  * @param {(text: string) => Promise<void>} turn.postLead a one-line note in the chat (a shared table added, D-130)
  * @param {(actionId: string, input: object) => Promise<object>} turn.attempt an action on a card the person approves
+ * @param {(actionId: string, input: object) => Promise<object | null>} turn.waitsForOk whether the person's OK is needed
+ *   first (botTools.js): change_many_records' card and what the bot is told, or null to go ahead (D-311)
+ * @param {ReturnType<typeof manyRecords> | null} [turn.many] the reply's count of changes of many records, which its
+ *   commands share (botTools.js); else one of these tools' own, asking with `waitsForOk`
  * @param {boolean} turn.privateChat whether the turn's chat is private: its own folder's files stay in it (D13), so none
  *   goes onto a record, which the whole home reads
  * @param {(path: string) => boolean} [turn.drewPicture] whether make_picture drew the picture at this path in this reply
@@ -190,13 +198,16 @@ export function buildAppTools({
   drewPicture,
   postLead,
   attempt,
+  waitsForOk,
   scriptModel,
   chatReaders = null,
-  builderOnly = null
+  builderOnly = null,
+  many: given = null
 }) {
   const { gate, watches } = apps;
   const { actor, ctx } = botGateCtx({ directory, call, botId, via, chatReaders });
   const bulk = createBulkData({ apps, ctx, call });
+  const many = given ?? manyRecords({ gate, ctx, actor, after, waitsForOk, userId });
   /** A table the bot names, for its fields: the gate's own call refuses one the person, or the chat, may not reach. */
   const tableHere = async (name) => (await gate.tableFor(name, call)).table;
   const failed = (error) => {
@@ -286,6 +297,8 @@ export function buildAppTools({
   async function dataUpdate({ table, id, values }) {
     try {
       const info = await tableHere(table);
+      const waiting = await many.one(info, { id: String(id), values });
+      if (waiting) return waiting;
       return { status: "changed", record: byName(info, await gate.update(await ctx(), table, id, values)) };
     } catch (error) {
       return failed(error);
@@ -310,6 +323,8 @@ export function buildAppTools({
   }
   async function dataMarkObsolete({ table, id }) {
     try {
+      const waiting = await many.one(await tableHere(table), { id: String(id), obsolete: true });
+      if (waiting) return waiting;
       await gate.markObsolete(await ctx(), table, id);
       return { status: "marked obsolete" };
     } catch (error) {
@@ -337,20 +352,29 @@ export function buildAppTools({
     if (file.stat.size > BULK_LIMITS.csvBytes) throw new Error(`The file is bigger than ${BULK_LIMITS.csvBytes / 1024 / 1024} MB: split it.`);
     return readFile(file.real, "utf8");
   }
-  async function dataImport({ table, path: wanted, check_only: dryRun = false }) {
+  /**
+   * A file's records added (`import`) or changed (`change`): checked only, or written, once the person said yes when
+   * they're many of a shared table (D-311).
+   */
+  async function fromFile(kind, { table, path: wanted, check_only: dryRun = false }) {
     try {
-      return await bulk.importCsv({ table, csv: await csvAt(wanted), file: wanted.split("/").pop(), dryRun });
+      const csv = await csvAt(wanted);
+      const operation = kind === "import" ? bulk.importCsv : bulk.changeCsv;
+      const file = wanted.split("/").pop();
+      if (dryRun) return await operation({ table, csv, file, dryRun });
+      return await many.fromFile(await tableHere(table), {
+        kind,
+        path: wanted,
+        csv,
+        check: () => operation({ table, csv, dryRun: true }),
+        write: () => operation({ table, csv, file })
+      });
     } catch (error) {
       return failed(error);
     }
   }
-  async function dataChangeMany({ table, path: wanted, check_only: dryRun = false }) {
-    try {
-      return await bulk.changeCsv({ table, csv: await csvAt(wanted), file: wanted.split("/").pop(), dryRun });
-    } catch (error) {
-      return failed(error);
-    }
-  }
+  const dataImport = (input) => fromFile("import", input);
+  const dataChangeMany = (input) => fromFile("change", input);
   async function watchCreate({ name, table, on, condition, instructions }) {
     if (!chatBotId) return NO_SEAT;
     try {
@@ -575,4 +599,171 @@ export function buildAppTools({
     }
     return all;
   }
+}
+
+
+/** The records a file's write made: added, changed and put away. */
+const madeBy = (done) => (done?.imported || 0) + (done?.changed || 0) + (done?.obsolete || 0);
+
+/** Who added a card's records (`{ name, records }`, most first) with `more` of them counted in. */
+function moreOf(whose, more) {
+  const counts = new Map(whose.map(({ name, records }) => [name, records]));
+  for (const { name, records } of more) counts.set(name, (counts.get(name) || 0) + records);
+  return [...counts].map(([name, records]) => ({ name, records })).sort((one, other) => other.records - one.records);
+}
+
+/**
+ * A reply's changes of many records of a table the home shares (D-311): more than MANY_RECORDS of one in a reply, or
+ * every open record of one put away when someone else added some of them (a list emptied of others' things), wait for
+ * the person's OK on a card listing them and saying how many someone else added, even when they asked for exactly that
+ * and whatever their rules or Auto-review say. A table each person has their own rows of (D-145)
+ * isn't shared, and an app's own scripts (app_call) are its behaviour, so neither is counted. Changes are counted the
+ * moment they're asked, before anything is awaited, so calls of one reply made at once count each other. Once a table's
+ * card is asked for, the reply's further changes of it one by one join that card; once its person's rules let them
+ * through, they go ahead. A command can't show a card, so its changes past the count are refused instead.
+ * @param {object} turn
+ * @param {object} turn.gate the data gate
+ * @param {() => Promise<object>} turn.ctx the gate's context for this bot
+ * @param {() => Promise<object>} turn.actor the bot, as a card's change is made as it
+ * @param {object[]} turn.after the reply's cards
+ * @param {(actionId: string, input: object) => Promise<object | null>} turn.waitsForOk
+ * @param {string | null} turn.userId the person the bot works for, whose own records a card doesn't name
+ */
+export function manyRecords({ gate, ctx, actor, after, waitsForOk, userId }) {
+  // Per table id: the records counted in this reply, the ids put away in it, and the card its further changes join
+  // (a promise, set before anything is awaited, so changes made at once all find it; null once its rules allowed them).
+  const changed = new Map();
+  const putAway = new Map();
+  const cards = new Map();
+  /** `count` more records of the table counted (fewer, when negative), answering the reply's total. */
+  const counted = (table, count) => changed.set(table.id, (changed.get(table.id) || 0) + count).get(table.id);
+  const awayIn = (table) => putAway.get(table.id) ?? putAway.set(table.id, new Set()).get(table.id);
+  const titleOf = async (table, id) => {
+    const record = await gate.get(await ctx(), table.id, id).catch(() => null);
+    return String(record?.[table.titleFieldId] ?? "").trim() || `#${id}`;
+  };
+  /** Whether every open record of the table is among those put away in this reply. */
+  const leavesEmpty = async (table) => {
+    const away = awayIn(table);
+    const open = await gate.read(await ctx(), table.id, { page: { size: Math.min(away.size + 1, 50) } });
+    return open.total > 0 && open.records.length === open.total && open.records.every((record) => away.has(String(record.id)));
+  };
+  /** Who else added these records, with how many each, most first, in one read: the person the bot works for isn't named. */
+  async function othersOf(table, ids) {
+    const others = [...(await gate.makers(await ctx(), table.id, ids)).values()].filter((maker) => String(maker.id) !== String(userId));
+    return moreOf([], others.map((maker) => ({ name: maker.name, records: 1 })));
+  }
+  /**
+   * Whether this reply's changes put away every open record of the table and some were added by someone else: only
+   * emptying a list of others' records asks, not ticking off the last things the person added themselves.
+   */
+  const emptiesOthers = async (table) => (await leavesEmpty(table)) && (await othersOf(table, [...awayIn(table)])).length > 0;
+  const cardOf = (table) => after.findLast((message) =>
+    message.body?.purpose === "approval" && message.body.action?.id === "change_many_records" && message.body.action.args.table === table.key);
+  /** A card's arguments: its table, what changes, whose records they are when someone else added any, and the bot. */
+  const cardArgs = async (table, { whose, ...more }) => ({
+    table: table.key,
+    tableName: table.label || table.key,
+    ...more,
+    ...(whose.length ? { whose } : {}),
+    as: await actor()
+  });
+
+  /** `write` made, counting the records it really made in place of the `reserved` counted for it. */
+  async function written(table, reserved, write) {
+    let done = null;
+    try {
+      done = await write();
+      return done;
+    } finally {
+      counted(table, madeBy(done) - reserved);
+    }
+  }
+
+  /** One record's change (`{ id, values }` or `{ id, obsolete: true }`): null to make it now, else what the bot is told. */
+  async function one(table, change) {
+    if (isPersonal(table)) return null;
+    const count = counted(table, 1);
+    if (change.obsolete) awayIn(table).add(change.id);
+    if (!cards.has(table.id)) {
+      const empties = count <= MANY_RECORDS && Boolean(change.obsolete) && (await emptiesOthers(table));
+      // Another change of the table may have asked meanwhile: this one joins its card.
+      if (!cards.has(table.id)) {
+        if (count <= MANY_RECORDS && !empties) return null;
+        const asking = (async () => {
+          const [title, whose] = await Promise.all([titleOf(table, change.id), othersOf(table, [change.id])]);
+          const args = await cardArgs(table, { changes: [{ ...change, title }], whose, ...(empties ? { empties: true } : {}) });
+          const waiting = await waitsForOk("change_many_records", args);
+          return waiting ? { waiting, card: cardOf(table) } : null;
+        })();
+        cards.set(table.id, asking);
+        return (await asking)?.waiting ?? null;
+      }
+    }
+    const held = await cards.get(table.id);
+    if (!held) return null;
+    const args = held.card.body.action.args;
+    const again = args.changes.some((listed) => listed.id === change.id);
+    const [title, whose] = await Promise.all([titleOf(table, change.id), again ? [] : othersOf(table, [change.id])]);
+    args.changes.push({ ...change, title });
+    if (whose.length) args.whose = moreOf(args.whose || [], whose);
+    if (change.obsolete && (await leavesEmpty(table))) args.empties = true;
+    held.card.body.question = ACTIONS.change_many_records.question(args);
+    return held.waiting;
+  }
+
+  /**
+   * A file's records added (`kind` "import") or changed ("change"), from the file at `path`: written now (`write`), or,
+   * when they're many, the card, or the check's errors when a row would be refused, so nothing is asked that can't be
+   * made. The card's yes reads the file again (botActions.js).
+   */
+  async function fromFile(table, { kind, path: wanted, csv, check, write }) {
+    if (isPersonal(table)) return write();
+    const rows = csvRowsOf(csv);
+    const count = counted(table, rows.length);
+    const away = kind === "change" ? rows.filter((row) => row.obsolete) : [];
+    for (const row of away) awayIn(table).add(row.id);
+    const empties = away.length > 0 && (await emptiesOthers(table));
+    if (count <= MANY_RECORDS && !empties) return written(table, rows.length, write);
+    const checked = await check();
+    if (checked.errors.length) {
+      counted(table, -rows.length);
+      return checked;
+    }
+    const title = table.fields.find((field) => field.id === table.titleFieldId);
+    const cellOf = (row) => (title ? row.cells[String(title.key).toLowerCase()] || row.cells[String(title.label || "").toLowerCase()] : "");
+    const [titles, whose] = await Promise.all([
+      Promise.all(rows.slice(0, 5).map(async (row, index) => cellOf(row) || (kind === "change" ? titleOf(table, row.id) : `row ${index + 2}`))),
+      kind === "change" ? othersOf(table, rows.map((row) => row.id)) : []
+    ]);
+    const args = await cardArgs(table, {
+      csv: { kind, path: wanted, print: csvPrint(csv), rows: rows.length },
+      titles,
+      whose,
+      ...(empties ? { empties: true } : {})
+    });
+    return (await waitsForOk("change_many_records", args)) ?? written(table, rows.length, write);
+  }
+
+  /**
+   * A command's file of records (`mercbot-data import` or `change`, bulkData.js `writes`), counted with the reply's
+   * other changes of the table: refused when they're many, since only a card asks the person, and a command shows none.
+   */
+  async function fromCommand(table, { kind, count, away }, write) {
+    if (isPersonal(table)) return write();
+    const total = counted(table, count);
+    for (const id of away) awayIn(table).add(String(id));
+    if (total > MANY_RECORDS || (away.length > 0 && (await emptiesOthers(table)))) {
+      counted(table, -count);
+      throw new BulkError(
+        `Nothing was changed: more than ${MANY_RECORDS} records of ${table.label || table.key} in one reply, or emptying it, ` +
+          "wait for the person's OK on a card, which a command can't show. Save the file in /files/chat and use " +
+          `${kind === "import" ? "data_import" : "data_change_many"} with it.`,
+        409
+      );
+    }
+    return written(table, count, write);
+  }
+
+  return { one, fromFile, fromCommand };
 }
