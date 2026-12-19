@@ -33,7 +33,8 @@ const CLAIM_MS = DUE_MS - CHECK_MS;
 /**
  * The kinds of AI bots' replies run on, each on the route those replies take (providers/index.js WORK): the fast one's
  * chats, and the slow one's background work (routines, watch runs, goal rounds), at DeepInfra's Flex. The Builder's own
- * route ("build") isn't warmed: its replies never send the shared start.
+ * route ("build") isn't warmed: its replies never send the shared start, nor do the other turns of a Builder that isn't
+ * the home's main bot, whose tools are its role's (botTools.js buildersRole, D-59).
  */
 const WARMED = Object.freeze([
   Object.freeze({ kind: "premium", work: "chat" }),

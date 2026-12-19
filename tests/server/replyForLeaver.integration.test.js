@@ -4,7 +4,7 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 import { memberOptions } from "../support/botRecords.mjs";
 
 // A person's reply is for them alone (R4): once they can no longer open its chat (they left a private room), it is
-// dropped, as it may hold what was theirs, and Mercbot says so in one line: "Stopped answering Kim, who left." That
+// dropped, as it may hold what was theirs, and Mercbot says so in one line: "Stopped answering Kim." That
 // holds for a reply carried on after its server stopped (replyHandover.js resumeRun) and for one that was still running
 // when they left (botReplies.js), be it a reply, a connect follow-up's or a round of their goal, and for the lines it
 // would post along the way. A chat or bot archived meanwhile drops it with nothing said, as before, and so does a chat
@@ -60,7 +60,7 @@ test("a reply carried on after its server stopped, for someone who has since lef
   assert.equal(state.replies, 0, "no model call is made for them");
   assert.deepEqual(await linesAfterStart(kit, plans.id), [
     { role: "user", author: kim, text: "Kim left." },
-    { role: "system", author: null, text: "Stopped answering Kim, who left." }
+    { role: "system", author: null, text: "Stopped answering Kim." }
   ]);
   assert.equal(await kit.knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
 });
@@ -90,7 +90,7 @@ test("a reply carried on after its server stopped, for someone who has since lef
   await kit.drain(10000);
 
   assert.equal(state.replies, 0, "no model call is made for them");
-  assert.deepEqual(await linesAfterStart(kit, chat.id), [...before, { role: "system", author: null, text: "Stopped answering Kim, who left." }]);
+  assert.deepEqual(await linesAfterStart(kit, chat.id), [...before, { role: "system", author: null, text: "Stopped answering Kim." }]);
   assert.equal(await kit.knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
 });
 
@@ -126,7 +126,7 @@ test("a reply still running when its person leaves the private room is dropped a
   assert.equal(state.replies, 1);
   assert.deepEqual(await linesAfterStart(kit, plans.id), [
     { role: "user", author: kim, text: "Kim left." },
-    { role: "system", author: null, text: "Stopped answering Kim, who left." }
+    { role: "system", author: null, text: "Stopped answering Kim." }
   ], "the reply isn't posted");
   assert.equal(await kit.knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
 });
@@ -145,7 +145,7 @@ test("a reply still running when its person leaves the home is dropped as it end
   await kit.drain(10000);
 
   assert.equal(state.replies, 1);
-  assert.deepEqual(await linesAfterStart(kit, chat.id), [...before, { role: "system", author: null, text: "Stopped answering Kim, who left." }], "the reply isn't posted");
+  assert.deepEqual(await linesAfterStart(kit, chat.id), [...before, { role: "system", author: null, text: "Stopped answering Kim." }], "the reply isn't posted");
   assert.equal(await kit.knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
 });
 
@@ -173,7 +173,7 @@ test("a connect follow-up still running when its person leaves the private room 
   assert.deepEqual(await linesAfterStart(kit, plans.id), [
     ...before,
     { role: "user", author: kim, text: "Kim left." },
-    { role: "system", author: null, text: "Stopped answering Kim, who left." }
+    { role: "system", author: null, text: "Stopped answering Kim." }
   ], "the follow-up isn't posted");
   assert.equal(await kit.knex("connect_follow_ups").where({ message_id: card.id }).first(), undefined, "its follow-up is settled");
   assert.equal(await kit.knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
@@ -203,7 +203,7 @@ test("a round of a person's goal still running when they leave the private room 
     { role: "system", author: null, text: "Working on a goal" },
     { role: "bot", author: null, text: "I'll find it." },
     { role: "user", author: kim, text: "Kim left." },
-    { role: "system", author: null, text: "Stopped answering Kim, who left." }
+    { role: "system", author: null, text: "Stopped answering Kim." }
   ], "the round's reply isn't posted");
   assert.equal(await kit.knex("agent_runs").where({ conversation_id: seatId }).first(), undefined, "its run is freed");
 });
@@ -223,7 +223,7 @@ test("a line a reply posts along the way is not posted once its person has left 
   assert.equal(state.replies, 1);
   assert.deepEqual(await linesAfterStart(kit, plans.id), [
     { role: "user", author: kim, text: "Kim left." },
-    { role: "system", author: null, text: "Stopped answering Kim, who left." }
+    { role: "system", author: null, text: "Stopped answering Kim." }
   ], "neither the status line nor the reply is posted");
 });
 

@@ -406,7 +406,7 @@ export function createBotReplies({
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
       const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader, seen: chatsShown, summarisedUpTo };
-      const note = { turns, requests, seat, history, stateOf: { ...stateOf, builds: run.buildsApps }, call };
+      const note = { turns, requests, seat, history, stateOf: { ...stateOf, ...run.role }, call };
       const state = await stateNote(note, !routine && !discussion);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };

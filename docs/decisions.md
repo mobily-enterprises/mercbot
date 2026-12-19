@@ -1300,6 +1300,17 @@ DeepInfra too, since people expect to wait. Flex runs every routine.
   every other turn of the Builder is chat work on the chat route like any bot's, so it sends the shared start (D-274).
   Its routines and goal rounds stay background work. Proved by `workKinds.integration.test.js` (the Builder in its own
   chat, a room, an app's chat and the welcome chat), seen failing first in the room.*
+- *Amended 2026-12-19 (the owner): "cut them now, but by role, not per turn." The model takes at most 128 tools a call,
+  and production's replies already hit the prompt cache for about 96% of their input (room replies about 96k input
+  tokens at 95.8%, app chats 93.6%, build 97.5%), so tools are never chosen turn by turn: a list that changed from turn
+  to turn would change the request's start and lose those hits. Each kind of turn has one fixed set: the main bot's (and
+  every other bot's) chats; a Builder of its own making apps in its own chat (`build`, its role's tools alone); and that
+  Builder's other turns (rooms, app chats, its welcome, requests from bots, routines, app tasks), its role's tools and,
+  where it leads, the chat's computer, but never the home's accounts, the Vault or connected apps, which go to the main
+  bot with `message_bot` (`botTools.js` `buildersRole`, `botTurns.js` `buildersRoleLine`). Each is at most 128 tools at
+  its most (`turnToolCount.test.js`). Those other turns no longer send the warm-up's shared start, and share their own
+  across every home's Builder of its own. A home whose Builder is its main bot keeps every tool, up to 147, pending the
+  owner's decision.*
 
 ## D-60 — Background follow-ups read less, and the Builder's views start home-wide (2026-11-06)
 

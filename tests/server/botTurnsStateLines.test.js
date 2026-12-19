@@ -116,6 +116,20 @@ test("the Builder making apps in its own chat passes mail and the like to the ho
   ]);
 });
 
+test("a Builder that isn't the home's main bot, leading a room, uses the chat's computer and passes mail and the like to the main bot", async () => {
+  const note = await turnsWith({ homeBots: [JUNO, { id: "8", name: "Max", main: true }] })
+    .currentState(SEAT, [], { timeZone: "UTC", buildersRole: true }, { context: {} });
+  const lines = note.split("\n");
+  assert.deepEqual([lineOf(lines, "- This chat's computer"), lineOf(lines, "- What you do")], [
+    "- This chat's computer: you lead this chat, so you alone use it. It's awake, showing https://example.com. Everyone who can open this chat can use what it's signed in to.",
+    "- What you do: you make the home's apps, so you have no tools for mail, calendars, contacts, Drive, GitHub, the Vault " +
+      "or connected apps, whatever else your instructions say of them. Pass a job with mail, calendars, contacts, Drive, " +
+      "GitHub or connected apps to Max, the home's main bot, with message_bot, giving every detail it needs, and say so in " +
+      "one line: Max answers in this chat, and a mail it drafts or a change it makes waits on a card for the person. Max " +
+      "can't show a Vault item from here, so for that tell the person to ask Max in their own chat with it or in a room with it."
+  ]);
+});
+
 test("a hand-over waiting on the person says what for", async () => {
   const lines = await stateLines(turnsWith(), { seat: { ...SEAT, waiting_task: "Sign in to the bank" } });
   assert.equal(lineOf(lines, "- Hand-over"), "- Hand-over: waiting for the person to: Sign in to the bank.");

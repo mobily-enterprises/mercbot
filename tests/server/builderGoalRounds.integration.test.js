@@ -29,7 +29,7 @@ test("a round of a goal in a Builder's own chat has the Builder's building tools
   home.builder = max;
   const as = memberOptions({ userId: pat, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   const { chat } = await kit.chats.direct(max, as);
-  // Its welcome over: the Builder's turns in its welcome keep every tool.
+  // Its welcome over: the welcome's turns are the Builder's other turns, which lead the chat with its computer.
   await kit.knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
   const sent = await kit.turns.chat.sendMessage(chat.id, { text: "Make me a recipes app.", clientId: `b-${Date.now()}` }, as);
   await kit.turns.chat.reply(chat.id, { afterMessageId: sent.messages[0].id }, undefined, as);

@@ -88,12 +88,31 @@ so and where each such job goes. A bot asked with `message_bot` works from outsi
 accounts, its drafts and changes waiting on cards for the person, but no computer, and refuses sign-ins, coding and
 showing a Vault item in work another bot asked for. So a job with mail, calendars, contacts, Drive, GitHub or connected
 apps goes with `message_bot` to the home's main bot (`homeBotJobs`' `main`), and for a web page, a sign-in, coding or a
-Vault item it tells the person to ask the main bot in their own chat with it or in a room. Its other turns there (the
-welcome, a routine's run, a request) and every other chat keep every tool. Fewer tools cost less a turn and are chosen better; the model takes at most 128 a call (D-42). Counted at their
-most (every app connected, Sedna's tools and a self-hosted connector app's included, knowledge searched, the memory,
-notes and goals), another bot's turns offer at most 123 (a person's chat with it inside an app), a Builder of its own
-making apps 86, and the Builder's other turns, a main bot's own chat with the person when it is also the Builder
-among them, up to 147 (leading a chat), which is still over.
+Vault item it tells the person to ask the main bot in their own chat with it or in a room. Its other turns (a room,
+led or not, an app's chat, its welcome, a request from another bot in a chat or from outside it, a routine's run, an
+app's task, and a goal round outside its own chat) have one set of their own (`buildTools` `buildersRole`, set by
+`turnTools` for every turn of a Builder that isn't the home's main bot): its role's tools and, where it leads the chat,
+the chat's computer, sign-in codes and coding as any leader has, but still no mail drafts, Vault, connected accounts or
+connected apps. Its state note says so beside the computer's lines (`buildersRoleLine`): such a job goes to the main
+bot with `message_bot`, and a Vault item to the main bot's own chat or a room. Fewer tools cost less a turn and are
+chosen better; the model takes at most 128 a call (D-42). Each kind of turn has one set, by role, never chosen turn by
+turn (the owner, 19 Dec 2026): a provider's prompt cache matches a request from its start, and production's replies hit
+it for about 96% of their input, so a tool list that changed from turn to turn would break it. The sets are: the main
+bot's and every other bot's chats; the Builder's own chat (`buildsApps`); and the Builder's other turns
+(`buildersRole`). Each set is built in one order whatever the turn's kind, the same word for word from turn to turn and
+from home to home; within it a turn varies only as every bot's do, by leading the chat (routines, the computer, sign-in
+codes, coding), being seated in it (the command line, planning, goals) and the tools its kind can't use (a person's
+turn's memory, `change_additions`, `start_room` and goals; a routine's `nothing_new`; a request's answers), the same
+variations as before, each its own kind of turn with its own cached start. A Builder of its own's tools no longer begin
+with the shared start a warm-up sends (the home's accounts come early in it), so its other turns aren't warmed: they
+share their start with every home's Builder of its own's turns of the same kind. Counted at their most (every app
+connected, Sedna's tools and a self-hosted connector app's included, knowledge searched, the memory, notes and goals),
+another bot's turns offer at most 123 (a person's chat with it inside an app), and a Builder of its own 86 making apps
+in its own chat and at most 98 in its other turns (leading a room, an app's chat or its welcome; 97 a request in a
+chat it leads, 84 a room another bot leads, 83 an app's task or a request in a chat another leads, 82 a routine's run,
+74 a request from outside the chat). A Builder that is the home's main bot keeps every tool in every turn, up to 147
+(a person's turn in a chat it leads), still over 128: that home waits on the owner's decision, and
+`turnToolCount.test.js` holds its counts as they are, marked pending, so a change to them is noticed.
 Every change that needs approval goes through approvals as an `ACTIONS` entry (`genesis/program/bots/turns.md`) and
 leaves an event line.
 

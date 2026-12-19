@@ -272,7 +272,8 @@ the rooms memory and common knowledge tools a turn has, for no one, in no chat),
 note, asking for one token, on the route the bots' turns that send it take: the fast AI as a chat reply (work `chat`),
 the start of a person's own turn in their private chat with the bot, which leads it, in a home with no tools of its own
 and a bot with no knowledge to search; the slow AI as background work (work `background`, DeepInfra's Flex), the start
-of a routine's run there; never the Builder's own route (`build`). Each server checks every minute (`CHECK_MS`), and a
+of a routine's run there; never the Builder's own route (`build`), nor the other turns of a Builder that isn't the
+home's main bot, whose tools are its role's (`bot-tools.md`) and don't begin with the shared start. Each server checks every minute (`CHECK_MS`), and a
 provider's warm-up is sent once the latest finished call that sent the shared start on that kind of AI, a warm-up's
 included, is over 9 minutes old (`DUE_MS`), so the gap between two never passes 10 minutes (`WARM_UP_MS`): on
 Staging, Together's cache was cold 18 minutes after a real call while a fixed 10-minute clock skipped
@@ -303,7 +304,9 @@ only they answer its cards, the time zone, the chat's computer (for its leader, 
 it, D-197; for a Builder that isn't the main bot making apps in its own chat, instead, that it has the tools for that
 alone, passes a job with mail, calendars, contacts, Drive, GitHub or connected apps to the home's main bot with
 `message_bot`, and sends the person to the main bot's own chat or a room for a web page, a sign-in, coding or a Vault
-item, `buildingLine`), approvals and
+item, `buildingLine`; and for such a Builder's other turns, after the computer's lines, that it has no tools for mail,
+calendars, contacts, Drive, GitHub, the Vault or connected apps, passes those jobs to the main bot with `message_bot`
+and sends the person to the main bot for a Vault item, `buildersRoleLine`), approvals and
 secure form, the other bots of the home in use, each with what it does (D-299, `homeBotsLines`: "  - <name>: <job>",
 `botTemplate.js jobOf`: its library template's description, its home template's, or for a bot of the general helper or
 none the first sentence of its additions, cut at 160 characters; the first 40 so, the rest by name; two reads whatever
@@ -424,8 +427,8 @@ task:
   on its own row instead.
 - **Its person left:** a person's reply is theirs alone (R4), so one whose person can no longer open the chat (they
   left a private room, or the home) is dropped, as it may hold what was theirs, and Mercbot says so in one line under
-  no name, "Stopped answering Kim, who left." (`chatSeats.js` `stoppedAnswering`). The resumer drops one it would
-  carry on, with no model call, its run freed (`replyHandover.js` `resumeRun`, `chatSeats.js` `sayDropped`). One still
+  no name and with no reason, "Stopped answering Kim." ("Stopped answering someone." when their name is gone)
+  (`chatSeats.js` `stoppedAnswering`). The resumer drops one it would carry on, with no model call, its run freed (`replyHandover.js` `resumeRun`, `chatSeats.js` `sayDropped`). One still
   running when they leave runs on to its end, and the transaction that would post it locks the chat first, as a leave
   does, then posts that line in its place and frees its run (`botReplies.js` `replyTurn`, `chatSeats.js`
   `droppedReply`). The same holds for a connect follow-up's reply, whose follow-up row is settled with it, and for a
@@ -649,8 +652,12 @@ chat (`chatId`).
 
 ## Proved by
 
-- `tests/server/builderOwnChatTools.test.js` (the Builder making apps in its own chat: `build`, with its role's tools alone)
-- `tests/server/botTurnsStateLines.test.js` (among others, the Builder making apps told whom it passes other jobs to)
+- `tests/server/builderOwnChatTools.test.js` (the Builder making apps in its own chat: `build`, with its role's tools alone;
+  its other turns with its role's tools and, leading, the chat's computer, never the home's accounts)
+- `tests/server/turnToolCount.test.js` (every kind of turn of every bot within 128 tools, a Builder that is the main bot's
+  pending; each set in one order, word for word the same from turn to turn and home to home)
+- `tests/server/botTurnsStateLines.test.js` (among others, the Builder making apps, and in its other turns, told whom it
+  passes other jobs to)
 - `tests/server/toneLayers.integration.test.js`
 - `tests/server/toneChatOnly.test.js`
 - `tests/client/vaultCard.vitest.js`

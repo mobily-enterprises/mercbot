@@ -108,12 +108,12 @@ export function createChatSeats({ records, systemContext, notices }) {
 
   /**
    * Mercbot's line where a person's reply was dropped because they can no longer open its chat (R4: the reply may hold
-   * what was theirs, so it goes, and nothing vanishes unsaid): "Stopped answering Kim, who left.", one event line under
-   * no name. Answers the lines written.
+   * what was theirs, so it goes, and nothing vanishes unsaid): "Stopped answering Kim.", with no reason ("Stopped
+   * answering someone." when their name is gone), one event line under no name. Answers the lines written.
    */
   async function stoppedAnswering(chatId, userId, options) {
     const name = (await records.chats.names([String(userId)], options)).get(String(userId)) || "someone";
-    const line = { kind: "event", role: "system", body: { text: `Stopped answering ${name}, who left.` } };
+    const line = { kind: "event", role: "system", body: { text: `Stopped answering ${name}.` } };
     return records.messages.append(String(chatId), [line], options);
   }
 

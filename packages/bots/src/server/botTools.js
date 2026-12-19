@@ -243,6 +243,10 @@ const NOTHING_NEW_INPUT = z.object({});
  *   other bots, never the home's accounts (mail, calendars, contacts, Drive, GitHub, Sedna), the Vault, connected apps,
  *   the computer (the web, sign-in codes) or coding, which it passes to another bot (message_bot); fewer tools cost
  *   less a turn and are chosen better, and keep it within the model's 128 (D-42)
+ * @param {boolean} [options.buildersRole] any other turn of a Builder that isn't the home's main bot (botTurns.js
+ *   turnTools, D-42): its role's tools and, where it leads the chat, the chat's computer, sign-in codes and coding, as any
+ *   leader has, but none of the home's accounts, the Vault or connected apps, which the home's main bot uses. One set for
+ *   every such turn, the same from turn to turn, so each keeps its cached start, within the model's 128
  * @param {string | null} [options.appSlug] in a person's own chat with an app's bot (D-147), that app's slug, whose
  *   functions its bot calls (app_call, D-164)
  * @param {string | null | undefined} options.builderId the home's Builder, whom a start_room brief is for when the card names it
@@ -284,6 +288,7 @@ export function buildTools({
   viaBot = false,
   isBuilder = false,
   buildsApps = false,
+  buildersRole = false,
   appSlug,
   builderId,
   routineRun = false,
@@ -443,10 +448,11 @@ export function buildTools({
   // Asking another bot, in any chat; goals, and answering a request, only in the turns that have them.
   const asked = botRequestToolsOf(requestTools, goalOperations, viaBot && seated && !routineRun && !appsVia);
   Object.assign(tools, { messageBot: asked.messageBot, askBot: asked.askBot });
-  // The Builder making apps in its own chat (buildsApps) builds apps alone: no mail, calendars, contacts, Drive, GitHub,
-  // Sedna, the Vault, connected apps, the computer or coding. Its state note says whom to pass those jobs to (message_bot)
-  // and which to send to a room. It keeps suggest_connect, which calendars_link offers when no calendar is connected.
-  const accounts = !buildsApps;
+  // A Builder that isn't the home's main bot has its role's tools (buildsApps, buildersRole): no mail, calendars, contacts,
+  // Drive, GitHub, Sedna, the Vault or connected apps in any turn; making apps in its own chat (buildsApps), no computer or
+  // coding either. Its state note says whom to pass those jobs to (message_bot) and which to send to a room. It keeps
+  // suggest_connect, which calendars_link offers when no calendar is connected.
+  const accounts = !buildsApps && !buildersRole;
   if (accounts) {
     Object.assign(tools, buildDraftTools({
       turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
@@ -815,6 +821,10 @@ export function buildTools({
     tools,
     // The Builder making apps in its own chat (botTurns.js buildsApps): its reply runs as "build" (D-59).
     buildsApps,
+    // A Builder that isn't the home's main bot, in any of its turns: its role's tools, without the home's accounts.
+    buildersRole: buildsApps || buildersRole,
+    // Both, as the turn's state note takes them (botTurns.js currentState).
+    role: Object.freeze({ builds: buildsApps, buildersRole: buildsApps || buildersRole }),
     before,
     after,
     attempted,
