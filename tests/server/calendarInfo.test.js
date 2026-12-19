@@ -185,6 +185,24 @@ test("a busy calendar is the tool's answer: when to try again, and not to keep t
   assert.equal(calls.length, 2, "waited out once, then reported: never a loop");
 });
 
+test("a read held back by the account's own Request pace says so, never that the app is busy, and where the pace is chosen", async (context) => {
+  // Gentle on 10 a minute: one request at once, then one every 2 minutes; the events' read has no turn for 2 minutes.
+  const calls = fakeApi(context, {
+    "/calendarList": [200, { items: [{ id: "pat@example.com", summary: "Pat", primary: true, timeZone: "Australia/Perth", accessRole: "owner" }] }]
+  });
+  const access = accessOf("k", { app: "Google Calendar", limits: { requests: 10, seconds: 60 } });
+  const tools = calendarTools(async () => access);
+  const result = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-04T08:00", to: "2026-11-04T14:00", timezone: "Australia/Perth" });
+  assert.equal(
+    result.error,
+    "Keeping to your Request pace for Google Calendar: next request in 2 minutes. Nothing was done. Mercbot itself spaces its " +
+      "requests to Google Calendar by the account's Request pace: Google Calendar didn't refuse anything, so don't say it's " +
+      "busy. Say so plainly, and that the person who added the account, or an owner or admin of the home, can choose a " +
+      "faster Request pace for it in Connect apps. Don't try again before then, and don't keep retrying."
+  );
+  assert.equal(calls.length, 1, "the read the pace holds back is never sent");
+});
+
 // An app keeping a Google calendar in sync (D-215) reaches Google's sync calls through calendar_info, on the account it
 // names: what changed, a channel opened, one stopped; a channel asked for without what Google needs is refused in words.
 test("calendar_info's sync calls reach the named Google account, and say what a channel needs", async (context) => {

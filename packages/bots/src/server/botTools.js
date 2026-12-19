@@ -438,8 +438,8 @@ export function buildTools({
   Object.assign(tools, drafts);
   Object.assign(tools, buildCardTools({ integrations, after, call }));
   // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item, what
-  // the bot writes on it blanked of the Vault's values.
-  Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets }));
+  // the bot writes on it blanked of the Vault's values; work another bot asked for shows no item (nobody there asked).
+  Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets, viaBot }));
   // Its rooms memory of its other chats, telling every bot in the home on a card (D-113), and its own notes (D-305).
   const memoryTools = { ...roomsMemoryTools(attempt), ...commonKnowledgeTools(attempt), ...botNotesTools };
   // Notes for the job in hand and a to-do list the person sees as a card (D-48, @jskit-ai/agent-runtime

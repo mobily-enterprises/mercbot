@@ -16,6 +16,10 @@ const VAULT_CARD_INPUT = z.object({
   }).optional().describe("An item the person should add, when the vault has none for it")
 });
 
+// What vault_card answers when asked to show an item in work another bot asked for: nobody there asked to see it.
+const NOT_ASKED = "vault_card shows an item only in the person's own turn, when they ask to see it, and this is work another bot asked for. " +
+  "Don't show it: if they need it, say they can ask you for it or open it in Settings → Vault.";
+
 /**
  * What a bot is told when the home's Vault didn't give it what it asked: the account's own refusal as it says it (no
  * Vault on this server, its key keeper down), or, for anything else (its database not answering), that it couldn't be
@@ -51,8 +55,10 @@ function listed(item) {
  * @param {object[]} shared.after the messages the reply adds after its text
  * @param {(text: string) => Promise<string>} [shared.withoutSecrets] the text with the Vault's values blanked (D-263), ""
  *   when they can't be read (botTurns.js withoutSecrets): a card asking for an item shows what the bot wrote to everyone
+ * @param {boolean} [shared.viaBot] work another bot asked for (D-46): the person's own words aren't in it, so it shows no
+ *   item, only asks for one the vault lacks
  */
-export function buildVaultTools({ account, call, after, withoutSecrets = async (text) => text }) {
+export function buildVaultTools({ account, call, after, withoutSecrets = async (text) => text, viaBot = false }) {
   const tools = {};
 
   async function vaultList({ kind, q, after: mark }) {
@@ -88,6 +94,7 @@ export function buildVaultTools({ account, call, after, withoutSecrets = async (
   async function vaultCard({ item, add }) {
     try {
       if (item) {
+        if (viaBot) return { error: NOT_ASKED };
         const found = await account.vaultItem(item, call);
         if (!found) return { status: "not found", note: "There's no such item in the vault. Use vault_list to find it." };
         post({ itemId: found.id, kind: found.kind, label: found.label, status: "shown" });
@@ -113,7 +120,7 @@ export function buildVaultTools({ account, call, after, withoutSecrets = async (
     Object.freeze({
       id: "vault_card",
       description:
-        "Show the person one item of the home's vault on a card, where they can see its hidden values and the home's owners and admins can change it; or, with add, a card asking them to save a login or secret the vault doesn't have. You never see what's on it. Never ask for a password or secret in the chat.",
+        "Show the person one item of the home's vault on a card, when they ask to see it, where they can see its hidden values and the home's owners and admins can change it; or, with add, a card asking them to save a login or secret the vault doesn't have. You never see what's on it. Never ask for a password or secret in the chat.",
       inputSchema: VAULT_CARD_INPUT,
       execute: (input) => vaultCard(input)
     })

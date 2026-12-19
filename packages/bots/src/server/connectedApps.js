@@ -82,15 +82,27 @@ export const personWords = (error) => String(error?.person || error?.message || 
 
 /**
  * An app asked Mercbot to wait, or the account's Request pace has no turn for it soon (integrations' AppBusyError,
- * D-96): nothing was done, and its message says when to try again. A tool gives it to the bot as its answer.
+ * D-96, its `why` "busy" or "pace"): nothing was done, and its message says when to try again. A tool gives it to the
+ * bot as its answer.
  * @param {unknown} error
  */
 export const appBusy = (error) => /** @type {{ code?: string }} */ (error)?.code === "integrations_app_busy";
 
-/** What a tool tells the bot when its app is busy: the app's own words, and not to keep trying. */
-export const busyAnswer = (error) => ({
-  error: `${/** @type {Error} */ (error).message} Say so plainly; don't try again before then, and don't keep retrying.`
-});
+/**
+ * What a tool tells the bot when no request can go to its app now: when to try again, and not to keep trying. A wait for
+ * the account's own Request pace is Mercbot's, so the bot hears that the app refused nothing, and where the pace is chosen.
+ */
+export const busyAnswer = (error) => {
+  const { message, why, app } = /** @type {{ message: string, why?: string, app?: string }} */ (error);
+  const again = "try again before then, and don't keep retrying.";
+  if (why !== "pace") return { error: `${message} Say so plainly; don't ${again}` };
+  return {
+    error:
+      `${message} Mercbot itself spaces its requests to ${app} by the account's Request pace: ${app} didn't refuse ` +
+      "anything, so don't say it's busy. Say so plainly, and that the person who added the account, or an owner or admin " +
+      `of the home, can choose a faster Request pace for it in Connect apps. Don't ${again}`
+  };
+};
 
 /**
  * For a read whose failure leaves a part out (one calendar of several, a detail): `fallback` for any failure but a busy

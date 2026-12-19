@@ -419,40 +419,57 @@ async function sendRaw(client, settings, raw, { to, cc = [] }) {
 // ---- Reading ----
 
 /**
- * Gmail's search words, as the bots write them: newer_than:Nd, is:unread, from:, subject:, in:<folder> and words to
- * find in the message, in the inbox unless in: names a folder, newest 10. Gmail's own server takes them whole.
+ * The uids Gmail's search words match, oldest first, and the folder they're in, opened: newer_than:Nd, is:unread, from:,
+ * subject:, in:<folder> and words to find in the message, in the inbox unless in: names a folder. Gmail's own server
+ * takes them whole.
  */
+async function matching(client, settings, query) {
+  let words = String(query || "");
+  const take = (pattern) => {
+    const found = pattern.exec(words);
+    if (found) words = words.replace(found[0], " ");
+    return found;
+  };
+  const inFolder = take(/in:("[^"]+"|\S+)/iu)?.[1].replace(/"/gu, "");
+  const folder = inFolder && inFolder.toLowerCase() !== "inbox" ? await folderNamed(client, inFolder) : "INBOX";
+  await client.mailboxOpen(folder, { readOnly: true });
+  let criteria;
+  if (settings.imap.host === "imap.gmail.com") {
+    criteria = { gmraw: words.trim() || "in:inbox" };
+  } else {
+    const days = take(/newer_than:(\d+)d/iu);
+    const unread = take(/is:unread/iu);
+    const from = take(/from:("[^"]+"|\S+)/iu)?.[1].replace(/"/gu, "");
+    const subject = take(/subject:("[^"]+"|\S+)/iu)?.[1].replace(/"/gu, "");
+    const rest = words.replace(/\s+/gu, " ").trim();
+    criteria = {
+      ...(days ? { since: new Date(Date.now() - Number(days[1]) * 86400000) } : {}),
+      ...(unread ? { seen: false } : {}),
+      ...(from ? { from } : {}),
+      ...(subject ? { subject } : {}),
+      ...(rest ? { text: rest } : {})
+    };
+    if (!Object.keys(criteria).length) criteria = { all: true };
+  }
+  return { uids: (await client.search(criteria, { uid: true })) || [], folder };
+}
+
+/** Gmail's search words (`matching`), newest 10. */
 export async function searchEmail(key, query = "") {
   return withMailbox(key, async (client, settings) => {
-    let words = String(query || "");
-    const take = (pattern) => {
-      const found = pattern.exec(words);
-      if (found) words = words.replace(found[0], " ");
-      return found;
-    };
-    const inFolder = take(/in:("[^"]+"|\S+)/iu)?.[1].replace(/"/gu, "");
-    const folder = inFolder && inFolder.toLowerCase() !== "inbox" ? await folderNamed(client, inFolder) : "INBOX";
-    await client.mailboxOpen(folder, { readOnly: true });
-    let criteria;
-    if (settings.imap.host === "imap.gmail.com") {
-      criteria = { gmraw: words.trim() || "in:inbox" };
-    } else {
-      const days = take(/newer_than:(\d+)d/iu);
-      const unread = take(/is:unread/iu);
-      const from = take(/from:("[^"]+"|\S+)/iu)?.[1].replace(/"/gu, "");
-      const subject = take(/subject:("[^"]+"|\S+)/iu)?.[1].replace(/"/gu, "");
-      const rest = words.replace(/\s+/gu, " ").trim();
-      criteria = {
-        ...(days ? { since: new Date(Date.now() - Number(days[1]) * 86400000) } : {}),
-        ...(unread ? { seen: false } : {}),
-        ...(from ? { from } : {}),
-        ...(subject ? { subject } : {}),
-        ...(rest ? { text: rest } : {})
-      };
-      if (!Object.keys(criteria).length) criteria = { all: true };
-    }
-    const uids = (await client.search(criteria, { uid: true })) || [];
+    const { uids, folder } = await matching(client, settings, query);
     return fetched(client, uids.slice(-SHOWN), folder);
+  });
+}
+
+/**
+ * The ids of the newest `most` messages Gmail's search words match (`matching`), for sorting them all by the words
+ * (organise_email's query), and whether more match (`more`).
+ */
+export async function emailIds(key, query, most) {
+  return withMailbox(key, async (client, settings) => {
+    const { uids, folder } = await matching(client, settings, query);
+    return { ids: uids.slice(-most).reverse().map((uid) => idOf(uid, folder)), more: uids.length > most };
   });
 }
 

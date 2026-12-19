@@ -18,6 +18,12 @@ const ASK_WITH_OPTIONS_INPUT = z.object({
   multi: z.boolean().optional().describe("True if they may pick several")
 });
 
+// A question that calls itself a placeholder, or tells the person to ignore it ("Placeholder — ignore.", "Ignore this"):
+// no question at all, but a bot trying the tool out, whose card the person would still get.
+const PLACEHOLDER = /\b(?:placeholder|dummy|lorem ipsum)\b|^\W*ignore\b|\bignore(?: (?:this|it|me))?\W*$/iu;
+const NOT_A_QUESTION = "That isn't a real question: ask_with_options shows the person a card to answer, so never use it to try something out. " +
+  "Ask a real question with real answers, or none.";
+
 /**
  * A card to connect `plugin` (its catalogue entry) for `task`, the few words of what the bot does once it's connected:
  * the bot's suggest_connect card, and the welcome chat's Gmail card.
@@ -102,6 +108,7 @@ export function buildCardTools({ integrations, after, call }) {
    * the first conversation uses; their pick comes back as their reply.
    */
   async function askWithOptions({ question, options, multi }) {
+    if (PLACEHOLDER.test(question)) return { error: NOT_A_QUESTION };
     if (after.some((message) => message.kind === "choice")) return { status: "already asked" };
     after.push({
       kind: "choice",

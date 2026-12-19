@@ -24,8 +24,8 @@ test("the Builder's second turn offers its 112 tools with the schemas of its fir
   assert.deepEqual(madeAnew({ computer: null, seat: SEAT, leadsChat: false, isBuilder: true }), { tools: 112, anew: 0 });
 });
 
-test("a chat leader's second turn offers its 100 tools, its computer's and the command line's among them, with the schemas of its first: none made anew", () => {
-  assert.deepEqual(madeAnew({ seat: SEAT }), { tools: 100, anew: 0 });
+test("a chat leader's second turn offers its 101 tools, its computer's and the command line's among them, with the schemas of its first: none made anew", () => {
+  assert.deepEqual(madeAnew({ seat: SEAT }), { tools: 101, anew: 0 });
 });
 
 test("the agent converts a schema to the model's form once: the same form for the same schema, on every call", () => {

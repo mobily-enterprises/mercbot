@@ -23,7 +23,7 @@ const MINUTE_MS = 60000;
 const SLOWED_MS = 1000;
 
 /** What a step an app holds up says: the app asked to wait (`busy`), or the account's Request pace has its turn later. */
-const slowedWords = ({ app, why }) => (why === "busy" ? `${app} is slowing us down…` : `Keeping to the Request pace set for ${app}…`);
+const slowedWords = ({ app, why }) => (why === "busy" ? `${app} is slowing us down…` : `Keeping to your Request pace for ${app}…`);
 
 // Sorting emails, as organise_email's action and undo say: never its label, which the model wrote.
 const SORTING_WORDS = Object.freeze({

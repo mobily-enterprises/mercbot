@@ -604,8 +604,8 @@ notification): once the turn has sorted emails (an `organise_email` that went ah
 label) the line counts them, and once it has run a minute it says for how long, the turn's minutes then being its one
 time ("Archiving emails · 50 done · 6 min", "Still waiting for facebook.com to open · 2 min"), said again as each minute
 passes. A step a connected app holds up for a second or more names the app until it ends, as the account's paced fetch
-tells it (`@local/account/app-waits`, `appRequests.js`): "Gmail is slowing us down…" when the app asked to wait (a busy
-answer waited out), "Keeping to the Request pace set for Gmail…" when the account's Request pace has its turn later. Each change is said once, in order, a `working` event with `status`, `at` (when the line started
+tells it (`@local/account/app-waits`, `appRequests.js`): "Gmail is slowing us down…" when the app asked to wait (inside
+the hold-off of a busy answer, this request's or another's), "Keeping to your Request pace for Gmail…" when the account's Request pace has its turn later. Each change is said once, in order, a `working` event with `status`, `at` (when the line started
 saying it) and `forUserId` (the person the work is for, whose Stop ends it) to everyone in the chat (`chatSeats.js`
 `doing`), and kept on the seat's run while the turn holds it
 (`agent_runs.doing`, `doing_at`, through the reply's hold, so a run another server took over keeps nothing of this

@@ -5,7 +5,7 @@ import { ConnectionError } from "./oauth.js";
 // bots' tools for Google, Microsoft, GitHub and Sedna, the general connector's apps, and Sedna's checks in Connect apps.
 // Each request waits its turn in the account's Request pace, kept in PostgreSQL (plugin_account_turns) so that every
 // server shares it (D-15), and an app's busy answer holds every request of the account off, on every server, for as
-// long as the app asks.
+// long as the app asks (held_until, so a wait inside it is said as the app's, and any other as the account's pace).
 //
 // Each app's plugin.json declares its service's published limit, `limits: { requests, seconds }` (with `source` and
 // `says`, where the number comes from). The pace an owner or admin chooses in Connect apps uses a share of it: Gentle (the
@@ -19,7 +19,7 @@ export const PACES = Object.freeze({ gentle: 0.1, normal: 0.4, fast: 0.9 });
 export const DEFAULT_PACE = "gentle";
 // The share of a pace's allowance that may go at once, without waiting its turn: a search and the messages it found.
 const BURST_SHARE = 0.5;
-// A request waits its turn this long at most; beyond it, the app is busy for the caller now.
+// A request waits its turn this long at most; beyond it, the caller hears when the next request goes, and why.
 const WAIT_MAX_MS = 20000;
 // A busy answer asking for this long or less is waited out once, in turn; a longer one is reported at once.
 const WAIT_OUT_MAX_S = 10;
@@ -61,18 +61,25 @@ function waitWords(seconds) {
   return count(Math.ceil(seconds / 3600), "hour");
 }
 
-/** The app is busy for now: nothing was done, and the caller says when to try again. */
+/**
+ * No request can go to the app for now: nothing was done, and the caller says when to try again. `why` is whose wait it
+ * is: `busy`, the app itself asked to wait; `pace`, the account's own Request pace has no turn for it sooner, which is
+ * Mercbot's choice, never said as the app being busy.
+ */
 export class AppBusyError extends ConnectionError {
   /**
    * @param {string} app
    * @param {number} seconds
+   * @param {"busy" | "pace"} [why]
    */
-  constructor(app, seconds) {
-    super(503, `${app} is busy: try again in ${waitWords(seconds)}. Nothing was done.`, {
-      code: "integrations_app_busy",
-      params: { app, seconds }
-    });
+  constructor(app, seconds, why = "busy") {
+    const words = waitWords(seconds);
+    const message =
+      why === "pace" ? `Keeping to your Request pace for ${app}: next request in ${words}.` : `${app} is busy: try again in ${words}.`;
+    super(503, `${message} Nothing was done.`, { code: "integrations_app_busy", params: { app, seconds, why } });
+    this.app = app;
     this.seconds = seconds;
+    this.why = why;
   }
 }
 
@@ -132,27 +139,33 @@ export function createAppRequests({ turns, systemContext, now = Date.now }) {
   const withTurn = (accountId, work) => turns.lockOrCreate({ id: String(accountId), nextAt: new Date(now()).toISOString() }, scope(), work);
 
   /**
-   * Takes the account's next turn, by the pace's spacing: how long to wait for it, in ms. A turn further off than a
-   * caller waits is not taken: the app is busy for it, for that many seconds. A request carrying `weight` calls (an app's
-   * batch) takes that many turns: the next request is spaced after all of them.
+   * Takes the account's next turn, by the pace's spacing: how long to wait for it, in ms, and why: `busy` while the app's
+   * own hold-off is in force, else `pace`. A turn further off than a caller waits is not taken: `refused`, in seconds. A
+   * request carrying `weight` calls (an app's batch) takes that many turns: the next request is spaced after all of them.
    */
   function take(accountId, { burst, everyMs }, weight = 1) {
     return withTurn(accountId, async (row, txOptions) => {
       const at = now();
       const next = new Date(row.nextAt).getTime() || at;
       const sendAt = Math.max(at, next - (burst - 1) * everyMs);
-      if (sendAt - at > WAIT_MAX_MS) return { busy: Math.ceil((sendAt - at) / 1000) };
+      const why = (new Date(row.heldUntil || 0).getTime() || 0) > at ? "busy" : "pace";
+      if (sendAt - at > WAIT_MAX_MS) return { refused: Math.ceil((sendAt - at) / 1000), why };
       await turns.patch(String(accountId), { nextAt: new Date(Math.max(next, at) + everyMs * weight).toISOString() }, { ...txOptions, returning: "none" });
-      return { waitMs: sendAt - at };
+      return { waitMs: sendAt - at, why };
     });
   }
 
-  /** The app asked to wait `seconds`: no request of the account goes before then, on any server. */
+  /**
+   * The app asked to wait `seconds`: no request of the account goes before then, on any server, and a wait until then is
+   * the app's (`heldUntil`).
+   */
   function holdOff(accountId, { burst, everyMs }, seconds) {
     return withTurn(accountId, async (row, txOptions) => {
-      const until = now() + seconds * 1000 + (burst - 1) * everyMs;
-      if ((new Date(row.nextAt).getTime() || 0) >= until) return;
-      await turns.patch(String(accountId), { nextAt: new Date(until).toISOString() }, { ...txOptions, returning: "none" });
+      const held = now() + seconds * 1000;
+      const until = held + (burst - 1) * everyMs;
+      const heldUntil = new Date(Math.max(held, new Date(row.heldUntil || 0).getTime() || 0)).toISOString();
+      const nextAt = new Date(Math.max(until, new Date(row.nextAt).getTime() || 0)).toISOString();
+      await turns.patch(String(accountId), { nextAt, heldUntil }, { ...txOptions, returning: "none" });
     });
   }
 
@@ -171,13 +184,13 @@ export function createAppRequests({ turns, systemContext, now = Date.now }) {
   function fetchFor(account, plugin, via = (...args) => globalThis.fetch(...args)) {
     const app = plugin?.name || "The app";
     const spaced = spacing(plugin?.limits, paceOf(account));
-    // Each wait is told first (appWaiting), so a bot's status line can say the app is holding its step up: a retry's
-    // wait is the app's busy answer waited out, any other the account's pace.
-    const inTurn = async (weight, why) => {
+    // Each wait is told first (appWaiting), so a bot's status line can say the app is holding its step up: a wait
+    // inside the app's hold-off (a busy answer, this request's or another's) is the app's, any other the account's pace.
+    const inTurn = async (weight) => {
       const turn = await take(account.id, spaced, weight);
-      if (turn.busy) throw new AppBusyError(app, turn.busy);
+      if (turn.refused) throw new AppBusyError(app, turn.refused, turn.why);
       if (turn.waitMs > 0) {
-        appWaiting(app, why, turn.waitMs);
+        appWaiting(app, turn.why, turn.waitMs);
         await wait(turn.waitMs);
       }
     };
@@ -186,7 +199,7 @@ export function createAppRequests({ turns, systemContext, now = Date.now }) {
       const weight = Math.max(1, Math.floor(Number(calls) || 1));
       const change = !["GET", "HEAD"].includes(String(init.method || "GET").toUpperCase());
       for (let attempt = 0; ; attempt += 1) {
-        await inTurn(weight, attempt > 0 ? "busy" : "pace");
+        await inTurn(weight);
         const response = await via(url, given ? init : undefined);
         const seconds = await busyFor(response, now());
         if (seconds === null) return response;

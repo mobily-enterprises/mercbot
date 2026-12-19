@@ -269,6 +269,16 @@ export async function searchEmail(key, query) {
 }
 
 /**
+ * The ids of the newest `most` messages Gmail's search words match, for sorting them all by the words (organise_email's
+ * query): one list request, ids only (Gmail's list costs a quarter of one message's read), never a read of each, and
+ * whether more match (`more`). `most` is at most 500, Gmail's own page.
+ */
+export async function emailIds(key, query, most) {
+  const { messages = [], nextPageToken } = await call(key, `${GMAIL}/messages?${new URLSearchParams({ q: query, maxResults: String(most) })}`);
+  return { ids: messages.map(({ id }) => id), more: Boolean(nextPageToken) };
+}
+
+/**
  * The mail that arrived since `since` (a Date), newest first, up to 10: each one's id, sender,
  * subject and when it came. For a sign-in code the site has just sent.
  */

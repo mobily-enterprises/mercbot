@@ -52,6 +52,14 @@ test("organise_email refuses a label or a move without the label, before a card"
   assert.deepEqual([attempts, reached], [[], []]);
 });
 
+test("organise_email sorts by ids or by search words, refusing both or neither before the mailbox or a card", async (context) => {
+  const { tools, attempts, reached } = mailTools(context);
+  const said = { error: "Give either ids (from search_email) or query (search words matching every email to sort), not both." };
+  assert.deepEqual(await tools.organiseEmail.execute({ action: "archive" }), said);
+  assert.deepEqual(await tools.organiseEmail.execute({ action: "archive", ids: ["m1234"], query: "in:inbox" }), said);
+  assert.deepEqual([attempts, reached], [[], []]);
+});
+
 test("organise_email moves emails back to the inbox with undo, which needs no label", async (context) => {
   const { tools, attempts } = mailTools(context);
   assert.deepEqual(await tools.organiseEmail.execute({ action: "move", ids: ["m1234"], undo: true }), { status: "asked" });

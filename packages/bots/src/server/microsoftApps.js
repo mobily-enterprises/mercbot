@@ -354,12 +354,12 @@ const FOLDERS = {
 const SEARCH_PAGES = 4;
 
 /**
- * Outlook doesn't understand Gmail's search words, so the common ones are turned into filters:
- * newer_than:Nd, is:unread, from:, subject: and in: (a folder). Anything else is Outlook's own search. Answers the
- * newest 10 matches; a list it stopped reading before it had 10 or reached the matches' end says so (`more: true` on
- * the list), as a full 10 may have more behind it.
+ * The newest `most` messages Gmail's search words match in Outlook, each with the fields `select` names, and whether
+ * the read stopped before their end (`stopped`). Outlook doesn't understand Gmail's search words, so the common ones are
+ * turned into filters: newer_than:Nd, is:unread, from:, subject: and in: (a folder). Anything else is Outlook's own
+ * search.
  */
-export async function searchEmail(key, query = "") {
+async function matching(key, query, { most, select }) {
   let words = String(query);
   const take = (pattern) => {
     const found = pattern.exec(words);
@@ -377,41 +377,54 @@ export async function searchEmail(key, query = "") {
   // A search asks Outlook for the date too (its words' `received>=`), so its matches are all recent; the moment, finer
   // than a day, is kept below.
   const searched = [rest, since && `received>=${since.toISOString().slice(0, 10)}`].filter(Boolean).join(" ");
-  const select = "$select=id,from,subject,receivedDateTime,bodyPreview,isRead";
   const where = folder ? `/mailFolders/${encodeURIComponent(folder)}/messages` : "/messages";
   const filter = [since && `receivedDateTime ge ${since.toISOString()}`, unread && "isRead eq false"].filter(Boolean).join(" and ");
   const kept = (message) => (!since || new Date(message.receivedDateTime) >= since) && (!unread || !message.isRead);
-  let found = [];
-  let stopped = false;
-  if (rest) {
-    // Graph refuses $filter beside $search, so a search's matches are narrowed by the moment and unread here: its pages
-    // (25 each, newest first) are read on until 10 are kept or none are left, up to SEARCH_PAGES, past which it says it
-    // stopped (`more`), so a short list is never taken for all of them.
-    let next = `${where}?$search=${encodeURIComponent(`"${searched.replace(/"/gu, "")}"`)}&$top=25&${select}`;
-    for (let page = 0; next && found.length < 10 && page < SEARCH_PAGES; page += 1) {
-      const answer = await call(key, next);
-      found.push(...(answer.value || []).filter(kept));
-      next = answer["@odata.nextLink"] || "";
-    }
-    stopped = Boolean(next) && found.length < 10;
-  } else {
-    found = (await call(
+  if (!rest) {
+    const answer = await call(
       key,
-      `/mailFolders/${encodeURIComponent(folder || "inbox")}/messages?$top=10&$orderby=receivedDateTime desc&${select}` +
+      `/mailFolders/${encodeURIComponent(folder || "inbox")}/messages?$top=${most}&$orderby=receivedDateTime desc&$select=${select}` +
           (filter ? `&$filter=${encodeURIComponent(filter)}` : "")
-    )).value || [];
+    );
+    return { found: answer.value || [], stopped: Boolean(answer["@odata.nextLink"]) };
   }
-  const emails = found
-    .slice(0, 10)
-    .map((message) => ({
-      id: message.id,
-      from: sender(message),
-      subject: message.subject || "",
-      date: message.receivedDateTime,
-      snippet: message.bodyPreview || "",
-      unread: !message.isRead
-    }));
-  return stopped ? Object.assign(emails, { more: true }) : emails;
+  // Graph refuses $filter beside $search, so a search's matches are narrowed by the moment and unread here: its pages
+  // (25 each, newest first) are read on until `most` are kept or none are left, up to SEARCH_PAGES, past which it says it
+  // stopped, so a short list is never taken for all of them.
+  const found = [];
+  let next = `${where}?$search=${encodeURIComponent(`"${searched.replace(/"/gu, "")}"`)}&$top=25&$select=${select}`;
+  for (let page = 0; next && found.length < most && page < SEARCH_PAGES; page += 1) {
+    const answer = await call(key, next);
+    found.push(...(answer.value || []).filter(kept));
+    next = answer["@odata.nextLink"] || "";
+  }
+  return { found: found.slice(0, most), stopped: found.length > most || (Boolean(next) && found.length < most) };
+}
+
+/**
+ * Gmail's search words in Outlook (`matching`): the newest 10 matches. A list it stopped reading before it had 10 or
+ * reached the matches' end says so (`more: true` on the list), as a full 10 may have more behind it.
+ */
+export async function searchEmail(key, query = "") {
+  const { found, stopped } = await matching(key, query, { most: 10, select: "id,from,subject,receivedDateTime,bodyPreview,isRead" });
+  const emails = found.map((message) => ({
+    id: message.id,
+    from: sender(message),
+    subject: message.subject || "",
+    date: message.receivedDateTime,
+    snippet: message.bodyPreview || "",
+    unread: !message.isRead
+  }));
+  return stopped && found.length < 10 ? Object.assign(emails, { more: true }) : emails;
+}
+
+/**
+ * The ids of the newest `most` messages Gmail's search words match (`matching`), for sorting them all by the words
+ * (organise_email's query), and whether more may match (`more`).
+ */
+export async function emailIds(key, query, most) {
+  const { found, stopped } = await matching(key, query, { most, select: "id,receivedDateTime,isRead" });
+  return { ids: found.map((message) => message.id), more: stopped };
 }
 
 /**

@@ -120,6 +120,12 @@ test("a list of drafts asked for some takes the newest that many, newest first",
 });
 
 /** An account whose inbox holds One, Two and Three (1@INBOX to 3@INBOX). */
+test("sorting by search words lists the newest matches' ids, as many as asked, newest first, and says when more match", async () => {
+  const { key } = threeInTheInbox();
+  assert.deepEqual(await email.emailIds(key, "", 2), { ids: ["3@INBOX", "2@INBOX"], more: true });
+  assert.deepEqual(await email.emailIds(key, "", 100), { ids: ["3@INBOX", "2@INBOX", "1@INBOX"], more: false });
+});
+
 function threeInTheInbox() {
   const { key, mailbox } = account();
   for (const subject of ["One", "Two", "Three"]) mailbox.put("INBOX", { subject, messageId: `<${subject.toLowerCase()}@mail.example>` });

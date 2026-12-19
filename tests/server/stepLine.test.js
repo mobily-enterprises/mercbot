@@ -259,7 +259,7 @@ test("a step held up by a connected app says so, naming it: the app asking to wa
   await flush();
   assert.deepEqual(said, [
     "Archiving emails…", "Gmail is slowing us down…", LINE_WORDS.next,
-    "Working on the email…", "Keeping to the Request pace set for Gmail…", LINE_WORDS.next,
+    "Working on the email…", "Keeping to your Request pace for Gmail…", LINE_WORDS.next,
     "Searching the email…", LINE_WORDS.next
   ], "a wait under a second isn't worth a change of words");
   await line.stop();

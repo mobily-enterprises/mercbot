@@ -120,6 +120,21 @@ test("a Vault card a reply shows is the card below it", async () => {
   assert.equal(run.showsCard(), true);
 });
 
+// Showing an item is for the person who asks to see it (D-263): in work another bot asked for (viaBot, D-46) the person's
+// own words aren't in the turn, so vault_card shows nothing there; asking for an item the vault lacks still works. A bot
+// on a request once showed a login nobody asked for while trying its tools out.
+test("in work another bot asked for, vault_card shows no item, says why, and still asks for one the vault lacks", async () => {
+  const seat = { id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "15", chat: { id: "14", kind: "private" } };
+  const account = { openLogins: async () => [], vaultBlanker: vaultHolding([]), vaultItem: async (id) => ITEMS.find((item) => item.id === id) ?? null };
+  const run = buildTools(turnDoubles({ computer: null, account, seat, viaBot: true }));
+  assert.deepEqual(await run.tools.vaultCard.execute({ item: "3" }), {
+    error: "vault_card shows an item only in the person's own turn, when they ask to see it, and this is work another bot asked for. " +
+      "Don't show it: if they need it, say they can ask you for it or open it in Settings → Vault."
+  });
+  assert.equal(run.showsCard(), false);
+  assert.equal((await run.tools.vaultCard.execute({ add: { kind: "login", label: "Shop" } })).status, "card shown");
+});
+
 test("a Vault card reads to the bot that posted it as the item it shows, or whether the one it asked for was added", async () => {
   const card = (id, body) => ({ id, kind: "vault_item", role: "bot", authorBotId: "7", body });
   const read = toModelHistory([

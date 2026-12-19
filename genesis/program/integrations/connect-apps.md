@@ -395,16 +395,20 @@ the general connector's actions and listings, a credentials kind's reads and the
   turn on by that many, since the service counts each call (`fetchFor`).
 - An account's next turn is `plugin_account_turns.next_at`, one row per account, taken under the row's lock
   (`lockOrCreate`), so every server's requests share it (D-15); a request then waits its turn. One more than 20 s off is
-  refused with `AppBusyError` (503 `integrations_app_busy`, `{ app, seconds }`, "Sedna is busy: try again in 24
-  seconds. Nothing was done."; the wait is said in seconds below two minutes, whole minutes below two hours, then hours,
-  each rounded up).
+  refused with `AppBusyError` (503 `integrations_app_busy`, `{ app, seconds, why }`; the wait is said in seconds below
+  two minutes, whole minutes below two hours, then hours, each rounded up). Its `why` is whose wait it is: `busy` while
+  the app's own hold-off is in force (`held_until`, below), "Sedna is busy: try again in 24 seconds. Nothing was done.";
+  else `pace`, the account's own Request pace, never said as the app being busy: "Keeping to your Request pace for
+  Sedna: next request in 24 seconds. Nothing was done." A tool gives the bot that (`busyAnswer`), and for the pace that
+  the app refused nothing and that whoever may change the account can choose a faster pace in Connect apps.
 - A busy answer (429 or 529; 503 with Retry-After; 403 with Retry-After, or with no requests left until the window's
   reset; Google's 403 rate-limit reasons) moves the account's next turn past the wait it names (5 s when it names none,
-  an hour at most). A wait of 10 s or less is waited out once, in turn; a longer one, or a second busy answer, is
-  `AppBusyError`. A 503 to a change is answered to its caller and never sent again.
+  an hour at most), and `plugin_account_turns.held_until` to the end of that wait. A wait of 10 s or less is waited out
+  once, in turn; a longer one, or a second busy answer, is `AppBusyError`. A 503 to a change is answered to its caller
+  and never sent again.
 - Each wait is told before it to whoever the work in progress listens (`@local/account/app-waits`, `appWaiting(app,
-  why, ms)`: `busy` for a busy answer waited out, `pace` for a turn still to come), which a bot's step does, so its
-  status line names the app holding it up (turns.md).
+  why, ms)`: `busy` for a wait inside the app's hold-off, this request's busy answer or another's, `pace` for any other
+  turn still to come), which a bot's step does, so its status line names the app holding it up (turns.md).
 - `PUT …/plugin-accounts/:accountId/pace` (`integrations.choosePace`) changes it: the person who added the account and
   the home's owners and admins (403 for anyone else, 404 for an account of another home). The app's page shows **Request pace** with
   a choice per connected account (`MercbotRequestPace.vue`); the list's accounts carry `pace` (`gentle` when unset).

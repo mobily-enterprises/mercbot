@@ -3,7 +3,8 @@
 Every app Mercbot uses for people (Gmail, Google Calendar, Google Contacts, Google Drive, Outlook, OneDrive, GitHub,
 Notion, Todoist, Calendly and Sedna) limits how many requests it takes. Mercbot keeps each connected account's requests
 to a share of that limit, its **Request pace**, from every bot, routine and server together, and waits whenever the app
-asks it to. This guide covers choosing the pace, what each one means for each app, and what "busy" means.
+asks it to. This guide covers choosing the pace, what each one means for each app, and what a bot says when a request
+has to wait.
 
 ## Choose the pace
 
@@ -43,24 +44,30 @@ What each app publishes as its limit for one account, and what each pace sends a
 | Calendly | 50 a minute (free plan) | 5 a minute | 20 a minute | 45 a minute |
 
 A single bot action usually takes one to a few requests: reading a Sedna message takes three to six, listing recent
-Sedna mail up to fifteen or so, a Gmail search one plus one per message found. At Gentle, Calendly and Google Contacts
-allow only a couple of actions a minute; choose Normal for them if bots use them often.
+Sedna mail up to fifteen or so, a Gmail search one plus one per message found. Sorting emails takes one or two however
+many it sorts (up to 100 at a time), and a bot tidying a mailbox sorts by a search's words ("archive everything from the
+shop still in the inbox") rather than looking at each email first: at Gentle, a tidy of a few searches and a few
+hundred emails sorted takes a minute or two. At Gentle, Calendly and Google Contacts allow only a couple of actions a
+minute; choose Normal for them if bots use them often.
 
-## When an app is busy
+## When a request has to wait
 
-A bot, or a card, says **"*App* is busy: try again in *N* seconds. Nothing was done."** (in minutes from two minutes,
-in hours from two hours) when:
+A request that can go within 20 seconds waits its turn, and the bot's working line says why: "*App* is slowing us
+down…" or "Keeping to your Request pace for *App*…". A longer wait isn't waited: a bot, or a card, says which one it
+is (in seconds, in minutes from two minutes, in hours from two hours), and nothing was sent or changed:
 
-- the app asked Mercbot to wait (it answered "too many requests"), for longer than a few seconds: Mercbot sends that
-  account nothing more until the wait is over, from any bot or server; or
-- the account's pace has no turn free in the next 20 seconds, because its bots and routines already used it.
+- **"Keeping to your Request pace for *App*: next request in *N* seconds. Nothing was done."** The account's own pace
+  has no turn free sooner, because its bots and routines already used it. The app refused nothing: this is Mercbot
+  keeping to the pace chosen above. Wait the time it names, or, if it happens often, choose a faster pace.
+- **"*App* is busy: try again in *N* seconds. Nothing was done."** The app itself asked Mercbot to wait (it answered
+  "too many requests"), for longer than a few seconds: Mercbot sends that account nothing more until the wait is over,
+  from any bot or server. The app's own limit is reached, often by other programs using the same account: a faster pace
+  doesn't help; choose a slower one if it happens often.
 
-Nothing was sent or changed. Wait the time it names, then ask again. A wait of a few seconds is waited out once,
-without saying anything. If it happens often, a faster pace helps unless the app itself is asking to wait (then the
-app's own limit is reached, often by other programs using the same account: choose a slower pace instead). A routine
-that meets a busy app reads the same new mail again on its next run, so nothing is skipped.
+A wait of a few seconds that the app asks for is waited out once, without saying anything. A routine that meets either
+reads the same new mail again on its next run, so nothing is skipped.
 
 ## What Colleague can do
 
-Colleague can explain the paces and the busy message and open Connect apps on the app. The person selects the pace
+Colleague can explain the paces and both messages and open Connect apps on the app. The person selects the pace
 themselves.

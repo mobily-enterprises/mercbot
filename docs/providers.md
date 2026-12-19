@@ -179,6 +179,9 @@ message:
   search, recent mail, the drafts list) are read in one request to Gmail's batch endpoint for every 50, each part
   answered as its own; the bin and its undo (`trash`, `untrash`) go the same way. Other sorting changes the labels of up
   to 1,000 messages in one `batchModify` (`googleApps.js` `organiseEmails`).
+- **Sorting by search words** (`organise_email`'s `query`): each provider's `emailIds` lists the matches' ids alone in
+  one request (Gmail's `messages.list`, Graph's search or folder list, IMAP's SEARCH), up to 100, and they're sorted as
+  ids are: never a read of each message, so a tidy's sorting costs the same for 40 emails as for 400.
 - **Outlook** (`graphApi.js` `graphBatch`, `microsoftApps.js` `organiseEmails`): moving, flags and read marks go through
   Graph's `$batch`, 20 calls a request; a label reads the messages' categories in one batch and writes them in another.
   Graph's own call, refusal and address check (`call`, `graphUrl`) live in `graphApi.js` too.

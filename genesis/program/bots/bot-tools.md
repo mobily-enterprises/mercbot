@@ -198,12 +198,20 @@ sign-in page first), `ask_for_login` (a
 `signInLine`): "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it.", and the
 computer notes it in its sign-ins list.
 
+**Question cards** (`cardTools.js`): `ask_with_options {question, options, multi?}` posts one `choice` card a reply
+(a second ask answers "already asked"). A question that calls itself a placeholder, dummy or lorem ipsum, or tells
+the person to ignore it ("Placeholder — ignore."), is no question but a bot trying the tool out: it's refused in
+words and no card is posted. The standing rules say every tool call does its job for real, so none is called to try
+it out or to look for a tool the bot hasn't got.
+
 **The home's Vault** (D8, D-263, `vaultTools.js`), for every bot of the home in any chat: `vault_list {kind?, q?,
 after?}` reads a page of the Vault through `account.vault` (searched and paged by the server) and answers each item by
 what identifies it (a login's website and username, a card's brand, last four digits and expiry, a secret's name, a
 contact's label), with `next` and the first page's counts, never a sealed value. `vault_card {item}` posts one
-`vault_item` card for an item of the home (`account.vaultItem`; "not found" otherwise), and `vault_card {add: {kind:
-login | secret, label, site?}}` one asking the person to save it; a later card for the same item in a reply takes the
+`vault_item` card for an item of the home (`account.vaultItem`; "not found" otherwise), only in the person's own turn:
+in work another bot asked for (D-46, `viaBot`), where nobody asked to see it, it posts nothing and tells the bot to say
+they can ask for it or open it in Settings → Vault. `vault_card {add: {kind: login | secret, label, site?}}` posts one
+asking the person to save it, in any turn; a later card for the same item in a reply takes the
 earlier one's place. The model reads a card as "(Vault card shown for …)", or an asking card as added or not added
 yet, never a value. An asking card's name and site, which everyone in the chat sees, are blanked of the Vault's values
 (one line each, one Vault read for both; the turn's `withoutSecrets`), and a card whose Vault can't be read isn't posted:
@@ -328,7 +336,14 @@ through Graph's `$batch`, 20 calls a request (`graphApi.js` `graphBatch`, `micro
 reads every message's categories in one batch and changes them in another), and `organise_email` always sorts its
 emails together (`mailTools.js`, every mail provider's `organiseEmails`). A batch takes one turn of the account's
 Request pace for each call it carries (integrations' `appRequests.js`, `init.turns`, D-96), since the service counts
-each. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s changes) is read only when
+each. `organise_email` sorts either the ids a search gave (25 at most) or every email its `query` matches (search
+words, the newest 100 at a time, `SORT_MOST`): the matches' ids are listed in one request (each provider's `emailIds`:
+Gmail's list, Graph's search or folder list, IMAP's SEARCH), never each one read, then sorted as ids are, so tidying
+a mailbox costs a search or two to look and a request or two a sort, however many emails it sorts (2026-12-19:
+archiving 46 matches is 2 turns of the pace, where looking at them 10 a search took 55). Archiving or moving by words
+takes only what's still in the inbox (`in:inbox` added unless the words name a folder), so its undo never brings
+archived mail in; its card and event line say the words ("Shall I archive 46 emails (those matching …)?"), and more
+matches than 100 are said (`more`). Both ids and a query, or neither, are refused before the mailbox is asked. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s changes) is read only when
 it is that calendar's or book's own Graph delta address, else `expired` with nothing sent (`microsoftApps.js`
 `isDeltaOf`), and a watched calendar's id that could leave its calendar in the subscription's path is refused; ids a
 provider answered go into its addresses encoded, a Google contact's only as `people/<id>` (`googleApps.js`

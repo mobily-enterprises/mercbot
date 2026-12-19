@@ -101,7 +101,12 @@ const ASKED = {
   label: [(n, label) => `label ${n} ${label}`, (n, label) => `take the label ${label} off ${n}`],
   move: [(n, label) => `move ${n} to ${label}`, (n) => `move ${n} back to the inbox`]
 };
-const sortQuestion = ({ action, undo, label, ids }) => `Shall I ${ASKED[action][undo ? 1 : 0](emails(ids.length), label)}?`;
+/** The search words a sort by them matched its emails with, as a card and an event line say them. */
+const matchingWords = ({ matching }) => (matching ? ` (those matching "${matching}")` : "");
+const sortQuestion = (args) => `Shall I ${ASKED[args.action][args.undo ? 1 : 0](emails(args.ids.length), args.label)}${matchingWords(args)}?`;
+// The most emails one sort by search words takes: the newest that many matches (organise_email's query).
+const SORT_MOST = 100;
+const SORTED_NEWEST = `More emails match than the newest ${SORT_MOST} sorted now: sort again to reach the rest (an archive's or a move's words find only what's still in the inbox; for others narrow the words with before: or older_than:).`;
 const sorted = ({ action, undo, label }) => {
   const [done, undone] = SORTING[action];
   if (undo) return action === "label" ? `${undone} ${label}` : undone;
@@ -165,7 +170,7 @@ export const MAIL_ACTIONS = {
       `organise_email.${name}`,
       {
         reversible: () => true,
-        describe: (args) => `${sorted(args).toLowerCase()}: ${emails(args.ids.length)} in the person's mailbox`,
+        describe: (args) => `${sorted(args).toLowerCase()}: ${emails(args.ids.length)} in the person's mailbox${matchingWords(args)}`,
         question: sortQuestion,
         async run(context, args) {
           const entry = await mailbox(context, args.account);
@@ -383,17 +388,31 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
 
   const sortActions = on("organise_email", Object.keys(SORTING));
   if (sortActions.length) {
-    async function organiseEmail({ action, acknowledgement, ids, undo, label, account: wanted }) {
+    async function organiseEmail({ action, acknowledgement, ids, query, undo, label, account: wanted }) {
       try {
         if ((action === "label" || action === "move") && !label && !(action === "move" && undo)) {
           return { error: "Say which label or folder in label." };
         }
+        if (Boolean(ids?.length) === Boolean(query)) {
+          return { error: "Give either ids (from search_email) or query (search words matching every email to sort), not both." };
+        }
         const entry = await connectedKey(appFor(`organise_email.${action}`), Object.keys(MAIL), "email", wanted);
-        return await attempt(
+        if (!query) {
+          return await attempt(`organise_email.${action}`, { action, ids, undo: Boolean(undo), label, account: entry.account }, acknowledgement);
+        }
+        // Sorting by search words: the matches' ids listed in one request (ids only, never each one read), then sorted
+        // together as ids are, so a tidy costs a request or two of the account's Request pace (D-96) however many emails
+        // it sorts. Archiving or moving takes only what's still in the inbox, so its undo never brings in archived mail.
+        const leavesInbox = (action === "archive" || action === "move") && !undo && !/(^|\s)in:/iu.test(query);
+        const matching = leavesInbox ? `${query} in:inbox` : query;
+        const found = await MAIL[entry.pluginId].emailIds(entry.key, matching, SORT_MOST);
+        if (!found.ids.length) return { sorted: 0, note: `No email in ${entry.account} matches ${matching}: nothing was sorted.` };
+        const answer = await attempt(
           `organise_email.${action}`,
-          { action, ids, undo: Boolean(undo), label, account: entry.account },
+          { action, ids: found.ids, matching, undo: Boolean(undo), label, account: entry.account },
           acknowledgement
         );
+        return found.more ? { ...answer, more: SORTED_NEWEST } : answer;
       } catch (error) {
         return failed(error);
       }
@@ -402,11 +421,12 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
       Object.freeze({
         id: "organise_email",
         description:
-          "Sort one or more emails in a connected mailbox, by the ids search_email gave: archive (only what's still in the inbox: find it with in:inbox), bin (to the bin), spam, mark_read, star (Outlook: flag), label (Gmail label; Outlook category), move (to a label or folder by name). With undo, the reverse: back to the inbox, out of the bin, not spam, unread, unstarred, label off. All of these can be undone.",
+          "Sort emails in a connected mailbox, by the ids search_email gave, or every email matching query (search_email's words, the newest 100 at a time: to tidy many, look with search_email, then sort by the words rather than id by id): archive (only what's still in the inbox: find it with in:inbox), bin (to the bin), spam, mark_read, star (Outlook: flag), label (Gmail label; Outlook category), move (to a label or folder by name). With undo, the reverse: back to the inbox, out of the bin, not spam, unread, unstarred, label off. All of these can be undone.",
         inputSchema: inputOnce(`organise_email:${sortActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(sortActions),
           acknowledgement: statusLine,
-          ids: z.array(z.string().min(5).max(500)).min(1).max(25),
+          ids: z.array(z.string().min(5).max(500)).min(1).max(25).optional(),
+          query: z.string().min(1).max(500).optional().describe("Instead of ids: search_email's words; every email they match is sorted"),
           undo: z.boolean().optional(),
           label: z.string().max(200).optional().describe("For label and move: the label's or folder's name"),
           account: account("The mailbox the emails are in, by address or label; needed when several are connected")

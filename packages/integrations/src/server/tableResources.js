@@ -78,6 +78,8 @@ export const pluginAccountTurnResource = defineTableResource({
   idProperty: "account_id",
   schema: {
     id: { type: "id", primary: true, required: true, storage: { column: "account_id" } },
+    // Until when the app itself asked the account's requests to wait: a turn later than now inside it is the app's.
+    heldUntil: { type: "dateTime", nullable: true },
     nextAt: { type: "dateTime", required: true }
   }
 });

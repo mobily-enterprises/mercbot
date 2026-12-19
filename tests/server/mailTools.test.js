@@ -262,7 +262,8 @@ test("a card asking to sort mail says what it would do to which emails, in the l
     ask("star", { ids: ["m1"] }),
     ask("label", { ids: ["m1", "m2"], label: "Receipts" }),
     ask("label", { ids: ["m1", "m2"], label: "Receipts", undo: true }),
-    ask("move", { ids: ["m1", "m2", "m3"], label: "Receipts" })
+    ask("move", { ids: ["m1", "m2", "m3"], label: "Receipts" }),
+    ask("label", { ids: ["m1", "m2"], label: "School", matching: "from:school.example" })
   ], [
     "Shall I archive 3 emails?",
     "Shall I move an email back to the inbox?",
@@ -273,7 +274,8 @@ test("a card asking to sort mail says what it would do to which emails, in the l
     "Shall I star an email?",
     "Shall I label 2 emails Receipts?",
     "Shall I take the label Receipts off 2 emails?",
-    "Shall I move 3 emails to Receipts?"
+    "Shall I move 3 emails to Receipts?",
+    'Shall I label 2 emails School (those matching "from:school.example")?'
   ]);
 });
 
@@ -371,6 +373,12 @@ test("search_email in Outlook stops after its last page of matches and calls a s
   assert.deepEqual(stopped.mailboxes[0].emails, []);
   assert.equal(stopped.mailboxes[0].more, "Mercbot read this mailbox's newest 100 matches for the words and stopped there, so there may be more: narrow the search (newer_than:, before:, from:) to reach older ones.");
   assert.deepEqual(endless, [0, 1, 2, 3]);
+});
+
+test("Outlook: sorting by search words lists the newest matches' ids, as many as asked, and says when more match", async (context) => {
+  const asked = graphSearch(context, { pages: 1000, unread: () => true });
+  assert.deepEqual(await microsoft.emailIds(KEY, "invoice", 30), { ids: Array.from({ length: 30 }, (_, index) => `m${index}`), more: true });
+  assert.deepEqual(asked, [0, 1]);
 });
 
 /** Gmail's and Outlook's drafts as stand-ins: each mailbox holds `count` drafts, newest first, listed as each pages them. */

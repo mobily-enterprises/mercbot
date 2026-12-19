@@ -158,7 +158,7 @@ test("each pace keeps every app under its share of the service's own limit, in a
       const { fetch, sent, clock } = onClock(held, ok, { pace, limits: plugin.limits });
       const windowMs = plugin.limits.seconds * 1000;
       while (clock.now < 3 * windowMs) {
-        // A turn further off than a caller waits is the app busy: the caller tries again a second later.
+        // A turn further off than a caller waits is refused, with when the next goes: the caller tries again a second later.
         await fetch("https://app.example/").catch((error) => {
           assert.ok(error instanceof AppBusyError, error.message);
           clock.now += 1000;
@@ -220,8 +220,13 @@ test("a short busy answer is waited out once, in turn; a second one, or a long o
   await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 120 });
   assert.equal(long.sent.length, 1, "a long wait is reported at once");
   long.clock.now += 1000;
-  await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 119 });
-  assert.equal(long.sent.length, 1, "while the app asked to wait, nothing is sent to it");
+  await assert.rejects(long.fetch("https://app.example/"), {
+    code: "integrations_app_busy",
+    why: "busy",
+    seconds: 119,
+    message: "Acme is busy: try again in 119 seconds. Nothing was done."
+  });
+  assert.equal(long.sent.length, 1, "while the app asked to wait, nothing is sent to it, and the app is still the reason");
   long.clock.now += 120000;
   await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy" });
   assert.equal(long.sent.length, 2, "once it's over, the next request goes");
@@ -237,6 +242,14 @@ test("a busy app's wait is said in seconds below two minutes, in whole minutes u
   assert.equal(said(7200), "Acme is busy: try again in 2 hours. Nothing was done.");
   assert.equal(said(7201), "Acme is busy: try again in 3 hours. Nothing was done.");
   assert.equal(new AppBusyError("Acme", 3600).seconds, 3600, "the seconds stay as asked for whoever counts them");
+});
+
+// Waiting on the account's own Request pace is Mercbot's choice, never the app's: its words name the pace, not a busy app.
+test("a wait for the account's Request pace is said as the pace, in the same units, never as the app being busy", () => {
+  const said = (seconds) => new AppBusyError("Gmail", seconds, "pace");
+  assert.equal(said(20).message, "Keeping to your Request pace for Gmail: next request in 20 seconds. Nothing was done.");
+  assert.equal(said(120).message, "Keeping to your Request pace for Gmail: next request in 2 minutes. Nothing was done.");
+  assert.deepEqual([said(20).code, said(20).why, new AppBusyError("Gmail", 20).why], ["integrations_app_busy", "pace", "busy"]);
 });
 
 test("a 503 to a change is never sent again: the app may have made it", async (context) => {
@@ -264,13 +277,18 @@ test("an account's turns are one line for every server: two servers' requests to
   assert.deepEqual(sent.slice(5).map((at, index) => at - (index + 1) * 200), Array(15).fill(0));
 });
 
-test("a turn further off than a caller waits isn't taken: the app is busy for it, and nothing is sent", async (context) => {
+test("a turn further off than a caller waits isn't taken: the account's pace says when the next request goes, and nothing is sent", async (context) => {
   const held = testClock(context);
   const { fetch, sent, clock } = onClock(held, ok, { limits: { requests: 50, seconds: 60 } });
   // Gentle on 50 a minute: 2 at once, then a turn every 24 s, longer than a caller waits (20 s).
   await fetch("https://app.example/");
   await fetch("https://app.example/");
-  await assert.rejects(fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 24, message: "Acme is busy: try again in 24 seconds. Nothing was done." });
+  await assert.rejects(fetch("https://app.example/"), {
+    code: "integrations_app_busy",
+    why: "pace",
+    seconds: 24,
+    message: "Keeping to your Request pace for Acme: next request in 24 seconds. Nothing was done."
+  });
   assert.deepEqual([sent.length, clock.now], [2, 0]);
 });
 
@@ -279,7 +297,7 @@ test("a turn further off than a caller waits isn't taken: the app is busy for it
 // and the app never sees `turns`.
 test("a batch of 40 calls takes 40 turns of the account's pace, and the next request waits for them", async (context) => {
   const held = testClock(context);
-  // Gmail at Gentle: 15 at once, then one every 4 s; a turn more than 20 s off is the app busy for the caller.
+  // Gmail at Gentle: 15 at once, then one every 4 s; a turn more than 20 s off is the pace's, said to the caller.
   const limits = { requests: 300, seconds: 60 };
   assert.deepEqual(spacing(limits, "gentle"), { burst: 15, everyMs: 4000 });
   const asked = [];
@@ -290,7 +308,7 @@ test("a batch of 40 calls takes 40 turns of the account's pace, and the next req
   await fetch("https://app.example/batch", { method: "POST", body: "40 calls", turns: 40 });
   assert.deepEqual(asked, [{ method: "POST", body: "40 calls" }], "the app gets the request without `turns`");
   // The next turn is 40 steps on, 26 past the burst: 104 s away.
-  await assert.rejects(fetch("https://app.example/next"), { message: "Acme is busy: try again in 104 seconds. Nothing was done." });
+  await assert.rejects(fetch("https://app.example/next"), { why: "pace", message: "Keeping to your Request pace for Acme: next request in 104 seconds. Nothing was done." });
   assert.deepEqual(sent, [0]);
   const one = onClock(held, ok, { limits });
   await one.fetch("https://app.example/batch", { method: "POST" });
@@ -333,4 +351,14 @@ test("each wait is told to the work's listener: the app's name, why, and how lon
   assert.deepEqual(heard, [["Acme", "pace", 20000]], "a request sent at once has no wait to tell");
   await paced.fetch("https://app.example/").catch(() => {});
   assert.equal(heard.length, 1, "work nobody listens to tells nobody");
+
+  heard.length = 0;
+  // The app asked another request to wait 15 s, longer than one is waited out: this one waits the app's hold-off, so
+  // the app is why, though it never answered this request busy.
+  const turns = memoryTurns();
+  const held15 = onClock(held, busy(429, { "retry-after": "15" }), { turns });
+  await assert.rejects(held15.fetch("https://app.example/"), { why: "busy", seconds: 15 });
+  const after = onClock(held, ok, { turns });
+  await listen(() => after.fetch("https://app.example/"));
+  assert.deepEqual(heard, [["Acme", "busy", 15000]]);
 });
