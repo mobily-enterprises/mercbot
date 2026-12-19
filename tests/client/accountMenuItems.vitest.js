@@ -203,3 +203,16 @@ describe("the person's picture on the account button", () => {
     expect(/<img v-if="showsPicture" class="mb-account__picture"[^>]*@error="pictureFailed">/u.test(template)).toBe(true);
   });
 });
+
+/** The account button's own tag: its classes and the name it shows, if any. */
+const accountButton = (html) => {
+  const [, classes = "", inside = ""] = /<button[^>]*class="(mb-account[^"]*)"[^>]*>([\s\S]*?)<\/button>/u.exec(html) ?? [];
+  return { classes, name: /<span class="mb-account__name">([^<]*)<\/span>/u.exec(inside)?.[1] ?? null };
+};
+
+describe("the account button in the sidebar's footer", () => {
+  it("stays its initials alone while the menu is open, so Skills and Connect apps keep their places", async () => {
+    const { html } = await opened({ collapsed: true });
+    expect(accountButton(html)).toEqual({ classes: "mb-account", name: null });
+  });
+});

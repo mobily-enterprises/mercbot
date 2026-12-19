@@ -27,8 +27,7 @@ const props = defineProps({
   // The person's own picture, shown in place of their initials when they have one.
   picture: { type: String, default: "" },
   expandable: { type: Boolean, default: true },
-  // In the sidebar footer the name gives way to the Connect apps pill while the footer is hovered,
-  // unless the menu is open.
+  // In the sidebar footer the button is the initials alone, open or closed, so Skills and Connect apps keep their places.
   collapsed: { type: Boolean, default: false },
   rail: { type: Boolean, default: false }
 });
@@ -55,7 +54,7 @@ const menuOpen = ref(false);
 const usage = ref(null);
 // The month's spending couldn't be read: the row says so, and opening the menu again asks again.
 const usageFailed = ref(false);
-const named = computed(() => props.expandable && (menuOpen.value || !props.collapsed));
+const named = computed(() => props.expandable && !props.collapsed);
 // A picture that doesn't load (its storage is unavailable, say) gives way to the initials until the picture changes.
 const brokenPicture = ref("");
 const showsPicture = computed(() => Boolean(props.picture) && brokenPicture.value !== props.picture);
