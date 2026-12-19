@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { publicFetch } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { managesHome } from "@local/account/manages-home";
 import { atAddress, createConnector } from "./connector.js";
 import { createConnectorAccounts } from "./connectorAccounts.js";
@@ -16,6 +16,7 @@ import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fres
 import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
 import { createMcpKeyCredentials, keyKindIn } from "./mcpKeyCredentials.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
+import { AT_ONCE, createRevocations } from "./revocations.js";
 
 // A sign-in to an app that hosts its own connection point (D-34), in oauth_states.provider.
 const CONNECTOR = "connector";
@@ -167,6 +168,58 @@ async function connectingApp({ accounts, pluginOf }, row, options) {
 }
 
 /**
+ * How an account's sign-in is withdrawn as it goes (D-315), for every way it goes: its home forgets what its calendars
+ * and address books kept through it, while it can still stop their notices; its key is withdrawn at the app (a key the
+ * provider refused or didn't answer kept to retry, revocations.js), and at the hub when it borrowed the hub's; and it
+ * goes here whatever they answer. Accounts going together (a removal, Remove from this home, a departure, a deleted
+ * account, a disconnect) are withdrawn AT_ONCE at a time, and a provider's grant shared by an address is withdrawn there
+ * once, and not while an account that stays is signed in as it (revocations.grantsKept). `account`: a read's record
+ * with its tokens; `signedInAs`, the address a sign-in the hub lent is for, which has no label.
+ * @param {object} parts connections' own
+ */
+function createWithdrawals({ forgetSynced, connectorAccounts, revocations, pluginOf, hubLink }) {
+  /**
+   * @param {{ id: string, pluginId: string, label?: string | null, signedInAs?: string | null, tokens?: object | null,
+   *   bridgeRef?: string | null, workspaceId?: string }} account
+   * @param {object} options
+   * @param {boolean} revoke false when its grant stays another account's
+   */
+  async function withdrawOne(account, options, revoke) {
+    const homeId = account.workspaceId ?? resolveWorkspaceScopeValue(options?.context);
+    if (account.label && homeId) await forgetSynced({ pluginId: account.pluginId, label: account.label }, String(homeId));
+    await connectorAccounts.withdraw(account, options);
+    // Signed in with this copy's own app: its long-lived permission withdrawn where the provider offers that (Google).
+    if (revoke && !account.bridgeRef && account.tokens) {
+      const address = account.signedInAs ?? account.label ?? "";
+      await revocations.revokeSealed(pluginOf(account.pluginId)?.oauth?.provider, account.tokens, address);
+    }
+    if (account.bridgeRef) {
+      await (await hubLink.linkedHub(options))
+        ?.disconnect(account.bridgeRef)
+        .catch((error) => console.warn("Telling the hub about a removed account failed; the account is removed here anyway.", error));
+    }
+  }
+
+  /** @param {object[]} going @param {object} options */
+  async function withdrawAll(going, options) {
+    const grantKept = await revocations.grantsKept(going, passedOn(options));
+    for (let start = 0; start < going.length; start += AT_ONCE) {
+      await Promise.all(going.slice(start, start + AT_ONCE).map((account) => withdrawOne(account, options, !grantKept.has(account.id))));
+    }
+  }
+
+  /** One account's sign-in withdrawn: withdrawAll of one. */
+  function withdraw(account, options) {
+    return withdrawAll([account], options);
+  }
+
+  return Object.freeze({
+    withdrawAll,
+    withdraw
+  });
+}
+
+/**
  * Connected accounts (D-31): signing people in to the apps they add, the keys bot tools call apps with, and this copy's
  * side of the bridge between copies of Mercbot.
  *
@@ -209,6 +262,9 @@ async function connectingApp({ accounts, pluginOf }, row, options) {
  * @param {(email: string, options: object) => Promise<string | null>} dependencies.memberWithEmail the id of the call's
  *   home's person who signs in with an address, or null
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope, for each account's turns (D-96)
+ * @param {(account: { pluginId: string, label: string }, homeId: string) => Promise<unknown>} dependencies.forgetSynced
+ *   what the home's calendars and address books linked through an account kept of it, forgotten as the account goes
+ *   (D-315, mercbot.apps' layers.forgetAccount)
  */
 export function createConnections({
   resources,
@@ -229,7 +285,8 @@ export function createConnections({
   emailOf,
   memberWithEmail,
   systemContext,
-  githubApp = createGithubApp({ env })
+  githubApp = createGithubApp({ env }),
+  forgetSynced
 }) {
   const { oauthStates, bridgeLink } = resources;
   const key = () => vaultKey(env) || keyless();
@@ -251,6 +308,10 @@ export function createConnections({
   const byPace = (account, plugin) => requests.fetchFor(account, plugin, fetchImpl);
   const connectorAccounts = createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, sealed, opened, emailOf, paced: byPace });
   const { renewedTokens, mintedTokens, refusedCredentials } = createTokenRenewal({ accounts, oauthClient, sealed, opened });
+  // A key a provider refused or didn't answer withdrawing is kept to be tried again, never only logged (D-315).
+  const revocations = createRevocations({
+    kept: resources.pluginRevocations, providers, oauthClient, sealed, opened, systemContext, catalogue, signedInAs: accounts.signedInAs
+  });
 
   /**
    * A connected account signed in before its app asked for more, as when Google Drive moved to full
@@ -491,31 +552,8 @@ export function createConnections({
     memberWithEmail
   });
 
-  /**
-   * Withdraws an account's sign-in where it was given, before the account is removed (integrationsService.removeAccount):
-   * at the app, where it offers that, and at the hub when it borrowed the hub's. Each is a courtesy that may fail, so the
-   * account is removed here anyway. `account` is a scoped read's record with its tokens.
-   * @param {{ id: string, pluginId: string, tokens?: object | null, bridgeRef?: string | null }} account
-   * @param {object} options
-   */
-  async function withdraw(account, options) {
-    await connectorAccounts.withdraw(account, options);
-    // Signed in with this copy's own app: its long-lived permission withdrawn where the provider offers that (Google).
-    const provider = providers[pluginOf(account.pluginId)?.oauth?.provider];
-    if (!account.bridgeRef && account.tokens && provider?.server.revocation_endpoint) {
-      try {
-        const tokens = opened(account.tokens);
-        await oauthClient.revoke(provider, tokens.refresh || tokens.access);
-      } catch (error) {
-        console.warn(`Withdrawing the ${provider.name} sign-in failed; the account is removed here anyway.`, error?.message || error);
-      }
-    }
-    if (account.bridgeRef) {
-      await (await hubLink.linkedHub(options))
-        ?.disconnect(account.bridgeRef)
-        .catch((error) => console.warn("Telling the hub about a removed account failed; the account is removed here anyway.", error));
-    }
-  }
+  // Every way an account goes withdraws its sign-in first (D-315): withdrawAll for accounts going together, withdraw one.
+  const { withdrawAll, withdraw } = createWithdrawals({ forgetSynced, connectorAccounts, revocations, pluginOf, hubLink });
 
   /**
    * Disconnects any account by its id, in any home, for whoever runs the copy: its sign-in withdrawn as a removal's
@@ -794,6 +832,9 @@ export function createConnections({
     accessToken,
     credentialsRefused,
     withdraw,
+    withdrawAll,
+    // The hourly round of kept withdrawals (D-315).
+    retryRevocations: revocations.retryDue,
     disconnectAnywhere,
     syncPending,
     whenConnected: accounts.whenConnected,

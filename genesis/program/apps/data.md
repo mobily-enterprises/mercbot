@@ -9,6 +9,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `migrations/20270205120000_audit_events_actor_id.cjs`
 - `migrations/20270206120500_unique_field_keys.cjs`
 - `migrations/20270207120000_links_in_indexed_slots.cjs`
+- `migrations/20270213120000_apps_gone_homes_records.cjs`
 - `packages/apps/src/server/changeRecords.js`
 - `packages/apps/src/shared/fieldTypes.js`
 - `packages/apps/src/server/manyRecords.js`
@@ -16,6 +17,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/registry.js`
 - `packages/apps/src/server/tables.js`
 - `packages/apps/src/server/anyapi.js`
+- `packages/apps/src/server/homePurge.js`
 - `packages/apps/src/server/everyRead.js`
 - `packages/apps/src/shared/rhythm.js`
 - `packages/apps/src/server/validate.js`
@@ -125,6 +127,13 @@ home, with every change audited and nothing ever deleted (D-35).
   them (`(not … or slot is null)`, `emptyKept`). An empty value the formula
   reads (a signed-out visitor's email, a missing `params.id`, `me.id` for a bot) is compared as it is,
   so `owner == visitor.email` never reaches every record nobody owns.
+- **A home that goes takes its records** (D-314). AnyAPI's tables key a home only by its tenant, with no foreign key to
+  `workspaces`, so `homePurge.js` deletes them. A home goes only with its owner's account: on JSKIT's `account.deleting`,
+  every tenant of the homes the person owns (`ws:<id>` and its practice copies', `anyapi.js` `tenantsOf`, which reads
+  those homes' slots alone) loses its records and links 1000 rows a statement (`clearSome`), then its unique keys and
+  slots (`dropTenant`), before the account and its homes go, wholly, in the request (a failure stops the deletion, and
+  asking again finishes it). What homes deleted before this left, migration `20270213120000` deleted once, the same way,
+  for every tenant whose home's row is gone; a home marked deleted but kept keeps its records.
 - Each table has a fixed number of AnyAPI slots for each kind of value (`schema.js`'s `SLOTS`: 10 for tags, files
   and pictures together), taken for good by every field made, removed ones included; a field past them is refused
   (409 `apps_table_slots_full`, naming the kinds and the number) and the table stays as it was.

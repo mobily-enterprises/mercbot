@@ -1,4 +1,4 @@
-import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, chunked, everyRow, linkedWhere, linkingOf, listUnlisted, providerProblem, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
+import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, chunked, everyRow, linkedWhere, linkingOf, listUnlisted, providerProblem, refusalWords, takenUp, whileLinked, whileLinking, why } from "./calendarSync.js";
 import { cleanValueOf } from "./validate.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -249,8 +249,9 @@ export function createContactsSync({
         return { changed, done: false, total: total(), problem };
       };
       if (!answer || answer.error) return stop(`failed: ${why(answer)}`);
-      const taken = await appliedOr(() => together(() => applyPage(book, answer.contacts || [])), "contacts", (words) => stop(`stopped: ${words}`));
+      const taken = await appliedOr(() => together(() => whileLinked(rec, "address_books", book, LINKED_BOOKS, () => applyPage(book, answer.contacts || []))), "contacts", (words) => stop(`stopped: ${words}`));
       if (taken.stopped) return taken.stopped;
+      if (!taken.applied) return { changed, done: true, total: 0, unlinked: true };
       const { applied } = taken;
       changed += applied.changed;
       count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));

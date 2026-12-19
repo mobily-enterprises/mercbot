@@ -1,5 +1,6 @@
 import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
+import { claimsSharedWork } from "@local/account/server-role";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { personName } from "@local/homes/server/personName";
 import { ACCOUNT_FILTERS, createAccounts } from "./accounts.js";
@@ -9,10 +10,12 @@ import { SIGN_IN_STATE_FILTERS, createConnections } from "./connections.js";
 import { createConnectorStreams } from "./connectorStreams.js";
 import { WATCH_FILTERS, createConnectorWatches } from "./connectorWatches.js";
 import { CONNECTOR_APP_FILTERS, connectionPoint } from "./connector.js";
+import { createAccountDeletingWithdrawal } from "./accountDeleting.js";
 import { createDepartures } from "./departures.js";
 import { ACTION_SWITCH_FILTERS, SKILL_FILTERS, createIntegrationsService } from "./integrationsService.js";
 import { PROVIDERS, createOAuth } from "./oauth.js";
 import { registerRoutes } from "./registerRoutes.js";
+import { REVOCATION_FILTERS } from "./revocations.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
 import { cappedFetch, createDavCredentials } from "./davCredentials.js";
 import { createEmailCredentials } from "./emailCredentials.js";
@@ -29,6 +32,7 @@ import {
   pluginAccountPersonResource,
   pluginAccountFeedResource,
   pluginAccountResource,
+  pluginRevocationResource,
   pluginActionsOffResource,
   userSkillResource
 } from "./tableResources.js";
@@ -149,6 +153,9 @@ export function addressOfFor(env) {
   return (plugin, typed) => connectionPoint(plugin, typed, { local });
 }
 
+/** How often a web server tries again the withdrawals a provider refused or didn't answer (D-315). */
+const REVOCATIONS_EVERY_MS = 60 * 60 * 1000;
+
 /** Each owned table's search entries, by resource. */
 const OWNS_ENTRIES = new Map([
   [pluginAccountResource, { searchSchema: ACCOUNT_FILTERS }],
@@ -163,6 +170,8 @@ const OWNS_ENTRIES = new Map([
   [connectorWatchResource, { searchSchema: WATCH_FILTERS }],
   // An account's tests of its typed credentials, the ones older than the window going as the next is made (D-257).
   [credentialTestResource, { searchSchema: CREDENTIAL_TEST_FILTERS }],
+  // The keys a provider refused or didn't answer withdrawing, tried again when due (D-315, revocations.js).
+  [pluginRevocationResource, { searchSchema: REVOCATION_FILTERS }],
   // A person's own skills reach the model only in a private chat whose one person they are (the bots' rule, D-112).
   [userSkillResource, { rowPolicy: ({ requires, ...args }) => requires.records.rules.personalRule(args), searchSchema: SKILL_FILTERS }]
 ]);
@@ -181,14 +190,17 @@ const IntegrationsFeature = defineFeature({
   domain: "integrations",
   owns: INTEGRATIONS_OWNS,
   systemScope:
-    "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home; count app demand; pace each connected account's requests to its app; hold each connected account's event stream on one server",
+    "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home, and of a deleted account; try again the withdrawals a provider refused; count app demand; pace each connected account's requests to its app; hold each connected account's event stream on one server",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
+    fastify: "runtime.fastify",
     env: "runtime.env",
     events: "runtime.events",
     profiles: "users.profiles",
     memberships: "workspaces.memberships",
+    // The homes a deleted account owned, whose accounts go with it (D-315).
+    workspaces: "workspaces",
     apps: "mercbot.apps",
     // A change of an account's watches, told to the server holding its stream (D-265).
     notices: "mercbot.notices"
@@ -206,12 +218,16 @@ const IntegrationsFeature = defineFeature({
   /**
    * @param {object} capabilities
    * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} capabilities.http
+   * @param {import("@jskit-ai/kernel/server/types").RuntimeFastify} capabilities.fastify where the hourly round of kept
+   *   withdrawals starts and stops (D-315)
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events
    * @param {import("@jskit-ai/users-core/server/types").UsersProfiles} capabilities.profiles
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesMemberships} capabilities.memberships
+   * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces the homes a
+   *   deleted account owned
    * @param {import("@local/apps/server/types").Apps} capabilities.apps whose Activity trail records an unlink (D-31) and
-   *   the accounts that went with someone who left (D-111)
+   *   the accounts that went with someone who left (D-111), and whose layers forget what an account that goes kept (D-315)
    * @param {import("./types.js").BridgedSignIns | null} capabilities.bridgedSignIns the bridge connections this copy
    *   lends its sign-ins to, if a feature keeps them
    * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} capabilities.copyRunners who
@@ -220,8 +236,8 @@ const IntegrationsFeature = defineFeature({
    * @param {(reason: string) => object} capabilities.systemContext
    */
   async setup(capabilities) {
-    const { http, env, events, profiles, memberships, apps, notices, bridgedSignIns, resources, systemContext } = capabilities;
-    const { copyRunners = null } = capabilities;
+    const { http, fastify, env, events, profiles, memberships, workspaces, apps, notices, bridgedSignIns, resources } = capabilities;
+    const { systemContext, copyRunners = null } = capabilities;
     // An optional capability no feature provides comes as null.
     const config = capabilities.config ?? {};
     const catalogue = withAddresses(await loadCatalogue(), config.connectorAddresses);
@@ -241,6 +257,8 @@ const IntegrationsFeature = defineFeature({
         bridgedSignIns: bridgedSignIns || null,
         credentialKinds: kinds,
         systemContext,
+        // What a home's calendars and address books linked through an account kept of it goes with the account (D-315).
+        forgetSynced: (account, homeId) => apps.layers.forgetAccount(homeId, account),
         ...homeDirectory({ memberships, profiles }),
         ...standInGoogle(env)
       }),
@@ -280,6 +298,26 @@ const IntegrationsFeature = defineFeature({
       handle: (event) =>
         departures.withdrawDeparted(String(event.entityId)).catch((error) =>
           console.warn("Removing the accounts of someone who left a home failed; they go at the home's next change of people.", error))
+    });
+    // A deleted account's connected accounts are withdrawn before the database deletes them with it (D-315).
+    events.register(createAccountDeletingWithdrawal({
+      accounts,
+      connections,
+      workspaces,
+      options: Object.freeze({ context: systemContext("withdraw the accounts of a deleted account, and of the homes it owned") })
+    }));
+    // Every serving web server tries the kept withdrawals every hour, and once at start, each key claimed by one (D-15).
+    const retryRevocations = () => connections.retryRevocations()
+      .catch((error) => console.warn(`Trying the kept withdrawals again failed; the next round tries again. ${error?.message || error}`));
+    let revocationsTimer = null;
+    fastify.addHook("onListen", () => {
+      if (!claimsSharedWork(env)) return;
+      retryRevocations();
+      revocationsTimer = setInterval(retryRevocations, REVOCATIONS_EVERY_MS);
+      revocationsTimer.unref();
+    });
+    fastify.addHook("preClose", () => {
+      clearInterval(revocationsTimer);
     });
     registerRoutes(http, { integrations, catalogue, env });
     return { integrations };

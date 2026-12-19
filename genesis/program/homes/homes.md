@@ -107,7 +107,11 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
   `connectSources` (`["https://api.stripe.com"]`, `[]` in Mercbot), into `connect-src` beside `'self'` (D-266, amended
   2026-12-07; `server/lib/contentPolicy.js` `withContentSources`), and nothing else changes. A source that isn't an
   https origin and nothing more (http, a wildcard, a path, a keyword such as `'unsafe-inline'`), or sources that aren't
-  a list, stop the start, saying how to write one.
+  a list, stop the start, saying how to write one. Every answer carries a `Permissions-Policy` that leaves the camera
+  and microphone to Mercbot's own pages (photos, dictation) and turns off location, motion sensors, USB, serial, HID,
+  MIDI and screen capture; staging and production add `X-Frame-Options: SAMEORIGIN` beside the policy, for browsers
+  that don't read its frame-ancestors. JSKIT sets them as each request arrives, so an event stream its route takes over
+  carries them too (`tests/server/securityHeaders.test.js`).
 - **People in a home:** `homesApi.js` reads a home's whole list of people (JSKIT answers a page at a time; the page
   reads every page, 100 at a time, `peopleApi.members`) for the sidebar's People, Invite and Chat details
   (`useTeam.js`), read again when its people change (`homeChanges`), and offers the parts a copy's own people screen
@@ -147,3 +151,4 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `tests/server/homeAddressRoutes.test.js`
 - `tests/server/homes.integration.test.js`
 - `tests/server/contentPolicy.test.js`
+- `tests/server/securityHeaders.test.js`

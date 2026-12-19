@@ -1,8 +1,10 @@
 import { addSignOutStep } from "@jskit-ai/auth-web/client/runtime/useSignOut";
+import { SHARED_CACHE } from "./sharedIn.js";
 
 // What this browser keeps of the person who signed in, none of it kept by person (D-284): the chats' unsent drafts
-// and a message waiting to be sent (useDrafts.js, sendFromOutside.js), the home used last (homeApi.js) and the values
-// an app's form remembers for its next record (AppForm.vue, one key per app, table and field under APP_FORM_KEYS).
+// and a message waiting to be sent (useDrafts.js, sendFromOutside.js), the home used last (homeApi.js), the values
+// an app's form remembers for its next record (AppForm.vue, one key per app, table and field under APP_FORM_KEYS), and
+// what another app shared that no chat took yet (the service worker's cache, sharedIn.js).
 // Signing out forgets them all, through the step JSKIT's sign-out runs before the session ends (configured by the main
 // client provider), so the next person on the device sees none of them. What isn't the person's own (the theme, the
 // shell's layout, the reminders' choice) stays.
@@ -33,7 +35,7 @@ export function forgetWithSignOut(forget) {
 }
 
 /** Forgets the person on this device. A browser that refuses its storage keeps nothing to forget, and never stops it. */
-function forgetPerson() {
+async function forgetPerson() {
   for (const forget of [...openDrafts]) forget();
   try {
     const storage = window.localStorage;
@@ -44,10 +46,15 @@ function forgetPerson() {
   } catch {
     // Nothing kept, or nothing that can be removed: the sign-out goes on.
   }
+  try {
+    await globalThis.caches?.delete(SHARED_CACHE);
+  } catch {
+    // A browser without caches kept nothing shared.
+  }
 }
 
 /** Adds the sign-out step that forgets the person on this device, once however often it is called. */
 export function configureSignOutForgets() {
   releaseSignOut();
-  releaseSignOut = addSignOutStep(async () => forgetPerson());
+  releaseSignOut = addSignOutStep(forgetPerson);
 }

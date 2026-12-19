@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Signing out forgets the person on this device (D-284): the chats' unsent drafts and a message waiting to be sent, the
-// home used last and the values an app's form remembers for its next record, none of them kept by person, go before the
-// session ends, and a shell still open saves no draft back; what isn't the person's (the theme, the reminders' choice,
-// the shell's layout) stays.
+// home used last, the values an app's form remembers for its next record and what another app shared that no chat took,
+// none of them kept by person, go before the session ends, and a shell still open saves no draft back; what isn't the
+// person's (the theme, the reminders' choice, the shell's layout) stays.
 // JSKIT's sign-out runs every step a package added (auth-web's addSignOutStep): the stand-in keeps them as JSKIT does and
 // runs them as its sign-out does. The browser's storage is a stand-in; the clock is the test's.
 const signOutSteps = vi.hoisted(() => new Set());
@@ -34,6 +34,9 @@ const storage = {
 };
 stubGlobalForFile("window", { localStorage: storage, addEventListener: () => {}, removeEventListener: () => {} });
 stubGlobalForFile("localStorage", storage);
+// The browser's caches: the service worker keeps what another app shared under "mercbot-shared" (sharedIn.js).
+const caches = new Set();
+stubGlobalForFile("caches", { delete: async (name) => caches.delete(name) });
 const { configureSignOutForgets } = await import("../../src/components/mercbot/signOutForgets.js");
 const { useDrafts } = await import("../../src/components/mercbot/useDrafts.js");
 const { lastHome, rememberHome } = await import("../../src/components/mercbot/homeApi.js");
@@ -45,6 +48,7 @@ async function signOut() {
 
 afterEach(() => {
   stored.clear();
+  caches.clear();
   refused = false;
   vi.useRealTimers();
 });
@@ -60,6 +64,13 @@ describe("signing out on this device", () => {
     await signOut();
     expect([...stored.keys()].sort()).toEqual(["jskit.themePreference", "mercbot.appNotice.party", "mercbot.notify.noReminders", "mercbot.shell"]);
     expect(lastHome()).toBe("");
+  });
+
+  it("forgets what another app shared that no chat took yet, and the browser's other caches stay", async () => {
+    configureSignOutForgets();
+    for (const name of ["mercbot-shared", "workbox-precache"]) caches.add(name);
+    await signOut();
+    expect([...caches]).toEqual(["workbox-precache"]);
   });
 
   it("leaves no draft an open shell was about to save", async () => {

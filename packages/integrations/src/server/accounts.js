@@ -37,10 +37,14 @@ export class IntegrationsError extends AppError {
  * - `pluginIds`: the accounts of any of these apps (a bot tool's apps: Gmail and Outlook for mail).
  * - `userIdNot`: the accounts someone other than this person added.
  * - `addressIs`: the accounts at one address (D-265); `addressIn`, at any of these.
+ * - `workspaceIds`: every account of these homes (the ones a deleted account owned, D-315).
+ * - `labelIn`, `idsNot`, `ownKey`: the accounts signed in as any of these addresses, whatever their case, but these,
+ *   that hold a key of this copy's own sign-in (not the hub's): those sharing a provider's grant (D-315).
  */
 export const ACCOUNT_FILTERS = Object.freeze({
   ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
   pluginIds: { type: "array", actualField: "pluginId", filterOperator: "in", items: { type: "string" } },
+  workspaceIds: { type: "array", actualField: "workspaceId", filterOperator: "in", items: { type: "id" } },
   userIdNot: {
     type: "array",
     items: { type: "id" },
@@ -55,6 +59,26 @@ export const ACCOUNT_FILTERS = Object.freeze({
     }
   },
   statusNot: { type: "string", actualField: "status", filterOperator: "!=" },
+  labelIn: {
+    type: "array",
+    items: { type: "string" },
+    applyFilter(query, value, { column }) {
+      query.whereRaw("lower(??) = any(?)", [column("label"), value.map((label) => String(label).toLowerCase())]);
+    }
+  },
+  idsNot: {
+    type: "array",
+    items: { type: "id" },
+    applyFilter(query, value, { column }) {
+      query.whereNotIn(column("id"), value);
+    }
+  },
+  ownKey: {
+    type: "boolean",
+    applyFilter(query, _value, { column }) {
+      query.whereNotNull(column("tokens")).whereNull(column("bridgeRef"));
+    }
+  },
   // The accounts at one connection point, for an app each person reaches at their own address (D-265).
   addressIs: { type: "string", actualField: "address", filterOperator: "=" },
   addressIn: { type: "array", actualField: "address", filterOperator: "in", items: { type: "string" } },
@@ -222,6 +246,26 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     return rows.map((row) => ({ pluginId: row.pluginId, address: row.address }));
   }
 
+  /**
+   * The addresses, lower case, that an account of these apps in any home, but the accounts `exceptIds`, is signed in as
+   * with a key of this copy's own sign-in, among `labels` (D-315): a provider's grant to this copy is one per address, so
+   * it is withdrawn there only once none is. One statement, `{ pluginId, label }` each.
+   * @param {string[]} pluginIds
+   * @param {string[]} labels
+   * @param {string[]} exceptIds the accounts going in the same operation
+   * @param {object} [options] the call's transaction, if any
+   */
+  async function signedInAs(pluginIds, labels, exceptIds, options = {}) {
+    if (!pluginIds.length || !labels.length) return [];
+    const except = exceptIds.length ? { idsNot: exceptIds.map(String) } : {};
+    const filters = { pluginIds: pluginIds.map(String), labelIn: labels.map(String), ownKey: true, ...except };
+    const rows = await pluginAccounts.aggregate(
+      { measures: { accounts: { count: "*" } }, groupBy: ["pluginId", "label"], filters },
+      { ...passedOn(options), context: systemContext("see whether an account in any home is still signed in as an address whose sign-in goes") }
+    );
+    return rows.map((row) => ({ pluginId: row.pluginId, label: String(row.label).toLowerCase() }));
+  }
+
   /** An account of the call's home, added by the call's person. */
   async function addAccount(fields, options) {
     const id = await pluginAccounts.create({ ...fields, userId: String(personOf(options)) }, { ...passedOn(options), returning: "id" });
@@ -261,6 +305,25 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     if (!/^\d+$/u.test(id)) return null;
     const record = await pluginAccounts.get(id, { fields: [...ACROSS_HOMES, "tokens"] }, { ...anywhere(options), missing: "skip" });
     return record ? { ...toRecord(record, true), workspaceId: String(record.workspaceId) } : null;
+  }
+
+  /**
+   * The accounts that go with a deleted person's account (D-315), with their keys and homes: every one they added, in
+   * any home, and every one of the homes they own, which go with them. Two reads, whatever the number of homes; each
+   * account once, in id order.
+   * @param {string | number} userId
+   * @param {string[]} ownedHomeIds
+   * @param {object} [options] the call's transaction, if any
+   */
+  async function goingWith(userId, ownedHomeIds, options = {}) {
+    const context = systemContext("withdraw the accounts that go with a deleted account: the ones its person added, and those of its homes");
+    const fields = [...ACROSS_HOMES, "tokens"];
+    const read = (filters) => pluginAccounts.queryAll({ filters, sort: ["id"], fields }, { ...passedOn(options), context });
+    const owned = ownedHomeIds.length ? await read({ workspaceIds: ownedHomeIds.map(String) }) : [];
+    const found = [...await read({ userId: String(userId) }), ...owned];
+    const withHome = (record) => ({ ...toRecord(record, true), workspaceId: String(record.workspaceId) });
+    const byId = new Map(found.map((record) => [String(record.id), withHome(record)]));
+    return [...byId.values()].sort((one, other) => Number(one.id) - Number(other.id));
   }
 
   /** Signs out every account that borrowed the hub's sign-in, in every home, as this copy unlinks. */
@@ -455,6 +518,8 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     addedBy,
     anywhere,
     anyAccount,
+    goingWith,
+    signedInAs,
     signOutBridged
   });
 }

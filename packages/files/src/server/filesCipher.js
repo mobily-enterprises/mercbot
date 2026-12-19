@@ -54,7 +54,7 @@ export async function openSealedKey(passphrase, text) {
   const kek = await scryptAsync(String(passphrase), Buffer.from(record.salt, "base64"), 32, { N: record.N, r: record.r, p: record.p, maxmem: SCRYPT.maxmem });
   const sealed = Buffer.from(record.sealed, "base64");
   try {
-    const decipher = createDecipheriv("aes-256-gcm", kek, Buffer.from(record.iv, "base64"));
+    const decipher = createDecipheriv("aes-256-gcm", kek, Buffer.from(record.iv, "base64"), { authTagLength: TAG_BYTES });
     decipher.setAuthTag(sealed.subarray(-TAG_BYTES));
     return Buffer.concat([decipher.update(sealed.subarray(0, -TAG_BYTES)), decipher.final()]);
   } catch {
@@ -109,7 +109,7 @@ export function openStream(filesKey) {
   let pending = Buffer.alloc(0);
   const sealedPiece = PIECE_BYTES + TAG_BYTES;
   const open = (sealed, last) => {
-    const decipher = createDecipheriv("aes-256-gcm", key, nonce(counter, last));
+    const decipher = createDecipheriv("aes-256-gcm", key, nonce(counter, last), { authTagLength: TAG_BYTES });
     counter += 1;
     decipher.setAuthTag(sealed.subarray(-TAG_BYTES));
     return Buffer.concat([decipher.update(sealed.subarray(0, -TAG_BYTES)), decipher.final()]);

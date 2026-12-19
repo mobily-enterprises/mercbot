@@ -232,6 +232,22 @@ export function placed(event) {
  */
 const zoneInput = async (zone) => ({ timezone: await zone() });
 
+/**
+ * A sync's page written (`apply`) only while its calendar or book (`owner`, as the sync read it) is still linked to its
+ * account, read under its row lock in the page's transaction: one unlinked, or deleted with its account (D-315,
+ * accountLayers.js), while the page was being read takes nothing of it, and the sync stops (null).
+ * @param {Function} rec
+ * @param {"calendars" | "address_books"} table
+ * @param {{ id: string, account: string }} owner
+ * @param {readonly string[]} linked the provider names it is linked by
+ * @param {() => Promise<any>} apply
+ */
+export async function whileLinked(rec, table, owner, linked, apply) {
+  // Under its row lock: forgetting an account deletes the row first, so it waits for this page, then finds what it wrote.
+  const held = await rec("get", table, owner.id, { lock: true });
+  return held && linked.includes(held.provider) && held.account === owner.account ? apply() : null;
+}
+
 /** Many records written together through `rec`, at most PAGE a call (the gate's own most). */
 export const chunked = (rec) => async (operation, table, list) => {
   const done = [];
@@ -515,8 +531,9 @@ export function createCalendarSync({
         return { changed, done: false, total: total(), problem };
       };
       if (!answer || answer.error) return stop(`failed: ${why(answer)}`);
-      const taken = await appliedOr(() => together(() => applyPage(calendar, answer.events || [])), "events", (words) => stop(`stopped: ${words}`));
+      const taken = await appliedOr(() => together(() => whileLinked(rec, "calendars", calendar, LINKED, () => applyPage(calendar, answer.events || []))), "events", (words) => stop(`stopped: ${words}`));
       if (taken.stopped) return taken.stopped;
+      if (!taken.applied) return { changed, done: true, total: 0, unlinked: true };
       const { applied } = taken;
       changed += applied.changed;
       count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));

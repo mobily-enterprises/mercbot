@@ -9,10 +9,10 @@
     "./server/types": "./src/server/types.js"
   },
   "dependencies": {
-    "@jskit-ai/database-runtime": "0.1.321",
-    "@jskit-ai/kernel": "0.2.58",
-    "@jskit-ai/resource-core": "0.1.249",
-    "@jskit-ai/resource-runtime": "0.2.92",
+    "@jskit-ai/database-runtime": "0.1.324",
+    "@jskit-ai/kernel": "0.2.61",
+    "@jskit-ai/resource-core": "0.1.252",
+    "@jskit-ai/resource-runtime": "0.2.95",
     "@local/account": "0.1.0",
     "@local/homes": "0.1.0",
     "oauth4webapi": "^3.8.8",
@@ -27,10 +27,12 @@
       ],
       "requires": [
         "runtime.http",
+        "runtime.fastify",
         "runtime.env",
         "runtime.resources",
         "users.profiles",
         "workspaces.memberships",
+        "workspaces",
         "mercbot.apps",
         "mercbot.bots.records",
         "mercbot.notices"

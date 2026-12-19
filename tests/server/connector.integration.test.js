@@ -109,6 +109,8 @@ async function setup(context, { mcp = {} } = {}) {
     const connections = createConnections({
       resources: { ...resources, pluginAccounts, connectorApps },
       accounts,
+      // No home's calendars or address books here to forget when an account goes (D-315).
+      forgetSynced: async () => {},
       systemContext,
       catalogue,
       env,

@@ -16,6 +16,7 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `packages/apps/src/server/layerParts.js`
 - `packages/apps/src/server/appsRuntime.js`
 - `packages/apps/src/server/homeLayers.js`
+- `packages/apps/src/server/accountLayers.js`
 - `packages/apps/src/server/scriptLayers.js`
 - `packages/apps/src/server/scriptCalendars.js`
 - `packages/apps/src/server/scriptAddressBooks.js`
@@ -114,6 +115,15 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   and admins, unlink it or change whether the home's new events go to it." (a book's names its contacts). Taking the
   home's new records from someone else's to one's own is refused alike; the target is checked before any other is
   un-chosen. Anyone may sync and read on; one of the home's own is anyone's.
+- An account that goes (D-315, `accountLayers.js` `forgetAccount`, `layers.forgetAccount` of `mercbot.apps`, asked by
+  the integrations' `connections.withdraw` for every way an account goes: its bin, Remove from this home, its person
+  leaving the home or deleting their account, a disconnect by whoever runs the copy) takes what was linked through it:
+  each calendar and book whose provider is the account's app and whose account is its address, under the link's sync
+  lease when it is free (a sync already under way isn't waited for, but writes no page once the calendar or book is
+  gone, which goes first, or unlinked: `whileLinked`, under the row's lock in the page's transaction), its Google channel stopped as unlink stops it, off the schedule, and its events and `calendar_events`, or
+  contacts and `contact_sources`, their Activity entries and the row itself deleted for good, put-away ones too, 200 a
+  statement (AnyAPI's `deleteMany`). This is unlike a person's unlink, which keeps the copy as the home's own. An
+  organisation the contacts named stays; a calendar unlinked before, and what another account linked, stay.
 - Schedule (D-254): `layer_links`, one row per linked calendar or book, synced every 15 minutes by the apps' background
   loop (its own part of `runDue`, beside the scripts' jobs) as the person who linked it, so a home's private events or
   contacts are theirs to keep; a new link's first turn is 15 minutes on, so another server's loop can't read it before
@@ -172,3 +182,4 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/calendarSeriesCounts.integration.test.js`, `tests/server/layerLinkRace.integration.test.js`
 - `tests/server/layerWriteCounts.integration.test.js`, `tests/server/layerPageWhole.integration.test.js`
 - `tests/server/appsPublishCheck.integration.test.js` (a refused home's notices, D-267)
+- `tests/server/accountRemovalForgetsSync.integration.test.js` (an account that goes takes its copies, D-315)

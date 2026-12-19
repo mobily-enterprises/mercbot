@@ -18,9 +18,33 @@ export function failureRef() {
 /** `text` cut to `most` characters. */
 const cut = (text, most) => String(text ?? "").slice(0, most);
 
+// What a failure's words may hold of what the code was handling: a bearer token, an email address, and any token of
+// 32 or more letters, digits, - and _ (a key, a hex digest, a request's ID), as the meter's `withoutSecrets` takes out.
+// A domain's last part is letters, so a package's version (`kernel@1.2.3`) is no address.
+const BEARER = /\bBearer\s+\S+/giu;
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/gu;
+const LONG_TOKEN = /[\w-]{32,}/gu;
+const REMOVED = "[removed]";
+
+// Only what is kept is scrubbed, with room for a secret running past the cut: an address is at most 254 characters, and
+// a longer token cut here still has 32 of its characters to be found by. The email pattern's time grows with the square
+// of a long word's length, so a failure's whole words (a database error naming the long value it refused) aren't read.
+const SCRUB_ROOM = 256;
+
+/**
+ * `text` cut to `most` characters, its bearer tokens, email addresses and long tokens replaced with [removed] before
+ * it's cut, so no part of one is kept.
+ */
+const scrubbed = (text, most) =>
+  cut(text, most + SCRUB_ROOM)
+    .replace(BEARER, `Bearer ${REMOVED}`)
+    .replace(EMAIL, REMOVED)
+    .replace(LONG_TOKEN, REMOVED)
+    .slice(0, most);
+
 /**
  * A failure as it's logged and recorded: never the request's body, headers, cookies or query, only its method and
- * route, and who it was for.
+ * route, and who it was for; its message and stack without bearer tokens, email addresses or long tokens (scrubbed).
  * @param {{ ref: string, source: "server" | "browser", status?: number | null, code?: string, message?: string,
  *   stack?: string, method?: string, route?: string, page?: string, userId?: string | null, homeId?: string | null }} fields
  * @returns {import("./types.js").Failure}
@@ -32,8 +56,8 @@ export function failureEntry({ ref, source, status = null, code = "", message = 
     source,
     status: Number.isInteger(status) ? status : null,
     code: cut(code, 100),
-    message: cut(message, MESSAGE_CHARS),
-    stack: cut(stack, STACK_CHARS),
+    message: scrubbed(message, MESSAGE_CHARS),
+    stack: scrubbed(stack, STACK_CHARS),
     method: cut(method, 10),
     route: cut(route, 300),
     page: cut(page, 300),
@@ -86,11 +110,11 @@ function threwRefusal(error) {
 const unexpected = (status, cause) => status >= 500 && !(status === 501 && (!cause || threwRefusal(cause)));
 
 /**
- * An unexpected failure of the server's, logged once under a new reference with its cause, the method and route, and
- * the person and home, and its reference named in the answer's `X-Mercbot-Ref` header: the failure, to record.
+ * An unexpected failure of the server's, logged once under a new reference with its cause (scrubbed, as it's kept), the
+ * method and route, and the person and home, and its reference named in the answer's `X-Mercbot-Ref` header: the failure, to record.
  * @param {import("fastify").FastifyRequest & { user?: { id?: unknown } | null, workspace?: { id?: unknown } | null }} request
  * @param {import("fastify").FastifyReply} reply
- * @param {{ cause?: { message?: string, stack?: string } | null, status: number, code?: string, message?: string }} failure
+ * @param {{ cause?: { name?: string, message?: string, stack?: string, code?: unknown } | null, status: number, code?: string, message?: string }} failure
  * @returns {import("./types.js").Failure}
  */
 export function referFailure(request, reply, { cause = null, status, code = "", message = "" }) {
@@ -107,7 +131,10 @@ export function referFailure(request, reply, { cause = null, status, code = "", 
     homeId: request.workspace?.id ?? null
   });
   const { ref, method, route, userId, homeId } = entry;
-  request.log.error({ err: cause || undefined, ref, method, route, status: entry.status, userId, homeId }, "Unexpected failure");
+  // The cause's own words as the entry keeps them (scrubbed) and its code, never the rest of what it carried (a
+  // database error's row values, say).
+  const err = cause ? { type: String(cause.name || "Error"), message: entry.message, stack: entry.stack, code: cause.code } : undefined;
+  request.log.error({ err, ref, method, route, status: entry.status, userId, homeId }, "Unexpected failure");
   reply.header("x-mercbot-ref", entry.ref);
   return entry;
 }

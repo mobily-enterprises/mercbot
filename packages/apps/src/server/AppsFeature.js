@@ -10,6 +10,7 @@ import { registerProposalRoutes } from "./proposalRoutes.js";
 import { proposalProvider } from "./proposalSender.js";
 import { createAppJobs } from "./appJobs.js";
 import { createAppCatalogue } from "./appCatalogue.js";
+import { createHomePurge } from "./homePurge.js";
 import { withPlatformSearch } from "./platformTables.js";
 import { TABLE_RESOURCES } from "./tableResources.js";
 import { loadTables } from "./tables.js";
@@ -20,9 +21,9 @@ const AppsFeature = defineFeature({
   domain: "apps",
   // The apps tables (tableResources.js), with the filters platformTables.js declares; the runtime tables are AnyAPI's.
   owns: withPlatformSearch(TABLE_RESOURCES),
-  // The watch loop, due scripts, the pruning of scripts' old runs and finished app jobs, and the sweep of unused
-  // practice copies of drafts run over every home.
-  systemScope: "check app watches, run due scripts, prune old script runs and finished app jobs and clear unused practice copies of drafts in every home",
+  // The watch loop, due scripts, the pruning of scripts' old runs and finished app jobs, and the sweep of unused practice
+  // copies of drafts run over every home; a deleted account's homes' records go with it (D-314).
+  systemScope: "check app watches, run due scripts, prune old script runs and finished app jobs, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -32,7 +33,9 @@ const AppsFeature = defineFeature({
     env: "runtime.env",
     uploads: "runtime.uploads",
     // A home's row, held while its apps are changed, in the order its delete takes it (createApps' holdHome).
-    workspaces: "workspaces"
+    workspaces: "workspaces",
+    // Where account.deleting tells of a deleted account, whose homes' records go with it (D-314).
+    events: "runtime.events"
   },
   optional: {
     // The app's configuration: whether its ready-made apps come from a repository (`appsCatalogue`, D-216).
@@ -59,6 +62,8 @@ const AppsFeature = defineFeature({
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
    * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file or picture, uploaded
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces
+   * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events where account.deleting tells of a
+   *   deleted account
    * @param {import("./types.js").AppConnected} capabilities.connectedApps late: read at call time, never here
    * @param {import("@local/account/publish-check").PublishCheck | null} capabilities.publishCheck a copy's check of what a
    *   home publishes beyond itself (D-267); none in Mercbot itself
@@ -66,7 +71,7 @@ const AppsFeature = defineFeature({
    *   (D-300), which wins over Mercbot's own sender; none in Mercbot itself
    */
   async setup(capabilities) {
-    const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces } = capabilities;
+    const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces, events } = capabilities;
     const { config = {}, publishCheck = null } = capabilities;
     // The copy's own way of proposing, else Mercbot's sender to `appProposals.address` (D-300), or none when that is null.
     const provided = capabilities.proposals ?? null;
@@ -82,6 +87,13 @@ const AppsFeature = defineFeature({
       resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck, proposals
     });
     const reports = createAppsRepository(resources);
+    // A home's apps' records, which no foreign key ties to it (D-314): a deleted account's homes' go as it goes.
+    const homePurge = createHomePurge({
+      anyapi,
+      workspaces,
+      options: Object.freeze({ context: systemContext("delete the apps' records of the homes a deleted account owned") })
+    });
+    events.register(homePurge.accountDeleting);
     // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
     // ones past their months pruned here (Q14).
     const jobs = createAppJobs({ appJobs: resources.appJobs });
@@ -131,7 +143,8 @@ const AppsFeature = defineFeature({
         icons: apps.icons,
         practices: apps.practices,
         // The home's layers (D-255): stateLine(options), the bots' line about linked calendars and address books;
-        // calendarChoices(ctx, userId) and linkCalendar(ctx, userId, chosen), a calendar linked from a chat.
+        // calendarChoices(ctx, userId) and linkCalendar(ctx, userId, chosen), a calendar linked from a chat; and
+        // forgetAccount(homeId, { pluginId, label }), what was kept through a connected account that goes (D-315).
         layers: apps.homeLayers,
         views: apps.views,
         // Removing an app and bringing it back (D-149): remove(person, slug, options), removed(options) and

@@ -24,7 +24,7 @@ function departedEntry(account, app, person) {
 /**
  * @param {object} dependencies
  * @param {import("./types.js").Accounts} dependencies.accounts
- * @param {{ withdraw: (account: object, options: object) => Promise<void> }} dependencies.connections
+ * @param {{ withdrawAll: (accounts: object[], options: object) => Promise<void> }} dependencies.connections
  * @param {object} dependencies.links the plugin_account_people handle: the home's people's picks (appPeople.js)
  * @param {object} dependencies.feeds the plugin_account_feeds handle: the home's people's places in apps' feeds
  * @param {(homeId: string, options: object) => Promise<Array<string | number>>} dependencies.activeMemberIds
@@ -60,8 +60,9 @@ export function createDepartures({
     const gone = await accounts.reachable(options, { filters: { userIdNot: active }, tokens: true });
     if (!gone.length) return [];
     const names = await namesOf([...new Set(gone.map((account) => account.userId))], options);
-    // Each sign-in is its own to withdraw at its app; the accounts then go, and the Activity says so, in a statement each.
-    for (const account of gone) await connections.withdraw(account, options);
+    // The sign-ins withdrawn at their apps together (a Google address two share, once, D-315); the accounts then go, and
+    // the Activity says so, in a statement each.
+    await connections.withdrawAll(gone, options);
     await accounts.deleteAccounts(gone, options);
     await recordActivities(gone.map((account) => departedEntry(account, appName(account.pluginId), names.get(account.userId) || "Someone")), options);
     return gone.map((account) => account.id);

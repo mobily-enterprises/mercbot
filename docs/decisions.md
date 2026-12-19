@@ -4006,7 +4006,8 @@ should be "close", then a little "Back to Mercbot"". The owner said yes to this 
 - **Not met yet.** A hub-lent sign-in gets no address suggested at the hub, and its window doesn't close by itself on
   the copy's site. Removing a Google, Microsoft or GitHub account doesn't revoke its key at the provider, since that
   revokes the person's whole grant to Mercbot, cutting their other accounts of the same address (the key is deleted
-  here). A browser that blocks windows opened after a wait (Safari) may block the sign-in window, as before. Nothing yet
+  here). (Changed: a removed Google account's key is revoked at Google, and one Google refused is tried again, D-315.)
+  A browser that blocks windows opened after a wait (Safari) may block the sign-in window, as before. Nothing yet
   refuses removing the Drive account that holds a home's files.
 - **Proof.** `tests/server/accountWorkflow.integration.test.js` (no label, adding after the app was removed, every line's bin
   with the withdrawal first, Sedna's one unlabelled home account; D-111 replaced its switch tests);
@@ -12636,6 +12637,10 @@ Four rules a security review asked for, settled together:
   app's form remembers for its next record are kept in this browser's storage, unkeyed by person; JSKIT's sign-out
   runs a step that removes them (`src/components/mercbot/signOutForgets.js`), and an open shell stops saving its
   drafts, so the next person on the device opens Mercbot with none of them.
+- **Two more one-time links, and shares (2026-12-19).** A sign-up's confirmation link (`confirmation_token`, JSKIT's)
+  and a `signin` value (a one-time sign-in link a copy built on Mercbot may send) are logged by name alone too. Signing out also forgets what
+  another app shared that no chat took yet (the service worker's `mercbot-shared` cache, D-133), which otherwise waited
+  its hour on the device.
 
 Tests: `tests/server/requestLog.test.js`, `tests/server/pageFallback.test.js`, `tests/server/filesRoutesServing.test.js`,
 `tests/client/signOutForgets.vitest.js`.
@@ -13607,7 +13612,13 @@ Decided:
   "Script error." (another site's script, with nothing in it) isn't sent.
 - **A copy may keep them.** Each failure, the server's and the browsers', goes after its answer to
   `mercbot.failure-recorder` when a feature provides one (`FailuresFeature.js`); a recorder that fails is logged and
-  changes nothing. Mercbot alone only logs them.
+  changes nothing. Mercbot alone only logs them. What it's given holds no secret or address (2026-12-19): a bearer
+  token, an email address and any token of 32 or more letters, digits, - and _ in the message and stack are
+  `[removed]` before they're cut to size (`failureEntry`; `tests/server/failureScrub.test.js`); only what is kept, and
+  256 characters past it, is read, so a long message costs no more than a short one. The "Unexpected failure" line logs
+  the cause the same way, its words scrubbed and its code, never the rest of what it carried, such as a database error's
+  row values (`tests/server/failureRecorder.test.js`). JSKIT's own error lines (kernel 0.2.61 and later) carry no values
+  either: a database error by its code and constraint alone, every other error with its message scrubbed the same way.
 - **Not the files gateway.** Its 500 answers a bot's own data command, mostly the bot's own mistakes, which no person
   reads: it keeps its words and no reference.
 - **The chat's wait says nothing (amended by the owner, 2026-12-19).** A reply still going after the page's 20 minutes
@@ -13665,3 +13676,91 @@ same from turn to turn), `tests/server/builderOwnChatTools.test.js`, `tests/serv
 posted, the build turn there with the building tools), `tests/client/appsCreateEntry.vitest.js`,
 `tests/client/askInChatMakingApps.vitest.js` and `tests/client/timelineChatLinks.vitest.js`, each seen failing first;
 and `builder.main` by `tests/server/appChats.integration.test.js` and `tests/server/appsMemberRoutes.test.js`.
+
+## D-314 — Deleting a home deletes its apps' records (2026-12-19)
+
+A home's apps' records, links, unique keys and table slots live in AnyAPI's tables (`any_records`, `any_links`,
+`any_unique_keys`, `any_resource_configs` with its field and relationship slots) under the home's tenant, `ws:<home>`,
+and `ws:<home>:p:<copy>` for each practice copy (D-71, D-175). Nothing ties a tenant to its home: no foreign key, so
+when a home went (its owner's account deleted, which deletes the homes they own, or any other deletion of its row) its
+records stayed for good.
+
+Decided:
+- **A deleted account's homes take their records with them.** The apps feature listens for JSKIT's `account.deleting`
+  and deletes every tenant of the homes the person owns, their practice copies' too, before the account and its homes
+  go (`homePurge.js`). Homes the person only belongs to keep theirs. Their tenants are found by an index read of those
+  homes' slots alone (`tenantsOf`, one `like` a home); records and links go 1000 rows a statement (`clearSome`), then
+  unique keys and slots (`dropTenant`). The purge runs whole in the deletion's request, outside any transaction: if it
+  fails, the deletion stops with the error and the account stays; what was deleted stays deleted, and asking again
+  finishes it.
+- **No sweep; what earlier deletions left is deleted once.** JSKIT's deletion of a workspace tells no one, and nothing
+  in Mercbot deletes a home holding records any other way, so nothing looks for homes that are gone (a sweep would
+  read every home's slots each time). Migration `20270213120000_apps_gone_homes_records.cjs` deletes, once, the rows of
+  every tenant (`ws:<id>`, `ws:<id>:p:<copy>`) whose home's row is gone, comparing ids as numbers (home 1 is never home
+  10): records and links 1000 a statement, then unique keys and slots, each statement on its own. A copy built on
+  Mercbot that deletes homes some other way purges them as the account deletion does.
+- **A dropped practice copy takes its unique keys.** `clearPractice` with `drop` deletes the copy's `any_unique_keys`
+  rows with its slots (Reset, publishing, a saved test's end, the practice sweep).
+- A home whose row is kept but marked deleted (JSKIT's `deleted_at`) keeps its records: only a home whose row is gone is
+  cleared.
+
+Proved by `tests/server/homeDeletionPurgesRecords.integration.test.js`,
+`tests/server/appsGoneHomesRecordsMigration.integration.test.js` and `tests/server/appsPracticeSweep.integration.test.js`,
+each seen failing first.
+
+## D-315 — A connected account that goes is withdrawn at Google, tried again until it is, and takes its copies (2026-12-19)
+
+An account's long-lived Google key was withdrawn at Google (`https://oauth2.googleapis.com/revoke`) when it was removed,
+its app removed from the home, or its person left the home, but only once, as a courtesy: a revocation Google refused or
+didn't answer was logged and forgotten, so the permission could stay valid at Google after Mercbot said the account was
+gone. Deleting an account withdrew nothing at all: the database deleted its accounts by cascade. And the calendars and
+address books linked through an account (D-246, D-249) stayed linked and kept their copies of its events and contacts
+after it went, retried every 15 minutes, failing.
+
+Decided:
+- **A deleted account's accounts are withdrawn.** The integrations feature listens for JSKIT's `account.deleting` and
+  withdraws, as each account's bin does (`connections.withdraw`), every account the person added, in any home, and every
+  account of the homes they own, which go with them (`accountDeleting.js`, `accounts.goingWith`: two reads of accounts
+  whatever the number of homes), ten at a time (`AT_ONCE`, `connections.withdrawAll`), so a slow Google holds the
+  deletion for one answer a wave, not one an account. Google failing never refuses the deletion. JSKIT tells no one when a home alone is
+  deleted, and Mercbot deletes a home alone only while it is untouched, with no accounts, so a home's accounts go with
+  their owner's account.
+- **A revocation that fails is tried again, never only logged.** A key Google refused or didn't answer is kept, sealed
+  as accounts' keys are, in `plugin_revocations` (provider, key, tries, next try; no foreign key, as its account is
+  gone). Every serving web server runs a round each hour (`revocations.js`): the due keys, at most 500, claimed with SKIP
+  LOCKED, tried ten at a time; the withdrawn ones go, the others wait twice as long as before (1, 2, 4, 8, 16 hours, then
+  a day), and one kept a week ago is given up and the log says so once, as is at once one the vault key can't open any
+  more; a round holds the keys it claimed for an hour, so another server's round never tries them meanwhile. Google's 400 `invalid_token` or
+  `invalid_grant` (already withdrawn, ran out, or taken back in the person's Google account) counts as withdrawn. A round
+  costs the same statements for 3 due keys as for 300. An app on the general connector (D-34) is still withdrawn once;
+  one whose key can't be opened isn't withdrawn there, the log says so, and the account goes.
+- **An account that goes takes its copies.** Before its key is withdrawn, every calendar and address book of its home
+  linked through it (its provider is the account's app, its account the account's address) is unlinked, its Google
+  channel stopped while the account can still stop it, taken off the schedule, and everything kept from it is deleted
+  for good, not put away: events and their links, contacts and their sources, their Activity entries, and the calendar or
+  book itself, 200 a statement (`accountLayers.js`, the apps' `layers.forgetAccount`). The calendar or book row goes
+  first, and a sync of it already running (its lease isn't waited for) writes a page only while that row is still there
+  and linked to the account, checked under the row's lock in the page's transaction (`whileLinked`), so the row's
+  deletion waits for the page and then deletes what it wrote; a person's own unlink stops such a page too. It holds for every way an account
+  goes, as each goes through `connections.withdraw`: its bin, Remove from this home, its person leaving or deleting their
+  account, and a disconnect by whoever runs the copy. It holds for any provider with calendars or address books (Google,
+  Outlook, CalDAV, CardDAV, a calendar feed), not only Google, so one rule covers them. A home a deleted account owned
+  forgets nothing piecemeal: all its records go with it (D-314).
+- **A person's own unlink is unchanged.** Unlinking a calendar or book in an app (D-246, D-249) still keeps its copy as
+  the home's own ("This app"), as before; that copy stays when the account goes.
+- An organisation a removed book's contacts named stays: the home's own records (a deal, another contact) may name it.
+- **A Google grant shared by an address is revoked last (2026-12-19).** Google's revocation ends the person's whole
+  grant to this copy's app, every key of that Google account, so revoking one account's key would sign out every other
+  account signed in as the same address: another home's Gmail, their Google Calendar. A key is therefore revoked at
+  Google only once no account that stays is signed in as its address with this copy's own sign-in, compared without
+  case. Accounts going together (a removal, Remove from this home, a departure, a deleted account, a disconnect) revoke
+  once per address, and not at all while another account in any home uses it (`connections.withdrawAll`,
+  `revocations.grantsKept`, one grouped read of `accounts.signedInAs` whatever their number). The others' keys are only
+  deleted here. A kept key keeps its address, sealed with it, and the hourly round drops untried one an account is
+  signed in as again.
+
+This changes D-110's "Not met yet" note that a removed account's key isn't revoked at its provider.
+
+Proved by `tests/server/accountDeletionRevokes.test.js`, `tests/server/revokeRetries.integration.test.js` and
+`tests/server/accountRemovalForgetsSync.integration.test.js` (waves, unreadable keys, running syncs and shared grants
+included), each seen failing first.

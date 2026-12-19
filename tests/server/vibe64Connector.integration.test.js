@@ -93,6 +93,8 @@ async function setup(context) {
     const connections = createConnections({
       resources,
       accounts,
+      // No home's calendars or address books here to forget when an account goes (D-315).
+      forgetSynced: async () => {},
       systemContext,
       catalogue,
       env: ENV,
@@ -618,17 +620,35 @@ test("finding whether other accounts still sign in at a removed account's worksp
     const [account] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: userId, plugin_id: "vibe64", name: label, address }).returning("id");
     await knex.raw("analyze plugin_accounts");
     const plans = (await plansDuring(knex, () => integrations.removeAccount(String(account.id), as))).filter((plan) => /from "plugin_accounts"/u.test(plan.sql));
-    // What each read answers and the indexes that serve it: a plan's own shape (a bitmap scan at a few rows, an index
-    // scan at many) counts its nodes differently, so rows summed over nodes don't compare.
-    return { rows: plans.map((plan) => plan.plan["Actual Rows"]), indexes: plans.map((plan) => [...plan.indexes].sort()) };
+    // What each read answers, the table rows it visits to answer it, and the indexes that serve it.
+    return {
+      rows: plans.map((plan) => plan.plan["Actual Rows"]),
+      visited: plans.map((plan) => rowsVisited(plan.plan)),
+      indexes: plans.map((plan) => [...plan.indexes].sort())
+    };
   };
   await others(0, 5);
   const few = await removed("few");
   await others(5, 495);
   const many = await removed("many");
-  assert.deepEqual(many, few, "the same rows answered through the same indexes at 5 other accounts as at 500");
-  assert.ok(few.indexes.every((used) => used.length > 0), "every read goes through an index");
+  assert.deepEqual(many.rows, few.rows, "the same rows answered at 5 other accounts as at 500");
+  // Which of two indexes serves a read at 5 other accounts is the planner's toss-up (the app's few rows and the one
+  // address cost the same), so the index's name isn't what's proved: no read visits more rows at 500 than at 5.
+  assert.deepEqual(many.visited.map((rows, index) => rows <= few.visited[index]), few.visited.map(() => true), `rows visited ${JSON.stringify(many.visited)} at 500 against ${JSON.stringify(few.visited)} at 5`);
+  assert.ok([...few.indexes, ...many.indexes].every((used) => used.length > 0), "every read goes through an index");
 });
+
+/**
+ * The table rows a plan's nodes visit, however they reach them: an index scan's and a bitmap heap scan's rows, kept or
+ * removed by their filter or recheck (a bitmap's index node is left out, as its heap node visits the same rows), so a
+ * plan of one shape counts as one of another would.
+ * @param {object} node EXPLAIN (ANALYZE, FORMAT JSON)'s plan
+ */
+function rowsVisited(node) {
+  const visits = ["Seq Scan", "Index Scan", "Index Only Scan", "Bitmap Heap Scan"].includes(node["Node Type"]);
+  const own = visits ? ((node["Actual Rows"] || 0) + (node["Rows Removed by Filter"] || 0) + (node["Rows Removed by Index Recheck"] || 0)) * (node["Actual Loops"] || 1) : 0;
+  return own + (node.Plans || []).reduce((sum, child) => sum + rowsVisited(child), 0);
+}
 
 test("a change in Connect apps answers the apps without the person's private skills, and reads none; the list's own read carries them", async (context) => {
   const { knex, userId, homeId, serve, as } = await setup(context);

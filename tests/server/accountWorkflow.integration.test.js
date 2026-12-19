@@ -39,6 +39,10 @@ async function setup(context) {
   await knex("workspace_memberships").where({ workspace_id: homeId, user_id: lee }).update({ role_sid: "admin" });
   const withdrawn = [];
   const connections = { lacksAccess: () => false, keyKindOf: () => null, github: { shown: () => null }, withdraw: async (account) => withdrawn.push([account.id, Boolean(account.tokens)]) };
+  // Accounts going together (Remove from this home) are withdrawn together, as each alone is.
+  connections.withdrawAll = async (accounts) => {
+    for (const account of accounts) await connections.withdraw(account);
+  };
   const { integrations } = await startIntegrations(knex, context, { catalogue: CATALOGUE, connections });
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();

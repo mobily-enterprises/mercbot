@@ -25,7 +25,7 @@ export function createLocalKeeper(env) {
   async function unlock(homeId, locked) {
     if (!String(locked).startsWith(PREFIX)) throw new Error("That home key wasn't locked by Mercbot's own keeper.");
     const bytes = Buffer.from(String(locked).slice(PREFIX.length), "base64");
-    const decipher = createDecipheriv("aes-256-gcm", master, bytes.subarray(0, 12));
+    const decipher = createDecipheriv("aes-256-gcm", master, bytes.subarray(0, 12), { authTagLength: 16 });
     decipher.setAAD(Buffer.from(String(homeId)));
     decipher.setAuthTag(bytes.subarray(12, 28));
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);

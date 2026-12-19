@@ -216,13 +216,23 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     return withKey(accountId, options, (plugin, { token, actAs }) => connector.stream(plugin, { token, actAs }, handlers));
   }
 
-  /** On removing an account (or whoever runs the copy disconnecting it): the app withdraws its permission too, where it can. */
+  /**
+   * On removing an account (or whoever runs the copy disconnecting it): the app withdraws its permission too, where it
+   * can. A key that can't be opened any more (the vault key changed) can't be withdrawn, and the log says so: the account
+   * goes here all the same (D-315).
+   */
   async function withdraw(account, options) {
     forgetLists(account.id);
     const listed = pluginOf(account.pluginId);
     // A pasted key (D-288) has no sign-in to withdraw at the app: it's the app's to revoke.
     if (!account.tokens || !listed?.mcp || listed.credentials) return;
-    const tokens = opened(account.tokens);
+    let tokens = null;
+    try {
+      tokens = opened(account.tokens);
+    } catch (error) {
+      console.warn(`A removed ${listed.name} account's key couldn't be opened, so it wasn't withdrawn there. ${error?.message || error}`);
+      return;
+    }
     await Promise.resolve()
       .then(() => connector.provider(atAddress(listed, account.address), options))
       .then((provider) => oauthClient.revoke(provider, tokens.refresh || tokens.access))

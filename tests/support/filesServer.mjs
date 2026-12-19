@@ -74,6 +74,8 @@ export async function startFilesServer({ handles, env }) {
   const connections = createConnections({
     resources: integrationsFeature.resources,
     accounts,
+    // No home's calendars or address books here to forget when an account goes (D-315).
+    forgetSynced: async () => {},
     systemContext: integrationsFeature.systemContext,
     catalogue: CATALOGUE,
     env,

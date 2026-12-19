@@ -55,6 +55,10 @@ async function setup(context) {
   const { auditEvents } = features["mercbot.apps"].resources;
   const withdrawn = [];
   const connections = { lacksAccess: () => false, keyKindOf: () => null, github: { shown: () => null }, withdraw: async (account) => { withdrawn.push(account.id); } };
+  // Accounts going together (a departure, Remove from this home) are withdrawn together, as each alone is.
+  connections.withdrawAll = async (accounts) => {
+    for (const account of accounts) await connections.withdraw(account);
+  };
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const integrations = createIntegrationsService({ resources, accounts, catalogue: CATALOGUE, connections, profiles, systemContext });
   const departures = createDepartures({

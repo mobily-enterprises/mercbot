@@ -179,7 +179,9 @@ home's, which its owners and admins add and which names the person whose turn it
 typed credentials of Email, CalDAV, CardDAV and calendar-feed accounts (D-257 to D-260), and the tries of a typed
 password, counted for every server (`credential_tests`, each row an account's and its person's, a Test or a save): each
 account's Tests, and each person's saves and Tests together across all their accounts and homes (D-257, amended
-2026-12-06).
+2026-12-06). An account that goes (removed, disconnected, its person leaving the home or deleting their account) is
+withdrawn at its provider, a key the provider refused or didn't answer kept sealed and tried again every hour for a
+week (`plugin_revocations`), and its home's calendars and address books linked through it are forgotten (D-315).
 
 ### Source
 
@@ -204,11 +206,13 @@ account's Tests, and each person's saves and Tests together across all their acc
 - Table `database` `default` `connector_apps`
 - Table `database` `default` `connector_watches`
 - Table `database` `default` `credential_tests`
+- Table `database` `default` `plugin_revocations`
 
 ### Data used
 
 - Table `database` `default` `users`
 - Table `database` `default` `workspace_memberships`
+- Table `database` `default` `workspaces`
 
 ## `computer` Bot computers
 
@@ -506,7 +510,10 @@ amended 2026-12-07; `app_pins`, each person's own pins before, is kept as it was
 and admins can propose one of its published apps to the BotApps repository: its design only, written as a ready-made
 app's file and checked as the repository checks it, filed by a copy's `mercbot.app-proposals` provider or else posted by
 Mercbot's own sender to the BotApps proposals service at mercbot.ai (only in production), with the link kept in the app's Activity (D-300).
-Records are stored with json-rest-api's AnyAPI, one tenant per home; nothing is ever deleted. `app_catalogues` and
+Records are stored with json-rest-api's AnyAPI, one tenant per home; people and bots put a record away, never delete it
+(a practice copy's records go with the copy). A home that goes takes every record of its tenants with it (`homePurge.js`, D-314), and a connected account that goes
+takes the calendars and address books linked through it, with what they kept (`accountLayers.js`, asked by the
+integrations subsystem, D-315). `app_catalogues` and
 `app_catalogue_claims` are retired (D-221): no code reads or writes them, and they stay until a later release's migration
 drops them. A record's files and pictures are set only through its data gate, which has the files
 subsystem write them to the home's Database files.

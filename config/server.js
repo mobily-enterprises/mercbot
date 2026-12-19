@@ -15,7 +15,14 @@ config.appPublicUrl = process.env.APP_PUBLIC_URL || "";
 // A copy built on Mercbot adds https origins to script-src and frame-src, and to connect-src, in config/extensions.js
 // (`contentPolicy: { scriptAndFrameSources, connectSources }`, D-266); any other source stops the start, saying how to
 // write one.
+// Every answer also says which browser features Mercbot's pages may use: the camera and microphone (photos, dictation)
+// on its own pages, and none of the unused ones; the clipboard and full screen keep the browser's own rule (same
+// origin). Payment is left to the browser's rule too. X-Frame-Options repeats
+// the CSP's frame-ancestors 'self' for browsers that don't read it (staging and production only, as the CSP is).
 config.securityHeaders = withContentSources({
+  permissionsPolicy: "camera=(self), microphone=(self), geolocation=(), usb=(), serial=(), hid=(), midi=(), display-capture=(), "
+    + "accelerometer=(), gyroscope=(), magnetometer=()",
+  frameOptions: "SAMEORIGIN",
   contentSecurityPolicy: {
     mode: "enforce",
     directives: {

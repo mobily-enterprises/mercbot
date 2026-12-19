@@ -164,7 +164,9 @@ async function setup(context) {
     recordActivity: (entry, options) => auditEvents.create(entry, { ...passedOn(options), returning: "none" })
   };
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = (fields) => createConnections({ resources, accounts, systemContext, ...homeDependencies, ...fields });
+  // No home's calendars or address books here to forget when an account goes (D-315).
+  const forgetSynced = async () => {};
+  const connections = (fields) => createConnections({ resources, accounts, systemContext, forgetSynced, ...homeDependencies, ...fields });
   const service = (env, hubFor = null, bridgedSignIns = null) =>
     connections({ catalogue, env, providers, oauthClient: createOAuth({ env, insecure: true }), bridgedSignIns, ...(hubFor ? { hubFor } : {}) });
   // The person signed in, in a home of the test's own where the account is, as the Connect apps routes' options
@@ -509,7 +511,10 @@ test("removing an account withdraws its sign-in at the provider's revocation end
     await local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE);
   };
   await signIn(account.id);
-  await local.withdraw(await accounts.reachableAccount(account.id, as, { tokens: true }), as);
+  const first = await accounts.reachableAccount(account.id, as, { tokens: true });
+  await local.withdraw(first, as);
+  // Removed, as the bin removes it: no account is signed in as its address any more when the next one goes (D-315).
+  await accounts.deleteAccount(first, as);
   assert.deepEqual(revocations.sent.map((form) => [form.token, form.client_id]), [["refresh-1", "client"]], "its long-lived key, withdrawn as this copy's app");
 
   const [other] = await knex("plugin_accounts").insert({ user_id: account.user_id, workspace_id: account.workspace_id, plugin_id: "testmail", name: "second" }).returning("*");

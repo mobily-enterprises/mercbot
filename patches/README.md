@@ -5,7 +5,7 @@ Fixes for bugs in installed packages, applied by `patch-package` from the
 setup and deployment). Each is a stopgap until the package's own release has the fix, and is removed then. A JSKIT
 bug is reported to JSKIT at once; Mercbot's JSKIT patches were all removed when JSKIT 0.2.155 had their fixes (D-261).
 
-- `vite+8.3.5.patch`: development's bundled mode shows a "Bundling in progress" page while it
+- `vite+8.3.8.patch`: development's bundled mode shows a "Bundling in progress" page while it
   rebuilds, which reloads only through Vite's live-update connection; through a proxy that
   connection may never arrive and the page waits forever. The patch makes that page also refresh
   itself every 3 seconds. Development only; production builds don't use it.

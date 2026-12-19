@@ -77,6 +77,8 @@ export async function startIntegrations(knex, context, { catalogue, connections 
   const real = () => createConnections({
     resources,
     accounts,
+    // No home's calendars or address books here to forget when an account goes (D-315).
+    forgetSynced: async () => {},
     catalogue,
     env,
     isMember: async (homeId, userId, options) => Boolean(await memberships.findActiveByWorkspaceIdAndUserId(homeId, userId, passedOn(options))),

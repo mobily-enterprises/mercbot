@@ -2,7 +2,7 @@
 // one-time key for an hour (src/public/sw.js), the shell reads them once a chat is chosen, and they go into that chat's
 // message box only once it's the chat open.
 // The service worker keeps shares in this cache (src/public/sw.js): the two names stay alike.
-const SHARED_CACHE = "mercbot-shared";
+export const SHARED_CACHE = "mercbot-shared";
 const CHAT_OPENS_MS = 2000;
 const CHECK_EVERY_MS = 50;
 

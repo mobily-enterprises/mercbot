@@ -332,7 +332,7 @@ Some organisations only let their staff connect apps that an administrator has a
 
 ### Remove an account or an app
 
-- **The bin** on an account's line removes that account, connected or not, the first and the only one too. Mercbot asks first (**Remove it for everyone in** *home*? **Their bots stop using it.**), then deletes its key. For Calendly, Notion and Todoist it also withdraws Mercbot's access on the app's side. The person who added the account and the home's owners and admins see the bin. Removing an app's last account keeps the app in the home.
+- **The bin** on an account's line removes that account, connected or not, the first and the only one too. Mercbot asks first (**Remove it for everyone in** *home*? **Their bots stop using it.**), then deletes its key. Google, Calendly, Notion and Todoist are also asked to withdraw Mercbot's access on their side (Google unless another connected account still uses the same Google account), Google again over the next week if it refuses or doesn't answer. Calendars and address books linked through the account are unlinked, and the events and contacts copied from them are deleted. The person who added the account and the home's owners and admins see the bin. Removing an app's last account keeps the app in the home.
 - **Remove from this home** on the app's page removes the app and all the home's accounts of it, after asking (**Remove Gmail from** *home*, **with its account? Everyone's bots stop using it.**). Owners and admins can always do it; the person who added the app can while every account of it is one they added. You can add it again any time.
 
 To stop bots doing just one thing with an app, switch that action off under **Tools** instead.

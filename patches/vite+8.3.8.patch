@@ -1,11 +1,11 @@
 diff --git a/node_modules/vite/dist/node/chunks/node.js b/node_modules/vite/dist/node/chunks/node.js
-index 0000000..0000000 100644
+index a47acb4..3705d72 100644
 --- a/node_modules/vite/dist/node/chunks/node.js
 +++ b/node_modules/vite/dist/node/chunks/node.js
-@@ -18324,6 +18324,7 @@
+@@ -18297,6 +18297,7 @@ async function generateFallbackHtml(server) {
  <html lang="en">
  <head>
-   <meta charset="utf-8" />
+   <meta charset="UTF-8" />
 +  <meta http-equiv="refresh" content="3" />
    <script>globalThis.__vite_is_fallback_page__ = true<\/script>
    <script type="module">

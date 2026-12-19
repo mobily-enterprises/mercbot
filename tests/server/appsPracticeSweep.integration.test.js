@@ -14,12 +14,12 @@ const { practiceTenantOf } = anyapiTestables;
 const MINUTE = 60 * 1000;
 
 /** A home with a notes table and an app "Notes" with a draft, its parts wired by hand (appsParts). */
-async function notesHome(context, slug) {
+async function notesHome(context, slug, { unique = false } = {}) {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug });
   const parts = appsParts(home);
   const person = { type: "person", id: home.userId, name: "Pat" };
-  await parts.registry.createTable(person, { key: "notes", fields: [{ key: "text", type: "text", required: true }] }, home.options);
+  await parts.registry.createTable(person, { key: "notes", fields: [{ key: "text", type: "text", required: true, ...(unique && { unique: true }) }] }, home.options);
   await parts.apps.createApp(person, { name: "Notes" }, home.options);
   const screen = { data: { all: { from: "notes" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Text", value: "=row.text" }], empty: "No notes yet: add one." }] };
   assert.deepEqual((await parts.apps.saveDraft(person, "notes", { home: "main", screens: { main: screen } }, "v1", home.options)).errors, []);
@@ -49,6 +49,20 @@ test("the sweep leaves a saved test's copy alone for 10 minutes, and clears it o
   context.mock.timers.tick(1);
   await h.practices.sweep();
   assert.deepEqual([await h.count("any_records", tenant), await h.count("any_resource_configs", tenant)], [0, 0], "a copy 10 minutes old, left by a crash, goes");
+});
+
+test("a cleared copy leaves none of its unique keys behind", async (context) => {
+  const h = await notesHome(context, "apps-practice-unique", { unique: true });
+  const startedAt = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now: startedAt });
+  const copy = h.practices.forTest(h.tables, h.options);
+  await h.gate.create({ ...h.ctx(h.person), practice: copy.practice() }, "notes", { text: "Practice note" });
+  const tenant = { tenant_id: practiceTenantOf(h.workspaceId, copy.id) };
+  assert.equal(await h.count("any_unique_keys", tenant), 1, "the copy's notes table keeps its text unique");
+
+  context.mock.timers.tick(10 * MINUTE);
+  await h.practices.sweep();
+  assert.deepEqual([await h.count("any_resource_configs", tenant), await h.count("any_unique_keys", tenant)], [0, 0]);
 });
 
 test("a copy in use is marked used at most once an hour", async (context) => {

@@ -78,6 +78,9 @@ calendar, a team inbox, a person's Gmail): everyone in it, and their bots, use
 them in any chat, and the person who added one and the home's owners and admins
 change it. A bot sees sign-in codes and links only in mailboxes the person
 asking connected, and someone who leaves a home takes the accounts they added there.
+Removing an account, or deleting the account of the person who added it, asks its
+provider to withdraw Mercbot's access where the provider offers that, and asks
+Google again for up to a week if it doesn't answer.
 The AI behind the bots runs on the copy's own provider keys, one for each of
 Mercbot's three kinds of AI (D-72). There are no plans: what the bots use (their
 AI, pictures, a computer's time awake and commands) is counted for its home,
@@ -212,8 +215,9 @@ it links to, what links to it and what extends it, and each record shows its
 related records. The Apps area
 also shows the home's tables as spreadsheets, which can be exported to CSV or
 Excel and filled from a CSV or Excel file (all rows or none), and an activity
-feed of every change: who made it, where, and what each value was before and after. Nothing is
-ever deleted: records are marked obsolete and can come back. Renaming a field
+feed of every change: who made it, where, and what each value was before and after. Nothing a
+person or bot does deletes a record: records are marked obsolete and can come back. Records go for good only with
+their home, and a calendar's or address book's copies with the connected account they came from. Renaming a field
 changes it everywhere; removing one shows first what it affects, keeps its data,
 and updates every app in one go. Earlier versions of an app can be restored.
 An app's screen the person goes Back or Up to comes back as they left it (what they picked, searched or chose), its records read again, so what changed meanwhile shows.

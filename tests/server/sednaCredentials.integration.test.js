@@ -64,6 +64,8 @@ async function setup(context) {
     ...createConnections({
       resources,
       accounts,
+      // No home's calendars or address books here to forget when an account goes (D-315).
+      forgetSynced: async () => {},
       systemContext,
       catalogue,
       env: { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT },

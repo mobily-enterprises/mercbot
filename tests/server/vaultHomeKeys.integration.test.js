@@ -43,7 +43,7 @@ function standInKeeper(name, { fail = false, batches = false } = {}) {
   function open(homeId, locked) {
     const [, version, body] = /^[^:]+:v(\d+):(.*)$/u.exec(locked);
     const bytes = Buffer.from(body, "base64");
-    const decipher = createDecipheriv("aes-256-gcm", versions[Number(version) - 1], bytes.subarray(0, 12));
+    const decipher = createDecipheriv("aes-256-gcm", versions[Number(version) - 1], bytes.subarray(0, 12), { authTagLength: 16 });
     decipher.setAAD(Buffer.from(homeId));
     decipher.setAuthTag(bytes.subarray(12, 28));
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);

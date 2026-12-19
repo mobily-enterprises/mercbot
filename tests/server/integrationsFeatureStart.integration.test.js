@@ -59,7 +59,13 @@ async function started(context, env) {
     inputs: {
       "runtime.env": env,
       "runtime.http": { router: { register() {} } },
-      "mercbot.apps": { activity: { record: async (entry) => { activity.push(entry); }, recordEach: async (entries) => { activity.push(...entries); } } },
+      // No server listens here, so the hourly round of kept withdrawals (D-315) never starts.
+      "runtime.fastify": { addHook() {} },
+      "mercbot.apps": {
+        activity: { record: async (entry) => { activity.push(entry); }, recordEach: async (entries) => { activity.push(...entries); } },
+        // No home here links a calendar or address book through an account that goes (D-315).
+        layers: { forgetAccount: async () => ({ calendars: 0, books: 0, records: 0 }) }
+      },
       "mercbot.notices": { publish: async () => {}, subscribeAll: () => () => {} },
       // The feature that keeps the bridge connections this copy lends its sign-ins to: connection 41 is Google Drive's.
       "mercbot.integrations.bridged-sign-ins": { pluginOf: async () => "google-drive", signedIn: async () => assert.fail("nothing is signed in") }

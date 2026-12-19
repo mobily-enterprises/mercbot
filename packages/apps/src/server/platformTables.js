@@ -227,6 +227,8 @@ const appWatchSearch = Object.freeze({
 const auditSearch = Object.freeze({
   tableId: { type: "string", actualField: "tableId", filterOperator: "=" },
   recordId: { type: "string", actualField: "recordId", filterOperator: "=" },
+  // Several records' entries (with tableId, ix_audit_events_record): the ones that go with records deleted for good (accountLayers.js).
+  recordIds: { type: "array", items: { type: "string" }, actualField: "recordId", filterOperator: "in" },
   actions: { type: "array", items: { type: "string" }, actualField: "action", filterOperator: "in" },
   // What a watch reads: the entries a transaction wrote between its cursor and the change horizon (the xid8 stamp).
   changedSince: { type: "xid8", actualField: "xid", filterOperator: ">=" },

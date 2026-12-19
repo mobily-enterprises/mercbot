@@ -2,7 +2,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 /**
  * Vault secrets (D-17): passwords, card numbers and codes are sealed with AES-256-GCM under
- * MERCBOT_VAULT_KEY (32 random bytes, base64) before they're stored, and checked when opened.
+ * MERCBOT_VAULT_KEY (32 random bytes, base64) before they're stored, and checked when opened against their whole 16-byte
+ * tag (a tag cut short is refused).
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  */
 export function vaultKey(env) {
@@ -21,7 +22,7 @@ export function seal(value, key) {
 }
 
 export function unseal(sealed, key) {
-  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(sealed.iv, "base64"));
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(sealed.iv, "base64"), { authTagLength: 16 });
   decipher.setAuthTag(Buffer.from(sealed.tag, "base64"));
   const text = Buffer.concat([decipher.update(Buffer.from(sealed.data, "base64")), decipher.final()]).toString("utf8");
   return JSON.parse(text);
@@ -50,7 +51,7 @@ export function sealBytes(buffer, key) {
 }
 
 export function unsealBytes(sealed, key) {
-  const decipher = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, 12));
+  const decipher = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, 12), { authTagLength: 16 });
   decipher.setAuthTag(sealed.subarray(12, 28));
   return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]);
 }

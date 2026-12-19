@@ -52,7 +52,7 @@ export async function startFakeOpenBao({ roleId, secretId, transitMount = "trans
     const key = versions[Number(version) - 1];
     if (!key) throw new Error("no such version");
     const bytes = Buffer.from(body, "base64");
-    const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
+    const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12), { authTagLength: 16 });
     decipher.setAAD(context);
     decipher.setAuthTag(bytes.subarray(12, 28));
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);

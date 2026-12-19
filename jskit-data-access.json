@@ -120,11 +120,11 @@
     },
     {
       "feature": "mercbot.apps",
-      "systemScope": "check app watches, run due scripts, prune old script runs and finished app jobs and clear unused practice copies of drafts in every home"
+      "systemScope": "check app watches, run due scripts, prune old script runs and finished app jobs, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned"
     },
     {
       "feature": "mercbot.integrations",
-      "systemScope": "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home; count app demand; pace each connected account's requests to its app; hold each connected account's event stream on one server"
+      "systemScope": "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home, and of a deleted account; try again the withdrawals a provider refused; count app demand; pace each connected account's requests to its app; hold each connected account's event stream on one server"
     },
     {
       "feature": "mercbot.account",

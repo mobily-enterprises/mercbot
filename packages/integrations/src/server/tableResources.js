@@ -237,6 +237,22 @@ export const credentialTestResource = defineTableResource({
   }
 });
 
+/** plugin_revocations
+ * a long-lived key its provider refused or didn't answer withdrawing, kept sealed to be tried again (D-315, revocations.js)
+ */
+export const pluginRevocationResource = defineTableResource({
+  name: "pluginRevocations",
+  tableName: "plugin_revocations",
+  ownership: "public",
+  schema: {
+    attempts: { type: "integer" },
+    createdAt: { type: "dateTime" },
+    nextTryAt: { type: "dateTime" },
+    provider: { type: "string", maxLength: 32, noTrim: true, required: true },
+    token: { type: "object", required: true, additionalProperties: true }
+  }
+});
+
 /** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   pluginAccountResource,
@@ -251,5 +267,6 @@ export const TABLE_RESOURCES = Object.freeze([
   bridgeLinkResource,
   connectorAppResource,
   connectorWatchResource,
-  credentialTestResource
+  credentialTestResource,
+  pluginRevocationResource
 ]);

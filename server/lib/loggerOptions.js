@@ -7,9 +7,10 @@ import pino from "pino";
 const PAGE_TOKEN = /^(\/api\/(?:[^/?#]+\/)*?pages\/)[A-Za-z0-9_-]{32,}(?:\.[A-Za-z0-9_-]+)?(?=[/?#]|$)/u;
 // What opens something on its own when it is in an address's query (D-284): a person's own copy's key (/open?key=, D-81),
 // a sign-in provider's code and state on the way back (the sign-in page, Connect apps' callback), a computer screen's
-// ticket, a stream's ticket and a signed link (JSKIT's), and an email change's or a password reset's token. The request
+// ticket, a stream's ticket and a signed link (JSKIT's), an email change's or a password reset's token, a sign-up's
+// confirmation link (JSKIT's) and a one-time sign-in link's `signin` (one a copy built on Mercbot may send). The request
 // log names each without its value, in any address.
-const SECRET_PARAMS = ["key", "code", "state", "ticket", "token", "jskit_ticket", "jskit_link"];
+const SECRET_PARAMS = ["key", "code", "state", "ticket", "token", "jskit_ticket", "jskit_link", "confirmation_token", "signin"];
 const SECRET_PARAM = new RegExp(`([?&](?:${SECRET_PARAMS.join("|")})=)[^&#]*`, "gu");
 
 /**

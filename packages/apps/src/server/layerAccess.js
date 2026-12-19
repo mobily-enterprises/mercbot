@@ -30,10 +30,10 @@ export function inOneTransaction(gate, ctx, work) {
 }
 
 /**
- * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get, list (a page of at most
- * a hundred, `page` the one asked), create, update, and createMany, updateMany and markObsoleteMany for a page of them
- * together; any other is refused, never taken for a read. Its `together(work)` runs work whose writes commit together
- * (inOneTransaction).
+ * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get (its options `{ lock }`),
+ * list (a page of at most a hundred, `page` the one asked), create, update, and createMany, updateMany and
+ * markObsoleteMany for a page of them together; any other is refused, never taken for a read. Its `together(work)` runs
+ * work whose writes commit together (inOneTransaction).
  * @param {object} gate the data gate, unwrapped
  * @param {object} ctx the caller's
  * @param {object[]} tables the home's
@@ -43,7 +43,8 @@ export function layerRecords(gate, ctx, tables) {
   const table = (key) => tables.find((entry) => !entry.obsolete && entry.key === key);
   const rec = async (operation, key, ...args) => {
     const shaped = (record) => scriptRecord(table(key), record);
-    if (operation === "get") return gate.get(layer, key, String(args[0])).then(shaped, () => null);
+    // `{ lock: true }` reads it under its row lock until together's transaction ends; outside one, a plain read.
+    if (operation === "get") return gate.get(layer, key, String(args[0]), { lock: Boolean(args[1]?.lock && layer.txOptions) }).then(shaped, () => null);
     if (operation === "create") return shaped(await gate.create(layer, key, args[0]));
     if (operation === "update") return shaped(await gate.update(layer, key, String(args[0]), args[1]));
     if (operation === "markObsoleteMany") return gate.markObsoleteMany(layer, key, args[0].map(String));

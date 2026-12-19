@@ -514,7 +514,8 @@ Try again. Its rules and
   with ten, one HMAC each). Values shorter than 4 characters aren't blanked; a value is matched exactly, case and all. What makes an item complete is one set of rules,
   `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the CSV import's preview and the server
   all check. Contact info is plain. A login's password and notes, a secret's value and notes, and a card's number,
-  code and billing address, are sealed with AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website
+  code and billing address, are sealed with AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64), each opened
+  only with its whole 16-byte tag (`authTagLength`, so a tag cut short is refused; `tests/server/vaultCryptoTag.test.js`); only the website
   and username, a secret's name, or the card's brand, last four digits and expiry, stay plain. Card numbers must pass
   the Luhn check and expiry is MM/YY. Without the key, logins, secrets and cards are refused with 503 ("… Contact info
   can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). Each home's hidden values are sealed under a key of its own (D-264, `vaultKeys.js`,

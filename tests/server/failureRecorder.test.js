@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { FailuresFeature } from "../../packages/account/src/server/FailuresFeature.js";
 import { failureServer } from "../support/failureServer.mjs";
@@ -50,4 +51,20 @@ test("without a recorder, a failure is only logged", async (context) => {
   const { app, lines } = await serverRecording(context, null);
   const answer = await app.inject({ method: "POST", url: "/api/notes" });
   assert.deepEqual(lines.filter((line) => line.msg === "Unexpected failure").map((line) => line.ref), [answer.json().details.ref]);
+});
+
+test("the log line of a failure holds its words scrubbed, never what the error carried", async (context) => {
+  const { app, lines } = await serverRecording(context, null);
+  const token = randomBytes(24).toString("hex");
+  app.post("/api/people", async () => {
+    throw Object.assign(new Error(`duplicate key value violates unique constraint for ada@example.com (${token})`), {
+      code: "23505",
+      detail: "Key (email)=(ada@example.com) already exists."
+    });
+  });
+  await app.inject({ method: "POST", url: "/api/people" });
+  const [line] = lines.filter((entry) => entry.msg === "Unexpected failure");
+  assert.deepEqual([line.err.message, line.err.code], ["duplicate key value violates unique constraint for [removed] ([removed])", "23505"]);
+  assert.match(line.err.stack, /^Error: duplicate key value violates unique constraint for \[removed\] \(\[removed\]\)\n/u);
+  assert.doesNotMatch(JSON.stringify(line), new RegExp(`ada@example\\.com|${token}`, "u"));
 });

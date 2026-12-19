@@ -37,7 +37,9 @@ instead of the live ones, so Save works in a preview without touching the live a
 - `remove(versionId, txOptions)` drops a copy inside the caller's transaction (publishing calls it);
   `reset` drops it and makes a new one (`POST …/apps/:slug/practice/reset`); `sweep`, run with the
   watch loop's pruning on every serving server, clears copies unused for 7 days, each claimed with
-  SKIP LOCKED, then records under a copy whose row is gone.
+  SKIP LOCKED, then records under a copy whose row is gone. A dropped copy takes its records, links, unique keys and
+  slots (`anyapi.js` `clearPractice`). A deleted account's homes' copies go with the homes' own records (`homePurge.js`,
+  D-314, data.md).
 - `trial.tryScreen` backs the Builder's `app_try` (genesis/program/bots/app-tools.md): it runs a
   draft screen's queries on the copy and describes what it shows (text, fields, the first rows of a
   table with their buttons, forms, totals, hidden parts and formula errors), optionally pressing a

@@ -25,10 +25,14 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/tokenRenewal.js`
 - `packages/integrations/src/server/unlinking.js`
 - `packages/integrations/src/server/departures.js`
+- `packages/integrations/src/server/accountDeleting.js`
+- `packages/integrations/src/server/revocations.js`
+- `packages/apps/src/server/accountLayers.js`
 - `packages/integrations/package.json`
 - `plugins/README.md`
 - `plugins/coming-soon.json`
 - `migrations/20261113120000_baseline.cjs`
+- `migrations/20270212120000_plugin_revocations.cjs`
 - `src/components/mercbot/MercbotAppsModal.vue`
 - `src/components/mercbot/MercbotAppsModal.css`
 - `src/components/mercbot/MercbotAppsModalDetail.css`
@@ -139,8 +143,10 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   first or only one included. It withdraws the sign-in first (`connections.withdraw`: the app's own revocation where it
   offers one, and the hub of a borrowed one), then deletes; a Sedna account's people matches go with it. The app stays on
   the home's list. A Google sign-in made with this copy's own app is revoked at Google
-  (`https://oauth2.googleapis.com/revoke`, its long-lived key, `oauth.js`), for a removal or a departure alike; a
-  revocation that fails is logged and the removal goes ahead.
+  (`https://oauth2.googleapis.com/revoke`, its long-lived key, `oauth.js`), for a removal, a departure, a disconnect
+  and a deleted account alike; the removal goes ahead whatever Google answers, and a revocation Google refused or
+  didn't answer is kept to be tried again (below). Before that, the home forgets what its calendars and address books
+  kept through the account (below).
 - `PATCH …/skills/:skillId` and `DELETE …/skills/:skillId`: a private skill is its person's in
   the home it's open in (D-112), so another home's skill of theirs answers 404 there, as a deleted one does (404
   `integrations_skill_not_found`, "That skill isn't there any more: it was deleted, perhaps in another tab.") (`tests/server/skillRoutes.integration.test.js`).
@@ -216,6 +222,51 @@ statement (`userIdNot`, their account or none), so the app's user they were isn'
 who stay. The apps they added stay.
 Nothing here refuses a removal: a Drive holding the home's files goes too (D-80's `storage.heldInTheirDrive` counts the
 Drive accounts the person added, for a host that refuses such a removal first).
+
+**A deleted account takes its accounts** (D-315, `accountDeleting.js`). JSKIT's `account.deleting` (users-core, once
+every package agreed to the deletion, before the database deletes the person) reaches the feature's listener, which
+withdraws (`connections.withdraw`) every account the person added, in any home, and every account of the homes they
+own, which go with them (`accounts.goingWith`: JSKIT's homes of the person, then two reads of accounts, however many
+homes), ten at a time (`AT_ONCE`), so a slow provider holds the deletion for one answer a wave, not one an account.
+The database then deletes the accounts by cascade. A Google failing never refuses the deletion: its key is kept
+to be tried again. JSKIT publishes no event when a home alone is deleted (`deleteWorkspace` is used only for untouched
+homes, which have no accounts), so a home's accounts are withdrawn only as their owner's account goes.
+
+**A revocation that fails is tried again** (D-315, `revocations.js`, `plugin_revocations`). A key the provider refused
+or didn't answer withdrawing is kept, sealed under `MERCBOT_VAULT_KEY` as accounts' keys are, with its provider, its
+tries and its next try, an hour later on the database's clock. Every serving web server runs a round every hour, and
+once at start (`claimsSharedWork`): it claims the due keys (`ix_plugin_revocations_due`, SKIP LOCKED, at most 500,
+held for the round), tries them ten at a time, deletes the withdrawn ones, and gives the others a wait twice as long as
+before, a day at most; one kept seven days ago is given up and the log says so once ("Withdrawing a Google sign-in
+failed for 7 days, so it was given up; the person can take the access back in their account there."), and one the
+vault key can't open any more is given up at once, the log saying so. Google's
+400 `invalid_token` or `invalid_grant` (the key already withdrawn, ran out or taken back there) counts as withdrawn. A
+round sends the same statements whatever the number of due keys. An app on the general connector (D-34) is still
+withdrawn once, as a courtesy; one whose key the vault key can't open isn't withdrawn, the log says so, and it goes
+all the same.
+
+**A shared Google grant is withdrawn last** (D-315, decision AI). Google's revocation ends the person's whole grant to
+this copy's app (every key of that Google account), so a key is withdrawn there only once no account that stays is
+signed in as its address. Accounts going together (`connections.withdrawAll`: a removal, Remove from this home, a
+departure, a deleted account, a disconnect) ask `revocations.grantsKept`: of those signed in as one address, only the
+first asks Google, and none does while another account, in any home, holding a key of this copy's own sign-in (not the
+hub's), is signed in as it, compared case-insensitively (`accounts.signedInAs`, one grouped read whatever the number).
+The others' keys go here only, said nowhere. A kept key keeps its address, sealed with it, and the round drops untried
+one an account is signed in as again (one more read a round). A sign-in withdrawn with no label (one a hub lent) is
+checked the same way when its caller names its address (`signedInAs`), else withdrawn as before.
+
+**An account that goes forgets its calendars and address books** (D-315, `apps.layers.forgetAccount`,
+`accountLayers.js`). Before an account's sign-in is withdrawn, every calendar and address book of its home linked
+through it (its provider is the account's app, `CALENDAR_PROVIDERS`/`CONTACT_PROVIDERS`, and its account the account's
+address) is unlinked: a calendar's Google channel stopped as its unlink stops it, as the person who linked it, and the
+link taken off the schedule (`layer_links`); and everything the home kept from it is deleted for good, not put away, a
+page of 200 a statement: its events and `calendar_events`, its contacts and `contact_sources`, their Activity entries
+(`audit_events`), and the `calendars` or `address_books` row. An organisation its contacts named stays (a deal or
+another contact may name it). A calendar a person unlinked before ("This app", kept as the home's own) stays, as does
+everything linked through another account. An app with no calendars or books (Gmail, Drive) reads nothing. The calendar or book row goes first, and
+a sync of it already under way (its lease isn't waited for) writes a page only while that row is still there and linked
+to the account (`whileLinked`, read under its row lock in the page's transaction, so the row's deletion waits for
+the page and then finds what it wrote), so it brings nothing back.
 
 **Copies reached only on their own machine** (`APP_PUBLIC_URL` on localhost or 127.0.0.1,
 such as Preview or a home server):
@@ -639,6 +690,9 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 
 ## Proved by
 
+- `tests/server/accountDeletionRevokes.test.js`
+- `tests/server/revokeRetries.integration.test.js`
+- `tests/server/accountRemovalForgetsSync.integration.test.js`
 - `tests/server/catalogueTiles.test.js`
 - `tests/server/githubApp.test.js`
 - `tests/server/integrationsQueryCounts.integration.test.js`

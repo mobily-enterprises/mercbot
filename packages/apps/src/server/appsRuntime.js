@@ -12,6 +12,7 @@ import { createDataGate } from "./dataGate.js";
 import { withLayerWrites } from "./layerWrites.js";
 import { createLayerSchedule } from "./layerSchedule.js";
 import { createHomeLayers } from "./homeLayers.js";
+import { createAccountLayers } from "./accountLayers.js";
 import { createHomeZone } from "./homeZone.js";
 import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
@@ -156,15 +157,21 @@ export function createAppsRuntime({
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
   // The home's layers as bots reach them (D-255): the linked calendars and address books, and a calendar linked from a chat.
-  const homeLayers = createHomeLayers({
-    gate: layerGate,
-    registry,
-    catalog,
-    connected,
-    systemContext,
-    schedule: layerSchedule,
-    webhooks,
-    homeZone
+  const homeLayers = Object.freeze({
+    ...createHomeLayers({
+      gate: layerGate,
+      registry,
+      catalog,
+      connected,
+      systemContext,
+      schedule: layerSchedule,
+      webhooks,
+      homeZone
+    }),
+    // What the home kept of an account that goes, forgotten with it (D-315): forgetAccount(homeId, { pluginId, label }).
+    ...createAccountLayers({
+      anyapi, gate: layerGate, registry, connected, systemContext, schedule: layerSchedule, homeZone, auditEvents: resources.auditEvents
+    })
   });
   // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
   // and the home's today, which a sample's dates move on to from the day it was written for. A sample is written past the

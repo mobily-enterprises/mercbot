@@ -6,8 +6,8 @@ import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 
 // The request log never holds what opens something on its own (D-284): a sign-in provider's code and state on the way
 // back (the sign-in page /auth/login, Connect apps' /api/connections/callback), a computer screen's ticket, a stream's
-// ticket or a signed link, and the token of an email change or a password reset. Each is logged as its name alone, in
-// any address; every other part of the address stays as it was.
+// ticket or a signed link, the token of an email change or a password reset, a sign-up's confirmation link and a sign-in
+// link. Each is logged as its name alone, in any address; every other part of the address stays as it was.
 
 const SECRET = "Zq8pL2xV9mN4bK7cR1tY6wE3";
 
@@ -32,6 +32,11 @@ test("a computer screen's ticket, a stream's ticket and a signed link are logged
 test("an email change's or a password reset's token is logged without its value", () => {
   assert.equal(loggedUrl(`/auth/email-change?token=${SECRET}`), "/auth/email-change?token=…");
   assert.equal(loggedUrl(`/auth/reset-password?token=${SECRET}&type=recovery`), "/auth/reset-password?token=…&type=recovery");
+});
+
+test("a sign-up's confirmation link and a sign-in link are logged without their tokens", () => {
+  assert.equal(loggedUrl(`/auth/login?confirmation_token=${SECRET}&returnTo=%2Fhome`), "/auth/login?confirmation_token=…&returnTo=%2Fhome");
+  assert.equal(loggedUrl(`/a/home/contact?signin=${SECRET}`), "/a/home/contact?signin=…");
 });
 
 test("an address with none of them is logged as it is", () => {

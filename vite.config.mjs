@@ -214,6 +214,11 @@ export default defineConfig({
       "^/open(?:\\?|$)": {
         target: apiProxyTarget,
         changeOrigin: true
+      },
+      // What the server answers under /.well-known (the phone apps' app links; a copy's own files there).
+      "/.well-known/": {
+        target: apiProxyTarget,
+        changeOrigin: true
       }
     }
   }

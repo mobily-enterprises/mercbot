@@ -47,6 +47,8 @@ const quiet = { error: (...args) => console.error(...args), warn() {}, info() {}
 
 const tenantOf = (workspaceId) => `ws:${workspaceId}`;
 const PRACTICE_MARK = ":p:";
+// The rows one delete of a deleted account's homes' records or links takes (D-314), so it holds no lock for long.
+const CLEAR_BATCH = 1000;
 const practiceTenantOf = (workspaceId, copyId) => `${tenantOf(workspaceId)}${PRACTICE_MARK}${copyId}`;
 // An instance's key: the home's id, or the home's and its practice copy's.
 const keyOf = (workspaceId, copyId = null) => (copyId ? `${workspaceId}${PRACTICE_MARK}${copyId}` : String(workspaceId));
@@ -325,7 +327,8 @@ export function createAnyapi({ knex, notices, loadTables }) {
     await txOptions.trx("any_links").where({ tenant_id: tenant }).del();
     await txOptions.trx("any_records").where({ tenant_id: tenant }).del();
     if (dropping) {
-      // Its field and relationship slots go with it (ON DELETE CASCADE).
+      // Its unique keys go with it, and its field and relationship slots (ON DELETE CASCADE).
+      await txOptions.trx("any_unique_keys").where({ tenant_id: tenant }).del();
       await txOptions.trx("any_resource_configs").where({ tenant_id: tenant }).del();
       drop(keyOf(workspaceId, copyId));
     }
@@ -338,6 +341,44 @@ export function createAnyapi({ knex, notices, loadTables }) {
       const [home, copyId] = tenant.slice("ws:".length).split(PRACTICE_MARK);
       return { workspaceId: home, copyId };
     });
+  }
+
+  /**
+   * The tenants of the homes `homeIds` (D-314): each home's own, and every practice copy of theirs AnyAPI holds slots
+   * for, in one read however many homes, of their slots alone: one `like` a home, each a range of the tenant's index
+   * (`like any` of a list reads every home's slots).
+   * @param {string[]} homeIds
+   */
+  async function tenantsOf(homeIds) {
+    if (!homeIds.length) return [];
+    const copies = await knex("any_resource_configs").distinct("tenant_id")
+      .where((query) => {
+        for (const homeId of homeIds) query.orWhereLike("tenant_id", `${tenantOf(homeId)}${PRACTICE_MARK}%`);
+      })
+      .pluck("tenant_id");
+    return [...homeIds.map((homeId) => tenantOf(homeId)), ...copies.sort()];
+  }
+
+  /**
+   * Deletes up to CLEAR_BATCH of `tenant`'s rows in `table` (any_records or any_links), in one statement: whether it
+   * took a full batch, so more may be left (D-314).
+   * @param {string} tenant
+   * @param {"any_records" | "any_links"} table
+   */
+  async function clearSome(tenant, table) {
+    const batch = knex(table).select("id").where({ tenant_id: tenant }).limit(CLEAR_BATCH);
+    return (await knex(table).whereIn("id", batch).del()) === CLEAR_BATCH;
+  }
+
+  /**
+   * `tenant`'s unique keys and slots (its field and relationship slots go with them, ON DELETE CASCADE), once clearSome
+   * has emptied its records and links (D-314); this server's instance of it goes too.
+   * @param {string} tenant
+   */
+  async function dropTenant(tenant) {
+    await knex("any_unique_keys").where({ tenant_id: tenant }).del();
+    await knex("any_resource_configs").where({ tenant_id: tenant }).del();
+    drop(tenant.slice(tenantOf("").length));
   }
 
   /**
@@ -494,6 +535,9 @@ export function createAnyapi({ knex, notices, loadTables }) {
     copyTable,
     practiceCopies,
     clearPractice,
+    tenantsOf,
+    clearSome,
+    dropTenant,
     declare,
     redeclare,
     drop,
