@@ -10,6 +10,7 @@ import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { botFace, connectingBotName, leaderOf } from "@/components/mercbot/chatView.js";
 import { useCardActions } from "@/components/mercbot/useCardActions.js";
 import { useConnectApps } from "@/components/mercbot/useConnectApps.js";
+import { useHomes } from "@/components/mercbot/homesApi.js";
 import { useLiveView } from "@/components/mercbot/useLiveView.js";
 import { openedOnce } from "@/components/mercbot/openedOnce.js";
 import { pageMatchesMedia } from "@/browser.js";
@@ -404,6 +405,13 @@ const { answerSecureForm, cancelRequest } = useCardActions({ chatId: () => chat.
 const { appsOpen, appsAppId, explainerOpen, explainerPlugin, explainerBusy, explainerProblem, explainConnect, continueConnect } =
   useConnectApps({ reportFailure, currentChat: chat, links: false, chatAddress: () => "1" });
 const explainerOpened = openedOnce(explainerOpen);
+// The explainer's Add account step names the home the account will be (D-111): the homes, read once and shared, are
+// read as it opens if nothing has read them yet.
+const { current: currentHome, load: loadHomes } = useHomes();
+const homeName = computed(() => currentHome.value?.name || "this home");
+watch(explainerOpen, (open) => {
+  if (open) loadHomes().catch(() => {});
+});
 const appsOpened = openedOnce(appsOpen);
 // A Take over answers once the computer is the person's, or it was refused; `done` readies the card's button again.
 const takeOverHere = ({ message, done }) => takeOverFor({ message, chatId: chat.value.id }).finally(done);
@@ -554,6 +562,7 @@ watch(() => props.slug, () => {
       v-model="explainerOpen"
       :plugin="explainerPlugin"
       :bot-name="connectingBotName(chat)"
+      :home-name="homeName"
       :busy="explainerBusy"
       :problem="explainerProblem"
       @continue="continueConnect"

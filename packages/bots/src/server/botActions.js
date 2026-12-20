@@ -168,7 +168,7 @@ export function webLink(link) {
 }
 
 /**
- * A calendar a change is in, as its card says it, in words (D-311; the owner, 20 Dec 2026: fewer addresses on screen):
+ * A calendar a change is in, as its card says it, in words (the owner, 20 Dec 2026: fewer addresses on screen):
  * "your calendar, which the home shares" (every connected account is the home's, bug 106), or "the home's Google
  * Calendar Sam connected", with what tells it apart ("(work)") only when Sam connected two (calendarTools.js
  * whoseCalendar). A card kept before `app` was takes it from its account's title. `mine` is unknown (undefined) for an
@@ -195,8 +195,9 @@ const calendarLine = (args, [done, onYours, onTheirs], title) =>
 export const ACTIONS = {
   // Calendar changes. One the person asked for in so many words ("invite ana@…", "take
   // it off") is theirs, so only their own approval rules can make it ask; one the bot thought of
-  // asks when it reaches other people: guests, cancellations, answers to organisers. In a calendar someone else
-  // connected (`mine` false), every change asks, whoever thought of it (botTools.js waitsForOk, D-311).
+  // asks when it reaches other people: guests, cancellations, answers to organisers. A calendar someone else in the home
+  // connected (`mine` false) is used as freely as the person's own (D-111, 21 Dec 2026): the same rules decide, and its
+  // card names it and who connected it.
   add_calendar_event: {
     reversible: (args) => args.personAsked || !args.attendees?.length,
     describe: (args) =>
@@ -528,16 +529,6 @@ export const ACTIONS = {
     }
   }
 };
-
-/**
- * Whether a change asks first whatever the person's rules say, and with Auto-review off: an action that always asks (the
- * bot's own instructions, D-95), and anything on an account someone else in the home connected (`mine` false: a
- * calendar change, a mail sent or forwarded, D-311), whoever asks for it, a bot's turn (botTools.js waitsForOk) or an
- * app's pressed button (appConnected.js).
- * @param {{ alwaysAsks?: boolean }} action one of ACTIONS
- * @param {{ mine?: boolean }} args the change's
- */
-export const asksWhatever = (action, args) => Boolean(action.alwaysAsks) || args.mine === false;
 
 /** What update_routine changes of a routine besides whether it runs. */
 const ROUTINE_FIELDS = Object.freeze(["name", "schedule", "instructions", "cron", "timezone"]);

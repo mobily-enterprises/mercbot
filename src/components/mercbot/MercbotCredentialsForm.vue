@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { saidByServer } from "./accountApi.js";
 import { keyChoices, linksOnly as onlyLinks } from "./appsCatalogue.js";
+import MercbotConnectShared from "./MercbotConnectShared.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotSetupGuideDialog from "./MercbotSetupGuideDialog.vue";
 import { pluginsApi } from "./pluginsApi.js";
@@ -15,11 +16,13 @@ import { pluginsApi } from "./pluginsApi.js";
 // A field with `choices` (whose key a key is, D-290) is picked, not typed: the first choice the person may pick is
 // chosen to begin with, and one for the home's owners and admins only isn't offered to anyone else. A `secret` field is
 // hidden as a password is; a `"kind": "link"` field (a calendar feed's link) is a web address the person sees as typed,
-// and a form of links alone saves with "Save link". The server seals every value whichever the field.
+// and a form of links alone saves with "Save link". The server seals every value whichever the field. Over its buttons it
+// says whose the account will be (D-111, MercbotConnectShared), but for a person's own app (D-288), whose key choice says.
 const props = defineProps({
   plugin: { type: Object, required: true },
   account: { type: Object, required: true },
-  managesHome: { type: Boolean, default: false }
+  managesHome: { type: Boolean, default: false },
+  homeName: { type: String, default: "this home" }
 });
 const emit = defineEmits(["saved", "cancel"]);
 
@@ -175,6 +178,7 @@ async function save() {
         </li>
       </ul>
     </div>
+    <MercbotConnectShared v-if="!plugin.personal" :plugin="plugin" :home-name="homeName" />
     <div class="mb-credentials__actions">
       <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="saveHeld">
         {{ saving ? "Checking with " + plugin.name + "…" : linksOnly ? "Save link" : "Save credentials" }}

@@ -449,7 +449,8 @@ export function buildAppTools({
     if (!isBuilder && slug !== appSlug) return { error: `You're the bot of the app ${appSlug}: you call its own tools only.` };
     try {
       // In the chat's reach (D-112), as every gate call of the turn.
-      const called = await apps.scripts.runTool(slug, tool, input ?? {}, { kind: "bot", botId: String(botId) }, call, { chatReaders });
+      // A change it makes in a connected app is asked as this turn asks its own (attempt): as a press would, on a card.
+      const called = await apps.scripts.runTool(slug, tool, input ?? {}, { kind: "bot", botId: String(botId) }, call, { chatReaders, asks: attempt });
       if (called.writes) attempted.push("app_call");
       const text = JSON.stringify(called.value ?? null);
       if (text.length <= TOOL_ANSWER_MAX) return { app: called.app.slug, tool: called.tool, result: dataOnly(called.value ?? null) };

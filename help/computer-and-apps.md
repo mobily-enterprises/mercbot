@@ -457,7 +457,7 @@ No. You sign in on the app's own page, and Mercbot receives a key that lets your
 
 ### Can other people in my home use my Gmail?
 
-Yes, if you connect it in that home: everyone in the home, and their bots, can read and send from it. Each email a bot writes shows which mailbox it's from, and waits for a yes like any card. A bot sees the sign-in codes and sign-in links in it only when you're the one asking. To keep a mailbox to yourself, connect it in a home only you are in.
+Yes, if you connect it in that home: everyone in the home, and their bots, can read and send from it. Each email a bot writes shows which mailbox it's from, and asks first by the same rules as your own mail ([Approvals and privacy](/help/approvals-and-privacy#what-always-asks-first)). A bot sees the sign-in codes and sign-in links in it only when you're the one asking. A private mailbox belongs in a home of your own, one only you are in: inviting someone to a home shares everything in it, its accounts included.
 
 ### Why is my app showing "Needs more access"?
 

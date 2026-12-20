@@ -115,8 +115,7 @@ test("a label or folder that isn't there names the tool that lists them", async 
 const SEAT = Object.freeze({ id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } });
 
 /**
- * The turn's tools, Pat's (user 7), with Pat's accounts of `plugin` connected, whose key `accessToken` hands over: the
- * turn is Pat's, so the accounts are their own (D-311 asks first only on one someone else connected).
+ * The turn's tools, Pat's (user 7), with Pat's accounts of `plugin` connected, whose key `accessToken` hands over.
  */
 function toolsWith(plugin, accessToken = async () => accessOf("k")) {
   const integrations = {

@@ -8,7 +8,8 @@ import { GateError } from "./validate.js";
 // amended 2026-12-02: it runs as whoever opens it and could copy their mail into shared records). Only a
 // button changes anything, through the person's approval rules as a bot's changes do: one the rules ask about is kept
 // for them (app_connected_confirms) and the button shows its question; it is made once they confirm, within
-// CONFIRM_MINUTES. A job only reads, and a draft's preview pretends to change (D-71). The app's
+// CONFIRM_MINUTES. A bot's app_call of an action (D-164) asks the same way, through its turn (`asks`): on a card in its
+// chat for the person it works for. A job only reads, and a draft's preview pretends to change (D-71). The app's
 // owners and admins choose which connected apps it may use (appConnectedAccess.js); a public app's visitors never reach
 // any, and such an app is never public. Each change is in the app's activity, naming the person.
 const MAX_BYTES = 1024 * 1024;
@@ -55,8 +56,9 @@ export function createScriptConnected({ resources, systemContext, connected }) {
    * The host's `connected` calls for one run of `script` (its row: kind, workspaceId, runsAsUserId), at most
    * `limits.connected` of them.
    * @param {{ options: object, actor: object, via: { appId: string, script: string }, visitor?: object,
-   *   practice?: { simulated: object[] }, confirms?: Array<{ id: string, question: string }> }} ctx `confirms` gets the
-   *   changes waiting for the person, for the button to ask about
+   *   practice?: { simulated: object[] }, confirms?: Array<{ id: string, question: string }>, asks?: Function }} ctx
+   *   `confirms` gets the changes waiting for the person, for the button to ask about; `asks`, a bot's app_call's turn
+   *   asking, takes each change instead (the bots' appConnected.js run)
    * @param {{ connected: number }} limits
    * @param {{ kind: string, workspaceId: string, runsAsUserId?: string | null }} script
    */
@@ -84,7 +86,7 @@ export function createScriptConnected({ resources, systemContext, connected }) {
       const outcome = { made: [], waiting: [] };
       let answer;
       try {
-        answer = await connected().run(call, request, script.kind === "action" && !ctx.practice ? "button" : "read", outcome);
+        answer = await connected().run(call, request, script.kind === "action" && !ctx.practice ? "button" : "read", outcome, ctx.asks);
       } catch (error) {
         // A draft's preview pretends a button's change, as its web calls do: nothing was changed.
         if (ctx.practice && script.kind === "action" && error.code === "apps_connected_write_refused") {

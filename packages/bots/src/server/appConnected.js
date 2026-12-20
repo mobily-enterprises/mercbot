@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { buildAccountTools } from "./accountTools.js";
-import { ACTIONS, asksWhatever } from "./botActions.js";
+import { ACTIONS } from "./botActions.js";
 import { ConnectedAppError, appBusy, personWords, turnPerson } from "./connectedApps.js";
 import { buildConnectorTools } from "./connectorTools.js";
 import { inTime } from "./botTools.js";
@@ -14,10 +14,10 @@ import { createCallerReaders } from "./records/recordRows.js";
 // no cards. A change is tried only when the person pressed the app's button (`mode: "button"`, the press is their asking
 // for it), and then goes through their approval rules as a bot's does (approvals.decide): one the rules would ask about
 // isn't made, but waits (`outcome.waiting`) for the person to confirm the question it asks, and runConfirmed makes it
-// then. One on a mailbox or calendar someone else in the home connected always waits, whatever the rules say, as a
-// bot's does (D-311): the press is the person asking, not the person whose account it is. A job or a screen only reads
-// (`mode: "read"`). The answers are the tools' own data, the words from outside
-// as the app sent them: a script keeps them in records, and its AI work marks them as information only (appAiWork.js).
+// then. A mailbox or calendar someone else in the home connected is used as freely as the person's own (D-111, 21 Dec
+// 2026): the same rules decide, and the person asked is whoever pressed. A job or a screen only reads (`mode: "read"`).
+// The answers are the tools' own data, the words from outside as the app sent them: a script keeps them in records, and
+// its AI work marks them as information only (appAiWork.js).
 
 /**
  * A person's words shown on their own, as a sentence: some are written to follow "It wasn't sent:" on a card ("you
@@ -166,8 +166,9 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
    * or changes an Outlook mailbox, though both are mail. `mode` decides what a change does.
    * @param {Record<string, object>} [extra] what a change of an action id takes besides the tool's own input: an app's
    *   mail draft's files of its records (`attach`, D-140), which a bot's tool doesn't offer
+   * @param {((actionId: string, args: object) => Promise<object>) | null} [asks] a bot's app_call's turn asking (run)
    */
-  async function toolsFor(call, appId, mode, outcome, known = null, extra = {}) {
+  async function toolsFor(call, appId, mode, outcome, known = null, extra = {}, asks = null) {
     const switches = known || (await integrations.toolSwitches(call));
     const oneApp = oneAppOf(appId);
     // `script`: no mailbox is the person's own to a script (connectedApps.js `connectedAccounts`), so its reads never
@@ -187,9 +188,15 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
       // A pressed button's change is its person's own, but one the calendar or contacts layer makes for a bot or a script
       // says it isn't (layerAccess.js layerAsk), and waits for the yes their rules ask for.
       const args = { ...input, ...(extra[actionId] || {}), personAsked: input.personAsked !== false };
-      // One on an account someone else in the home connected asks whatever their rules say, as a bot's does (D-311).
-      // Matching the person's rules to the change is an AI call, for the home and the person who pressed (D-73).
-      const decision = asksWhatever(action, args)
+      // A bot's app_call: its turn asks and makes it, as its own change (run's `asks`).
+      if (asks) {
+        const answer = await asks(actionId, args);
+        if (answer.status === "done") outcome.made.push(actionId);
+        return answer;
+      }
+      // An action that always asks never goes by the rules (D-95). Matching the person's rules to the change is an AI
+      // call, for the home and the person who pressed (D-73).
+      const decision = action.alwaysAsks
         ? "ask"
         : await meter.track({ userId: turnPerson(call), workspaceId: homeOf(call), turnId: null, purpose: "button_rules" }, () =>
           approvals.decide(action.describe(args), { reversible: action.reversible(args) }, call));
@@ -263,12 +270,17 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
    * @param {"button" | "read"} mode
    * @param {{ made: string[], waiting: Array<{ actionId: string, args: object, question: string }> }} [outcome] gets the
    *   bots' action id of each change made, for the app's activity, and each change waiting for the person to confirm
+   * @param {((actionId: string, args: object) => Promise<object>) | null} [asks] for a bot's app_call (D-164), its turn's
+   *   own attempt (botTools.js), which a change goes to instead of the button's confirm: it asks as a press would, on a
+   *   card in the chat for the person the turn works for, and never as the person's own request in work another bot
+   *   asked for or a routine's run (D-46, D-94); nothing is made until they say yes
    */
-  async function run(call, { app, action, input = {}, account = "" }, mode, outcome = { made: [], waiting: [] }) {
+  async function run(call, { app, action, input = {}, account = "" }, mode, outcome = { made: [], waiting: [] }, asks = null) {
     const entry = appEntry(app);
     const { attach, ...rest } = input || {};
     input = rest;
-    const { tools, asked, connected } = await toolsFor(call, entry.id, mode, outcome, null, attachOf(entry.id, String(action), attach));
+    const extra = attachOf(entry.id, String(action), attach);
+    const { tools, asked, connected } = await toolsFor(call, entry.id, mode, outcome, null, extra, asks);
     if (!connected.includes(entry.id)) {
       throw new AppConnectedError(`No ${entry.name} account is connected yet: one is added in Connect apps.`, "apps_connected_not_connected");
     }

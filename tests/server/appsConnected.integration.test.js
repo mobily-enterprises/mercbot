@@ -16,7 +16,8 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 
 /**
  * The shared layer's stand-in: Gmail and Sedna exist; a draft is a change, a search a read, and sending is a change the
- * person's approval rules ask about. Each call is kept.
+ * person's approval rules ask about. A bot's app_call hands it its turn's asking (`asks`), which a change is given to.
+ * Each call is kept.
  */
 function fakeConnected() {
   const calls = [];
@@ -29,10 +30,11 @@ function fakeConnected() {
     usable: (id) => ["gmail", "sedna"].includes(id),
     choices: async () => [{ id: "gmail", name: "Gmail" }],
     actions: async (_call, allowed) => allowed.map((app) => ({ app, action: "search_email", name: "Search email" })),
-    async run(call, request, mode, outcome) {
+    async run(call, request, mode, outcome, asks = null) {
       calls.push({ person: String(resolveAuditActorId(call.context) ?? ""), app: request.app, action: request.action, mode });
       if (!request.action.startsWith("mail_drafts.")) return { mailboxes: [{ emails: [{ subject: "Server down" }] }] };
       if (mode !== "button") throw Object.assign(new Error("Only a button can change anything."), { code: "apps_connected_write_refused" });
+      if (asks) return asks(request.action, { id: request.input.id, personAsked: true });
       if (request.action === "mail_drafts.send") {
         outcome.waiting.push({ actionId: request.action, args: { id: request.input.id, personAsked: true }, question: `Shall I send the draft ${request.input.id}?` });
         return { status: "waiting_for_approval" };
@@ -135,6 +137,26 @@ test("connected apps for apps' scripts", async (context) => {
     assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.send", args: { id: "d1", personAsked: true }, mode: "confirmed" });
     assert.equal(await changesSoFar(), before + 1, "the confirmed change is in the app's activity");
     await assert.rejects(scripts.confirmConnected(appId, out.confirms[0].id, options), { code: "apps_connected_confirm_gone" }, "made once");
+  });
+
+  // D-164 with D-136: a bot's app_call of an action asks first as a pressed button does, on a card in its chat; the
+  // turn's asking is handed to the script's connected calls, so a change waiting for the person isn't refused.
+  await context.test("a bot's app_call hands its script's connected change to the bot's turn to ask, never refused for want of a screen", async () => {
+    assert.deepEqual((await save({
+      key: "send_tool", kind: "action", summary: "Sends a draft for the app's bot",
+      settings: { tool: { description: "Sends a saved draft by its id", input: { id: "string" }, writes: true } },
+      code: `async function main(input) { return await connected.run("gmail", "mail_drafts.send", { id: input.id }) }`,
+      tests: [{ name: "asks", input: { id: "d2" }, connected: { "gmail.mail_drafts.send": { status: "waiting_for_approval" } }, expect: { status: "waiting_for_approval" } }]
+    })).errors, []);
+    const asked = [];
+    const asks = async (actionId, args) => {
+      asked.push({ actionId, args });
+      return { status: "waiting_for_approval", note: "Nothing has been done yet." };
+    };
+    const called = await scripts.runTool("canary", "send_tool", { id: "d2" }, { kind: "bot", botId: "1" }, options, { asks });
+    assert.deepEqual(called.value, { status: "waiting_for_approval", note: "Nothing has been done yet." });
+    assert.deepEqual(asked, [{ actionId: "mail_drafts.send", args: { id: "d2", personAsked: true } }]);
+    assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.send", mode: "button" });
   });
 
   await context.test("a change not confirmed within its time can't be, and is cleared", async () => {

@@ -2,6 +2,10 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 21 December 2026
+
+- **The home's accounts are everyone's in it:** a calendar or mailbox someone else in your home connected now asks first by the same rules as one you connected: your **Always ask** rules, **Auto-review**, and what you asked for in so many words. Connecting an account says who will use it, and that a private account belongs in a home of your own. See [When your own request counts](/help/approvals-and-privacy#when-your-own-request-counts).
+
 ## 18 December 2026
 
 - **Bots ask first when they should:** a command a bot runs is checked against your **Always ask** rules, so "delete fridge-note.txt" asks when a rule says so. Inviting, cancelling or answering from a calendar someone else connected always asks you first, even with **Auto-review** off; with it on, so does a vague request such as "sort out the calendar". Changing more than 5 records of a table the whole home shares, or emptying a list of things someone else added, always shows a card listing what changes first. See [What always asks first](/help/approvals-and-privacy#what-always-asks-first).

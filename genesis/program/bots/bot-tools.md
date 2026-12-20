@@ -374,10 +374,11 @@ sets it, and only those two accounts' calendars, and keys, are read for it, howe
 in Connect apps; a tool offers only the actions still on. Sorting mail, saved drafts and drive changes are
 reversible; sending, forwarding, deleting a draft or label, sharing, comments and every GitHub change go ahead only
 when the person asked for exactly that, otherwise they ask first. A vague request ("sort out", "get … sorted") is never
-that, and an invitation counts as asked for only when the person's latest message names each address; in a calendar
-someone else in the home connected, every change asks first, as do sending and forwarding from a mailbox they
-connected, even with auto-review off or a rule allowing it; a calendar's card, and the event line after the change
-(`botActions.js` `calendarLine`), name the calendar in words (D-311; 2026-12-20): "your calendar, which the home
+that, and an invitation counts as asked for only when the person's latest message names each address. A calendar or
+mailbox someone else in the home connected follows these same rules, as one the person connected (D-111; the owner,
+21 Dec 2026, amending D-311); the person's rules read it as "<account>, a calendar someone else connected" (`botActions.js`
+`calendarFor`). A calendar's card, and the event line after the change
+(`botActions.js` `calendarLine`), name the calendar in words (2026-12-20): "your calendar, which the home
 shares" (bug 106), or "the home's Google Calendar Sam connected", with what tells it apart ("(work)",
 `connectedApps.js` `tellApart`: its label, else the shortest part of its address that differs) only when Sam connected
 another of that app; a card kept before `app` was takes the app from its account's title. Read over several accounts, `calendar_events` and `search_email` answer

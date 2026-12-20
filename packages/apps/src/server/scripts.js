@@ -661,8 +661,8 @@ export function createScripts({
   async function execute(row, input, via, reach, runs, options, out = null) {
     const limits = row.kind === "rule" ? LIMITS.rule : row.kind === "job" ? LIMITS.job : LIMITS.run;
     const ctx = {
-      // A button's changes in connected apps waiting for its person to confirm (scriptConnected.js), for runNamed's caller.
-      ...(out ? { confirms: out.confirms } : {}),
+      // A button's changes in connected apps waiting for its person to confirm, or a bot's app_call's turn asking for them.
+      ...(out ? { confirms: out.confirms, ...(out.asks ? { asks: out.asks } : {}) } : {}),
       // The caller's options, its transaction with them when it runs in one (a template update's tests): it sees and
       // writes what the caller did.
       options: passedOn(options),

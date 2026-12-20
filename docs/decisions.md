@@ -4052,7 +4052,10 @@ accounts into a person's own and the home's, and D-110's switch.
   account keeps the app on the list.
 - **Plain words.** The Add account step and every account's line say who uses it: "Everyone in <home>, and their bots,
   can read and send from <address>." for a mailbox (Gmail, Outlook), "… can use <address>." for any other app ("the
-  account you connect" before it's signed in), then "Added by <name>." or "Added by you." The bin asks "Remove it for
+  account you connect" before it's signed in), then "Added by <name>." or "Added by you." Where connecting starts, the
+  Add account step and an app's credentials form, the same words end "Keep a private account in a home of your own.",
+  since inviting someone to a home shares everything in it (2026-12-20, the owner: the moment of connecting must say
+  so plainly; `MercbotConnectShared.vue`); a person's own app (D-288) says it acts only as them. The bin asks "Remove it for
   everyone in <home>? Their bots stop using it."; Remove from this home asks "Remove <app> from <home>, with its account?
   Everyone's bots stop using it." A bot's connect card says what asks first, as approvals decide: changes that can be
   undone go ahead, and anything that reaches other people or can't be undone waits for a yes on its card unless the
@@ -13515,6 +13518,9 @@ seen failing first but the long text's, which keeps what was.
 *Amends D-47 (bots use their command line by themselves), D-42 (a change the person asked for in so many words is
 theirs) and D-35 and D-183 (bots add and edit records freely).*
 
+*Amended by D-319 (2026-12-21): an account someone else in the home connected follows the usual rules, like one's
+own; asking first is to be its connector's switch.*
+
 The tutorial found three ways round asking first: "delete fridge-note.txt" done by a command ran although the person's
 own Always ask rule said to ask before deleting a file; an invitation went out from a calendar another person in the
 home had connected, on a request as vague as "get Sam and Priya sorted"; and a bot emptied a list the whole home
@@ -13528,7 +13534,7 @@ Decided:
   Stopped, nothing runs and the bot is told it waits; the card's **Go ahead** runs the command as the bot's seat, with
   the repository key and tables it was asked with, and its line in the chat gives the bot how it ended. Work another bot
   asked for keeps the chat's and the home's files read-only on the card too (D-46).
-- **An account someone else connected always asks first.** A calendar change carries whose the account is
+- **An account someone else connected always asks first (replaced by D-319, 2026-12-21).** A calendar change carries whose the account is
   (`whoseAccounts`), and so do sending a mailbox's draft and forwarding an email (`mine`): on an account someone else
   in the home connected, adding, changing, removing an event, answering an invitation, sending and forwarding always
   ask (`waitsForOk` in `botTools.js`, as for an action that always asks), whatever the person said, with auto-review
@@ -13610,7 +13616,7 @@ Proved by `tests/server/commandToolAnswers.test.js` and `tests/server/approvalsR
 `tests/server/botDataTools.test.js` and `tests/server/appsRecordMakers.integration.test.js` (many records), each seen
 failing first.
 
-- **An app's button asks too (2026-12-20).** A change an app's script makes through the bots' tools (`connected.run`,
+- **An app's button asks too (2026-12-20; replaced by D-319).** A change an app's script makes through the bots' tools (`connected.run`,
   the mail and calendar interfaces, an app function a bot calls) on a mailbox or calendar someone else in the home
   connected always waits, whatever the presser's rules say, as a bot's does: one rule for both (`botActions.js`
   `asksWhatever`, used by `botTools.js` `waitsForOk` and `appConnected.js`). A review found a button checked only
@@ -13910,3 +13916,53 @@ headers, a home's storage and website details and bots' saved browsers were seal
 
 Proved by `tests/server/sealedValues.test.js` and `tests/server/sealedReseal.integration.test.js` (the second seen
 failing with sealing again switched off).
+
+## D-319 — An account someone else in the home connected is used like your own; asking first becomes its connector's switch (the owner, 2026-12-21)
+
+*Amends D-311 (an account someone else connected always asks first) and its 2026-12-20 bullet (an app's button asks
+too).*
+
+The owner, on one of Mercbot's pillars: "If you have a private email, you connect it to your own workspace. … If you
+invite somebody to your workspace, you gave them access to the lot." Every connected account is its home's (D-111): the
+family's Gmail goes in the family's home, and a person's own Gmail in a home of their own. Using an account another
+member connected is the normal case, not an exception, so D-311's rule that it always asks made everyday work ask for
+nothing.
+
+Decided:
+- **Shared freely, by default.** An account someone else in the home connected follows the usual rules, exactly as one
+  the person connected: Auto-review, the person's own Always ask and Allow rules, and a change asked for in so many
+  words (D-42, `personAsked`, with D-311's checks of what counts as asked and of an invitation's addresses). The same
+  for a bot and for an app's button. A calendar's card still names the account and who connected it. `botTools.js` `waitsForOk` and `appConnected.js` `attempt`
+  ask without a rule only for an action that always asks (`action.alwaysAsks`); the 2026-12-20 `asksWhatever` is gone,
+  and mail's send and forward no longer carry `mine`. What still sets another member's account apart is information and
+  safety, not asking: its sign-in codes and links stay hidden from others' bots, cards and rules name who connected it
+  (`calendarWords`, `calendarFor`), and the bot calls it the home's, never the person's own.
+- **App layers:** anyone in the home may add the home's calendar to an app layer, under the usual rules.
+- **App jobs and public forms** (D-137) use the home's accounts as before.
+- **A switch for the person who connected it (not built yet):** each connected account is to have "Others in this home
+  must ask me first", set only by the person who connected it, off by default. Off, the rules above. On, others' use
+  of it waits for that person's OK, adding it to an app layer asks them, and an app's jobs and public forms use it
+  only once they have agreed, when the app is set up to use it. Its simplest form is agreed before it is built.
+- **Said where it is decided:** connecting an account says, there and then, that everyone in the home and their bots
+  will use it (`MercbotConnectShared.vue` on the Add account step and an app's credentials form, its words from
+  `appsCatalogue.js` `connectingWords`: "Everyone in <home>, and their bots, can use the account you connect. Keep a
+  private account in a home of your own."); the approvals help (`help/approvals-and-privacy.md`, "When your own request counts") says a
+  private account belongs in a home of one's own and that inviting someone to a home shares everything in it.
+
+Tests: `tests/server/calendarInviteAsks.test.js`, `tests/server/appConnected.test.js`,
+`tests/client/connectSharedWords.vitest.js`.
+
+## D-320 — A bot's app_call asks as a press does (the owner, 2026-12-21)
+
+*Amends D-311 (a bot's app_call has no screen to ask on, so such a change is refused there).*
+
+When a bot runs an app's action with `app_call` (D-164), a change the action makes in a connected app goes through the
+bot's own asking instead of the button's confirm: `runTool` hands the turn's `attempt` to the script as `asks`
+(`appTools.js`, `scriptTools.js`, `scripts.js`, `scriptConnected.js`, `appConnected.js`). The person's rules decide as
+for a press, and a change they would ask about waits on an approval card in the chat for the person the turn works for,
+nothing made until they say yes; it is recorded in the app's activity as a press's change is. Work another bot asked
+for and a routine's run never count as the person asking, whatever the script passes (D-46, D-94), and a routine's
+Sedna send or assignment asks unless a rule allows it.
+
+Tests: `tests/server/appCallAsks.test.js`, `tests/server/appsConnected.integration.test.js`.
+

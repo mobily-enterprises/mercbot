@@ -102,9 +102,10 @@ export function createRunTool({ apps, appScripts, runRow }) {
    * @param {unknown} input
    * @param {{ kind: "bot", botId: string }} via
    * @param {object} options the call's
-   * @param {{ chatReaders?: Function | null }} [made] the bot's chat's readers, when it calls from one (tableGuard.js)
+   * @param {{ chatReaders?: Function | null, asks?: Function | null }} [made] the bot's chat's readers, when it calls from
+   *   one (tableGuard.js), and its turn's asking, which a change in a connected app goes to (scriptConnected.js)
    */
-  return async function runTool(appSlug, key, input, via, options, { chatReaders = null } = {}) {
+  return async function runTool(appSlug, key, input, via, options, { chatReaders = null, asks = null } = {}) {
     const app = await apps.find(appSlug, options);
     apps.notAView(app, "have tools");
     const [row] = await appScripts.queryAll({ filters: { appId: app.id, key: String(key), draft: false } }, passedOn(options));
@@ -123,7 +124,7 @@ export function createRunTool({ apps, appScripts, runRow }) {
       });
     }
     const reach = { ...(tool.writes ? {} : { readOnly: true }), ...(chatReaders ? { chatReaders } : {}) };
-    const value = await runRow(row, input ?? {}, via, Object.keys(reach).length ? reach : null, options);
+    const value = await runRow(row, input ?? {}, via, Object.keys(reach).length ? reach : null, options, asks ? { asks } : null);
     return { app: { slug: app.slug, name: app.name }, tool: row.key, writes: Boolean(tool.writes), value };
   };
 }

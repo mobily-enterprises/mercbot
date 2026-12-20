@@ -25,8 +25,8 @@ export {};
  *   usable: (pluginId: string) => boolean,
  *   choices: (call: object) => Promise<Array<{ id: string, name: string }>>,
  *   actions: (call: object, allowed: string[]) => Promise<Array<{ app: string, action: string, name: string }>>,
- *   run: (call: object, request: { app: string, action: string, input?: object, account?: string }, mode: "button" | "read") =>
- *     Promise<unknown>,
+ *   run: (call: object, request: { app: string, action: string, input?: object, account?: string }, mode: "button" | "read",
+ *     outcome?: object, asks?: ((actionId: string, args: object) => Promise<object>) | null) => Promise<unknown>,
  *   builderTakesOver: (call: object, turn: { chatId: string, text: string }) => Promise<{ messageId: string | null }>,
  *   botName: (slug: string) => string | null,
  *   botFace: (slug: string) => { slug: string, name: string, color: string, shape: string } | null

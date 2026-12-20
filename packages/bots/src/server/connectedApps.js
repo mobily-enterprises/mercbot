@@ -411,8 +411,8 @@ const switchedOff = (apps) =>
  * whoever's turn it is: a person's own key wins over it, and another person's own key is never among them.
  * `script`: an app's script acting for the person (appConnected.js), to which no account is `mine`: a script's code is
  * the home's, so it never reads a sign-in code or link, even in the person's own mailbox (2026-12-06).
- * `addedByPerson`: whether the person whose turn it is connected it, a script's call too, as whose a change is (D-311):
- * on one someone else connected, sending, forwarding and changing a calendar always ask first, a pressed button's too.
+ * `addedByPerson`: whether the person whose turn it is connected it, a script's call too: a calendar change's card names
+ * one someone else connected, and who did, a pressed button's too (calendarTools.js whoseCalendar).
  */
 export async function connectedAccounts(
   { integrations, skip = [], call, own = false, personal = false, script = false },

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import test from "node:test";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
+import { layerAsk } from "../../packages/apps/src/server/layerAccess.js";
 import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
 import * as imap from "../../packages/bots/src/server/imapApps.js";
 import { MAIL } from "../../packages/bots/src/server/mailTools.js";
@@ -289,29 +290,26 @@ test("a pressed button's change goes through the person's approval rules: one th
   );
 });
 
-// D-311, amended 20 Dec 2026: a change on an account someone else in the home connected always asks first, as a bot's
-// does, whatever the pressing person's rules allow; the person who presses is the one asked (person 7 presses, Sam,
-// person 8, connected the account).
+// D-111 (the owner, 21 Dec 2026, amending D-311): an account someone else in the home connected is used as freely as
+// one's own: a pressed button's change on it goes through the presser's rules alone, as on their own, and a calendar's
+// question still names who connected it (person 7 presses, Sam, person 8, connected the account).
 const WAITS = { status: "waiting_for_approval", note: "Nothing has been done yet: the person is asked to confirm it." };
 
-test("a pressed button's send from a mailbox someone else connected waits for the presser's yes, whatever their rules allow", async (context) => {
+test("a pressed button's send from a mailbox someone else connected, which the presser's rules allow, is sent", async (context) => {
   const draft = { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "ana@example.com" }, { name: "Subject", value: "Rota" }], body: { data: "" } } } };
-  const calls = routeFetch(context, { "https://gmail.googleapis.com/": [200, draft] }, { batches: true, record: ({ method, url }) => `${method} ${url}` });
+  routeFetch(context, { "https://gmail.googleapis.com/": [200, draft] }, { batches: true });
   const info = context.mock.method(console, "info", () => {});
   const sams = fakeIntegrations({ connected: ["gmail"] });
   sams.reachableAccounts = async () => [{ id: "1", pluginId: "gmail", name: "", label: "sam@example.com", status: "connected", userId: "8" }];
   const decided = [];
   const outcome = { made: [], waiting: [] };
   const answer = await connectedApps(sams, rules("allow", decided)).run(call, { app: "gmail", action: "mail_drafts.send", input: { id: "d1" } }, "button", outcome);
-  assert.deepEqual(answer, WAITS);
-  assert.deepEqual([outcome.made, outcome.waiting.map(({ actionId, question }) => ({ actionId, question }))], [
-    [],
-    [{ actionId: "mail_drafts.send", question: "Shall I send the draft \"Rota\" to ana@example.com?" }]
-  ]);
-  assert.deepEqual([decided, calls.filter((line) => /\/send/u.test(line)), info.mock.callCount()], [[], [], 0], "no rule is asked and nothing is sent, not even logged");
+  assert.deepEqual([answer.status, outcome.made, outcome.waiting], ["done", ["mail_drafts.send"], []]);
+  assert.deepEqual(decided.map(({ action }) => action), ["send the draft \"Rota\" to ana@example.com in the person's mailbox"]);
+  assert.equal(info.mock.callCount(), 1, "the test copy logs the send it would make (D-69)");
 });
 
-test("a pressed button's change to a calendar someone else connected waits for the presser's yes, naming who connected it, and is made once they confirm", async (context) => {
+test("a pressed button's change to a calendar someone else connected, which the presser's rules ask about, waits naming who connected it, and is made once they confirm", async (context) => {
   const sams = { id: "4", pluginId: "google-calendar", name: "", label: "sam@example.com", status: "connected", userId: "8" };
   const integrations = {
     ...fakeIntegrations({ connected: ["google-calendar"] }),
@@ -327,14 +325,43 @@ test("a pressed button's change to a calendar someone else connected waits for t
   const decided = [];
   const outcome = { made: [], waiting: [] };
   const move = { eventId: "e1", calendarId: "c1", start: "2030-03-05T10:00", timezone: "Europe/Rome" };
-  const answer = await connectedApps(integrations, rules("allow", decided)).run(call, { app: "google-calendar", action: "change_calendar_event", input: move }, "button", outcome);
+  const answer = await connectedApps(integrations, rules("ask", decided)).run(call, { app: "google-calendar", action: "change_calendar_event", input: move }, "button", outcome);
   assert.deepEqual(answer, WAITS);
+  assert.deepEqual(decided.map(({ action }) => action), ["change \"Dentist\" on Google Calendar: sam@example.com, a calendar someone else connected"]);
   assert.deepEqual(outcome.waiting.map(({ actionId, question }) => ({ actionId, question })), [
     { actionId: "change_calendar_event", question: "Shall I move \"Dentist\" to 2030-03-05 10:00 in the home's Google Calendar Sam connected?" }
   ]);
-  assert.deepEqual([decided, calls.filter((line) => !line.startsWith("GET"))], [[], []], "no rule is asked and Sam's calendar is unchanged");
+  assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), [], "Sam's calendar is unchanged until the presser confirms");
 
   assert.equal(await connectedApps(integrations).runConfirmed(call, "google-calendar", outcome.waiting[0]), "Changed \"Dentist\" in the home's Google Calendar Sam connected");
+  assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), ["PATCH https://www.googleapis.com/calendar/v3/calendars/c1/events/e1?sendUpdates=none"]);
+});
+
+// An app's calendar layer (D-253) changes a linked calendar as the person who linked it: Pat (person 7) linked the Google
+// Calendar Sam (person 8) connected, and a person's change to one of its events is made by Pat's rules alone, as in
+// a calendar of Pat's own (it used to wait, 409 apps_layer_waiting, with nowhere to say yes).
+test("a person's change through an app's layer to a calendar someone else connected, linked by another member, is made by the linker's rules", async (context) => {
+  const sams = { id: "4", pluginId: "google-calendar", name: "", label: "sam@example.com", status: "connected", userId: "8" };
+  const integrations = {
+    ...fakeIntegrations({ connected: ["google-calendar"] }),
+    app: (id) => (id === "google-calendar" ? googleCalendar : null),
+    appName: () => "Google Calendar",
+    reachableAccounts: async () => [sams],
+    namesOf: async () => new Map([["8", "Sam"]])
+  };
+  const calls = routeFetch(context, {
+    "/users/me/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Europe/Rome" }] }],
+    "/events/e1": [200, { id: "e1", summary: "Dentist", start: { dateTime: "2030-03-05T10:00:00+01:00" }, end: { dateTime: "2030-03-05T11:00:00+01:00" } }]
+  }, { record: ({ method, url }) => `${method} ${url}` });
+  const decided = [];
+  const systemContext = () => ({ forWorkspace: (workspaceId, { actorId }) => ({ actor: { id: actorId }, workspace: { id: workspaceId } }) });
+  const ask = layerAsk({ connected: () => connectedApps(integrations, rules("allow", decided)), systemContext }, {
+    workspaceId: "1", actorOf: (owner) => owner.linked_by, providers: { Google: "google-calendar" }, personAsked: true, missing: "no one"
+  });
+  const owner = { provider: "Google", account: "sam@example.com", linked_by: "7" };
+  const answer = await ask(owner, "change_calendar_event", { eventId: "e1", calendarId: "c1", start: "2030-03-05T10:00", timezone: "Europe/Rome" });
+  assert.equal(answer.status, "done");
+  assert.deepEqual(decided.map(({ action }) => action), ["change \"Dentist\" on Google Calendar: sam@example.com, a calendar someone else connected"]);
   assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), ["PATCH https://www.googleapis.com/calendar/v3/calendars/c1/events/e1?sendUpdates=none"]);
 });
 

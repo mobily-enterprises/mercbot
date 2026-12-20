@@ -65,7 +65,7 @@ With **Auto-review** on (it's on unless you turn it off), these are the rules Me
 | Deleting a saved draft or a mail label | Yes, unless you asked for exactly that |
 | Changing a contact's details, or removing a contact, in your Google Contacts, Outlook or CardDAV address book | Yes, unless you asked for exactly that |
 | Inviting people to an event, removing an event, answering an invitation | Yes, unless you asked for exactly that |
-| Any change on a calendar someone else in your home connected, or sending or forwarding an email from a mailbox they connected | Always, even when you asked for it or Auto-review is off |
+| Anything on a calendar or mailbox someone else in your home connected | The same as on your own: an account connected to your home is the home's. A calendar's card says who connected it |
 | Changing more than 5 records of a table your home shares at once, or emptying a list of things someone else added | Yes, always, even when you asked for it; the card says how many someone else added, and who |
 | Sharing a file, or commenting on one in Google Drive | Yes, unless you asked for exactly that |
 | Any change on GitHub | Yes, unless you asked for exactly that |
@@ -82,7 +82,7 @@ Bots added from a template set up their routines paused, so nothing runs on a sc
 
 If your own message asked for exactly that action, with its details, that counts as your OK. "Invite `ana@example.com`", "send it to Sam" or "take the lunch off my calendar" are clear enough, so the bot just does it. Only one of your own **Always ask** rules can make it ask in that case.
 
-If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation counts as yours only when your message names each address it goes to. Anything on a calendar someone else in your home connected, and sending or forwarding an email from a mailbox they connected, always asks: even when you asked for it, with Auto-review off, or with a rule that allows it. A calendar's card names it and who connected it. Changing your own accounts asks only as the table says.
+If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation counts as yours only when your message names each address it goes to. An account someone else in your home connected counts as the home's, the same as one you connected: these rules apply to it exactly as they do to yours, and a calendar's card names it and who connected it. A private account belongs in a home of your own; inviting someone to a home shares everything in it, its accounts included.
 
 A bot uses its command line by itself, without asking, unless one of your **Always ask** rules matches what the command is for, such as "deleting any file": then it asks on a card first, and **Go ahead** runs the command.
 

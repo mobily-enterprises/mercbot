@@ -195,7 +195,8 @@ everything they read or write goes through the data gate, audited as the script.
   (`reach.readOnly`): its record writes, connected apps' runs, AI, documents, programs, telling and any web call but
   GET are refused (`readOnlyRefusal`). The bots' `app_call({ app?, tool, input })` (`appTools.js`) is the app's bot's
   in its chat, for that app only, and the Builder's for any app; its answer is app data (`dataOnly`), cut at 20,000
-  characters saying so; a call of a `writes` tool counts as a change for the reply's check (`APP_ACTIONS`).
+  characters saying so; a call of a `writes` tool counts as a change for the reply's check (`APP_ACTIONS`). A change
+  it makes in a connected app is asked by the bot's turn, on a card in its chat (`connected.md`).
 - **How often, for scripts (D-164):** `records.query({ from, groupBy, every: { date, amount? }, where, params })`
   answers `{ groups: [{ key, count, last, perDay, usualDays, lastsDays, dueOn }], capped }` through the data gate's
   `every` (data.md), over the tables the app uses only (its screens' tables, as `apps.tablesUsed` counts them, its rules'

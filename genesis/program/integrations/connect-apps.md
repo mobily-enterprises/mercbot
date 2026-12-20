@@ -494,10 +494,11 @@ the general connector's actions and listings, a credentials kind's reads and the
 name and draw apps from the catalogue (`integrations.app`, `appName`, `appNamed`) without reading
 any table. The bot's current state names who connected each account ("connected by them", or "the home's, connected by <name>",
 `integrations.namesOf`); a mailbox someone else connected shows its bot no sign-in codes or links (D-111,
-`genesis/program/bots/bot-tools.md`). On an account someone else connected, sending, forwarding and every calendar
-change always ask the person acting first, whatever their rules (D-311): a bot's card in the chat, or an app's
-pressed button's confirm for the person who pressed (`genesis/program/apps/connected.md`); `user_id`, who added the
-account, decides whose it is. The bots hear of
+`genesis/program/bots/bot-tools.md`). An account someone else connected is used as freely as one's own (D-111; the
+owner, 21 Dec 2026, amending D-311): sending, forwarding and calendar changes there go by the usual rules of the person
+acting, a bot's card in the chat or an app's pressed button's confirm for the person who pressed
+(`genesis/program/apps/connected.md`); `user_id`, who added the account, only names it on a calendar's card and in the
+bot's words. The bots hear of
 each account that turns connected through `connections.whenConnected(listener)`: a sign-in's callback
 (`finishSignIn`) and a hub's sign-in found by `syncPending` save the account and tell each listener
 `{ pluginId, userId, homeId }` inside one transaction

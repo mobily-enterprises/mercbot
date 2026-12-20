@@ -369,10 +369,10 @@ export function buildCalendarTools({
     return attendees.every((address) => words.includes(String(address).toLowerCase()));
   };
   /**
-   * Whose the calendar is, kept with the change (D-311): on one someone else in the home connected every change asks
-   * first, and its card names it in words: its app, who connected it, and what tells it apart only when they connected
-   * two (tellApart). An app's script's change too, asking the person who pressed: its reads name nobody's
-   * (whoseAccounts), but whose the calendar is decides its change (addedByPerson), and only that person reads the card.
+   * Whose the calendar is, kept with the change: a card for one someone else in the home connected names it in words, its
+   * app, who connected it, and what tells it apart only when they connected two (tellApart), and so does the person's
+   * rules' description of it. An app's script's change too, asking the person who pressed: its reads name nobody's
+   * (whoseAccounts), but its card names whose the calendar is (addedByPerson), for that person to read.
    */
   const whoseCalendar = async (toolId, entry) => {
     const access = appFor(toolId);

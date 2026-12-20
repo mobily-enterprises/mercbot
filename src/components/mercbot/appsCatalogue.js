@@ -132,6 +132,17 @@ export function sharedWith(plugin, homeName, address = "") {
 }
 
 /**
+ * What connecting an account says before it starts (D-111): who will use it, and, for an account that is the home's,
+ * that a private account belongs in a home of the person's own, since inviting someone to a home shares everything in it.
+ * @param {{ id: string, personal?: boolean }} plugin
+ * @param {string} homeName
+ */
+export function connectingWords(plugin, homeName) {
+  const who = sharedWith(plugin, homeName);
+  return plugin.personal ? who : `${who} Keep a private account in a home of your own.`;
+}
+
+/**
  * One account's line in Connect apps (D-110, D-111): that everyone in the home and their bots use it, who added it,
  * and what the person looking at it may do (the server's `canChange`: the person who added it, and the home's owners
  * and admins). Every line has the same bin, the first one included.

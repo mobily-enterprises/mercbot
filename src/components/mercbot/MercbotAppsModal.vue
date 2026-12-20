@@ -588,6 +588,7 @@ function openTemplates() {
                 :plugin="current"
                 :account="current.accounts.find((account) => account.id === enteringCredentials)"
                 :manages-home="managesHome"
+                :home-name="homeName"
                 @saved="credentialsSaved"
                 @cancel="enteringCredentials = ''"
               />

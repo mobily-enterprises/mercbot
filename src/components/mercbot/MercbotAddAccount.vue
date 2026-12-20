@@ -1,15 +1,17 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
-import { addAccountStep, sharedWith } from "./appsCatalogue.js";
+import { addAccountStep } from "./appsCatalogue.js";
 import { signInInThisTab } from "./signInReturn.js";
+import MercbotConnectShared from "./MercbotConnectShared.vue";
 import MercbotPill from "./MercbotPill.vue";
 
 // The Add account step (D-110), the same on an app's page in Connect apps and from a bot's connect card: a label, which
-// may stay empty (the account is then shown by its address), that everyone in the home and their bots will use it
-// (D-111), what happens next, and the button that does it, never disabled for want of a label. An app each person reaches
-// at their own address (D-265: a Vibe64 workspace) asks for it first, as plugin.json's "mcp": { "address" } names it. The
-// step is a form named Add account, as the button that opens it says, so a screen reader finds it among the page's parts.
+// may stay empty (the account is then shown by its address), that everyone in the home and their bots will use it and a
+// private account belongs in a home of the person's own (D-111, MercbotConnectShared), what happens next, and the button
+// that does it, never disabled for want of a label. An app each person reaches at their own address (D-265: a Vibe64
+// workspace) asks for it first, as plugin.json's "mcp": { "address" } names it. The step is a form named Add account, as
+// the button that opens it says, so a screen reader finds it among the page's parts.
 const props = defineProps({
   plugin: { type: Object, required: true },
   homeName: { type: String, default: "this home" },
@@ -21,7 +23,6 @@ const props = defineProps({
 const emit = defineEmits(["add", "cancel"]);
 
 const step = computed(() => addAccountStep(props.plugin, signInInThisTab()));
-const shared = computed(() => sharedWith(props.plugin, props.homeName));
 const label = ref("");
 const address = ref("");
 const asksAddress = computed(() => props.plugin.mcp?.address || null);
@@ -74,7 +75,7 @@ function submit() {
       @keydown.esc.stop.prevent="emit('cancel')"
     />
     <p v-if="problem" class="mb-add-account__problem" role="alert">{{ problem }}</p>
-    <p class="mb-add-account__shared">{{ shared }}</p>
+    <MercbotConnectShared :plugin="plugin" :home-name="homeName" />
     <p class="mb-add-account__note">{{ step.note }}</p>
     <div class="mb-add-account__actions">
       <MercbotPill @click="emit('cancel')">Cancel</MercbotPill>
@@ -94,12 +95,6 @@ function submit() {
 
 .mb-add-account__input {
   flex: none;
-}
-
-.mb-add-account__shared {
-  margin: 0;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .mb-add-account__problem {
