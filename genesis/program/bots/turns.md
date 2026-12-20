@@ -11,6 +11,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/server/botReplies.js`
 - `packages/bots/src/server/addressedBots.js`
 - `packages/bots/src/shared/awake.js`
+- `packages/bots/src/shared/calling.js`
 - `packages/bots/src/server/replyHandover.js`
 - `packages/bots/src/server/stepLine.js`
 - `packages/account/src/server/appWaits.js`
@@ -124,43 +125,45 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
 - `POST …/bots/:botId/voice-call {seconds}`: a "Voice conversation" event line with its length, by one of the chat's
   people for one of its bots (404 `bots_bot_not_in_chat`); the page offers a voice call only in a direct chat.
 
-**Who speaks (R3, `addressedBots` in `addressedBots.js`).** With one person in the chat, every live bot answers in
-order, or only those @-mentioned. With several people, a bot answers only when named as a word, @-mentioned, replied
-to (`replyTo` its message) or called with `<@everyone>`; with the chat's bots joining in, every other live bot reads
-it too and replies only when it has something useful to say (below). After a card is
-answered, its bot speaks. Then each bot another bot just mentioned answers it there, in the chat, round after round
-(D-124, `botTalk.js`): a live bot of the chat, never the message's own author nor one that spoke after the mention,
-once a round, prompted "<Bot> just mentioned you here…" (`PASS` stays quiet: nothing is posted), its reply marked
-`body.answersBot` with the bot it answers. **The bot-to-bot limit:** after 5 such replies in a row with no person
-writing, a bot mentioned by another doesn't run a turn; it posts, as its own message and with no model call, "We need
-you to go on: <the asking bot's last question, its leading mention dropped>" or "…we've gone back and forth 5 times, so
-tell us how you'd like to continue." (`body.handBack`, mentioning no bot), once; until a person writes, every bot
-mentioned by another holds back without saying it again. Any person's text message resets it, whoever it's for, even
-another person. It's read, with no stored counter, from the chat's newest 6 text messages in one bounded query
-(`pastTalkLimit`), only for a turn another bot asked for. Archived bots
-never speak; a chat with only people makes no model call. The page decides how to wait (`useChatActions.js`
-`answering`): no live bot, no reply asked; several people, it asks and shows a bot working only once the server says
-one started (`untilStarted`, the `working` event); otherwise it waits for the reply.
+**Who speaks (R3, `addressedBots` in `addressedBots.js`).** A message with `<@everyone>` calls every live bot, none
+passing, whatever the chat's switch, and so does one saying "bots" as a word, in any case ("Hey bots", not "robots"),
+that calls no bot by name, mention or reply (D-316, `shared/calling.js` `saysBots`). Otherwise, with one person in the
+chat, every live bot answers in order, or only those @-mentioned. With several people, a bot answers only when named as
+a word, @-mentioned or replied to (`replyTo` its message); with the chat's bots joining in, every other live bot reads
+it too and replies only when it has something useful to say (below). After a card is answered, its bot speaks. Then each
+bot another bot just mentioned answers it there, in the chat, round after round (D-124, `botTalk.js`): a live bot of the
+chat, never the message's own author nor one that spoke after the mention, once a round, prompted "<Bot> just mentioned
+you here…" (`PASS` stays quiet: nothing is posted), its reply marked `body.answersBot` with the bot it answers. **The
+bot-to-bot limit:** after 5 such replies in a row with no person writing, a bot mentioned by another doesn't run a turn;
+it posts, as its own message and with no model call, "We need you to go on: <the asking bot's last question, its leading
+mention dropped>" or "…we've gone back and forth 5 times, so tell us how you'd like to continue." (`body.handBack`,
+mentioning no bot), once; until a person writes, every bot mentioned by another holds back without saying it again. Any
+person's text message resets it, whoever it's for, even another person. It's read, with no stored counter, from the
+chat's newest 6 text messages in one bounded query (`pastTalkLimit`), only for a turn another bot asked for. Archived
+bots never speak; a chat with only people makes no model call. The page decides how to wait (`useChatActions.js`
+`answering`): no live bot, no reply asked; several people, it asks and shows a bot working only once the server says one
+started (`untilStarted`, the `working` event); otherwise it waits for the reply.
 
-**Bots join in when useful (D-115, D-129, `joiningIn.js`).** With the chat's `bots_join_in` on (the default) and
-several people, every live bot reads every person's message: `addressedBots` lists the bots it calls, which answer and
-can't pass, and every other live bot marked `mayPass`, all in the chat's order, and `speakInTurn` runs them one after
-another, so each reads what the ones before it said. A `mayPass` bot's run is claimed (a busy bot decides once it's
-free, in `answerWaiting`), then it decides, first thing in `runReply`: one `generateOnce` with no tools and no reasoning, on
-the chat kind of work, at most 10 tokens out, metered to the message's person and that bot, whose fixed instructions
-are its name and job and say what makes a reply useful (an answer, a correction, something that settles one of its
-own open questions, above all an answer to a question it asked), and which reads the chat's last 12 text messages
-(each clipped to 400 characters, its own as "(you)", mentions of bots and people as "@Name", the message decided on
-marked ">>") through the chat's own reader, answering REPLY or PASS. REPLY starts its turn, told nobody called it and
-that exactly `PASS` stays quiet (`joiningIn.js` `UNCALLED`, `generateReply`'s `followUp`); anything else, a failure, a
-message the chat has moved past or a paused home ends `runReply` there, with nothing posted or shown (`working` is never
-sent), and the bot is free as after a reply (a call that came meanwhile is answered). Alone in the chat, or for
-`<@everyone>`, nothing decides: only the bots called answer, as before. Off, the same holds for the bots awake in the
-chat alone (D-174, `shared/awake.js`, `botPicks.js` `presentIn`): a bot whose reply to a person there (a bot message
-with `body.answers`, not a reply to a bot, a hand-back, a routine's or a discussion's) is under 30 minutes old decides on
-every message as if the switch were on, and is carried on with; every other bot sleeps and answers only when called,
-which wakes it. `presentIn` reads them in one query of the chat's bot messages of the last 30 minutes (`createdSince`),
-only off with several people. The inbox (D-48) stays for the bots a message calls.
+**Bots join in when useful (D-115, D-129, `joiningIn.js`).** With the chat's `bots_join_in` on (the default) and several
+people, every live bot reads every person's message: `addressedBots` lists the bots it calls, which answer and can't
+pass, and every other live bot marked `mayPass`, all in the chat's order, and `speakInTurn` runs them one after another,
+so each reads what the ones before it said. A `mayPass` bot's run is claimed (a busy bot decides once it's free, in
+`answerWaiting`), then it decides, first thing in `runReply`: one `generateOnce` with no tools and no reasoning, on the
+chat kind of work, at most 10 tokens out, metered to the message's person and that bot, whose fixed instructions are its
+name and job and say what makes a reply useful (an answer, a correction, something that settles one of its own open
+questions, above all an answer to a question it asked, and a question or request to the bots in general unless another
+bot already answered it, D-316), and which reads the chat's last 12 text messages (each clipped to 400 characters, its
+own as "(you)", mentions of bots and people as "@Name", the message decided on marked ">>") through the chat's own
+reader, answering REPLY or PASS. REPLY starts its turn, told nobody called it and that exactly `PASS` stays quiet
+(`joiningIn.js` `UNCALLED`, `generateReply`'s `followUp`); anything else, a failure, a message the chat has moved past
+or a paused home ends `runReply` there, with nothing posted or shown (`working` is never sent), and the bot is free as
+after a reply (a call that came meanwhile is answered). Alone in the chat, or for `<@everyone>` or "bots", nothing
+decides: only the bots called answer, as before. Off, the same holds for the bots awake in the chat alone (D-174,
+`shared/awake.js`, `botPicks.js` `presentIn`): a bot whose reply to a person there (a bot message with `body.answers`,
+not a reply to a bot, a hand-back, a routine's or a discussion's) is under 30 minutes old decides on every message as if
+the switch were on, and is carried on with; every other bot sleeps and answers only when called, which wakes it.
+`presentIn` reads them in one query of the chat's bot messages of the last 30 minutes (`createdSince`), only off with
+several people. The inbox (D-48) stays for the bots a message calls.
 A person carrying on with a bot is answered by it without deciding (D-156, `addressedBots.js` `talkingWith`): a person's
 message that calls no bot and doesn't turn to another person (names or @-mentions one, or replies to a person's
 message) goes, as if called, to the one bot whose reply to that person is the latest, when no other person has written

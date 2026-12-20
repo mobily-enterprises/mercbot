@@ -1,4 +1,5 @@
 import { AWAKE_MS, awakeBots, latestReplies, wakesBot } from "@local/bots/shared/awake";
+import { saysBots } from "@local/bots/shared/calling";
 
 // Sleeping bots in a chat whose bots don't join in (D-174): a bot listens there for AWAKE_MS after its latest reply to a
 // person, then sleeps until it's called again. Chat details shows which bots are asleep, and the timeline says so once
@@ -26,12 +27,12 @@ export function asleepBots(chat, messages, now) {
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /**
- * Whether a person's message calls a bot itself: an @-mention, @everyone, a reply to a bot's message, or the sleeping
- * bot named as a word, any of which wakes it.
+ * Whether a person's message calls a bot itself: an @-mention, @everyone or "bots" as a word (D-316), a reply to a
+ * bot's message, or the sleeping bot named as a word, any of which wakes it.
  */
 function callsABot(message, name) {
   const text = String(message.body?.text || "");
-  if (/<@bot:\d+>|<@everyone>/u.test(text) || message.body?.replyTo?.botId) return true;
+  if (/<@bot:\d+>|<@everyone>/u.test(text) || saysBots(text) || message.body?.replyTo?.botId) return true;
   return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped(name)}(?![\\p{L}\\p{N}_])`, "iu").test(text.replace(/<@[^>]+>/gu, " "));
 }
 

@@ -43,6 +43,11 @@ describe("asleepNotes", () => {
     const twice = [mine(1, 0, "<@bot:7> hi"), twiddle(2, 1), mine(3, 40, "and Monday?"), mine(4, 41, "<@bot:7> back"), twiddle(5, 42), mine(6, 80, "and Friday?")];
     expect([...asleepNotes(chat, twice, "1")]).toEqual([["3", "Twiddle"], ["6", "Twiddle"]]);
   });
+
+  it("says nothing under a message saying \"bots\" as a word, which wakes every bot (D-316); \"robots\" calls none", () => {
+    const messages = [mine(1, 0, "<@bot:7> hi"), twiddle(2, 1), mine(3, 40, "Hey bots, you there?"), mine(4, 41, "robots?")];
+    expect([...asleepNotes(chat, messages, "1")]).toEqual([["4", "Twiddle"]]);
+  });
 });
 
 describe("withAsleepNotes", () => {

@@ -164,10 +164,11 @@ computer; the bot saves the steps as the person's own skill, which a bot uses on
 chat whose only person is them.
 A chat can hold several bots and people: with one person in it, every bot answers in
 turn (or only the ones mentioned with @); with several people, a bot answers when it is
-named, mentioned, replied to or asked with @everyone, and, when the chat lets bots join
+named, mentioned, replied to or asked with @everyone, and every bot answers a message
+that says "bots" and calls none of them; when the chat lets bots join
 in (on unless its maker or an admin switches it off), every other bot reads each
 message too and replies when it has something useful to say, such as an answer to a
-question it asked, and otherwise stays quiet; and bots can answer each other. In a chat with two
+question it asked or to a question put to the bots in general, and otherwise stays quiet; and bots can answer each other. In a chat with two
 or more bots, a person can have them discuss a question, a round at a time on a card
 that says first what it may cost and never spends more (or, where the copy knows no
 price, that this isn't known), with each round, the wrap-up

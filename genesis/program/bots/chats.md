@@ -352,7 +352,8 @@ when called, then it listens for 30 minutes."; for anyone else it is shown but d
 started this chat and the home's owners and admins can change this." Off, in a chat of several people, a bot not awake
 (D-174, `asleepNote.js` `asleepBots`, from the messages the page has, the clock moving each minute) reads "· asleep"
 after its name, and the timeline says "<Name> is asleep. @<Name> to wake it up." once, centred, under the person's
-first message that calls no bot after the bot they were talking with fell asleep (`withAsleepNotes`; again only after
+first message that calls no bot ("bots" as a word calls them all, D-316) after the bot they were talking with fell
+asleep (`withAsleepNotes`; again only after
 it wakes and sleeps again).
 
 ## Implementation map

@@ -35,6 +35,10 @@ test("a decision's instructions are the same for every bot, the deciding bot's n
   assert.equal(decidingBot({ name: "Ada", job: "Plans trips." }), "You are Ada, one of the bots in it. Your job: Plans trips.");
   assert.match(instructions, /Above all, reply when the message answers a question you asked/u);
   assert.match(instructions, /Pass when you'd add nothing: people talking to each other/u);
+  // A question to the bots in general is theirs (D-316), said before the reasons to pass.
+  const general = instructions.indexOf("A question or request to the bots in general, or to whoever can help (");
+  assert.match(instructions, /A question or request to the bots in general, or to whoever can help \(.*\), is for you too: reply, unless another bot has already answered it\./u);
+  assert.ok(general > 0 && general < instructions.indexOf("Pass when you'd add nothing"), "before the reasons to pass");
   assert.match(instructions, /Answer with one word: REPLY or PASS\.$/u);
 });
 

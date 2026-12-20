@@ -1,3 +1,4 @@
+import { saysBots } from "../shared/calling.js";
 import { escape, mentionsIn } from "./mentions.js";
 
 // Who a person's message is for (R3, D-129, D-156, D-174): the bots it calls, the bot the person is carrying on a
@@ -8,14 +9,15 @@ import { escape, mentionsIn } from "./mentions.js";
 const namedAsWord = (text, name) => new RegExp(`(?<![\\p{L}\\p{N}_])${escape(name)}(?![\\p{L}\\p{N}_])`, "iu").test(text);
 
 /**
- * The bots a person's message is for (R3). With one person in the chat: every bot, in order, or only those
- * @-mentioned. With several: a bot named as a word, @-mentioned, replied to, or everyone (<@everyone>); with the chat's
- * bots joining in (`joinIn`, D-115, D-129), every other live bot too, in order, marked `mayPass`: it decides whether to
- * reply. One of those answers without deciding: `talkingWith`, the bot the person is carrying on a conversation with
- * (talkingWith below), when the message calls no bot and doesn't turn to another person (names or @-mentions one, or
- * replies to a person's message). With the chat's bots not joining in, the same holds for the bots `awake` in it alone
- * (D-174): each decides, and the one the person is carrying on with answers if it's awake; every other bot answers only
- * when called. Archived bots never speak. `bots` are records.chats.bots rows.
+ * The bots a person's message is for (R3). With one person in the chat: every bot, in order, or only those @-mentioned.
+ * With several: a bot named as a word, @-mentioned, replied to, or everyone (<@everyone>, or "bots" as a word in a
+ * message that calls no bot, D-316); with the chat's bots joining in (`joinIn`, D-115, D-129), every other live bot
+ * too, in order, marked `mayPass`: it decides whether to reply. One of those answers without deciding: `talkingWith`,
+ * the bot the person is carrying on a conversation with (talkingWith below), when the message calls no bot and doesn't
+ * turn to another person (names or @-mentions one, or replies to a person's message). With the chat's bots not joining
+ * in, the same holds for the bots `awake` in it alone (D-174): each decides, and the one the person is carrying on with
+ * answers if it's awake; every other bot answers only when called. Archived bots never speak. `bots` are
+ * records.chats.bots rows.
  * @param {{ authorUserId?: string | number, body?: { text?: string, replyTo?: { id?: string, botId?: string } } } | null} message
  * @param {{ people: object[], bots: object[], joinIn?: boolean, awake?: Set<string> | null, talkingWith?: string | null }} present
  */
@@ -34,6 +36,7 @@ export function addressedBots(message, { people, bots, joinIn = false, awake = n
   const called = live.filter(calls);
   // A message that calls a bot is for that bot: the others stay out of it, listening or not (D-193).
   if (called.length) return called;
+  if (saysBots(words)) return live;
   const listening = joinIn ? live : live.filter((bot) => awake?.has(String(bot.bot_id)));
   if (!listening.length) return called;
   // A message calling any bot, an archived one too, isn't carried on to the bot the person talks with.

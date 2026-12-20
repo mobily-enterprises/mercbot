@@ -13780,3 +13780,27 @@ This changes D-110's "Not met yet" note that a removed account's key isn't revok
 Proved by `tests/server/accountDeletionRevokes.test.js`, `tests/server/revokeRetries.integration.test.js` and
 `tests/server/accountRemovalForgetsSync.integration.test.js` (waves, unreadable keys, running syncs and shared grants
 included), each seen failing first.
+
+## D-316 — "bots" calls every bot, and a question to the bots is theirs (the owner, 2026-12-20)
+
+In a room of several people with **Bots join in when useful** on, "Hey bots, are you ready?" went unanswered: "bots"
+called no bot, so each decided for itself (D-129), read a greeting to the room as chatting, and passed. Nothing made
+any of them answer. It amends R3, D-129 and D-174.
+
+- **"bots" calls every bot.** A person's message with "bots" as a word, in any case and outside a mention ("Hey bots",
+  "Bots, are you there?", "thanks bots"), calls every live bot of the chat as `<@everyone>` does: each answers in the
+  chat's order, none decides or passes, whatever the chat's switch and however many people are in it
+  (`packages/bots/src/shared/calling.js` `saysBots`, read by `addressedBots.js`). A word that only contains it
+  ("robots", "botsford") or "bot" alone calls no bot. A message that also calls a bot by name, mention or reply
+  ("@Chorus, tell the other bots") is for that bot alone, as D-193 says.
+- **The page agrees.** A message saying "bots" wakes every sleeping bot, so the timeline's "<Name> is asleep" note is
+  never shown under it (`asleepNote.js`).
+- **A question to the bots in general is theirs.** The deciding instructions, the same for every bot (D-274), say a
+  question or request to the bots in general, or to whoever can help ("guys, are you there?", "can anyone check
+  this?"), is for the deciding bot too: it replies, unless another bot has already answered it. People talking to each
+  other, chatting, thanks and goodbyes still pass.
+- **Unchanged:** names, @-mentions, replies and `<@everyone>` call as before; a message that calls a bot is for that
+  bot alone, "bots" in it or not (D-193); a chat of one person still reaches every bot, or only those @-mentioned (R3).
+
+Proved by `tests/server/addressedBotsRules.test.js`, `tests/client/asleepNote.vitest.js` and
+`tests/server/botsTogether.test.js`, each seen failing first.

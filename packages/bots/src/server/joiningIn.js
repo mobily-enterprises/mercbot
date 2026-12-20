@@ -9,11 +9,11 @@ import { meteredAs } from "./botPicks.js";
 // Bots join in when useful (D-115, as D-129 changes it). In a chat with several people and the chat's switch on
 // (`conversations.bots_join_in`, on by default), every live bot reads every person's message, one after another in the
 // chat's order (R3), so each reads what the ones before it said. A bot the message calls (its name, an @-mention, a reply
-// to one of its messages, @everyone) answers it as always. Any other bot first decides for itself whether it has
-// something useful to say, in one cheap call of its own: no tools, no reasoning, its name and job and the chat's latest
-// text messages, one word out. Only REPLY starts its turn, which may still PASS; anything else leaves the chat as it
-// was, with nothing posted, shown or kept. Off, only a bot that is called answers. A chat of one person never decides
-// (every bot answers it, R3), nor a paused home (D-73).
+// to one of its messages, @everyone, or "bots" when it calls no bot, D-316) answers it as always. Any other bot first
+// decides for itself whether it has something useful to say, in one cheap call of its own: no tools, no reasoning, its
+// name and job and the chat's latest text messages, one word out. Only REPLY starts its turn, which may still PASS;
+// anything else leaves the chat as it was, with nothing posted, shown or kept. Off, only a bot that is called answers.
+// A chat of one person never decides (every bot answers it, R3), nor a paused home (D-73).
 
 /** How many of a chat's latest text messages a decision reads, and how many characters of each. */
 export const DECIDED_MESSAGES = 12;
@@ -46,6 +46,8 @@ export function decidingInstructions() {
     "Reply when you have something useful to say: an answer, a correction, or something that settles one of your own " +
       "open questions. Above all, reply when the message answers a question you asked or carries on what you were doing " +
       "with its writer: that is how your work goes on.",
+    "A question or request to the bots in general, or to whoever can help (\"guys, are you there?\", \"can anyone check " +
+      "this?\"), is for you too: reply, unless another bot has already answered it.",
     "Pass when you'd add nothing: people talking to each other, chatting, thanking, agreeing or saying goodbye, " +
       "something another bot is doing or has already answered, or a reply that would only repeat what's been said.",
     "Answer with one word: REPLY or PASS."

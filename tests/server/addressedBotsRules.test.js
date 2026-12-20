@@ -35,6 +35,24 @@ test("<@everyone> is for every live bot, none of which may pass", () => {
     ["Studio", "Chorus", "Atlas"]);
 });
 
+test("a message saying \"bots\" as a word, in any case, is for every live bot, none of which may pass, joining in or not (D-316)", () => {
+  assert.deepEqual(names(addressedBots(from("Hey bots, are you ready?"), { people: TWO, bots: [...BOTS, GONE], joinIn: true, talkingWith: "7" })),
+    ["Studio", "Chorus", "Atlas"]);
+  assert.deepEqual(names(addressedBots(from("BOTS, are you there"), { people: TWO, bots: BOTS })), ["Studio", "Chorus", "Atlas"]);
+});
+
+test("a message that calls a bot and says \"bots\" is for that bot alone, as any call is (D-193)", () => {
+  assert.deepEqual(names(addressedBots(from("<@bot:8> tell the other bots"), { people: TWO, bots: BOTS, joinIn: true })), ["Chorus"]);
+  assert.deepEqual(names(addressedBots(from("Studio, which bots should I add?"), { people: TWO, bots: BOTS })), ["Studio"]);
+  assert.deepEqual(names(addressedBots(from("<@bot:8> and the other bots?"), { people: [PAT], bots: BOTS })), ["Chorus"]);
+});
+
+test("a word that only contains \"bots\", or \"bot\" alone, calls no bot", () => {
+  assert.deepEqual(addressedBots(from("robots and botsford, hey bot"), { people: TWO, bots: BOTS }), []);
+  assert.deepEqual(names(addressedBots(from("robots and botsford, hey bot"), { people: TWO, bots: BOTS, joinIn: true })),
+    ["Studio?", "Chorus?", "Atlas?"]);
+});
+
 test("with several people, a bot named as a word, in any case, is called; a word that only contains its name isn't", () => {
   assert.deepEqual(names(addressedBots(from("what does chorus think?"), { people: TWO, bots: BOTS })), ["Chorus"]);
   assert.deepEqual(names(addressedBots(from("Studio's sketch is good"), { people: TWO, bots: BOTS })), ["Studio"]);
