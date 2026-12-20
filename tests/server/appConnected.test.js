@@ -289,6 +289,55 @@ test("a pressed button's change goes through the person's approval rules: one th
   );
 });
 
+// D-311, amended 20 Dec 2026: a change on an account someone else in the home connected always asks first, as a bot's
+// does, whatever the pressing person's rules allow; the person who presses is the one asked (person 7 presses, Sam,
+// person 8, connected the account).
+const WAITS = { status: "waiting_for_approval", note: "Nothing has been done yet: the person is asked to confirm it." };
+
+test("a pressed button's send from a mailbox someone else connected waits for the presser's yes, whatever their rules allow", async (context) => {
+  const draft = { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "ana@example.com" }, { name: "Subject", value: "Rota" }], body: { data: "" } } } };
+  const calls = routeFetch(context, { "https://gmail.googleapis.com/": [200, draft] }, { batches: true, record: ({ method, url }) => `${method} ${url}` });
+  const info = context.mock.method(console, "info", () => {});
+  const sams = fakeIntegrations({ connected: ["gmail"] });
+  sams.reachableAccounts = async () => [{ id: "1", pluginId: "gmail", name: "", label: "sam@example.com", status: "connected", userId: "8" }];
+  const decided = [];
+  const outcome = { made: [], waiting: [] };
+  const answer = await connectedApps(sams, rules("allow", decided)).run(call, { app: "gmail", action: "mail_drafts.send", input: { id: "d1" } }, "button", outcome);
+  assert.deepEqual(answer, WAITS);
+  assert.deepEqual([outcome.made, outcome.waiting.map(({ actionId, question }) => ({ actionId, question }))], [
+    [],
+    [{ actionId: "mail_drafts.send", question: "Shall I send the draft \"Rota\" to ana@example.com?" }]
+  ]);
+  assert.deepEqual([decided, calls.filter((line) => /\/send/u.test(line)), info.mock.callCount()], [[], [], 0], "no rule is asked and nothing is sent, not even logged");
+});
+
+test("a pressed button's change to a calendar someone else connected waits for the presser's yes, naming who connected it, and is made once they confirm", async (context) => {
+  const sams = { id: "4", pluginId: "google-calendar", name: "", label: "sam@example.com", status: "connected", userId: "8" };
+  const integrations = {
+    ...fakeIntegrations({ connected: ["google-calendar"] }),
+    app: (id) => (id === "google-calendar" ? googleCalendar : null),
+    appName: () => "Google Calendar",
+    reachableAccounts: async () => [sams],
+    namesOf: async () => new Map([["8", "Sam"]])
+  };
+  const calls = routeFetch(context, {
+    "/users/me/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Europe/Rome" }] }],
+    "/events/e1": [200, { id: "e1", summary: "Dentist", start: { dateTime: "2030-03-04T16:00:00+01:00" }, end: { dateTime: "2030-03-04T17:00:00+01:00" } }]
+  }, { record: ({ method, url }) => `${method} ${url}` });
+  const decided = [];
+  const outcome = { made: [], waiting: [] };
+  const move = { eventId: "e1", calendarId: "c1", start: "2030-03-05T10:00", timezone: "Europe/Rome" };
+  const answer = await connectedApps(integrations, rules("allow", decided)).run(call, { app: "google-calendar", action: "change_calendar_event", input: move }, "button", outcome);
+  assert.deepEqual(answer, WAITS);
+  assert.deepEqual(outcome.waiting.map(({ actionId, question }) => ({ actionId, question })), [
+    { actionId: "change_calendar_event", question: "Shall I move \"Dentist\" to 2030-03-05 10:00 in the home's Google Calendar Sam connected?" }
+  ]);
+  assert.deepEqual([decided, calls.filter((line) => !line.startsWith("GET"))], [[], []], "no rule is asked and Sam's calendar is unchanged");
+
+  assert.equal(await connectedApps(integrations).runConfirmed(call, "google-calendar", outcome.waiting[0]), "Changed \"Dentist\" in the home's Google Calendar Sam connected");
+  assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), ["PATCH https://www.googleapis.com/calendar/v3/calendars/c1/events/e1?sendUpdates=none"]);
+});
+
 // Connect apps' switches hold when a waiting change is confirmed, not only when the button asked for it: one switched off
 // for its app meanwhile isn't made, and the person reads why on the screen they confirmed on.
 test("a waiting change whose action was switched off for its app before the person confirmed it isn't made, saying so", async (context) => {

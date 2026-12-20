@@ -19,6 +19,9 @@ export const pluginAccountResource = defineTableResource({
     // The Request pace chosen in Connect apps (D-96): "gentle", "normal" or "fast"; null is Normal.
     pace: { type: "string", maxLength: 16, noTrim: true, nullable: true },
     pluginId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
+    // Since when the account has needed signing in (again): stamped by the database whenever its status changes, null
+    // while it's connected (D-317). Nothing writes it.
+    signedOutAt: { type: "dateTime", nullable: true },
     signInState: { type: "string", maxLength: 16, noTrim: true, nullable: true },
     status: { type: "string", maxLength: 16, noTrim: true, search: true },
     // The server holding the account's event stream, and until when on the database's clock (D-265); null when none.

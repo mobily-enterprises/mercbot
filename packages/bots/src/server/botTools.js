@@ -2,7 +2,7 @@ import { fenced } from "@local/account/fenced";
 import { createTool, hearWhileWorking, remindOnRepeat } from "@jskit-ai/agent/server";
 import { planningTools } from "@jskit-ai/agent-runtime/server";
 import { z } from "zod";
-import { ACTIONS, APPROVAL_OPTIONS } from "./botActions.js";
+import { ACTIONS, APPROVAL_OPTIONS, asksWhatever } from "./botActions.js";
 import { buildAccountTools } from "./accountTools.js";
 import { buildAppTools, manyRecords } from "./appTools.js";
 import { botGateCtx, createBulkData } from "./bulkData.js";
@@ -180,10 +180,9 @@ function turnAsking({ approvals, call, viaBot, routineRun, after, workingRequest
     const reversible = action.reversible(args);
     // A routine's run leaves a card for a Sedna send or assignment unless a rule allows it (D-94).
     const strict = routineRun && Boolean(action.asksInRoutines);
-    // An action that always asks (the bot's own instructions, D-95), and anything on an account someone else in the home
-    // connected (`mine` false: a calendar change, a mail sent, D-311), is never let through by a rule or auto-review off.
-    const always = action.alwaysAsks || args.mine === false;
-    const decision = always ? "ask" : await approvals.decide(action.describe(args), { reversible, strict }, call);
+    // An action that always asks (D-95), and anything on an account someone else in the home connected (D-311), is never
+    // let through by a rule or auto-review off.
+    const decision = asksWhatever(action, args) ? "ask" : await approvals.decide(action.describe(args), { reversible, strict }, call);
     if (decision !== "ask") return null;
     askFirst({ question: action.question(args), change, action: { id: actionId, args } });
     return {

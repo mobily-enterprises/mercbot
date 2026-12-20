@@ -84,6 +84,9 @@ async function setup(context) {
     } }
   });
 
+  // The servers' clock, which the tests move: what a home's storage settings take as now.
+  const clock = { at: Date.now() };
+
   /** One server's modules, as IntegrationsFeature and the files runtime build them; its mounts only record. */
   const serve = () => {
     const accounts = createAccounts({ pluginAccounts, systemContext: integrationsFeature.systemContext });
@@ -120,7 +123,9 @@ async function setup(context) {
         await knex("file_storage").insert({ workspace_id: id, kind, settings: seal(settings, VAULT_KEY) }).onConflict("workspace_id").merge();
       }
     };
-    const storage = createStorageSettings({ fileStorage, systemContext: filesFeature.systemContext, env, mounts, drive: driveStorage, moves, sealed: sealedValuesFor(env) });
+    const storage = createStorageSettings({
+      fileStorage, systemContext: filesFeature.systemContext, env, mounts, drive: driveStorage, moves, sealed: sealedValuesFor(env), now: () => clock.at
+    });
     return { drive: driveStorage, storage, mounted };
   };
 
@@ -150,7 +155,7 @@ async function setup(context) {
     const settings = found && await sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(found.settings, "file_storage:settings", String(homeId));
     return found ? { kind: found.kind, raw: JSON.stringify(found.settings), settings } : null;
   };
-  return { knex, drive, pat, kim, homeId, serve, account, as, row, stored, hooks };
+  return { knex, drive, pat, kim, homeId, serve, account, as, row, stored, hooks, clock };
 }
 
 /**
@@ -504,7 +509,8 @@ test("a refused renewal asks to sign in again; the home's choice and its files s
 });
 
 // D-317: the working copy each server keeps of a home's own storage (remoteMounts.js) stays only while that storage is
-// still the home's, its Google Drive account still there: the servers' sweeps ask `storage.kept` every 4 minutes.
+// still the home's, its Google Drive account still there and signed in, or signed out for less than a day: the servers'
+// sweeps ask `storage.kept` every 4 minutes.
 
 /** What a server's mount of the home's chosen Drive was made with (storage.folder): the home and its settings. */
 const mountOf = async (homeId, stored) => ({ homeId, settings: { kind: "drive", ...(await stored()).settings } });
@@ -523,12 +529,47 @@ test("a home whose Google Drive account was removed keeps no working copy of it"
   assert.deepEqual([...await storage.kept([mounted])], []);
 });
 
-// D-80: a save waiting while the account is signed out goes up once it's signed in again.
-test("a home whose Google Drive account needs signing in again keeps its working copies, with the saves waiting there", async (context) => {
-  const { knex, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+/**
+ * Signs the account out as every sign-out writes it (a refused renewal, the app turning its key down), and answers when
+ * the database says it started needing signing in again, in milliseconds.
+ */
+async function signOut(knex, accountId) {
+  await knex("plugin_accounts").where({ id: accountId }).update({ status: "needs-auth", tokens: null, sign_in_state: null, connected_at: null });
+  const { signed_out_at: signedOutAt } = await knex("plugin_accounts").where({ id: accountId }).first("signed_out_at");
+  return signedOutAt.getTime();
+}
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+// D-80: a save waiting while the account is signed out goes up once it's signed in again, if that's within a day.
+test("a home whose Google Drive account has needed signing in again for 23 hours 59 minutes keeps its working copies, with the saves waiting there", async (context) => {
+  const { knex, pat, homeId, patDrive, storage, as, stored, clock } = await threeDrives(context);
   await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
-  await knex("plugin_accounts").where({ id: patDrive.id }).update({ status: "needs-auth", tokens: null });
+  clock.at = await signOut(knex, patDrive.id) + 23 * HOUR + 59 * MINUTE;
   assert.deepEqual([...await storage.kept([await mountOf(homeId, stored)])], [homeId]);
+});
+
+test("a home whose Google Drive account has needed signing in again for 24 hours keeps no working copy of it", async (context) => {
+  const { knex, pat, homeId, patDrive, storage, as, stored, clock } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  clock.at = await signOut(knex, patDrive.id) + 24 * HOUR;
+  assert.deepEqual([...await storage.kept([await mountOf(homeId, stored)])], []);
+});
+
+test("a home whose Google Drive account was signed in again keeps its working copies, however long it was signed out", async (context) => {
+  const { knex, pat, homeId, patDrive, storage, as, stored, clock } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const signedOutAt = await signOut(knex, patDrive.id);
+  await knex("plugin_accounts").where({ id: patDrive.id }).update({ status: "connected", connected_at: new Date() });
+  clock.at = signedOutAt + 48 * HOUR;
+  assert.deepEqual([...await storage.kept([await mountOf(homeId, stored)])], [homeId]);
+});
+
+test("an account written signed out again still counts from when it first needed signing in", async (context) => {
+  const { knex, patDrive } = await threeDrives(context);
+  const first = await signOut(knex, patDrive.id);
+  assert.equal(await signOut(knex, patDrive.id), first);
 });
 
 test("a home that chose another place keeps no working copy of the Google Drive it left", async (context) => {
@@ -548,7 +589,9 @@ test("a deleted home keeps no working copy of its Google Drive", async (context)
 });
 
 test("which homes' working copies stay is two reads, for 30 homes as for 3", async (context) => {
-  const { knex, pat, patDrive, storage } = await threeDrives(context);
+  const { knex, pat, patDrive, storage, clock } = await threeDrives(context);
+  // Signed out an hour ago: each home's copy stays, from when its account started needing signing in again.
+  clock.at = await signOut(knex, patDrive.id) + HOUR;
   /** `count` homes keeping their files in Pat's Drive, each in a folder of its own, as servers' mounts have them. */
   async function homesOnDrive(count) {
     const homes = await knex("workspaces").insert(Array.from({ length: count }, (_, at) => ({

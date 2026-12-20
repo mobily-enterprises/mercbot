@@ -57,7 +57,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   lock's.
 - Write-through (D-253): a change, removal or new record from a form, the Data tab, a bot's record tools or a script
   goes to Google or Outlook first, as the person who linked the calendar or book, and is saved here only once taken;
-  refused is 422 `apps_layer_refused`, waiting for the person's yes 409 `apps_layer_waiting`, nothing changed. The
+  refused is 422 `apps_layer_refused`, waiting for the person's yes 409 `apps_layer_waiting`, nothing changed. A
+  calendar linked by someone other than the person who connected its account waits so for every change, since a change
+  on an account someone else connected always asks (D-311, amended 2026-12-20), and the layer has no card to ask on. The
   caller's change access to the table (D-138) is checked first, before anything goes to the provider; only the kept
   values that differ from what is stored go (one read of the linked records; moments compared by time, links by id), so
   a whole record saved from the Data tab sends nothing unchanged (`layerWrites.js`). New events and contacts go to the

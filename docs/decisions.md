@@ -2238,6 +2238,7 @@ warning on Mercbot's own bots (`TemplateTested.vue`).*
 ## D-80 — A home's files in Google Drive: one folder Mercbot makes, mounted like WebDAV (2026-11-12)
 
 *Amended by D-91 (2026-11-18): nothing mounts: a home's Drive is reached through rclone's remote control, with no FUSE.*
+*Amended by D-317 (2026-12-20): a save waiting while the account is signed out goes up once it's signed in again only within 24 hours of the sign-out; after that the server's copy, with the save, is removed.*
 
 Built on D-26 and D-42. Settings → Files offers a third place, **In Google Drive**, beside
 Mercbot's storage and the home's own WebDAV storage. As with those, the home's owners and admins choose (D-66).
@@ -13609,6 +13610,20 @@ Proved by `tests/server/commandToolAnswers.test.js` and `tests/server/approvalsR
 `tests/server/botDataTools.test.js` and `tests/server/appsRecordMakers.integration.test.js` (many records), each seen
 failing first.
 
+- **An app's button asks too (2026-12-20).** A change an app's script makes through the bots' tools (`connected.run`,
+  the mail and calendar interfaces, an app function a bot calls) on a mailbox or calendar someone else in the home
+  connected always waits, whatever the presser's rules say, as a bot's does: one rule for both (`botActions.js`
+  `asksWhatever`, used by `botTools.js` `waitsForOk` and `appConnected.js`). A review found a button checked only
+  `alwaysAsks` and the presser's rules: a script has no account it calls `mine` (so it never reads sign-in codes, D-136
+  amended 2026-12-06), so its sends counted as nobody's and its calendar changes carried no owner. Whose the account is
+  is now kept apart (`connectedAccounts`' `addedByPerson`, set for a script's call too). The person asked is whoever
+  pressed, as a bot's card asks the person it works for, never the account's adder; a calendar's question names who
+  connected it, and only the presser can confirm, within 15 minutes. A bot's `app_call` has no screen to ask on, so such
+  a change is refused there. A linked calendar's write-through acts as the person who linked it (D-253): when that
+  person didn't connect the account, every change waits (409 `apps_layer_waiting`). Proved by `appConnected.test.js` (a
+  pressed button's send from Sam's mailbox, and its move of an event in Sam's calendar, wait for the presser's yes, each
+  seen failing first).
+
 ## D-312 — Every unexpected failure has a reference a person can read out (the owner, 2026-12-19)
 
 A failure nobody planned for (a 500 with no reason of Mercbot's own) told the person only "Couldn't save. Try again."
@@ -13835,17 +13850,28 @@ Decided:
   4 minutes after (`mounts.startSweeping`), as often as a Drive mount reads its key and the home's choice. The first
   sweep removes whatever an earlier run left. Each sweep asks which of the homes it holds still keep their files where
   its mounts reach (`storage.kept`: the home's `file_storage` row, the same place as the mount's, and its Google Drive
-  account still there, signed in or not, `integrations.accountsThere`): two reads whatever the number of copies. The
+  account still there, signed in or needing signing in again for less than 24 hours, `integrations.accountsThere`, which
+  answers each account's `signed_out_at`): two reads whatever the number of copies. The
   others are stopped without waiting for their saves, which have nowhere to go, and their copies removed, awake or
   asleep, as is any copy no mount holds (an rclone that ended on its own). A sweep that can't read the database keeps
   the copies in use until the next.
 - **So the removal reaches every server within 4 minutes,** whatever made the storage go: its Google Drive account
   removed in any way (its bin, Remove from this home, its person leaving, a disconnect, D-315's withdrawals, or its
-  person's account deleted), the home deleted (its row goes with it, as the homes of a deleted account do, D-314), or
-  another place chosen. No notice between servers is needed: each server holds only its own copies and finds them
+  person's account deleted), the home deleted (its row goes with it, as the homes of a deleted account do, D-314),
+  another place chosen, or the home's Google Drive account having needed signing in again for 24 hours. No notice between servers is needed: each server holds only its own copies and finds them
   itself, and one that was down makes up its sweeps with its first.
-- **A Drive that only needs signing in again keeps its copy,** with the saves waiting there (D-80), while that server
-  runs.
+- **A Drive that only needs signing in again keeps its copy for 24 hours (amended 2026-12-20).** The copy, with the
+  saves waiting there (D-80), stays while the account has needed signing in again for less than 24 hours; the first
+  sweep after that removes it, and those saves with it, as D-80's "Saves lost with their machine" accepted. A day is
+  long enough to notice and sign in again, and short enough that a person's files don't stay on a server for an account
+  nobody signs in again. Since when is a fact of the account, not of a server: `plugin_accounts.signed_out_at`, which a
+  trigger (`plugin_accounts_signed_out`, migration `20270214120000_plugin_accounts_signed_out_at.cjs`) stamps whenever
+  its status changes, so every sign-out counts whichever code or release wrote it, a sign-out written again keeps the
+  first time, and signing in clears it. The sweep still reads twice whatever the number of copies (`storage.kept`
+  compares it with its clock). Settings → Files says that changes not yet in Drive are kept for 24 hours after it
+  signed out, then lost, and so does help/files.md. Proved in `tests/server/driveStorage.integration.test.js` (23 h 59
+  min kept, 24 h not, signed in again kept, on a clock the test moves) and `tests/client/filesSettingsRecovery.vitest.js`,
+  each seen failing first.
 - `<data folder>/mounts` is the server's own, as its files folder is with a bucket (D-91).
 
 This changes D-91's limit that a server's working copy stays until it restarts, for homes' own storage. Proved by

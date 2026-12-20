@@ -529,6 +529,16 @@ export const ACTIONS = {
   }
 };
 
+/**
+ * Whether a change asks first whatever the person's rules say, and with Auto-review off: an action that always asks (the
+ * bot's own instructions, D-95), and anything on an account someone else in the home connected (`mine` false: a
+ * calendar change, a mail sent or forwarded, D-311), whoever asks for it, a bot's turn (botTools.js waitsForOk) or an
+ * app's pressed button (appConnected.js).
+ * @param {{ alwaysAsks?: boolean }} action one of ACTIONS
+ * @param {{ mine?: boolean }} args the change's
+ */
+export const asksWhatever = (action, args) => Boolean(action.alwaysAsks) || args.mine === false;
+
 /** What update_routine changes of a routine besides whether it runs. */
 const ROUTINE_FIELDS = Object.freeze(["name", "schedule", "instructions", "cron", "timezone"]);
 

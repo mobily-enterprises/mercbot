@@ -134,10 +134,10 @@ export function createDriveStorage({ integrations, systemContext, env }) {
   }
 
   /**
-   * Which of these Google Drive accounts, those homes' files are kept in, are still there (D-317): one read whatever
-   * their number. One signed out is still there: what waits for it goes up once it's signed in again.
+   * Which of these Google Drive accounts, those homes' files are kept in, are still there (D-317), each with since when
+   * it has needed signing in again (null while signed in): one read whatever their number.
    * @param {string[]} accountIds
-   * @returns {Promise<Set<string>>}
+   * @returns {Promise<Map<string, string | Date | null>>}
    */
   function stillThere(accountIds) {
     return integrations.accountsThere(accountIds);

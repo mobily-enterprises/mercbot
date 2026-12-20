@@ -364,8 +364,9 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
           to: input.to || split(known.to),
           account: entry.account,
           personAsked: Boolean(input.personAsked),
-          // Sent from a mailbox someone else connected, it always asks (D-311).
-          ...(action === "send" ? { mine: entry.mine } : {})
+          // Sent from a mailbox someone else connected, it always asks (D-311), from an app's button too: to a script no
+          // mailbox is `mine` for its sign-in codes, but whose it is still decides.
+          ...(action === "send" ? { mine: entry.addedByPerson } : {})
         };
         return await attempt(`mail_drafts.${action}`, args, acknowledgement);
       } catch (error) {
@@ -499,8 +500,8 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
       const access = appFor("forward_email");
       const entry = await connectedKey(access, Object.keys(MAIL), "email", wanted);
       await forwardable(entry, input.id, Boolean(access.script));
-      // From a mailbox someone else connected, it always asks (D-311).
-      const args = { ...input, account: entry.account, personAsked: Boolean(input.personAsked), mine: entry.mine };
+      // From a mailbox someone else connected, it always asks (D-311), from an app's button too (addedByPerson).
+      const args = { ...input, account: entry.account, personAsked: Boolean(input.personAsked), mine: entry.addedByPerson };
       return await attempt("forward_email", args, acknowledgement);
     } catch (error) {
       return failed(error);

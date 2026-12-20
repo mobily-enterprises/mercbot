@@ -40,6 +40,15 @@ admins allowed it, and never in a public app.
   `POST …/apps/:app/connected-confirm/:id` makes it once, as them, within 15 minutes (409 `apps_connected_confirm_gone`
   otherwise). Stale ones go with scripts' old runs. Each change made is an activity row (action `connected`) naming the
   app, the action and the person.
+- A button's change on an account someone else in the home connected (sending or forwarding from their mailbox; adding,
+  changing or removing an event in their calendar, or answering an invitation there) always waits for the person who
+  pressed, whatever their rules allow, as a bot's does (D-311, amended 2026-12-20; `botActions.js` `asksWhatever`, the
+  one rule both use). The press is the presser's asking, not the account's owner's: "the person" is who pressed, and
+  whose the account is (`connectedAccounts`' `addedByPerson`) is counted for a script too, though no mailbox is a
+  script's own for sign-in codes. A calendar's question names who connected it ("Shall I move "Dentist" to 2030-03-05
+  10:00 in the home's Google Calendar Sam connected?"); only the presser can confirm it. The same holds for every path
+  through `connected.run`: the mail and calendar interfaces, and an app's writing function a bot calls (`app_call`),
+  whose waiting change is refused there, since only a button on a screen can ask. A job never changes anything.
 - `ai.bots()`, `ai.work({ bot, task, items, into })` and `ai.picture({ prompt, into })` for `action` and `job` scripts
   only, when the app allows `"ai"`: they queue app jobs (`ai_batch`, `ai_picture`, with `app_id`) as the run's person for
   the app's bot (D-147, `appBots.js` `appBotOf`: its own, D-144, while it's in the home and not archived, else the

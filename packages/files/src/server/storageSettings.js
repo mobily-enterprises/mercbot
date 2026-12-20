@@ -19,6 +19,10 @@ const moving = () =>
 // Google's free 15 GB, and room for forty of the biggest files the bots keep (25 MB).
 const NEARLY_FULL_BYTES = 1024 ** 3;
 
+// How long a server keeps its working copy of a home's Google Drive, with the saves waiting there, once the Drive's
+// account needs signing in again (D-317, amended): a day to sign in again, after which the copy goes at the next sweep.
+const SIGNED_OUT_KEEPS_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Each home's choice of where its files live (D-26, D-36, D-80): Mercbot's own storage, its own
  * WebDAV storage (Nextcloud and most file services speak it), or a Google Drive account connected
@@ -43,10 +47,11 @@ const NEARLY_FULL_BYTES = 1024 ** 3;
  * @param {(host: string) => Promise<{ address: string }[]>} [dependencies.lookupAll] resolves a name to all its addresses
  * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
  *   values, which seal the home's settings; without them no home's own storage opens
+ * @param {() => number} [dependencies.now] the clock, in milliseconds: how long a Drive has needed signing in again
  */
 export function createStorageSettings({
   fileStorage, systemContext, mounts, drive, moves, webdav = true, webdavPrivate = true,
-  lookupAll = (host) => lookup(host, { all: true }), sealed
+  lookupAll = (host) => lookup(host, { all: true }), sealed, now = Date.now
 }) {
   /** The bots' files run on no request, so they open the home's storage in that home's own context. */
   const storageRows = createFileStorageRepository({ fileStorage });
@@ -166,8 +171,9 @@ export function createStorageSettings({
   /**
    * Which of these homes still keep their files where their mounts on this server were made to reach (D-317): the home
    * is there, its choice is the same place (samePlace: the same Google Drive account and folder, or WebDAV address and
-   * user), and its Google Drive account is still there, signed in or not. A server's sweep stops the others' mounts and
-   * removes their working copies. Two reads whatever the number of mounts: the homes' rows, and their Drive accounts.
+   * user), and its Google Drive account is still there, signed in or needing signing in again for less than
+   * SIGNED_OUT_KEEPS_MS. A server's sweep stops the others' mounts and removes their working copies, with any saves
+   * waiting there. Two reads whatever the number of mounts: the homes' rows, and their Drive accounts.
    * @param {Array<{ homeId: string, settings: { kind: string, accountId?: string, folderId?: string, url?: string, user?: string } }>} mounted
    * @returns {Promise<Set<string>>}
    */
@@ -180,8 +186,12 @@ export function createStorageSettings({
       if (found && samePlace(await opened(found, entry.homeId), entry.settings)) same.push(entry);
     }
     const drives = same.filter(({ settings }) => settings.kind === "drive");
-    const accounts = drives.length ? await drive.stillThere(drives.map(({ settings }) => String(settings.accountId))) : new Set();
-    return new Set(same.filter(({ settings }) => settings.kind !== "drive" || accounts.has(String(settings.accountId))).map(({ homeId }) => String(homeId)));
+    const accounts = drives.length ? await drive.stillThere(drives.map(({ settings }) => String(settings.accountId))) : new Map();
+    const lasts = (accountId) => {
+      const signedOutAt = accounts.get(accountId);
+      return signedOutAt === null || (signedOutAt !== undefined && now() - new Date(signedOutAt).getTime() < SIGNED_OUT_KEEPS_MS);
+    };
+    return new Set(same.filter(({ settings }) => settings.kind !== "drive" || lasts(String(settings.accountId))).map(({ homeId }) => String(homeId)));
   }
 
   /** Waits for the looks at homes' Google Drives that key renewals began here, so what they saw is kept before the server stops (D-19). */

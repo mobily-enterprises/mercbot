@@ -108,7 +108,7 @@ Changing where the files are kept moves all of them to the new place, every time
 
 Deleting a file kept in Google Drive puts it in Drive's bin, where you can still restore it.
 
-If the Google Drive account needs signing in again (for example after you removed Mercbot's access in your Google account, which Mercbot notices within seconds), the Files page and **Settings** → **Files** say so. The files stay safe in Drive; the bots can't use them until it's signed in again. Only the person who connected the account and the home's owners and admins can sign it in again: they see **Sign in again**, and everyone else is told to ask whoever connected it.
+If the Google Drive account needs signing in again (for example after you removed Mercbot's access in your Google account, which Mercbot notices within seconds), the Files page and **Settings** → **Files** say so. The files stay safe in Drive; the bots can't use them until it's signed in again. Changes the bots made just before, which hadn't reached Drive yet, wait on Mercbot's server and go up once it's signed in again, if that's within 24 hours of it signing out; after that they're deleted from the server, and those changes are lost. Only the person who connected the account and the home's owners and admins can sign it in again: they see **Sign in again**, and everyone else is told to ask whoever connected it.
 
 Choosing the same Google Drive account again, even after keeping the files somewhere else for a while, uses the same folder, as long as it's still there and not in Drive's bin.
 

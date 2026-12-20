@@ -247,13 +247,17 @@ files are kept.
   computers, sweeps its copies (`mounts.startSweeping`, from FilesFeature's `onListen`): at once, removing whatever an
   earlier run left, then every 4 minutes, asking `storage.kept` which of the homes it holds still keep their files
   where its mounts reach (the home's row there, the same place by `samePlace`, and a Google Drive's account still
-  there, signed in or not: `drive.stillThere`, `integrations.accountsThere`; two reads whatever the number of mounts).
+  there, signed in or needing signing in again for less than 24 hours: `drive.stillThere`, `integrations.accountsThere`,
+  which answers each account's `signedOutAt`, stamped by a trigger on `plugin_accounts` whenever its status changes and
+  null while it's connected; `storage.kept` compares it with its `now`; two reads whatever the number of mounts).
   The others are stopped without settling (their saves have nowhere to go) and their copies removed, awake or asleep,
   as is any copy no mount here holds (an rclone that ended on its own). So a copy goes within 4 minutes of its home
   being deleted (its `file_storage` row goes with it), its Google Drive account going (every way through
   `connections.withdraw`, or an account deletion's cascade) or another place being chosen, on every server that has
   one; a sweep that can't read the database keeps the copies in use until the next. A Drive that only needs signing
-  in again keeps its copy, with the saves waiting there (D-80). A use of a home whose mount is stopping waits for the
+  in again keeps its copy, with the saves waiting there (D-80), for 24 hours from when its account started needing it;
+  the first sweep after that removes the copy and those saves with it, as D-80's "saves lost with their machine"
+  accepts (Settings → Files and help/files.md say so). A use of a home whose mount is stopping waits for the
   stop and starts a fresh copy; a removal under way holds the home's next start.
   Any address may be chosen, private and local ones too (a home's NAS). A copy built on Mercbot that serves many people
   keeps it on the public internet (D-208, amended): `webdavStorage: { privateAddresses: false }` in
@@ -558,7 +562,7 @@ address that would download the page.
 - `tests/server/mediaCheckRoutes.integration.test.js`
 - `tests/server/toolbox/driveMount.toolbox.js`
 - `tests/server/driveStorage.integration.test.js`
-- `tests/server/ownStorageCopies.test.js` (D-317: the working copies removed on stop, on start and by the sweep; `kept` in `tests/server/driveStorage.integration.test.js`, the sweep on every server's listen in `tests/server/filesFeatureLifecycle.integration.test.js`)
+- `tests/server/ownStorageCopies.test.js` (D-317: the working copies removed on stop, on start and by the sweep; `kept` in `tests/server/driveStorage.integration.test.js`, a Drive signed out for 23 h 59 min kept and for 24 h not, on a clock the test moves, the sweep on every server's listen in `tests/server/filesFeatureLifecycle.integration.test.js`)
 - `tests/server/toolbox/fileMoves.toolbox.js`
 - `tests/server/fileTransfer.integration.test.js`
 - `tests/client/storageNotices.vitest.js`

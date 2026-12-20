@@ -311,18 +311,20 @@ export function createAccounts({ pluginAccounts, systemContext }) {
   }
 
   /**
-   * Which of these accounts are still there, in any home: the Google Drive accounts homes keep their files in, which a
-   * server's sweep of its working copies asks about (D-317). One read whatever their number.
+   * Which of these accounts are still there, in any home, each with since when it has needed signing in again (its
+   * `signedOutAt`, which the database stamps as its status changes; null while it's signed in): the Google Drive
+   * accounts homes keep their files in, which a server's sweep of its working copies asks about (D-317). One read
+   * whatever their number.
    * @param {(string | number)[]} accountIds
    * @param {object} [options] the call's transaction, if any
-   * @returns {Promise<Set<string>>}
+   * @returns {Promise<Map<string, string | Date | null>>}
    */
   async function stillThere(accountIds, options = {}) {
     const ids = [...new Set(accountIds.map(String))].filter((id) => /^\d+$/u.test(id));
-    if (!ids.length) return new Set();
+    if (!ids.length) return new Map();
     const context = systemContext("tell which of the accounts homes keep their files in are still there, in any home");
-    const records = await pluginAccounts.queryAll({ filters: { ids }, fields: ["id"] }, { ...passedOn(options), context });
-    return new Set(records.map((record) => String(record.id)));
+    const records = await pluginAccounts.queryAll({ filters: { ids }, fields: ["id", "signedOutAt"] }, { ...passedOn(options), context });
+    return new Map(records.map((record) => [String(record.id), record.signedOutAt ?? null]));
   }
 
   /**

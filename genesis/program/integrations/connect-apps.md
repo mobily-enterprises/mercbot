@@ -298,6 +298,10 @@ for everyone's bots in every chat: 403 otherwise).
 
 **Account states:**
 - `sign_in_state` is `started` when a sign-in begins and `failed` when it's cancelled or refused; it's cleared on success.
+- `signed_out_at` says since when the account has needed signing in (again): a trigger on `plugin_accounts`
+  (`plugin_accounts_signed_out`, migration `20270214120000_plugin_accounts_signed_out_at.cjs`) stamps it whenever the
+  status changes, so every sign-out counts whichever code wrote it, and a sign-out written again keeps the first time;
+  it's null while the account is connected. Nothing writes it (D-317).
 - Lines show Connected, Needs more access, or Needs sign-in with Sign in again, Sign in, Reconnect or Try again.
 - Each app's tile is its own logo on its brand colour (D-33), else a generic icon for its kind of app; a maker's own
   icon sits on a white tile with a thin border (D-34, `MercbotPluginLogo.vue`).
@@ -490,7 +494,10 @@ the general connector's actions and listings, a credentials kind's reads and the
 name and draw apps from the catalogue (`integrations.app`, `appName`, `appNamed`) without reading
 any table. The bot's current state names who connected each account ("connected by them", or "the home's, connected by <name>",
 `integrations.namesOf`); a mailbox someone else connected shows its bot no sign-in codes or links (D-111,
-`genesis/program/bots/bot-tools.md`). The bots hear of
+`genesis/program/bots/bot-tools.md`). On an account someone else connected, sending, forwarding and every calendar
+change always ask the person acting first, whatever their rules (D-311): a bot's card in the chat, or an app's
+pressed button's confirm for the person who pressed (`genesis/program/apps/connected.md`); `user_id`, who added the
+account, decides whose it is. The bots hear of
 each account that turns connected through `connections.whenConnected(listener)`: a sign-in's callback
 (`finishSignIn`) and a hub's sign-in found by `syncPending` save the account and tell each listener
 `{ pluginId, userId, homeId }` inside one transaction
@@ -557,10 +564,10 @@ its keys; `disconnect(accountId, options)` disconnects any account by its id, th
 longer have (D-110): the app's sign-in withdrawn as a removal's is, at the hub too when it borrowed the hub's, then its
 keys, label and status cleared, so its line shows Sign in and its bin; it answers what it disconnected, and refuses an
 id no account has with 404 `integrations_account_not_found`.
-`accountsThere(accountIds)` answers which of these accounts are still there, in any home (`accounts.stillThere`, one
-read of their ids whatever their number, in the feature's own system context): the files feature's servers ask it for
-the Google Drive accounts homes keep their files in, and remove their working copies of a home whose account went
-(D-317).
+`accountsThere(accountIds)` answers which of these accounts are still there, in any home, each with its `signedOutAt`
+(`accounts.stillThere`, a map by id, one read whatever their number, in the feature's own system context): the files
+feature's servers ask it for the Google Drive accounts homes keep their files in, and remove their working copies of a
+home whose account went or has needed signing in again for 24 hours (D-317).
 A key from a direct sign-in that is about to run out (less than a minute left) is renewed
 holding the account's row lock (`tokenRenewal.js`, `accounts.withLockedAccount`, D-15): of two servers renewing at
 once, the second takes the first's new key, so the provider is asked once. A renewal the

@@ -27,7 +27,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // PUSH_EVERY_MS, and pushed whole before the server stops. The copy never outlives its use here (D-317): it's removed
 // when the home's storage stops here (`stop`: the server stopping, a move done, other settings), by the server's first
 // sweep (`startSweeping`: what an earlier run left), and every SWEEP_MS once the home's storage is gone (`kept`: the home
-// deleted, its Google Drive account removed, another place chosen), with whatever it held. Every server sweeps its own
+// deleted, its Google Drive account removed or needing signing in again for a day, another place chosen), with whatever
+// it held. Every server sweeps its own
 // copies, so the removal reaches each server that has one. Proven on 2026-10-25 against WebDAV, through a mount, which
 // taught two rules kept here:
 // - Before a reply is reported done, and before the server stops, Mercbot waits until what was saved has reached the
@@ -54,7 +55,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // A move's runs (`transfer`) are handed their keys too, run until just before the soonest runs out (`--max-duration`,
 // rclone then exits RAN_OUT) and run again with fresh ones, the copy carrying on where it stopped.
 const PUSH_EVERY_MS = 2000;
-// How often a server removes its working copies whose home's storage is gone (D-317): as often as a Drive mount looks at
+// How often a server removes its working copies whose home's storage is gone (D-317), a Drive signed out for a day
+// included: as often as a Drive mount looks at
 // its key and the home's choice, so a copy goes within minutes, at one read of the homes' rows and one of their Drive
 // accounts a sweep, whatever the number of copies.
 const SWEEP_MS = 4 * 60 * 1000;

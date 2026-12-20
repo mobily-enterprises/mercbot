@@ -7,7 +7,8 @@ import { buttonNamed, rendered, wordsIn } from "./ssrRendered.js";
 // can't be read where they are offers Switch without the files, which sends the same choice without them; Choose again
 // makes a new folder in the same Google Drive, without the files when Mercbot's folder was deleted and moving them when
 // it's in the bin; a move that failed says where it stopped and that the files are where they were; and a move that ended
-// says in the snackbar where they're kept. The storage route is a stand-in noting each choice; the page is an owner's.
+// says in the snackbar where they're kept; and a Google Drive that needs signing in again says how long what hadn't
+// reached it waits (D-317). The storage route is a stand-in noting each choice; the page is an owner's.
 const server = vi.hoisted(() => ({ chosen: [], choose: null, reads: [] }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -89,6 +90,16 @@ describe("Choose again in Settings → Files", () => {
   it("for Mercbot's folder in the Drive's bin makes a new one there and moves the files to it", async () => {
     await page(inDrive("bin"), (setup) => setup.chooseAgain());
     expect(server.chosen).toEqual([{ kind: "drive", accountId: "4" }]);
+  });
+});
+
+describe("a Google Drive that needs signing in again", () => {
+  it("says the changes that hadn't reached it are kept for 24 hours after it signed out, then lost", async () => {
+    const { html } = await page({ ...inDrive("here"), signedIn: false, canSignIn: true });
+    expect(wordsIn(html, /class="mb-files-set__signed-out"/u)).toEqual([
+      "Google Drive (pat@example.com) needs signing in again. The files are safe there; the bots can't use them until then. "
+        + "Changes the bots made that hadn't reached Drive yet are kept for 24 hours after it signed out, then lost. Sign in again"
+    ]);
   });
 });
 

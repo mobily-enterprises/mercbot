@@ -14,11 +14,13 @@ import { driveNotices, keptIn, moveGoing, moveProgress, spaceLine } from "./stor
 // saving. Choosing another place moves all the home's files there first, with its progress here,
 // which owners and admins can cancel; files that can't be read where they are can be left there.
 // Owners and admins choose; members see the choice. A Drive that needs signing in again says so,
-// with Sign in again for whoever can. Opening it has Mercbot look at the Drive: its space, and
+// with Sign in again for whoever can, and that what hadn't reached it is kept a day (D-317). Opening it has Mercbot look at the Drive: its space, and
 // Mercbot's folder put in the bin or deleted, with Choose again (a new folder in the same Drive).
 // A copy built on Mercbot can turn WebDAV storage off (D-208; the route answers `webdav: false`): the home's own storage
 // isn't offered then, and a home already on it sees it as where its files are, no longer offered, with nothing to change.
 // While it's read, the choices' shape shows; a read that failed says so in place, with Try again.
+// What a server keeps of a Drive that needs signing in again (D-317): the bots' changes not yet sent, for a day.
+const SIGNED_OUT_WAIT = "Changes the bots made that hadn't reached Drive yet are kept for 24 hours after it signed out, then lost.";
 const emit = defineEmits(["failure", "notify", "connect"]);
 const current = ref(null);
 const kind = ref("mercbot");
@@ -232,7 +234,7 @@ async function cancelMove() {
       <span>
         {{ savedDrive.gone
           ? "The Google Drive account this home's files were kept in was removed. Choose where to keep them."
-          : `Google Drive (${savedDrive.account}) needs signing in again. The files are safe there; the bots can't use them until then.` }}
+          : `Google Drive (${savedDrive.account}) needs signing in again. The files are safe there; the bots can't use them until then. ${SIGNED_OUT_WAIT}` }}
       </span>
       <MercbotPill v-if="savedDrive.canSignIn" tone="dark" @click="emit('connect', 'google-drive')">Sign in again</MercbotPill>
       <span v-else-if="!savedDrive.gone" class="mb-files-set__note">Ask whoever connected it to sign in again in Connect apps.</span>

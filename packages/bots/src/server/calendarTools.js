@@ -369,15 +369,16 @@ export function buildCalendarTools({
     return attendees.every((address) => words.includes(String(address).toLowerCase()));
   };
   /**
-   * Whose the calendar is, kept with the change (D-311): one someone else in the home connected asks first for anything
-   * reaching other people, and its card names it in words: its app, who connected it, and what tells it apart only when
-   * they connected two (tellApart). An app's script is told no one's (whoseAccounts).
+   * Whose the calendar is, kept with the change (D-311): on one someone else in the home connected every change asks
+   * first, and its card names it in words: its app, who connected it, and what tells it apart only when they connected
+   * two (tellApart). An app's script's change too, asking the person who pressed: its reads name nobody's
+   * (whoseAccounts), but whose the calendar is decides its change (addedByPerson), and only that person reads the card.
    */
   const whoseCalendar = async (toolId, entry) => {
-    const whose = (await whoseAccounts(appFor(toolId), [entry])).get(entry.id);
-    if (!whose) return {};
+    const access = appFor(toolId);
+    const whose = (await whoseAccounts({ ...access, script: false }, [{ ...entry, mine: entry.addedByPerson }])).get(entry.id);
     // Its card names it in words, by its app, and by what tells it apart only when its person connected two (2026-12-20).
-    const apart = await tellApart(appFor(toolId), entry);
+    const apart = await tellApart(access, entry);
     const by = whose.connectedBy ? { connectedBy: whose.connectedBy } : {};
     return { app: entry.app, mine: whose.mine, ...by, ...(apart ? { tellApart: apart } : {}) };
   };
