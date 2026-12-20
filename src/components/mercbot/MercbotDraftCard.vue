@@ -24,15 +24,17 @@ const open = ref(false);
 const isMail = Boolean(body.from || body.subject !== undefined || body.inReplyTo);
 const sedna = body.sedna || null;
 const kind = sedna ? "Sedna" : isMail ? "Mail" : "Message";
-// Where it goes from: a connected mailbox by whose it is, the person's own (by name to anyone else in the chat) or the
-// home's and who connected it, so the home's mailbox never reads as theirs; else the bot's own words for where it would
-// be sent from.
+// Where it goes from: a connected mailbox in words, by whose it is, the person's own (by name to anyone else in the chat),
+// which the home shares (bug 106), or the home's and who connected it, so the home's mailbox never reads as theirs; its
+// address only as what tells it apart (`tellApart`) when its person connected two (the owner, 20 Dec 2026). Else the
+// bot's own words for where it would be sent from.
 const mailbox = body.mailbox;
 const owner = props.waitingFor ? `${props.waitingFor}'s` : "your";
+const apart = mailbox?.tellApart ? ` (${mailbox.tellApart})` : "";
 const via = mailbox
   ? mailbox.mine
-    ? `${owner} ${mailbox.app} (${mailbox.address})`
-    : `the home's ${mailbox.app} (${mailbox.address}, connected by ${mailbox.connectedBy})`
+    ? `${owner} ${mailbox.app}${apart}, which the home shares`
+    : `the home's ${mailbox.app} ${mailbox.connectedBy} connected${apart}`
   : body.from ? "" : body.via;
 // A Send that may or may not have gone (`unsure`): where to look before pressing Send again, the draft's own app or address.
 // The page marks the card it shows as soon as that Send's answer comes (useChatActions.js settleDraft), so the note shows

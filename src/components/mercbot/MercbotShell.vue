@@ -19,8 +19,8 @@ import MercbotAppsTour from "./tour/MercbotAppsTour.vue";
 import MercbotSidebar from "./MercbotSidebar.vue";
 import { buildSidebarModel, railOrder, toChatRow, withFadedRoom } from "./chatDirectory.js";
 import { BOT_COLOURS } from "@/theme/palettes.js";
-import { botFace, computerLine, isDirect, leaderLine, leaderOf, readersLine } from "./chatView.js";
-import { initialsOf } from "./messageAuthors.js";
+import { botFace, computerLine, connectingBotName, isDirect, leaderLine, leaderOf, readersLine } from "./chatView.js";
+import { initialsOf, workingFaces } from "./messageAuthors.js";
 import { chatsApi } from "./chatsApi.js";
 import { followOpenChat } from "./chatPlace.js";
 import { composerPlaceholder } from "./composerPlaceholder.js";
@@ -48,6 +48,7 @@ import { useDrafts } from "./useDrafts.js";
 import { useSendFromOutside } from "./sendFromOutside.js";
 import { useArchivedChats } from "./useArchivedChats.js";
 import { useNewChat } from "./useNewChat.js";
+import { openedOnce } from "./openedOnce.js";
 import { useLiveView } from "./useLiveView.js";
 import { useNewBot } from "./useNewBot.js";
 import { useOnboarding } from "./useOnboarding.js";
@@ -90,13 +91,6 @@ const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/M
 const MercbotNewBotDialog = defineAsyncComponent(() => import("./MercbotNewBotDialog.vue"));
 const MercbotSearchPalette = defineAsyncComponent(() => import("./MercbotSearchPalette.vue"));
 const MercbotSettingsDialog = defineAsyncComponent(() => import("./MercbotSettingsDialog.vue"));
-
-/** True from the first time `open` is, on: a dialog loaded and mounted with its first opening, and kept after. */
-function openedOnce(open) {
-  const opened = ref(false);
-  watch(open, (value) => { if (value) opened.value = true; }, { immediate: true, flush: "sync" });
-  return opened;
-}
 
 const chats = ref(props.initialChats.map(toChatRow));
 const sections = ref(props.initialSections);
@@ -236,7 +230,7 @@ const archived = useArchivedChats({
 });
 if (shellPreferences.archivedExpanded) archived.load().catch(() => {});
 const work = useChatWork({ store });
-const { workByChat, speakersByChat, stepsByChat, moodByChat } = work;
+const { workByChat, speakersByChat, stepsByChat, askedByChat, moodByChat } = work;
 // Bots already working when the page opened show it, and their step, as on the pages open since they started (R9).
 work.chatFromServer(chats.value, { whole: true });
 // Inside a phone app, a bot's long work in a chat shows as a Live Activity (phoneActivities.js): followed as its steps
@@ -356,10 +350,11 @@ const accentColor = computed(() => {
 
 const status = computed(() => (currentChat.value ? workByChat.value[currentChat.value.id] || onboardingTiming.value?.status || "" : ""));
 // The status line shows the bots that are working in this chat.
-const statusBots = computed(() => (speakersByChat.value[currentChatId()] || [])
-  .map((botId) => currentChat.value?.bots.find((bot) => String(bot.botId) === String(botId)))
-  .filter(Boolean)
-  .map(botFace));
+// A bot another asked that isn't in the chat shows too, named with the bot that asked it (messageAuthors.js workingFaces).
+const statusBots = computed(() => workingFaces(currentChat.value, speakersByChat.value[currentChatId()] || [], {
+  asked: askedByChat.value[currentChatId()] || {},
+  bots: team.bots.value || []
+}));
 // Each working bot's own step, by its face's id: with several bots working, the line shows each one's.
 const statusSteps = computed(() => stepsByChat.value[currentChatId()] || {});
 // Stop on the status line (D-172): shown while a bot works here for this person, whose Stop ends it.
@@ -441,8 +436,9 @@ function focusComposer() {
   chatPanel.value?.focusComposer();
 }
 // The focus left on the page, or in an app's frame (an app's screen or the bar's button gone), goes to the chat's
-// message box.
-const focusLost = () => !document.activeElement || document.activeElement === document.body || document.activeElement.tagName === "IFRAME";
+// message box. Without a page (rendered on the server) there is no focus to have lost.
+const focusLost = () => typeof document !== "undefined" &&
+  (!document.activeElement || document.activeElement === document.body || document.activeElement.tagName === "IFRAME");
 const focusComposerIfLost = () => nextTick(() => focusLost() && focusComposer());
 // The last app closed from the bar takes the bar with it (D-202): the keyboard's focus, which was on its button, goes to
 // the chat's message box rather than to nowhere. So does the app on show going back to the bar, as a button that goes
@@ -500,8 +496,8 @@ const liveWhose = computed(() => {
   const chat = liveView.value ? openable(liveView.value.chatId) : null;
   return chat ? [leaderLine(chat), computerLine(chat, homeName.value)].filter(Boolean).join(" · ") : "";
 });
-// Who signs in to an app from a connect card: the chat's one bot, else "your bot".
-const explainerBotName = computed(() => (currentChat.value?.bots.length === 1 ? currentChat.value.bots[0].name : "your bot"));
+// Who signs in to an app from a connect card (chatView.js connectingBotName).
+const explainerBotName = computed(() => connectingBotName(currentChat.value));
 
 const { newBotOpen, creating, createError, newBotTemplate, newBotScreen, openNewBot, openTeams, createBot, addTeam, addBots } = useNewBot({
   team,

@@ -59,7 +59,7 @@ test("an invitation from a calendar someone else connected asks first even when 
   const turn = calendarTurn(context, { connectedBy: "8", said: "Add lunch on Wednesday at 1pm and invite ana@example.com" });
   assert.deepEqual(await turn.tools.addCalendarEvent.execute({ ...LUNCH, attendees: ["ana@example.com"] }), WAITING);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I add \"Lunch\" (2026-11-04 13:00) to Google Calendar: sam@example.com (connected by Sam) and invite ana@example.com?"
+    "Shall I add \"Lunch\" (2026-11-04 13:00) to the home's Google Calendar Sam connected and invite ana@example.com?"
   ]);
 });
 
@@ -67,7 +67,7 @@ test("an invitation to addresses the person's message doesn't name asks first, w
   const turn = calendarTurn(context, { connectedBy: "7", said: "Get Sam and Priya sorted for lunch on Wednesday" });
   assert.deepEqual(await turn.tools.addCalendarEvent.execute({ ...LUNCH, attendees: ["sam@example.com", "priya@example.com"] }), WAITING);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I add \"Lunch\" (2026-11-04 13:00) to your calendar and invite sam@example.com, priya@example.com?"
+    "Shall I add \"Lunch\" (2026-11-04 13:00) to your calendar, which the home shares, and invite sam@example.com, priya@example.com?"
   ]);
 });
 
@@ -76,7 +76,7 @@ test("an invitation from the person's own calendar to the addresses they named g
   const done = await turn.tools.addCalendarEvent.execute({ ...LUNCH, attendees: ["ana@example.com"] });
   assert.equal(done.status, "done");
   assert.deepEqual(turn.after, [], "no card");
-  assert.deepEqual(turn.before.map((line) => line.body.text), ["Added to your calendar: Lunch"]);
+  assert.deepEqual(turn.before.map((line) => line.body.text), ["Added \"Lunch\" to your calendar, which the home shares"]);
 });
 
 test("a change in a calendar someone else connected asks even when the person has Auto-review off", async (context) => {
@@ -84,7 +84,7 @@ test("a change in a calendar someone else connected asks even when the person ha
   const { attendees: _none, ...lunch } = LUNCH;
   assert.deepEqual(await turn.tools.addCalendarEvent.execute(lunch), WAITING);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I add \"Lunch\" (2026-11-04 13:00) to Google Calendar: sam@example.com (connected by Sam)?"
+    "Shall I add \"Lunch\" (2026-11-04 13:00) to the home's Google Calendar Sam connected?"
   ]);
 });
 

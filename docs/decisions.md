@@ -6595,6 +6595,16 @@ live events said so.
   `chatReplies.vitest.js` (no call for it, the reaction shown with the sent message), each seen failing first, and
   `botActivity.test.js` (each reaction's words).*
 - **Not kept: a routine's or an Apps task's step**, whose run isn't the seat's: those pages show it live only.
+- *Amended 2026-12-20 (the owner, bug 86: "the status line shows what a command is for ('Running a command: Making a
+  GIF…'): Yes."): a running command's step says what it's for, its `run_command` `why`: "Running a command: Making a
+  GIF…", "Still running a command (20 s): Making a GIF…", "Still running a command: Making a GIF · 1 min". It is the
+  one text the model wrote that the line shows, as the chat's "Ran a command: …" line already shows the same reason to
+  the same people; and it is cleaned as that line is: the Vault's values blanked by the turn's blanker (D-263,
+  `botReplies.js` passes `secrets.messages`, as for the chat's line) before anything else, then on one line, its own
+  full stop dropped, cut at a word within `run_command`'s 160 characters (`COMMAND_WHY_MAX`). When the Vault's values
+  can't be read, the step says "Running a command…" alone. The command's script is never shown. Proved by
+  `stepLine.test.js` (the exact lines, a Vault value blanked, one across the cut blanked whole, an over-long reason
+  cut, none when the Vault can't be read), seen failing first.*
 
 Proved by `tests/server/stepLine.test.js` (the words, the waits, side by side, nothing after the turn, a failure
 logged), `tests/server/stepStatus.integration.test.js` (a turn walking Thinking, Opening facebook.com, its waits to a minute,

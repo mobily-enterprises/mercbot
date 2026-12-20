@@ -63,6 +63,21 @@ test("a reply's transcript keeps the model's steps as they are while its text is
   assert.deepEqual(await turns.turnSecrets({}).messages([reply(`Signed in with ${SECRET}.`)]), [reply("Signed in with •••.")]);
 });
 
+// A command's line opens to show what it was for, its script and its output (MercbotTimeline.vue): words shown like
+// the line's own, so a Vault value the command read or printed is blanked there too (D-263).
+test("a command line's reason, script and output have the Vault's values blanked out, its run and exit code kept", async () => {
+  const turns = turnsWith(opening);
+  const line = (why, script, output) => ({
+    kind: "event",
+    role: "system",
+    body: { text: "Ran a command", icon: "command", commands: [{ why, script, output, exitCode: 0, run: "r1", running: false }] }
+  });
+  assert.deepEqual(
+    await turns.turnSecrets({}).messages([line(`Signing in with ${SECRET}`, `login --password ${SECRET}`, `Logged in as ${SECRET}`)]),
+    [line("Signing in with •••", "login --password •••", "Logged in as •••")]
+  );
+});
+
 test("a message with no words still posts when the Vault can't be read", async (context) => {
   context.mock.method(console, "warn", () => {});
   const turns = turnsWith(failing);

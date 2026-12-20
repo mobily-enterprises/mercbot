@@ -5,6 +5,7 @@ import { settledWithin } from "./backgroundWork.js";
 import { OPEN_REQUESTS } from "./records/workRepository.js";
 import { HAND_OVER_MS, RunTakenOver, tellHandedOver } from "./runLease.js";
 import { chatPlace } from "./botPicks.js";
+import { askedSeat } from "./chatSeats.js";
 
 // Bots asking bots (D-46, O22). A bot in a chat sends another bot of the home a brief for the person it works for.
 // The asked bot works on the brief alone, with its own steps on the request: it never reads the asking chat. What it
@@ -382,7 +383,7 @@ export function createBotRequests({
     const target = request.nextStep === "target_turn";
     const failed = () => work.changeRequest(request.id, { status: "failed", nextStep: null, leaseUntil: null }, options);
     const asking = await records.chats.chatBot(request.fromChatBotId, options);
-    const seat = target
+    let seat = target
       ? await seats.seatIn(request.conversationId, request.toBotId, request.userId, options)
       : asking && await seats.seatIn(request.conversationId, asking.bot_id, request.userId, options);
     // Couldn't finish: its card says so, and the asking bot hears so.
@@ -403,6 +404,8 @@ export function createBotRequests({
     const fromBot = await directory.findBot(asking.bot_id, options);
     const toBot = await directory.findBot(request.toBotId, options);
     if (!fromBot || !toBot) return failed();
+    // Not in the asking chat, the asked bot's lines and working events there name the bot that asked it (askedSeat).
+    if (target) seat = askedSeat(seat, { botId: fromBot.id, name: fromBot.name });
     const person = await personName(request.userId, options);
     // A request past its time stops, and the asking bot hears so.
     if (target && (new Date(request.deadlineAt) < new Date() || request.turns >= REQUEST_LIMITS.turns)) {

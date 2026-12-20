@@ -246,7 +246,7 @@ test("an account the asker connected reads as connected by them, their own addre
   const lines = await stateLines(turnsWith({ reachable: [BEN_GMAIL, ...adas] }), { call: { context: { actor: { id: "10" } } } });
   assert.equal(lineOf(lines, "- The home's connected accounts"),
     "- The home's connected accounts, which you use for the person you're working for: Gmail: 2 accounts, " +
-    "ben@example.com (the home's, connected by Ben); ada@example.com (the person's own, connected by them). " +
+    "ben@example.com (the home's, connected by Ben); ada@example.com (the person's own, shared with the home, connected by them). " +
     "Google Calendar: team@example.com (connected by them).");
 });
 

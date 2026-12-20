@@ -324,7 +324,9 @@ too, making apps only in each person's Making apps chat, where `make_app_in_maki
 app's chat its app, live version and whether a draft waits (`chatAppLine`), and in any chat the apps whose drafts were
 saved there (its `app_draft` cards, the newest 5, each once), as they are now: each one's live version and whether a draft
 still waits (`draftedAppsLine`, one read of `apps.findApps` whatever their number), so the Builder never says "press
-Publish" of a draft the person published since (a card's history line sends it there), the home's connected accounts and who connected each, the asker's own
+Publish" of a draft the person published since (a card's history line sends it there), the home's connected accounts and who connected each (the asker's own
+address connected by them reads "the person's own, shared with the home, connected by them", one someone else connected
+"the home's, connected by <name>"; the addresses are for the tools, the bot names accounts in words), the asker's own
 skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
 leader runs routines there). Its tone (D-276) is one line there, "- Your tone: <the level's fixed text>"
 (`@local/homes/tones` `toneLine`, `turnTone`): the bot's own, else its home's (`mercbot.homes.tones`, read with the
@@ -515,7 +517,12 @@ a bot that's present instead. Requests keep their own limits below, apart from t
 `bot_request` card in the asking chat showing Starting, Working, Has a question, Waiting for your OK, Done, Couldn't
 finish or Cancelled (`MercbotRequestCard.vue`). The asked bot works on the brief and its own thread from the asking
 chat (below), with its own steps on the request, and never reads the asking chat's messages or summary; what it posts, its cards and its answer go to the asking chat, under that
-chat's readers (D12, D13). It never uses the asking chat's computer, which is that chat's leader's (D-197): its state note
+chat's readers (D12, D13). Not seated there, each line it posts there keeps the bot that asked it (`body.askedBy`, its
+id and name, `chatSeats.js` `askedSeat`, and after a person answers one of its cards, `botCards.js` `seatFor`), so the
+timeline names its author "Learner, asked by Mercbot" (`messageAuthors.js`, the asking bot's current name while the chat
+or the home has it) and so does its notification's title (`pushSweep.js`); its `working` events there carry the same
+`askedBy` (`chatSeats.js` `working`, `doing`), so the chat's status line draws its face named the same way; once it has a
+seat there, it is named alone. It never uses the asking chat's computer, which is that chat's leader's (D-197): its state note
 tells it to say in its answer what's needed there. Next
 steps are claimed with a 120-second lease and SKIP LOCKED by every serving server, woken by the `bots-requests`
 notice. A step's heartbeat renews its lease only while it is held (`extendLease`), so a renewal that reaches the database
@@ -636,7 +643,10 @@ over…" as it starts; each of its tools, wrapped, says its step before it runs,
 works on (`stepWords`: "Opening facebook.com…" from `openWebPage`'s address, the page's site for `useWebPage`, a file's
 name for `readFile`, a family's words (the Builder's app steps their own: "Saving the app's draft…", never the email's
 words its name's "Draft" would match) or the tool's own name in words for the rest, never what the model wrote for it,
-which may hold a password); a step still going after 20 seconds says how long it has waited, every 10 seconds, then
+which may hold a password, but for a command's reason, which its "Ran a command:" line in the chat shows too: "Running
+a command: Making a GIF…", "Still running a command (20 s): Making a GIF…", with the Vault's values blanked by the
+turn's `secrets.messages` as that line is, then on one line, cut at a word within 160 characters, and none when the
+Vault can't be read; D-155 amended 2026-12-20); a step still going after 20 seconds says how long it has waited, every 10 seconds, then
 each minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes after it ("Reading the
 page…"), told behind the step's answer, which goes back to the bot at once (a request the step made is never held up
 by the line); the reply written, "Writing the reply…" until it's posted (not for a PASS). Side by side, the line

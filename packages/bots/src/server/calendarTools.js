@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CALENDARS, zoneName } from "./botActions.js";
 import {
   ConnectedAppError, EVENT_WORDS, accountKey, connectedAccounts, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy,
-  whoseAccounts, zoned
+  NAME_ACCOUNTS, tellApart, whoseAccounts, zoned
 } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import { inputOnce } from "./toolInputs.js";
@@ -54,9 +54,9 @@ const UNREAD =
 /** What a read that isn't whole tells the bot: the calendars it couldn't read, else that a calendar had too many. */
 const notWhole = (read) => (read.some((entry) => entry.unreadCalendars?.length) ? UNREAD : read.some((entry) => entry.incomplete) ? INCOMPLETE : "");
 const SEVERAL_CALENDARS =
-  "Start with one line naming each calendar account you checked, by label and address. Then answer in one section per account, headed with its address, with times as given, naming the zone once in the words of sayTimesAs (e.g. all times Perth time). Say you changed nothing in any of them. Two accounts showing the same shared events is normal; don't question their labels because of it.";
+  `Start with one line naming each calendar account you checked. ${NAME_ACCOUNTS} Then answer in one section per account, headed with its name, with times as given, naming the zone once in the words of sayTimesAs (e.g. all times Perth time). Say you changed nothing in any of them. Two accounts showing the same shared events is normal; don't question their labels because of it.`;
 const NOT_OWN =
-  "None of the connected calendars is clearly the person's own, so don't guess. List the calendars you can reach, each with whose it is judging by its address, say you'll add it once you know which, and ask with ask_with_options: one card whose options are only those calendars, each with whose it is, plus connecting another one; no times or time zones in it.";
+  "None of the connected calendars is clearly the person's own, so don't guess. List the calendars you can reach, each by whose it is judging by its address, named in words without the address unless two would otherwise read the same, say you'll add it once you know which, and ask with ask_with_options: one card whose options are only those calendars, each by whose it is, plus connecting another one; no times or time zones in it.";
 
 /**
  * The person's connected calendars (D-42): reading them, and adding, changing, removing
@@ -370,11 +370,16 @@ export function buildCalendarTools({
   };
   /**
    * Whose the calendar is, kept with the change (D-311): one someone else in the home connected asks first for anything
-   * reaching other people, and its card names it and who connected it. An app's script is told no one's (whoseAccounts).
+   * reaching other people, and its card names it in words: its app, who connected it, and what tells it apart only when
+   * they connected two (tellApart). An app's script is told no one's (whoseAccounts).
    */
   const whoseCalendar = async (toolId, entry) => {
     const whose = (await whoseAccounts(appFor(toolId), [entry])).get(entry.id);
-    return whose ? { mine: whose.mine, ...(whose.connectedBy ? { connectedBy: whose.connectedBy } : {}) } : {};
+    if (!whose) return {};
+    // Its card names it in words, by its app, and by what tells it apart only when its person connected two (2026-12-20).
+    const apart = await tellApart(appFor(toolId), entry);
+    const by = whose.connectedBy ? { connectedBy: whose.connectedBy } : {};
+    return { app: entry.app, mine: whose.mine, ...by, ...(apart ? { tellApart: apart } : {}) };
   };
   const hourLater = (start) => new Date(Date.parse(`${start.slice(0, 16)}:00Z`) + 3600000).toISOString().slice(0, 16);
   // One event goes in one calendar: a second add of it in the same reply is refused.

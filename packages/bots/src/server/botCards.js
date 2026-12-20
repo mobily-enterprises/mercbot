@@ -8,6 +8,7 @@ import { ConnectedAppError, appBusy, connectedKey, personWords, sendOrSimulate, 
 import { sendSednaMessage } from "./sednaActions.js";
 import { SednaUncertainError } from "./sednaApi.js";
 import { BotsError } from "./botsError.js";
+import { askedSeat } from "./chatSeats.js";
 import { SHARE_YES, sharedOnCard } from "./fileTools.js";
 import { GITHUB_ALWAYS, GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 
@@ -157,11 +158,14 @@ export function createBotCards({
     return me;
   }
 
-  /** The card's bot in its chat, working for the person answering. */
+  /**
+   * The card's bot in its chat, working for the person answering: an asked bot not in the chat still names the bot that
+   * asked it in what it posts after the answer, as its card does (askedSeat).
+   */
   async function seatFor(chatId, card, me, options) {
     const seat = card.author_bot_id ? await seats.seatIn(chatId, card.author_bot_id, me, options) : null;
     if (!seat) throw new BotsError(409, "That card's bot isn't here any more.", { code: "bots_card_closed" });
-    return seat;
+    return askedSeat(seat, card.body?.askedBy);
   }
 
   /** What the card's bot posts after an answer, and the chat's people hear of it. */

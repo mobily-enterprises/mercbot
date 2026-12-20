@@ -192,7 +192,8 @@ anything is checked or drawn), `make_chart`, `send_voice_memo`, a download or an
 whole output is `/runs/<run>.log`. A finished `run_command`'s `changed` lists each file it changed as `{ path, size }`,
 the size in the words its file card shows ("318 KB", 1,024 bytes a KB, `sizeInWords`), which the bot is told to say. `check_command` and `read_command_output` read only the runs of the bot's own seat in
 this chat: another's run, which the chat's reader may reach by its number, is "There's no such command in this chat."
-(2026-12-11).
+(2026-12-11). While a command runs, the status line says what it's for, its `why` with the Vault's values blanked as
+its "Ran a command:" line's are ("Running a command: Making a GIF…", `turns.md`, D-155 amended 2026-12-20).
 
 **Pages** (D-74, `genesis/program/files/pages.md`): `save_page` writes a page as HTML at `/files/bot/Pages/<slug>.html`
 (the same title, or the path given, updates it) and the reply gets a `page` card; in a Private chat it is kept at
@@ -275,7 +276,8 @@ yet, never a value. An asking card's name and site, which everyone in the chat s
 the bot is told "The home's Vault didn't answer, so the card wasn't shown. Say so, and try again in a moment." (D-263,
 amended 2026-12-06). A login's or secret's value read on a page is blanked out of the reply, and out of the status
 lines and routine acknowledgements a bot writes, and out of every card and line its turn posts (a question and its
-options, a draft, a hand-over's task, a room's brief, an event line, a voice memo's transcript: every posted message's
+options, a draft, a hand-over's task, a room's brief, an event line, a command line's reasons, scripts and output
+shown when it's opened, a voice memo's transcript: every posted message's
 words but its action and transcript), the blanker read once for the turn (`botTurns.js` `turnSecrets`, `vaultBlanking`, from
 `account.vaultBlanker`; `botReplies.js` passes it to the turn's tools, the lines posted at once and the final post;
 D-263 amended 2026-12-06). It blanks every login's password and secret's value of the home's Vault, wherever the bot
@@ -375,7 +377,13 @@ when the person asked for exactly that, otherwise they ask first. A vague reques
 that, and an invitation counts as asked for only when the person's latest message names each address; in a calendar
 someone else in the home connected, every change asks first, as do sending and forwarding from a mailbox they
 connected, even with auto-review off or a rule allowing it; a calendar's card, and the event line after the change
-(`botActions.js` `calendarLine`), name the account and who connected it (D-311). Reading a mailbox someone else in the home
+(`botActions.js` `calendarLine`), name the calendar in words (D-311; 2026-12-20): "your calendar, which the home
+shares" (bug 106), or "the home's Google Calendar Sam connected", with what tells it apart ("(work)",
+`connectedApps.js` `tellApart`: its label, else the shortest part of its address that differs) only when Sam connected
+another of that app; a card kept before `app` was takes the app from its account's title. Read over several accounts, `calendar_events` and `search_email` answer
+with `howToAnswer` (`SEVERAL_CALENDARS`, `SEVERAL_ACCOUNTS`): a first line naming each account checked and a section
+per account, each named in words by whose it is and its app, never by address (`connectedApps.js` `NAME_ACCOUNTS`: an
+address only when the person asks, or the shortest part that tells two otherwise alike apart). Reading a mailbox someone else in the home
 connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidden]", "[sign-in link hidden]", with
 `signInHidden` telling the bot why), erring towards hiding; such an email is never forwarded (`mailTools.js`
 `forwardable`, refused before the card and again when it runs), and a forward's event line hides its subject when the
@@ -441,7 +449,9 @@ saying the next may have more, so a release's merged pull requests are gathered 
 reads the person's events page by page until past the period, saying when GitHub's 300
 latest events cut it short, and a `since` that isn't a date is refused saying to give one ("2026-10-20")
 (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
-(`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. A reply's subject taken from an email
+(`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. Its Via row names the mailbox in
+words: "your Gmail, which the home shares" ("Pat's Gmail, …" to anyone else in the chat), or "the home's Gmail Tony
+connected", with `tellApart` in brackets only when that person connected two of that app (2026-12-20). A reply's subject taken from an email
 in a mailbox someone else connected is the one with its sign-in codes and links hidden (`draftTools.js`). So is a saved
 draft's subject naming it on `mail_drafts`' card to update, delete or send it, in its event line and in its result; it
 is only shown, never written back: the draft keeps its own subject unless the change gives one (`mailTools.js`

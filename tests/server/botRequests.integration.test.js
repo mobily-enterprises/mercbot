@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { askingChat, card, lastText, requestOf, settle } from "../support/botRequestChats.mjs";
+import { recordingNotices } from "../support/botDoubles.mjs";
 
 // Bots asking bots (D-46, O22), against the disposable test database, with scripted replies in place of the model: a
 // request goes to the other bot, which works on the brief alone, its answer comes back, questions go back and forth,
@@ -202,4 +203,61 @@ test("a request whose asked bot was archived before its turn stops as Couldn't f
   assert.equal((await requestOf(f)).status, "failed");
   assert.equal((await card(f)).status, "failed", "its card in the asking chat says so");
   assert.equal(await lastText(f, f.bots.Asker), "The Builder couldn't take that on.", "the asking bot hears it couldn't be finished");
+});
+
+// The asked bot isn't in the asking chat (D-197), so each line it posts there names who asked it (body.askedBy, the
+// asking bot's id and name), and the chat shows it as "Builder, asked by Asker"; the asking bot's own lines name no one.
+test("an asked bot not in the asking chat posts its lines there with the bot that asked it", async (context) => {
+  const f = await askingChat(context, ["Asker", "Builder"], {
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Asker.id)) {
+        if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make something." });
+        return { text: "OK.", transcript: [] };
+      }
+      await tools.answerRequest.execute({ answer: "Here it is." });
+      return { text: "I've sent it.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for something");
+  await settle(f);
+  const said = await f.knex("messages").where({ conversation_id: f.chat, role: "bot" }).orderBy("id").select("author_bot_id", "kind", "body");
+  const builders = said.filter((message) => String(message.author_bot_id) === f.bots.Builder.id);
+  assert.ok(builders.some((message) => message.kind === "text" && message.body.text === "I've sent it."));
+  assert.deepEqual(
+    builders.map((message) => message.body.askedBy),
+    builders.map(() => ({ botId: f.bots.Asker.id, name: f.name("Asker") })),
+    "every line of the asked bot names the bot that asked it"
+  );
+  const askers = said.filter((message) => String(message.author_bot_id) === f.bots.Asker.id);
+  assert.ok(askers.length && askers.every((message) => message.body.askedBy === undefined), "the asking bot's own lines name no one");
+});
+
+// Its work shows on the asking chat's status line too (the "working" event), with the bot that asked it, so the line
+// draws it as "Builder, asked by Asker"; the asking bot's own work names no one.
+test("an asked bot not in the asking chat tells the chat's pages it's working with the bot that asked it", async (context) => {
+  const notices = recordingNotices();
+  const f = await askingChat(context, ["Asker", "Builder"], {
+    notices,
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Asker.id)) {
+        if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make something." });
+        return { text: "OK.", transcript: [] };
+      }
+      await tools.answerRequest.execute({ answer: "Here it is." });
+      return { text: "I've sent it.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for something");
+  await settle(f);
+  const working = notices.told.filter(({ event }) => event.type === "working" && event.chatId === String(f.chat)).map(({ event }) => event);
+  const builders = working.filter((event) => event.botId === f.bots.Builder.id);
+  assert.deepEqual(builders.map((event) => event.working).at(0), true, "it started working");
+  assert.deepEqual(builders.at(-1).working, false, "and stopped");
+  assert.deepEqual(
+    builders.map((event) => event.askedBy),
+    builders.map(() => ({ botId: f.bots.Asker.id, name: f.name("Asker") })),
+    "each of its working events names the bot that asked it"
+  );
+  const askers = working.filter((event) => event.botId === f.bots.Asker.id);
+  assert.ok(askers.length && askers.every((event) => event.askedBy === undefined), "the asking bot's own name no one");
 });

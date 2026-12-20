@@ -26,4 +26,10 @@ describe("a sign-in's way back", () => {
     rememberWayBack("gmail", "8");
     expect(takeWayBack()).toBe("/w/rossi?chat=8");
   });
+
+  it("from a connect card in an app's chat, is the app's page with its chat open (D-147)", () => {
+    vi.stubGlobal("window", { location: { pathname: "/w/rossi/apps/inbox/today", search: "?in=panel" }, sessionStorage: globalThis.sessionStorage });
+    rememberWayBack("gmail", "1");
+    expect(takeWayBack()).toBe("/w/rossi/apps/inbox/today?chat=1");
+  });
 });

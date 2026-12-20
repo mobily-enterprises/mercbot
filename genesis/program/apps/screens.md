@@ -401,7 +401,18 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   second press before the first is in sends nothing, and an answer that didn't go through says so under the card in the
   server's words with Retry, which sends the same answer. A draft card's Send or Discard settles it there as the
   shell's chats do (`settleDraft`): the card shows the server's answer, a Send the bot carries out asks for its reply
-  after the card, and one that didn't go through is ready to press again, the chat saying why over it. A message the server wouldn't take, or a reply it wouldn't give,
+  after the card, and one that didn't go through is ready to press again, the chat saying why over it. The cards a bot
+  shows to get the person's help work there as in the shell's chats, through the shell's own parts: a hand-over card's
+  Take over opens the chat's computer in the person's control (`useLiveView.js`, `MercbotLiveView.vue`, over the app's
+  page, minimised to a card at the chat's top), its I'm done and Can't do it settle it and hand the computer back, and
+  the bot carries on after the card, as Open on the working screen and a file opened on the computer open it too; a
+  secure form's answer goes to the server, never the bot (`useCardActions.js` `answerSecureForm`); a connect card's
+  Connect opens its explainer and the Add account step (`useConnectApps.js`, `MercbotConnectExplainer.vue`, and Connect
+  apps on an app that can't be signed in to from there), tells the card's chat, and a sign-in that takes the tab comes
+  back to the app with its chat open (`?chat=1`, `chatAddress`); a request card's Cancel stops the request
+  (`cancelRequest`). The server's routes are the chat's own, with the app chat's id, and each card is answered only by
+  its person (R4). A step that didn't go through says why over the chat. Closing the chat with the computer still the
+  person's hands it back, as closing the computer does. A message the server wouldn't take, or a reply it wouldn't give,
   says why in its words as the shell's chats do (`saidByServer`: over the chat, the message staying Not sent with Try
   again; in the chat's error line), else "Your message didn't send." and "Couldn't get a reply.". Older messages that
   didn't load say so at the chat's top with Retry, keeping what's shown. Closed, or moved to another
@@ -411,6 +422,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 ## Proved by
 
 - `tests/client/appBotChatDrafts.vitest.js` (a draft card's Discard and Send in an app's chat reach the server; one that didn't go through is ready again and says why)
+- `tests/client/appBotChatCards.vitest.js` (in an app's chat a hand-over card's Take over opens the computer in the person's control and its I'm done hands it back and asks the bot to carry on; a secure form's answer reaches the server and the bot carries on; a connect card opens its explainer, tells the card's chat and signs in back to the app's chat; a request card's Cancel stops the request; each refusal says why)
 - `tests/client/screenReturns.vitest.js` (a screen returned to starts with its values and reads its data again with them; what no longer fits starts afresh; Back, Forward and Up return)
 - `tests/client/appTableSearchLeave.vitest.js` (a table search browses 300 ms after the last key, and nothing once its part has closed)
 - `tests/client/appEmbed.vitest.js`

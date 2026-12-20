@@ -83,6 +83,7 @@ Every app has a bot you can talk to from inside it: the bot the app came with (S
 - **It sees what you see.** Each message you send from the chat takes what's on your screen with it: the screen, the record open, and what's typed in each box, saved or not, such as the code in a lesson's answer box. A quiet line over the message box says what it will see, by name, never the text itself. A field an app marks as private is left out.
 - **It works as you.** It reads and changes the app's records as you can, and sees only your own records in tables that are each person's own.
 - **Questions to start with.** The screen's suggested questions show as chips while the message box is empty.
+- **It can ask for your help.** Its cards work there as in any chat: on a **Your turn** card select **Take over** to use the chat's computer, then **I'm done**; a secure form takes a login or a code straight to the computer, never to the bot; a card to connect an app opens **Connect**, and after you sign in you come back to the app with its chat open; and when it asks another bot for something, that card's **Cancel** stops the request. See [Take over and hand back](/help/computer-and-apps#take-over-and-hand-back).
 
 The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section: selecting one with something new opens the app with its chat.
 

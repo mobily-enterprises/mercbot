@@ -24,12 +24,28 @@ export function initialsOf(name) {
 export const GONE_BOT = Object.freeze({ id: "gone", name: SOMEONE, color: null, shape: "cloud", archivedAt: null });
 
 /**
+ * The bot that asked a message's bot (O22, `body.askedBy`): its current name while the chat or the home has it, else the
+ * name it had then; "" for a message no bot asked for.
+ */
+function askerOf(message, { chat, bots }) {
+  return askerName(message.body?.askedBy, { chat, bots });
+}
+
+/** The name of the bot `askedBy` names (O22): its current one while the chat or the home has it, else the one it had then. */
+function askerName(askedBy, { chat, bots }) {
+  if (!askedBy) return "";
+  const id = String(askedBy.botId);
+  return (chat?.bots || []).find((bot) => String(bot.botId) === id)?.name || (bots || []).find((bot) => String(bot.id) === id)?.name || askedBy.name || "";
+}
+
+/**
  * Who wrote a message: `key` (the same for every message of one author), `name`, and either `person` with `initials`
  * or `bot`, a face for the avatar; `mine` for the person looking; `member` while they're still in the chat. The name is
  * the current one while the author is in the chat, the home's people or its bots; for one who has left or a bot that's
  * gone, the name the message was written under (body.authorName, R2); "Someone" only when an older message has none.
+ * A bot not in the chat that another bot asked (O22, `body.askedBy`) is named with it: "Learner, asked by Mercbot".
  * Null for Mercbot's own lines.
- * @param {{ authorUserId?: string | null, authorBotId?: string | null, role: string, body?: { authorName?: string } }} message
+ * @param {{ authorUserId?: string | null, authorBotId?: string | null, role: string, body?: { authorName?: string, askedBy?: { botId: string, name: string } } }} message
  * @param {{
  *   chat: import("../../types.js").Chat,
  *   people?: Array<{ id: string, name: string }> | null,
@@ -59,7 +75,8 @@ export function authorOf(message, { chat, people = null, bots = null, me = "" })
     const bot = known
       ? { id, name: known.name, color: known.color, shape: known.shape, archivedAt: known.archivedAt ?? null }
       : { ...GONE_BOT, id, name: written || SOMEONE };
-    return { key: `bot-${id}`, name: bot.name, bot, mine: false, member: Boolean(inChat) };
+    const asker = inChat ? "" : askerOf(message, { chat, bots });
+    return { key: `bot-${id}`, name: asker ? `${bot.name}, asked by ${asker}` : bot.name, bot, mine: false, member: Boolean(inChat) };
   }
   // A person or a bot whose account has gone from the home: what they said stays, under the name it was written under.
   if (message.role === "user") {
@@ -67,6 +84,27 @@ export function authorOf(message, { chat, people = null, bots = null, me = "" })
   }
   if (message.role === "bot") return { key: `bot-gone-${written}`, name: written || SOMEONE, bot: { ...GONE_BOT, name: written || SOMEONE }, mine: false, member: false };
   return null;
+}
+
+/**
+ * The faces of the bots working in a chat, as its status line draws them: each of the chat's own bots as it is, and a
+ * bot another asked that isn't in the chat (O22, `asked`: the bot that asked each, by bot id) with its face from the
+ * home's bots, named as the timeline names its lines, "Learner, asked by Mercbot", and `asked`. A bot neither in the chat
+ * nor known to the home, or not asked, has no face.
+ * @param {import("../../types.js").Chat | null} chat
+ * @param {string[]} botIds the bots working there
+ * @param {{ asked?: Record<string, { botId: string, name: string }>, bots?: Array<{ id: string, name: string, color?: string, shape?: string, archivedAt?: string | null }> | null }} [known]
+ */
+export function workingFaces(chat, botIds, { asked = {}, bots = null } = {}) {
+  return botIds.flatMap((botId) => {
+    const id = String(botId);
+    const inChat = (chat?.bots || []).find((bot) => String(bot.botId) === id);
+    if (inChat) return [botFace(inChat)];
+    const known = asked[id] && (bots || []).find((bot) => String(bot.id) === id);
+    if (!known) return [];
+    const asker = askerName(asked[id], { chat, bots });
+    return [{ id, name: asker ? `${known.name}, asked by ${asker}` : known.name, color: known.color, shape: known.shape, archivedAt: known.archivedAt ?? null, asked: true }];
+  });
 }
 
 /**

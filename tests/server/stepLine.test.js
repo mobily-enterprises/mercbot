@@ -9,14 +9,14 @@ import { LINE_WORDS, createStepLine, stepWords, waitedFor } from "../../packages
 // once the turn is over. stepLine.js's clock is moved by the test.
 
 /** A line whose `show` records what it said, and resolves each saying when the test lets it (`release`), or at once. */
-function recorded(context, { held = false } = {}) {
+function recorded(context, { held = false, blank } = {}) {
   const clock = moduleClock(context, "stepLine.js");
   const said = [];
   const waiting = [];
   const line = createStepLine((words) => {
     said.push(words);
     return held ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve();
-  });
+  }, blank ? { blank } : {});
   return { clock, said, waiting, line };
 }
 
@@ -325,4 +325,62 @@ test("an app's wait is told to the turn whose step waits, never to another turn 
     [["Gmail is slowing us down…"], ["Outlook is slowing us down…"]]);
   await line.stop();
   await otherLine.stop();
+});
+
+// The owner, 20 Dec 2026 (bug 86): a running command's line says what it's for, the reason the chat's "Ran a command:"
+// line already shows (D-155 amended), cleaned as that line is: the Vault's values blanked (the turn's blanker, which
+// botReplies.js passes as `blank`), then cut to run_command's 160 characters.
+const VAULT_VALUE = "hunter2-Xq9";
+const vaultBlank = async (text) => text.replaceAll(VAULT_VALUE, "•••");
+
+/** What a command's line says while it runs for `why`, and once it has waited 20 s: the first two words it says. */
+async function commandLine(context, why, blank = vaultBlank) {
+  const { clock, said, line } = recorded(context, { blank });
+  const { calls, tool } = slowTool();
+  const ran = line.wrap({ runCommand: tool }).runCommand.execute({ why, script: "true" });
+  await flush();
+  await clock.advance(20000);
+  calls[0].finish({ exitCode: 0 });
+  await ran;
+  await line.stop();
+  return said.slice(0, 2);
+}
+
+test("a running command's line says what it's for, also once it has waited, and then that the bot reads what it said", async (context) => {
+  const { clock, said, line } = recorded(context, { blank: vaultBlank });
+  const { calls, tool } = slowTool();
+  const ran = line.wrap({ runCommand: tool }).runCommand.execute({ why: "Making a GIF of the first 5 seconds", script: "ffmpeg -i in.mp4 out.gif" });
+  await flush();
+  await clock.advance(20000);
+  await clock.advance(40000);
+  calls[0].finish({ exitCode: 0 });
+  await ran;
+  await flush();
+  await line.stop();
+  assert.deepEqual(said, [
+    "Running a command: Making a GIF of the first 5 seconds…",
+    "Still running a command (20 s): Making a GIF of the first 5 seconds…",
+    "Still running a command (30 s): Making a GIF of the first 5 seconds…",
+    "Still running a command (40 s): Making a GIF of the first 5 seconds…",
+    "Still running a command (50 s): Making a GIF of the first 5 seconds…",
+    "Still running a command: Making a GIF of the first 5 seconds · 1 min",
+    "Reading what the command said · 1 min"
+  ]);
+});
+
+test("a command's reason shows with the Vault's values blanked, on one line, cut to 160 characters at a word after blanking", async (context) => {
+  assert.deepEqual(await commandLine(context, `Signing in to the API with ${VAULT_VALUE}`),
+    ["Running a command: Signing in to the API with •••…", "Still running a command (20 s): Signing in to the API with •••…"]);
+  assert.deepEqual(await commandLine(context, "  Making the GIF.\n  and resizing it.  "),
+    ["Running a command: Making the GIF. and resizing it…", "Still running a command (20 s): Making the GIF. and resizing it…"],
+    "spaces and lines run together, and its own full stop gives way to the line's dots");
+  const long = `${"x".repeat(150)} ${VAULT_VALUE} and then much more after it`;
+  assert.deepEqual(await commandLine(context, long),
+    [`Running a command: ${"x".repeat(150)} ••• and…`, `Still running a command (20 s): ${"x".repeat(150)} ••• and…`],
+    "a Vault value across the cut is blanked whole, before the cut");
+});
+
+test("a command's reason isn't shown when the Vault's values can't be read, nor by a line given no blanker", async (context) => {
+  assert.deepEqual(await commandLine(context, `Signing in with ${VAULT_VALUE}`, async () => ""), ["Running a command…", "Still running a command (20 s)…"]);
+  assert.deepEqual(await commandLine(context, `Signing in with ${VAULT_VALUE}`, null), ["Running a command…", "Still running a command (20 s)…"]);
 });

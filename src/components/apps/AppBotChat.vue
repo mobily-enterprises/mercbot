@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
@@ -7,10 +7,19 @@ import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { botsApi } from "@/components/mercbot/botsApi.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
-import { botFace } from "@/components/mercbot/chatView.js";
+import { botFace, connectingBotName, leaderOf } from "@/components/mercbot/chatView.js";
+import { useCardActions } from "@/components/mercbot/useCardActions.js";
+import { useConnectApps } from "@/components/mercbot/useConnectApps.js";
+import { useLiveView } from "@/components/mercbot/useLiveView.js";
+import { openedOnce } from "@/components/mercbot/openedOnce.js";
 import { pageMatchesMedia } from "@/browser.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { GUEST_LIMIT, chipsFor, followChatNews, guestChoices, guestsOf, headLine, seesLine } from "./appBotChat.js";
+
+// Opened only by a card that asks for them: the chat's computer, the connect card's explainer, and Connect apps.
+const MercbotLiveView = defineAsyncComponent(() => import("@/components/mercbot/MercbotLiveView.vue"));
+const MercbotConnectExplainer = defineAsyncComponent(() => import("@/components/mercbot/MercbotConnectExplainer.vue"));
+const MercbotAppsModal = defineAsyncComponent(() => import("@/components/mercbot/MercbotAppsModal.vue"));
 
 // An app's chat (D-147): the person's own chat with the app's bot, beside the app (a full screen on a phone). It is the
 // shell's chat view (MercbotChatPanel) on that one chat, with the screen's suggested questions as chips that fill the
@@ -205,6 +214,8 @@ onMounted(() => {
   seesTimer = setInterval(readSees, SEES_EVERY_MS);
 });
 onBeforeUnmount(() => {
+  // A computer the person still has, closed with the chat, goes back to its bot, as closing it does.
+  closeLive();
   closed = true;
   stopNews?.();
   stopNews = null;
@@ -352,6 +363,51 @@ async function settleDraft({ message, answer: given, onFail }) {
   if (given.action === "send" && result.messages[0]?.body.status === "send") await reply(latestId(), { afterCard: true });
 }
 
+// The cards a bot shows to get the person's help do here what they do in the shell's chats (the owner, 20 Dec 2026), with
+// the shell's own parts: a hand-over card's Take over opens the chat's computer in the person's control, its I'm done
+// hands it back and the bot carries on (useLiveView.js); a secure form's answer goes to the server, never the bot
+// (useCardActions.js); a connect card opens its explainer and Add account, and a sign-in that takes the tab comes back to
+// this app with its chat open (?chat=1, useConnectApps.js); a request card's Cancel stops the request. What doesn't go
+// through says why over the chat, as a message that didn't send does.
+const reportFailure = (words) => {
+  sendProblem.value = words;
+};
+const inThisChat = (chatId) => !closed && chat.value !== null && String(chatId) === String(chat.value.id);
+const cardStore = {
+  appendMessages(chatId, list) {
+    if (inThisChat(chatId)) merge(list);
+  },
+  updateChat(fresh) {
+    if (inThisChat(fresh.id)) chat.value = { ...chat.value, ...fresh };
+  }
+};
+const cardWork = {
+  // Teaching a bot, the one step that names its work this way, is the shell's alone.
+  setWork() {},
+  requestReply: async (chatId, { afterCard = false } = {}) => {
+    if (inThisChat(chatId)) await reply(latestId(), { afterCard });
+  }
+};
+const memberFace = (botId) => {
+  const member = (chat.value?.bots || []).find((each) => String(each.botId) === String(botId));
+  return member ? botFace(member) : null;
+};
+const { liveView, liveBot, openComputer, minimise: minimiseLive, restore: restoreLive, takeOver, takeOverFor, handBack, workOnFile, settleHandover, closeLive,
+  peekCorner, movePeek } = useLiveView({
+  store: cardStore,
+  work: cardWork,
+  chatBotFace: (_chatId, botId) => memberFace(botId),
+  chatLeader: () => memberFace(leaderOf(chat.value)?.botId),
+  reportFailure
+});
+const { answerSecureForm, cancelRequest } = useCardActions({ chatId: () => chat.value?.id ?? null, appendMessages: cardStore.appendMessages, requestReply: cardWork.requestReply, reportFailure });
+const { appsOpen, appsAppId, explainerOpen, explainerPlugin, explainerBusy, explainerProblem, explainConnect, continueConnect } =
+  useConnectApps({ reportFailure, currentChat: chat, links: false, chatAddress: () => "1" });
+const explainerOpened = openedOnce(explainerOpen);
+const appsOpened = openedOnce(appsOpen);
+// A Take over answers once the computer is the person's, or it was refused; `done` readies the card's button again.
+const takeOverHere = ({ message, done }) => takeOverFor({ message, chatId: chat.value.id }).finally(done);
+
 const columnWidth = computed(() => Math.max(240, props.width - 24));
 // Only until the person first writes here, and while the box is empty: a chip fills it with the question, ready to change
 // or send. Once they've written, the chips would only sit over the conversation (D-204).
@@ -359,6 +415,7 @@ const wrote = computed(() => messages.value.some((message) => message.role === "
 const chips = computed(() => (wrote.value ? [] : chipsFor(draft.value, props.suggestions)));
 watch(draft, readSees);
 watch(() => props.slug, () => {
+  closeLive();
   stopNews?.();
   stopNews = null;
   chat.value = null;
@@ -454,6 +511,13 @@ watch(() => props.slug, () => {
         @retry="retry"
         @answer="answer"
         @settle-draft="settleDraft"
+        @take-over="takeOverHere"
+        @settle-handover="settleHandover({ ...$event, chatId: chat.id })"
+        @use-computer="workOnFile({ ...$event, chatId: chat.id })"
+        @open-computer="openComputer({ ...$event, chatId: chat.id })"
+        @secure-form="answerSecureForm"
+        @connect="explainConnect"
+        @cancel-request="cancelRequest"
       >
         <template #notice>
           <div v-if="chips.length" class="app-bot-chat__chips" role="group" aria-label="Suggested questions">
@@ -465,11 +529,42 @@ watch(() => props.slug, () => {
         </template>
       </MercbotChatPanel>
     </div>
+    <!-- The chat's computer, full over the app's page, or minimised (D-185) to a card at the chat's top. -->
+    <MercbotLiveView
+      v-if="liveView && chat"
+      :key="liveView.chatId"
+      :minimised="liveView.minimised"
+      :corner="peekCorner"
+      :bot="liveBot"
+      :chat-id="liveView.chatId"
+      :in-control="liveView.inControl"
+      :archived="Boolean(chat.archivedAt)"
+      :handover="Boolean(liveView.handover)"
+      @failure="reportFailure('That didn\'t work. Try again.')"
+      @close="closeLive"
+      @minimise="minimiseLive"
+      @move="movePeek"
+      @restore="restoreLive"
+      @take-over="takeOver({ chatId: liveView.chatId })"
+      @hand-back="handBack()"
+      @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
+    />
+    <MercbotConnectExplainer
+      v-if="explainerOpened"
+      v-model="explainerOpen"
+      :plugin="explainerPlugin"
+      :bot-name="connectingBotName(chat)"
+      :busy="explainerBusy"
+      :problem="explainerProblem"
+      @continue="continueConnect"
+    />
+    <MercbotAppsModal v-if="appsOpened" v-model="appsOpen" :app-id="appsAppId" @failure="reportFailure('That didn\'t work. Try again.')" />
   </section>
 </template>
 
 <style scoped>
 .app-bot-chat {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;

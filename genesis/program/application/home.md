@@ -17,6 +17,8 @@ to account controls.
 - `src/components/mercbot/useDrafts.js`
 - `src/components/mercbot/useOnboarding.js`
 - `src/components/mercbot/useChatActions.js`
+- `src/components/mercbot/useCardActions.js`
+- `src/components/mercbot/openedOnce.js`
 - `src/components/mercbot/useNewBot.js`
 - `src/components/mercbot/usePaletteRunner.js`
 - `src/components/mercbot/composerPlaceholder.js`
@@ -122,7 +124,11 @@ page doesn't have yet: one the chat's news brought first may have changed since 
 its way), and stays as the page has it. Everyone else in the chat sees it too (`working`
 events, `useChatEvents.js` `onWorking`; `useChatWork.js` `chatFromServer` for a page opened, or back, mid-run): the
 step with the working bots' faces until the last of them stops (several take turns on it, each its name and its own
-step, or "Thinking it over" until it names one: `MercbotStatusLine.vue`, `tests/client/statusLineTurns.vitest.js`), "Thinking it over" until the first step is named, its words rolling through other thinking words ("Pondering",
+step, or "Thinking it over" until it names one: `MercbotStatusLine.vue`, `tests/client/statusLineTurns.vitest.js`; a
+bot another asked that isn't in the chat, whose `working` events carry `askedBy`, shows with its own face from the home's
+bots and its name beside its step even alone, "Learner, asked by Mercbot", as the timeline names its lines:
+`messageAuthors.js` `workingFaces`, `useChatWork.js` `askedByChat`, `tests/client/statusLineAskedBot.vitest.js`; a page
+opened mid-run, whose chat read names only the chat's own bots working, shows it from its next step's event), "Thinking it over" until the first step is named, its words rolling through other thinking words ("Pondering",
 "Mulling it over"…, `thinkingMotion.js` `useThinkingWords`, D-228) while the screen reader hears it once. Under the composer a line says who can read the chat
 (`chatView.js` `readersLine`): "Everyone in <home> can read this · Chef remembers it" in a Public chat, naming its
 bots, which remember it (D-113; "Chef, Ada and 2 more remember it" past three, no second part with no bots; "Everyone
@@ -196,6 +202,7 @@ service) and speech synthesis; there's no server speech service.
 - `tests/e2e/final-sweep.spec.ts`
 - `tests/client/chatTimeline.vitest.js`
 - `tests/client/statusLineTurns.vitest.js`
+- `tests/client/statusLineAskedBot.vitest.js`
 - `tests/client/outsideMarkup.vitest.js`
 - `tests/client/chatComposer.vitest.js`
 - `tests/client/chatPhoneSources.vitest.js`

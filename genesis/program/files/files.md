@@ -505,8 +505,14 @@ The bots package gives each reply the tools `list_files`, `app_help`, `use_app`,
 saved during the reply becomes a `files` message (`{files: [{path, name, size}]}`)
 after the reply's text. The timeline shows it as file cards, and the viewer shows them: `GET …/files/preview` answers an
 .xlsx or .csv as `{kind: "sheet", sheets: [{name, rows, more}], more}` (`sheetPreview.js`: every sheet by name, at
-most 10 sheets, 500 rows and 40 columns each, cells as text with dates as `2026-11-23` and their time when they have
-one, an .xlsx number as an app's `showValue` shows one (a fraction to 10 significant figures, so a saved sum's
+most 10 sheets, 500 rows and 40 columns each, cells as text, an .xlsx number or date as its cell's number format says
+(the cell's `s` style, its `cellXfs` entry in `xl/styles.xml`, and that entry's format: the file's own `numFmts` code,
+or one of Excel's built-in ones by id; the styles read once a file, the cells only to the last row shown), formatted by
+`numfmt` (MIT, added 20 Dec 2026), so a money cell formatted `0.00` shows 84.60, `#,##0` 1,234, `$#,##0.00` $84.60,
+`0%` 13%, `d/m/yyyy` 20/11/2026 and built-in id 14 11/20/2026 (a date goes back to the serial number the file keeps,
+read-excel-file's Date plus 25,569 days, so no time zone moves it and numfmt counts Excel's 29 Feb 1900); a date
+without a date format of its own (a General or text format, or a cell of type `d`) as `2026-11-23` with its time when
+it has one, and a number in General, or with a format code `numfmt` can't read, as an app's `showValue` shows one (a fraction to 10 significant figures, so a saved sum's
 floating-point noise, 84.6000000000001, shows as 84.6; a whole number whole), empty rows at the end and empty columns on
 the right left out; one it can't read falls back on pictures), which
 the viewer draws as a table with column letters and row numbers that stay in view, numbers to the right, and a tab per

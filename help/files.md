@@ -225,7 +225,7 @@ When a bot saves a file during its reply, the file arrives as a card under its m
 
 You can also ask a bot for files it made earlier, or any file in its folders, such as "send me the page 2 file again". It attaches each one as a new card. If it can't find a file, it says so and suggests the closest names. Replies name files rather than showing where they're stored; the cards are how you get them.
 
-- **.xlsx and .csv spreadsheets** show as a grid, with a tab for each sheet: at most 10 sheets, 500 rows and 40 columns. Download the file to see the rest.
+- **.xlsx and .csv spreadsheets** show as a grid, with a tab for each sheet: at most 10 sheets, 500 rows and 40 columns. Download the file to see the rest. Numbers and dates in an .xlsx show as the spreadsheet formats them, such as $84.60, 1,234, 13% or 20/11/2026.
 - **Other spreadsheets, documents, presentations and PDFs** show as pictures of their pages, so they look right on any device, phones included. The viewer shows the first 20 pages; download the file to see the rest.
 - **Pictures** show as they are.
 - **Text files** show their text.

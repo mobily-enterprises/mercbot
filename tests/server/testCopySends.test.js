@@ -60,11 +60,11 @@ test("calendar changes that reach guests or an organiser go out only from the li
   const calls = fakeApis(context, () => EVENT);
   // Each change: its input, what the live copy writes, the kind a test copy logs, what both say, and the test copy's line.
   const reaching = [
-    ["add_calendar_event", { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC", attendees: ["ana@example.com"] }, `POST ${CALENDAR_API}`, "calendar invitation", "Added to your calendar: Lunch",
+    ["add_calendar_event", { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC", attendees: ["ana@example.com"] }, `POST ${CALENDAR_API}`, "calendar invitation", "Added \"Lunch\" to your calendar, which the home shares",
       'Test: the invitation to "Lunch" for ana@example.com was logged, not sent.'],
-    ["change_calendar_event", { eventId: "e1", title: "Lunch", start: "2026-11-03T15:00", timeZone: "UTC", guests: 1, attendees: [] }, `PATCH ${CALENDAR_API}/e1`, "calendar update", "Changed on your calendar: Lunch",
+    ["change_calendar_event", { eventId: "e1", title: "Lunch", start: "2026-11-03T15:00", timeZone: "UTC", guests: 1, attendees: [] }, `PATCH ${CALENDAR_API}/e1`, "calendar update", "Changed \"Lunch\" on your calendar, which the home shares",
       'Test: the change to "Lunch" for its guests was logged, not sent.'],
-    ["delete_calendar_event", { eventId: "e1", title: "Lunch", guests: 1 }, `DELETE ${CALENDAR_API}/e1`, "calendar cancellation", "Removed from your calendar: Lunch",
+    ["delete_calendar_event", { eventId: "e1", title: "Lunch", guests: 1 }, `DELETE ${CALENDAR_API}/e1`, "calendar cancellation", "Removed \"Lunch\" from your calendar, which the home shares",
       'Test: the cancellation of "Lunch" for its guests was logged, not sent.'],
     ["answer_invitation", { eventId: "e1", title: "Lunch", answer: "accept" }, `PATCH ${CALENDAR_API}/e1`, "invitation answer", "Accepted the invitation: Lunch",
       'Test: the answer "accept" to the invitation "Lunch" was logged, not sent.']

@@ -31,6 +31,15 @@ export function seatOf(bot, chat, chatBot, askerId) {
   });
 }
 
+/**
+ * The seat of a bot asked by another (O22) as it posts in the asking chat: one with no seat there carries who asked it
+ * (`askedBy`, { botId, name }), so each of its lines names them (say); a bot seated there is itself alone.
+ * @param {object} seat
+ * @param {{ botId: string, name: string } | null | undefined} askedBy
+ */
+export const askedSeat = (seat, askedBy) =>
+  (askedBy && !seat.chat_bot_id ? Object.freeze({ ...seat, askedBy: { botId: String(askedBy.botId), name: String(askedBy.name || "") } }) : seat);
+
 /** @typedef {ReturnType<typeof createChatSeats>} ChatSeats a bot's seats in chats, and what they say there */
 
 /**
@@ -40,6 +49,9 @@ export function seatOf(bot, chat, chatBot, askerId) {
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  */
 export function createChatSeats({ records, systemContext, notices }) {
+  // An asked bot not in the chat names the bot that asked it (askedSeat), in its lines and its working events alike.
+  const askedOf = (seat) => (seat.askedBy && !seat.chat_bot_id ? { askedBy: seat.askedBy } : {});
+
   /** The model's reader for a seat (D12): what everyone who can open its chat can open, for its person. */
   const readerOf = (seat) => ({
     context: records.readers.forBot({ homeId: seat.workspace_id, botId: seat.id, chatId: seat.chat_id, askerId: seat.user_id })
@@ -54,10 +66,12 @@ export function createChatSeats({ records, systemContext, notices }) {
 
   /**
    * What the bot says in its chat: its messages under its name, Mercbot's lines (role system) under none. Each keeps the
-   * bot's name as it was (`body.authorName`), so the chat still names it once the bot has left the chat or gone.
+   * bot's name as it was (`body.authorName`), so the chat still names it once the bot has left the chat or gone; an
+   * asked bot not in the chat keeps the bot that asked it too (`body.askedBy`, askedSeat), so the chat shows "Learner,
+   * asked by Mercbot".
    */
   function say(seat, messages, options) {
-    const asBot = (message) => ({ ...message, authorBotId: seat.id, body: { ...message.body, authorName: seat.name } });
+    const asBot = (message) => ({ ...message, authorBotId: seat.id, body: { ...message.body, authorName: seat.name, ...askedOf(seat) } });
     return records.messages.append(seat.chat_id, messages.map((message) => (message.role === "bot" ? asBot(message) : message)), options);
   }
 
@@ -87,11 +101,11 @@ export function createChatSeats({ records, systemContext, notices }) {
   }
 
   const working = (seat, isWorking, status, options) =>
-    tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: isWorking, ...(status ? { status } : {}) }, options);
+    tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: isWorking, ...(status ? { status } : {}), ...askedOf(seat) }, options);
 
   /** The step a working bot is on, as its status line says it from `at` (stepLine.js). */
   const doing = (seat, words, at, options) =>
-    tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: true, status: words, at }, options);
+    tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: true, status: words, at, ...askedOf(seat) }, options);
 
   /** A person's own context in a home, as work done for them reads (R4). */
   const personIn = (homeId, userId, why) =>

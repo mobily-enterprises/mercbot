@@ -30,7 +30,7 @@ const FORM_CLOSED = Object.freeze({ statusCode: 409, code: "bots_form_closed", m
 const DRAFT_CLOSED = Object.freeze({ statusCode: 409, code: "bots_draft_closed", message: "That draft has already been dealt with." });
 /** What adding an event without a calendar that's clearly the person's own answers the bot (calendarTools.js). */
 const NOT_OWN_CALENDAR =
-  "None of the connected calendars is clearly the person's own, so don't guess. List the calendars you can reach, each with whose it is judging by its address, say you'll add it once you know which, and ask with ask_with_options: one card whose options are only those calendars, each with whose it is, plus connecting another one; no times or time zones in it.";
+  "None of the connected calendars is clearly the person's own, so don't guess. List the calendars you can reach, each by whose it is judging by its address, named in words without the address unless two would otherwise read the same, say you'll add it once you know which, and ask with ask_with_options: one card whose options are only those calendars, each by whose it is, plus connecting another one; no times or time zones in it.";
 
 /** The person's request as one of the home's owners and admins, who change its Vault (D-263). */
 const managing = (userId, homeId) => memberOptions({ userId, homeId, role: "owner", permissions: ["workspace.settings.update"] });
@@ -800,13 +800,13 @@ test("a calendar event with guests waits for approval, then goes on the connecte
     assert.ok(state.split("\n").includes("- The home's connected accounts, which you use for the person you're working for: Google Calendar: pat@example.com (connected by them)."));
     assert.equal(posted.length, 0, "nothing is added before approval");
     const card = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "choice" }).first();
-    assert.equal(card.body.question, "Shall I add \"Lunch with Ana\" (2026-11-03 13:00) to your calendar and invite ana@example.com?");
+    assert.equal(card.body.question, "Shall I add \"Lunch with Ana\" (2026-11-03 13:00) to your calendar, which the home shares, and invite ana@example.com?");
     await bots.chat.answerChoice(bot.conversation_id, card.id, ["Go ahead"], as(userId));
     assert.equal(posted.length, 1);
     assert.equal(posted[0].auth, `Bearer key-${userId}-${account.id}`);
     assert.deepEqual(posted[0].body.attendees, [{ email: "ana@example.com" }]);
     const event = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
-    assert.equal(event.body.text, "Added to your calendar: Lunch with Ana");
+    assert.equal(event.body.text, "Added \"Lunch with Ana\" to your calendar, which the home shares");
   } finally {
     await knex("plugin_accounts").where({ id: account.id }).del();
   }
@@ -1424,7 +1424,7 @@ test("my calendar is the person's own account, and an explicit invite goes ahead
     });
     const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Put lunch with Ana next Tuesday at 1 in my calendar, and invite ana@example.com" }, as(userId));
     await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-    assert.match(state, new RegExp(`${email.replace(/[.+]/gu, "\\$&")} \\(the person's own, connected by them\\)`, "u"));
+    assert.match(state, new RegExp(`${email.replace(/[.+]/gu, "\\$&")} \\(the person's own, shared with the home, connected by them\\)`, "u"));
     const post = calls.find((call) => call.method === "POST");
     assert.equal(post.auth, `Bearer key-${accounts[1].id}`);
     assert.equal(post.body.start.dateTime, "2026-11-03T13:00:00+08:00");
@@ -1435,7 +1435,7 @@ test("my calendar is the person's own account, and an explicit invite goes ahead
     assert.deepEqual(results[1].result.guests, [{ email: "ana@example.com", answer: "needsAction" }]);
     const rows = await knex("messages").where({ conversation_id: bot.conversation_id }).where("id", ">", sent.messages[0].id).orderBy("id");
     assert.equal(rows[0].body.text, "Adding it for Tuesday 3 Nov at 1pm Perth time.");
-    const added = rows.find((row) => row.kind === "event" && row.body.text === "Added to your calendar: Lunch with Ana");
+    const added = rows.find((row) => row.kind === "event" && row.body.text === "Added \"Lunch with Ana\" to your calendar, which the home shares");
     assert.equal(added.body.link, "https://calendar.google.com/e1");
     assert.equal(added.body.app.logo, "googlecalendar");
     assert.equal(rows.filter((row) => row.kind === "choice").length, 0);

@@ -329,7 +329,9 @@ export function createBotReplies({
       post: (messages) => postNow({ secrets, say, tell, posted, seats, forPerson: Boolean(dropping) }, seat, messages, call),
       secrets
     }, call);
-    const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
+    // A command's reason on its step, blanked as its "Ran a command:" line in the chat is (D-155 amended 2026-12-20).
+    const blank = async (why) => (await secrets.messages([{ kind: "event", body: { text: why } }]))[0]?.body.text || "";
+    const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }), { blank });
     const shownTools = line.wrap(run.tools);
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
     const { summary, history, summarisedUpTo = 0 } = briefOnly

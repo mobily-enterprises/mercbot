@@ -4,9 +4,10 @@ import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
 import { accessOf } from "../support/appKey.mjs";
 import { routeFetch } from "../support/routeFetch.mjs";
 
-// The chat's event line after a calendar change (botActions.js, D-311) names the calendar as its card did: "your
-// calendar" for the person's own, and a calendar someone else in the home connected by its account and who connected
-// it. Google's API is a stand-in; the args are what the card kept (calendarTools.js whoseCalendar).
+// The chat's event line after a calendar change (botActions.js, D-311) names the calendar as its card did, in words
+// (the owner, 20 Dec 2026: fewer addresses on screen): "your calendar, which the home shares" for the person's own (bug
+// 106: every connected account is the home's), and "the home's Google Calendar Sam connected" for one someone else
+// connected, with what tells it apart only when Sam connected two. Google's API is a stand-in; the args are what the card kept (calendarTools.js whoseCalendar).
 
 const EVENT = {
   id: "e1",
@@ -31,30 +32,41 @@ function samsCalendar(context) {
   };
 }
 
-const SAMS = { account: "Google Calendar: sam@example.com", mine: false, connectedBy: "Sam" };
+const SAMS = { account: "Google Calendar: sam@example.com", app: "Google Calendar", mine: false, connectedBy: "Sam" };
 
 test("adding to a calendar someone else connected says whose calendar it went in", async (context) => {
   const line = await ACTIONS.add_calendar_event.run(samsCalendar(context), {
     ...SAMS, title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC"
   });
-  assert.equal(line.body.text, "Added \"Lunch\" to Google Calendar: sam@example.com (connected by Sam)");
+  assert.equal(line.body.text, "Added \"Lunch\" to the home's Google Calendar Sam connected");
 });
 
 test("changing an event in a calendar someone else connected says whose calendar it's in", async (context) => {
   const line = await ACTIONS.change_calendar_event.run(samsCalendar(context), {
     ...SAMS, eventId: "e1", title: "Lunch", start: "2026-11-03T15:00", timeZone: "UTC", guests: 0, attendees: []
   });
-  assert.equal(line.body.text, "Changed \"Lunch\" in Google Calendar: sam@example.com (connected by Sam)");
+  assert.equal(line.body.text, "Changed \"Lunch\" in the home's Google Calendar Sam connected");
 });
 
 test("removing an event from a calendar someone else connected says whose calendar it left", async (context) => {
   const line = await ACTIONS.delete_calendar_event.run(samsCalendar(context), { ...SAMS, eventId: "e1", title: "Lunch", guests: 0 });
-  assert.equal(line.body.text, "Removed \"Lunch\" from Google Calendar: sam@example.com (connected by Sam)");
+  assert.equal(line.body.text, "Removed \"Lunch\" from the home's Google Calendar Sam connected");
 });
 
-test("a change in the person's own calendar still says your calendar", async (context) => {
+test("a calendar Sam connected two of says what tells this one apart, and a card kept before by its account's app", async (context) => {
+  const apart = await ACTIONS.add_calendar_event.run(samsCalendar(context), {
+    ...SAMS, tellApart: "work", title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC"
+  });
+  const kept = await ACTIONS.add_calendar_event.run(samsCalendar(context), {
+    account: "Google Calendar: sam@example.com", mine: false, connectedBy: "Sam", title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC"
+  });
+  assert.deepEqual([apart.body.text, kept.body.text],
+    ["Added \"Lunch\" to the home's Google Calendar Sam connected (work)", "Added \"Lunch\" to the home's Google Calendar Sam connected"]);
+});
+
+test("a change in the person's own calendar says your calendar, which the home shares", async (context) => {
   const line = await ACTIONS.add_calendar_event.run(samsCalendar(context), {
     account: "Google Calendar: sam@example.com", mine: true, title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC"
   });
-  assert.equal(line.body.text, "Added to your calendar: Lunch");
+  assert.equal(line.body.text, "Added \"Lunch\" to your calendar, which the home shares");
 });

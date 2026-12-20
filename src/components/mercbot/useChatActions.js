@@ -1,7 +1,7 @@
 import { saidByServer } from "./accountApi.js";
-import { botsApi } from "./botsApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { copyPictureToClipboard } from "./messageMenus.js";
+import { useCardActions } from "./useCardActions.js";
 
 /**
  * How a chat's bots answer what's written (R3): none in a chat of people only; in a chat of one person, every bot, so
@@ -33,6 +33,8 @@ const answering = (chat) => {
 export function useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me, drafts = null }) {
   const { messagesByChat, updateChat, appendMessages, replaceMessage, removeMessage } = store;
   const { playMood, requestReply } = work;
+  // A secure form's answer and a request's Cancel, as an app's chat has them too (useCardActions.js).
+  const { answerSecureForm, cancelRequest } = useCardActions({ chatId: () => currentChat.value?.id ?? null, appendMessages, requestReply, reportFailure });
 
   /**
    * The bots' reply to what the person just wrote, as R3 has them answer. The bot's reaction to it came with the message
@@ -147,19 +149,6 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
     if (answer.action === "send" && result.messages[0]?.body.status === "send") await requestReply(chatId, { afterCard: true });
   }
 
-  // The person's answer on a bot's secure form; then the bot carries on.
-  async function answerSecureForm({ message, answer }) {
-    const chatId = currentChat.value.id;
-    try {
-      const result = await chatsApi.settleSecureForm(chatId, message.id, answer);
-      appendMessages(chatId, result.messages);
-    } catch (error) {
-      reportFailure(saidByServer(error, "That didn't go through. Try again."), error);
-      return;
-    }
-    await requestReply(chatId, { afterCard: true });
-  }
-
   // A voice conversation (with a direct chat's bot) leaves a line in the chat it was in, with how long it lasted: the
   // chat the call started in, even if another is open by the time it ends.
   async function endVoiceConversation({ chatId, botId, seconds }) {
@@ -200,22 +189,6 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       if (!stopped) notify("Nothing here was running that Stop can end. A request between bots or a discussion stops from its own card.");
     } catch (error) {
       reportFailure(saidByServer(error, "That couldn't be stopped. Try again."), error);
-    }
-  }
-
-  // The person stops a request between bots from its card (D-46), and the cards update on their own: asked once while
-  // it's on its way; a failure tells the card, which can be pressed again.
-  const requestsCancelling = new Set();
-  async function cancelRequest(requestId, onFail = () => {}) {
-    if (requestsCancelling.has(requestId)) return;
-    requestsCancelling.add(requestId);
-    try {
-      await botsApi.cancelRequest(requestId);
-    } catch (error) {
-      onFail();
-      reportFailure(saidByServer(error, "That request couldn't be cancelled. Try again."), error);
-    } finally {
-      requestsCancelling.delete(requestId);
     }
   }
 

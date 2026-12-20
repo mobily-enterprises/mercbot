@@ -37,7 +37,7 @@ test("a calendar event's link that isn't a web address is left off the chat's ev
     fakeApis(context, { id: "e1", summary: "Lunch", start: { dateTime: "2026-11-03T13:00:00Z", timeZone: "UTC" }, end: { dateTime: "2026-11-03T14:00:00Z" }, htmlLink });
     const line = await ACTIONS.add_calendar_event.run(actionContext, { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC" });
     assert.deepEqual(line.body, {
-      text: "Added to your calendar: Lunch",
+      text: "Added \"Lunch\" to your calendar, which the home shares",
       detail: "Added \"Lunch\" to Google Calendar: pat@example.com. 2026-11-03T13:00:00Z to 2026-11-03T14:00:00Z (UTC); nobody invited."
     }, htmlLink);
     assert.equal(Object.hasOwn(line.result, "link"), false, `the bot isn't handed it either: ${htmlLink}`);

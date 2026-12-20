@@ -97,6 +97,16 @@ describe("a bot working, on the page of someone who didn't ask (R9)", () => {
   });
 });
 
+describe("a bot asked by the chat's bot, not in the chat (O22)", () => {
+  it("keeps the bot that asked it while it works, and lets it go once it stops", async () => {
+    const ben = await pageIn();
+    ben.events.send("working", { chatId: "4", botId: "12", working: true, askedBy: { botId: "7", name: "Chef" } });
+    expect([ben.faces(), ben.work.askedByChat.value["4"]]).toEqual([["12"], { 12: { botId: "7", name: "Chef" } }]);
+    ben.working("12", false);
+    expect([ben.faces(), ben.work.askedByChat.value["4"]]).toEqual([[], {}]);
+  });
+});
+
 describe("the asker's own page", () => {
   it("keeps its own wording as the work goes on", async () => {
     const anna = await pageIn();

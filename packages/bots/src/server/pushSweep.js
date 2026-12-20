@@ -70,7 +70,7 @@ export function createPushSweep({ records, workspaces, push, systemContext }) {
     if (!pending.length) return none;
     const options = { context: systemContext("read the names of the bots and people notifications name, in every home") };
     const idsOf = (pick) => [...new Set(pending.flatMap(pick).filter((id) => id != null).map(String))];
-    const botIds = idsOf((note) => [note.chat.directBotId, note.message.authorBotId]);
+    const botIds = idsOf((note) => [note.chat.directBotId, note.message.authorBotId, note.message.body?.askedBy?.botId]);
     const personIds = idsOf((note) => [note.chat.directUserId, note.chat.directPersonId, note.message.authorUserId]);
     const [bots, names, homes] = await Promise.all([
       records.bots.byIds(botIds, options),
@@ -87,7 +87,11 @@ export function createPushSweep({ records, workspaces, push, systemContext }) {
       const slug = slugOf.get(String(note.workspaceId));
       if (!slug) continue;
       const { authorBotId, authorUserId } = note.message;
-      const who = authorBotId != null ? botName.get(String(authorBotId)) : names.get(String(authorUserId));
+      // An asked bot's line (O22) names the bot that asked it, as the chat does: "Learner, asked by Mercbot".
+      const askedBy = note.message.body?.askedBy;
+      const bot = authorBotId != null ? botName.get(String(authorBotId)) : null;
+      const asker = askedBy ? botName.get(String(askedBy.botId)) || askedBy.name : "";
+      const who = authorBotId != null ? (bot && asker ? `${bot}, asked by ${asker}` : bot) : names.get(String(authorUserId));
       const direct = note.chat.directPersonId != null ? names.get(String(otherPerson(note))) : null;
       const place = note.chat.title || botName.get(String(note.chat.directBotId)) || direct || "Mercbot";
       notifications.push({

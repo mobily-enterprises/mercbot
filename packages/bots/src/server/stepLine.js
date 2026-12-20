@@ -1,7 +1,8 @@
 // The status line of a bot's turn (R9): what it's doing right now, in plain words, on every page of its chat. The words
 // come from the run's own steps, the tool each one runs and what it works on ("Opening facebook.com…"), never from the
-// model describing its work. A step still going after 20 seconds says how long it has waited, every 10 seconds ("Still
-// waiting for facebook.com to open (40 s)…"); when it ends, the line says what the bot does with what it brought
+// model describing its work, but for a command's reason, which the chat's "Ran a command:" line shows too ("Running a
+// command: Making a GIF…", D-155 amended 2026-12-20). A step still going after 20 seconds says how long it has waited,
+// every 10 seconds ("Still waiting for facebook.com to open (40 s)…"); when it ends, the line says what the bot does with what it brought
 // ("Reading the page…"); and once the bot has written its words, "Writing the reply…" until it's posted. A long turn
 // stays one line that changes in place, never a message of its own: it counts what the turn has done ("· 50 done") and,
 // past its first minute, says how long the turn has run, each minute ("Still waiting for facebook.com to open · 2 min"),
@@ -46,6 +47,20 @@ function doneBy(tool, input, answer) {
 }
 
 
+/** The longest reason run_command takes (commandTools.js), which its line in the chat shows whole. */
+export const COMMAND_WHY_MAX = 160;
+
+/**
+ * A command's reason as the line shows it, after `commandWhy` blanked the Vault's values out of it: on one line, its own
+ * full stop giving way to the line's "…", cut at a word within COMMAND_WHY_MAX; "" for none.
+ */
+function whyShown(why) {
+  const text = String(why || "").replace(/\s+/gu, " ").trim();
+  const atWord = text.slice(0, COMMAND_WHY_MAX + 1).replace(/\s+\S*$/u, "");
+  const cut = text.length <= COMMAND_WHY_MAX ? text : atWord.length <= COMMAND_WHY_MAX ? atWord : text.slice(0, COMMAND_WHY_MAX);
+  return cut.replace(/[\s.…]+$/u, "");
+}
+
 /** The last part of a file's path, or "" for none. */
 const fileName = (path) => String(path || "").split("/").filter(Boolean).at(-1) || "";
 
@@ -55,11 +70,12 @@ const inLine = (words) => words.replace(/…$/u, "").replace(/^\p{Lu}(?!\p{Lu})/
 /**
  * What a tool's step says: `doing` while it runs, `waiting` once it has run long (with how long after it), and `after`
  * when it's done. Each tool's words name what it works on where that's in its input and safe to show (a page's site, a
- * file's name, a site signed in to), never what the model wrote for it (an instruction on a page may hold a password).
+ * file's name, a site signed in to), never what the model wrote for it (an instruction on a page may hold a password),
+ * but for run_command's `why`, already blanked (createStepLine), which `about` adds after the words (": Making a GIF").
  * @param {string} tool the tool's key, as the turn's tools name it (openWebPage)
  * @param {object} input what the step was called with
  * @param {{ site: string }} seen what the turn's earlier steps worked on: the site its last page was on
- * @returns {{ doing: string, waiting: string, after: string }}
+ * @returns {{ doing: string, waiting: string, after: string, about?: string }}
  */
 export function stepWords(tool, input, seen = { site: "" }) {
   const site = hostOf(input?.url) || "";
@@ -93,8 +109,10 @@ export function stepWords(tool, input, seen = { site: "" }) {
     case "askForLogin":
     case "askForHelp":
       return words("Asking you for a hand with its screen…");
-    case "runCommand":
-      return words("Running a command…", { after: "Reading what the command said…" });
+    case "runCommand": {
+      const why = whyShown(input?.why);
+      return { ...words("Running a command…", { after: "Reading what the command said…" }), ...(why ? { about: `: ${why}` } : {}) };
+    }
     case "checkCommand":
     case "readCommandOutput":
       return words("Checking on its command…", { after: "Reading what the command said…" });
@@ -198,9 +216,13 @@ export function waitedFor(ms) {
  * side), the line follows the one started first, which on a computer that opens one page at a time is the one under
  * way. `writing()` says the reply is written; `stop()` ends the line with the turn: nothing it says after (a step the
  * turn gave up on that ends later) reaches the chat, whose pages then hear the bot stop.
+ * A command's reason shows on its step (D-155 amended 2026-12-20), with the Vault's values blanked by `blank`, as the
+ * chat's line for it is (botReplies.js); a line given no `blank`, or whose `blank` answers "" (the Vault's values
+ * couldn't be read), shows none.
  * @param {(words: string) => Promise<unknown>} show
+ * @param {{ blank?: (text: string) => Promise<string> }} [options]
  */
-export function createStepLine(show) {
+export function createStepLine(show, { blank = async () => "" } = {}) {
   const running = [];
   const seen = { site: "" };
   const startedAt = performance.now();
@@ -223,12 +245,13 @@ export function createStepLine(show) {
    * `words` as the line says them: with what the turn has done and how long it has run, once it has either; else, once
    * they've gone on `waited` a while, with how long.
    */
-  function withNews(words, waited) {
+  function withNews(words, waited, about = "") {
     const bare = words.replace(/…$/u, "");
     const minutes = Math.floor((performance.now() - startedAt) / MINUTE_MS);
     const news = [done ? `${done} done` : "", minutes ? `${minutes} min` : ""].filter(Boolean);
-    if (news.length) return `${bare} · ${news.join(" · ")}`;
-    return waited >= WAITED_MS ? `${bare} (${waitedFor(waited)})…` : words;
+    if (news.length) return `${bare}${about} · ${news.join(" · ")}`;
+    if (waited >= WAITED_MS) return `${bare} (${waitedFor(waited)})${about}…`;
+    return about ? `${bare}${about}…` : words;
   }
 
   /** The words of the step under way: the app holding it up, else its own, which say they're still going once it's long. */
@@ -236,7 +259,7 @@ export function createStepLine(show) {
     const [step] = running;
     const waited = performance.now() - step.since;
     if (step.slowed) return withNews(slowedWords(step.slowed), waited);
-    return withNews(waited >= WAITED_MS ? step.waiting : step.doing, waited);
+    return withNews(waited >= WAITED_MS ? step.waiting : step.doing, waited, step.about);
   }
 
   /** The words between steps. */
@@ -255,7 +278,8 @@ export function createStepLine(show) {
   }
 
   async function begin(tool, input) {
-    const step = { ...stepWords(tool, input, seen), since: performance.now() };
+    const shown = tool === "runCommand" && input?.why ? { ...input, why: await blank(String(input.why)).catch(() => "") } : input;
+    const step = { ...stepWords(tool, shown, seen), since: performance.now() };
     if (tool === "openWebPage" || tool === "startSignIn") seen.site = hostOf(input?.url ?? input?.address) || seen.site;
     running.push(step);
     idle = null;

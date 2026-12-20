@@ -27,6 +27,7 @@
     "@local/notices": "0.1.0",
     "aws4fetch": "1.0.20",
     "csv-parse": "7.0.3",
+    "numfmt": "4.1.5",
     "parse5": "8.1.1",
     "read-excel-file": "9.3.13"
   },

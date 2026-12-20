@@ -129,9 +129,10 @@ function computerLines(status, seat) {
  * a chart's or page's title, a picture's caption, a file's name, an approval's change of text, a voice memo's
  * transcript), at any depth but under SKIPPED; everything under one of them is words too.
  */
+// A command line's entries (commandTools.js commandEntry) open to show what each was for, its script and its output.
 const WORDS = new Set([
   "text", "detail", "question", "subline", "options", "task", "subject", "label", "site", "title", "caption", "summary",
-  "note", "name", "footnote", "subtitle", "change", "words"
+  "note", "name", "footnote", "subtitle", "change", "words", "why", "script", "output"
 ]);
 const SKIPPED = new Set(["action", "transcript"]);
 
@@ -385,7 +386,8 @@ export function createBotTurns({
    * The home's signed-in accounts from Connect apps (D-31, D-111), in any chat (R4), each with who connected it, e.g.
    * "Gmail: pat@example.com (connected by them)": a mailbox someone else connected is the home's, "(the home's, connected
    * by Kim)", never the asker's, and shows its sign-in codes and links to no bot but theirs (2026-12-18). The account
-   * the asker connected whose address is their own sign-in is theirs: "my calendar" means it.
+   * the asker connected whose address is their own sign-in is theirs, "my calendar" means it, and it reads as shared with
+   * the home (D-111, bug 106): "(the person's own, shared with the home, connected by them)".
    */
   async function connectedAccounts(seat, call) {
     // The accounts and the asker's own address together; the names of who connected them once the accounts are known.
@@ -400,7 +402,7 @@ export function createBotTurns({
       const app = integrations.appName(connected.pluginId);
       const theirs = connected.userId === person;
       const by = theirs ? "them" : names.get(connected.userId) || "someone else in the home";
-      const whose = !theirs ? "the home's, " : own && String(connected.label || "").toLowerCase() === own ? "the person's own, " : "";
+      const whose = !theirs ? "the home's, " : own && String(connected.label || "").toLowerCase() === own ? "the person's own, shared with the home, " : "";
       const title = `${accountTitle(connected) || "address unknown"} (${whose}connected by ${by})`;
       byApp.set(app, [...(byApp.get(app) || []), title]);
     }

@@ -171,6 +171,29 @@ describe("an author who has left", () => {
   });
 });
 
+describe("a bot asked by another bot of the chat", () => {
+  const bots = [{ id: "12", name: "Learner", color: "#6A1B9A", shape: "cloud", archivedAt: null }];
+  const askedBy = (botId, name) => ({ body: { text: "I've sent it.", authorName: "Learner", askedBy: { botId, name } } });
+
+  it("names an asked bot not in the chat as asked by the bot that asked it, under its current name", async () => {
+    const asked = said({ botId: "12" }, "I've sent it.", askedBy("7", "Old Chef"));
+    const html = await timeline({ chat: DIRECT, bots, messages: [said(ANNA, "Ask Learner"), asked] });
+    expect([labelIn(item(html, asked)), sideIn(item(html, asked))]).toEqual(["Learner, asked by Chef", "bot"]);
+    expect(faceIn(item(html, asked)), "with its own face").toContain('fill="#6A1B9A"');
+  });
+
+  it("keeps the asking bot's name it was written under once that bot has gone", () => {
+    const asked = said({ botId: "12" }, "I've sent it.", askedBy("99", "Scout"));
+    expect(authorOf(asked, { chat: DIRECT, bots }).name).toBe("Learner, asked by Scout");
+  });
+
+  it("names a bot that has since joined the chat as itself alone", () => {
+    const joined = chatOf({ bots: [CHEF, { chatBotId: "120", botId: "12", name: "Learner", color: "#6A1B9A", shape: "cloud", archived: false, waitingTask: null }] });
+    const asked = said({ botId: "12" }, "I've sent it.", askedBy("7", "Chef"));
+    expect(authorOf(asked, { chat: joined, bots }).name).toBe("Learner");
+  });
+});
+
 describe("reactions, one per person and per bot (user:<id>, bot:<id>)", () => {
   /** Each reaction shown on a message: its emoji, its count when more than one chose it, and "mine" for your own. */
   const reactionsIn = (part) => [...part.replace(/<!--.*?-->/gu, "").matchAll(/<span class="([^"]*)"[^>]*>([^<]*)(?:<span class="mb-reaction__count"[^>]*>(\d+)<)?/gu)]

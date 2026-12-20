@@ -11,11 +11,18 @@ import { listenForSignIns, signInInThisTab } from "./signInReturn.js";
  * the person's apps and skills for Skills, and the explainer before signing in from a chat card, which ends in the same
  * Add account step as Connect apps (D-110). A sign-in started from a bot's connect card tells the bot, which finishes its
  * task once the app is connected. While the shell is open it answers the sign-in windows that finish (signInReturn.js).
- * `reportFailure` explains a step that failed; `currentChat` is the open chat.
- * @param {{ reportFailure: import("../../types.js").ReportFailure, currentChat: import("vue").Ref<{ id: string } | null> }} options
+ * `reportFailure` explains a step that failed; `currentChat` is the open chat. `links`: a shared app link
+ * (?connect=<app>) opens Connect apps on that app, as the shell's address does. `chatAddress(chatId)` is the `?chat=`
+ * that opens a card's chat again on this page, for a sign-in that takes the tab to come back to: the chat's id in the
+ * shell, "1" on an app's page, whose chat it opens (D-147).
+ * @param {{
+ *   reportFailure: import("../../types.js").ReportFailure,
+ *   currentChat: import("vue").Ref<{ id: string } | null>,
+ *   links?: boolean,
+ *   chatAddress?: (chatId: string) => string
+ * }} options
  */
-export function useConnectApps({ reportFailure, currentChat }) {
-  const route = useRoute();
+export function useConnectApps({ reportFailure, currentChat, links = true, chatAddress = (chatId) => chatId }) {
   const router = useRouter();
   const paths = usePaths();
   const appsOpen = ref(false);
@@ -62,12 +69,15 @@ export function useConnectApps({ reportFailure, currentChat }) {
   }
 
   // A shared app link (?connect=<app>) opens Connect apps on that app.
-  watch(() => route.query.connect, (pluginId) => {
-    if (!pluginId) return;
-    openApp(String(pluginId));
-    const { connect: _app, ...rest } = route.query;
-    router.replace({ query: rest });
-  }, { immediate: true });
+  if (links) {
+    const route = useRoute();
+    watch(() => route.query.connect, (pluginId) => {
+      if (!pluginId) return;
+      openApp(String(pluginId));
+      const { connect: _app, ...rest } = route.query;
+      router.replace({ query: rest });
+    }, { immediate: true });
+  }
 
   /** @param {{ id: string, body: { app: string, status?: string } }} card the chat's connect card */
   async function explainConnect(card) {
@@ -116,7 +126,7 @@ export function useConnectApps({ reportFailure, currentChat }) {
       // A sign-in that takes this tab (on a phone) waits until the bot is told, so leaving doesn't cut that off.
       if (signInInThisTab()) await told;
       openSignIn(paths.page("/connect", { surface: "account" }), added, added.accounts.find((account) => account.id === accountId), router, {
-        cardChat: card?.chatId || ""
+        cardChat: card ? chatAddress(card.chatId) : ""
       });
     } catch (error) {
       reportFailure("Couldn't start the sign-in. Try again.", error);

@@ -3,8 +3,8 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 // Libraries only some requests need are loaded at their first use, not with every server's start: together they were
-// ~300 ms of a start (read-excel-file and its unzipper, postcss and its selector parser, parse5).
-const LATER = ["read-excel-file", "unzipper-esm", "postcss", "postcss-selector-parser", "parse5"];
+// ~300 ms of a start (read-excel-file and its unzipper, numfmt, postcss and its selector parser, parse5).
+const LATER = ["read-excel-file", "unzipper-esm", "numfmt", "postcss", "postcss-selector-parser", "parse5"];
 const loaded = new Set();
 registerHooks({
   load(url, context, nextLoad) {

@@ -184,6 +184,24 @@ test("a chat's new message notifies the people it concerns after 15 seconds, if 
   assert.deepEqual(await queued(), [], "a muted chat queues nothing");
 });
 
+// A bot asked by the chat's bot isn't in the chat (D-46, D-197): its notification names who asked it, as the chat does,
+// under the asking bot's current name.
+test("a notification of an asked bot's line names it as asked by the bot that asked it", async (context) => {
+  const { homeId, slug, anna, ben, botId } = await home(context);
+  const { records, sweep, sent, due } = await startSweep(context, slug);
+  const [learner] = await knex("bots").insert({ workspace_id: homeId, made_by: anna, name: "Learner", color: "#6A1B9A" }).returning("id");
+  const plans = await seedChat(knex, { homeId, kind: "private", title: "Plans", people: [anna, ben], bots: [botId] });
+  await records.messages.append(plans.id, [{
+    role: "bot",
+    kind: "text",
+    authorBotId: String(learner.id),
+    body: { text: "I've sent it, @Ben", authorName: "Learner", askedBy: { botId, name: "Old Chef" }, mentionedPeople: [{ id: Number(ben), name: "Ben" }] }
+  }], memberOptions({ userId: anna, homeId }));
+  await due();
+  await sweep.sweepOnce();
+  assert.deepEqual(sent.map((note) => [note.userIds[0], note.title]), [[ben, "Learner, asked by Chef in Plans"]]);
+});
+
 test("queueing and sending stay a fixed number of queries however many people and notifications", async (context) => {
   const { homeId, slug, anna, ben, others, botId } = await home(context, 40);
   const { records, sweep, due } = await startSweep(context, slug);

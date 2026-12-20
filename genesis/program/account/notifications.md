@@ -80,7 +80,8 @@ web push is off. Mercbot's screens read it through `accountApi.js`, in the shape
 `messages` switches), and reach push-web's client through `appInstall.js` (`configurePushClient`, `allowNotifications`,
 `stopNotifications`, `thisDeviceIn`).
 
-A notification is `{ kind, title, body, hiddenBody, url, group, channel, badge }`: the chat's or the author's name, the
+A notification is `{ kind, title, body, hiddenBody, url, group, channel, badge }`: the chat's or the author's name (a
+bot asked by another and not in the chat named with the bot that asked it, "Learner, asked by Mercbot in Plans"), the
 message's words (or, for a person who hides text, its kind's own words), the chat's address, `chat-<id>`, the kind's
 Android channel, and the person's unread chats in that home for the app's icon, a muted one left out, as the open app
 counts them.

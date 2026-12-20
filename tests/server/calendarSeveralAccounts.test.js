@@ -14,8 +14,11 @@ const SEAT = Object.freeze({ id: "3", workspace_id: "1", user_id: "7", chat_id: 
 
 const ONE_ZONE =
   "Times are in the person's own zone, named in sayTimesAs; never ask which time zone they mean, even when their browser or an account says UTC.";
+// Accounts are named in words, never by their address (the owner, 20 Dec 2026: fewer addresses on screen).
+const NAME_ACCOUNTS =
+  "Name each account in words, by whose it is and its app (your Google calendar, which the home shares; Ana's Outlook calendar; the home's Gmail Sam connected), never by its address: show an address only when the person asks for it, or when two accounts would otherwise read the same, and then only as much of it as tells them apart. Addresses are for the tools' account field, not for your answer.";
 const SEVERAL_CALENDARS =
-  "Start with one line naming each calendar account you checked, by label and address. Then answer in one section per account, headed with its address, with times as given, naming the zone once in the words of sayTimesAs (e.g. all times Perth time). Say you changed nothing in any of them. Two accounts showing the same shared events is normal; don't question their labels because of it.";
+  `Start with one line naming each calendar account you checked. ${NAME_ACCOUNTS} Then answer in one section per account, headed with its name, with times as given, naming the zone once in the words of sayTimesAs (e.g. all times Perth time). Say you changed nothing in any of them. Two accounts showing the same shared events is normal; don't question their labels because of it.`;
 const INCOMPLETE =
   "Some calendar had more events in that stretch than could be read, so the list ends early: say so plainly, never call a time free or say an event isn't there because of it, and offer to look at a shorter stretch.";
 

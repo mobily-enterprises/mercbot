@@ -31,7 +31,7 @@ One bot in each chat leads it: the first bot in the chat, or the one chosen in *
 - **When the leader leaves.** If the leader is taken out of the chat, archived or deleted, the next bot leads, with the same line in the chat.
 - **Routines go to the leader.** Choosing a leader, or the leader leaving, moves the other bots' routines in that chat to the new leader, and the chat says which, for example "The routine "Morning news" runs as Chef now, as it leads this chat."
 - **Other bots in the chat** ask the leader with an @mention when a step needs the computer.
-- **A bot asked from another chat** doesn't join your chat or use its computer, though what it writes while it works shows in your chat under its name: it says in its answer what needs the computer.
+- **A bot asked from another chat** doesn't join your chat or use its computer, though what it writes while it works shows in your chat, named with the bot that asked it (**Otto, asked by Scout**): it says in its answer what needs the computer.
 - Bots joining or leaving never put the computer to sleep. Deleting the chat removes its computer.
 
 ## The command line
@@ -274,7 +274,7 @@ Your bots read at once and ask before changing anything. If CompAS later turns a
 
 Every account connected in a home is the home's. Everyone in the home, and every bot there, can use it, in any chat, Public or Private. Each account's line says so in plain words, such as **Everyone in Smith family, and their bots, can read and send from `pat@example.com`.** for a mailbox, then who added it (**Added by Pat.**, or **Added by you.**).
 
-- **Sending stays clear.** A draft card shows which mailbox the email goes from, and it's answered like any other card: only by the person whose message started the work (see [Approval cards](/help/approvals-and-privacy#approval-cards)).
+- **Sending stays clear.** A draft card shows which mailbox the email goes from, in words, such as "your Gmail, which the home shares" or "the home's Gmail Tony connected", and it's answered like any other card: only by the person whose message started the work (see [Approval cards](/help/approvals-and-privacy#approval-cards)).
 - **Sign-in codes stay with whoever connected the mailbox.** When a bot reads a mailbox someone else connected, Mercbot hides the sign-in codes and sign-in links in it, so a bot sees them only when the person who connected it is the one asking. This is worked out from the wording of each email, so now and then it hides a code that isn't a sign-in code, such as a discount code.
 - **Who can change an account.** The person who added it and the home's owners and admins can rename it, sign it in again, choose its pace and remove it. Everyone else sees its status.
 - **Your accounts go with you.** If you're no longer in a home, for example because an owner or admin removed you, the accounts you connected there are signed out and removed, and the **Activity** tab in **BotApp Center** says so. Your accounts in your other homes stay.
@@ -289,7 +289,7 @@ CompAS is the exception to sharing: a person's own CompAS key is used only for t
 
 You can connect several accounts of the same app, such as a work and a personal Gmail. Select **+ Add account**, type a label if you like (for example "work"), and select **Sign in with Google** (or the app's own). Account lines read "label · address", or just the address. Select an account's label to change it.
 
-With several accounts, a bot reads all of them unless you name one, and groups its answer by account. You can name an account by its label, its address, or its app ("the Google one"). "My calendar" means the account with your own address. When a bot has to choose one account for a change, it asks once and keeps to your answer in that chat.
+With several accounts, a bot reads all of them unless you name one, and groups its answer by account. It names each account in words, by whose it is and its app ("your Google calendar, which the home shares", "Ana's Outlook calendar", "the home's Gmail Sam connected"), and shows an address only when you ask for it or when two accounts would otherwise read the same. Every connected account is the home's, so a bot calling one yours also says the home shares it. You can name an account by its label, its address, or its app ("the Google one"). "My calendar" means the account with your own address. When a bot has to choose one account for a change, it asks once and keeps to your answer in that chat.
 
 ### Request pace: how fast Mercbot uses an app
 

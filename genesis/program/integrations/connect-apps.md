@@ -164,7 +164,8 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
   (`noopener`); on a phone's width (`signInInThisTab`, under 600 px) in the same tab, through the router (so the
   browser's Back from the provider comes back to Mercbot), which first leaves its way back
   (`mercbot-sign-in-back`, the page with `?connect=<id>`, or for one from a bot's connect card that card's chat,
-  `?chat=<id>`) in session storage.
+  `?chat=<id>`, or from an app's chat the app's page with `?chat=1`, which opens its chat) in session storage. An app
+  kept open in a frame of the home's page hands the sign-in's address to the page around it, which takes the tab.
 - That page leaves its own address (`mercbot-sign-in-again`) for Try again, asks `POST …/plugin-accounts/:accountId/connect`
   for the provider's consent screen and goes there. Each provider shows its account chooser (Google
   `prompt=select_account consent`, Microsoft and GitHub `select_account`), with the account's address suggested when it
@@ -326,6 +327,11 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 **Naming accounts:**
 - When a tool spans several apps (calendar: Google and Outlook), accounts are listed as "App: label · address", in the apps' order, Google first.
 - The bot can name an account by its app ("the Google one"), with or without the address.
+- To the person, a bot names accounts in words, by whose each is and its app ("your Google calendar, which the home
+  shares", "Ana's Outlook calendar", "the home's Gmail Sam connected"), never by address: an address only when the
+  person asks for it, or the shortest part that tells two otherwise alike apart (`botAgent.js`, `connectedApps.js`
+  `NAME_ACCOUNTS` in the several-account answers). Addresses stay in the state note and tool results for the tools'
+  `account` field. The person's own account is still the home's (D-111): calling it theirs, the bot says the home shares it.
 - "My calendar" picks the person's own address, and the first app's account when one address is in two apps. With no
   calendar account connected, or when the person names the Calendar app, it is the home's Calendar app: the bot adds the event to
   its events table (`data_create`), and offers to connect Google Calendar or Outlook only when asked for one by name. When

@@ -83,8 +83,8 @@ async function calendarAccount({ integrations, call, skip }, account) {
 const calendarEffect = (kind, summary, entry, details) => ({ kind, summary, details: { calendar: entry.account, ...details } });
 
 /**
- * The chat's event row (calendarLine's "Added to your calendar: Lunch", with a link to open the event), and what the
- * bot is told to report: times in the calendar's zone, the link, and each guest's answer.
+ * The chat's event row (calendarLine's "Added "Lunch" to your calendar, which the home shares", with a link to open the
+ * event), and what the bot is told to report: times in the calendar's zone, the link, and each guest's answer.
  */
 const calendarEvent = (text, detail, { link: given, ...event }, app) => {
   const guests = event.guests?.length
@@ -168,19 +168,27 @@ export function webLink(link) {
 }
 
 /**
- * A calendar a change is in, as its card says it: "your calendar", or one someone else in the home connected, by its
- * account and who connected it (D-311). `mine` is unknown (undefined) for an app's script, which speaks to nobody.
+ * A calendar a change is in, as its card says it, in words (D-311; the owner, 20 Dec 2026: fewer addresses on screen):
+ * "your calendar, which the home shares" (every connected account is the home's, bug 106), or "the home's Google
+ * Calendar Sam connected", with what tells it apart ("(work)") only when Sam connected two (calendarTools.js
+ * whoseCalendar). A card kept before `app` was takes it from its account's title. `mine` is unknown (undefined) for an
+ * app's script, which speaks to nobody.
  */
-const calendarWords = ({ mine, account, connectedBy }) =>
-  mine === false ? `${account} (connected by ${connectedBy || "someone else in the home"})` : "your calendar";
+const calendarWords = ({ mine, account, app, connectedBy, tellApart }) => {
+  if (mine !== false) return "your calendar, which the home shares";
+  const named = app || (String(account || "").includes(": ") ? String(account).split(": ")[0] : "calendar");
+  return `the home's ${named} ${connectedBy || "someone else in the home"} connected${tellApart ? ` (${tellApart})` : ""}`;
+};
+/** The words before "and …" in a card's question: the person's own calendar's ends in a clause, so it takes a comma. */
+const beforeAnd = (args) => (args.mine === false ? calendarWords(args) : `${calendarWords(args)},`);
 /** The same, for the person's rules: the person's calendar, or one someone else connected. */
 const calendarFor = ({ mine, account }) => (mine === false ? `${account}, a calendar someone else connected` : "the person's calendar");
 /**
- * The chat's event line after a calendar change, naming the calendar as its card did (calendarWords): "Added to your
- * calendar: Lunch", or "Added "Lunch" to Google Calendar: sam@example.com (connected by Sam)" in one someone else connected.
+ * The chat's event line after a calendar change, naming the calendar as its card did (calendarWords): "Added "Lunch" to
+ * your calendar, which the home shares", or "Added "Lunch" to the home's Google Calendar Sam connected".
  */
 const calendarLine = (args, [done, onYours, onTheirs], title) =>
-  args.mine === false ? `${done} "${title}" ${onTheirs} ${calendarWords(args)}` : `${done} ${onYours} your calendar: ${title}`;
+  `${done} "${title}" ${args.mine === false ? onTheirs : onYours} ${calendarWords(args)}`;
 
 // The bot's actions. Each write goes through approvals.decide() first: when the
 // answer is "ask", the action is parked on a proceed / don't-proceed card instead of running.
@@ -194,7 +202,7 @@ export const ACTIONS = {
     describe: (args) =>
       `add "${args.title}" at ${args.start} to ${calendarFor(args)}${args.attendees?.length ? `, inviting ${args.attendees.join(", ")}` : ""}`,
     question: (args) =>
-      `Shall I add "${args.title}" (${args.start.replace("T", " ")}) to ${calendarWords(args)}` +
+      `Shall I add "${args.title}" (${args.start.replace("T", " ")}) to ${args.attendees?.length ? beforeAnd(args) : calendarWords(args)}` +
       `${args.attendees?.length ? ` and invite ${args.attendees.join(", ")}` : ""}?`,
     async run(context, args) {
       const { entry, app } = await calendarAccount(context, args.account);
@@ -251,7 +259,7 @@ export const ACTIONS = {
     reversible: (args) => args.personAsked,
     describe: (args) => `remove "${args.title}" from ${calendarFor(args)}${args.guests ? ", telling its guests it's cancelled" : ""}`,
     question: (args) =>
-      `Shall I remove "${args.title}" (${String(args.start).slice(0, 16).replace("T", " ")}) from ${calendarWords(args)}` +
+      `Shall I remove "${args.title}" (${String(args.start).slice(0, 16).replace("T", " ")}) from ${args.guests ? beforeAnd(args) : calendarWords(args)}` +
       `${args.guests ? " and tell its guests it's cancelled" : ""}?`,
     async run(context, args) {
       const { entry } = await calendarAccount(context, args.account);

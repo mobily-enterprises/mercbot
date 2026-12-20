@@ -4,6 +4,7 @@ import { botGateCtx, commandDataHandler, createBulkData } from "./bulkData.js";
 import { listInWords } from "@local/account/list-in-words";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
 import { inputOnce } from "./toolInputs.js";
+import { COMMAND_WHY_MAX } from "./stepLine.js";
 
 /**
  * A file's size as its card shows it (filesApi.js formatSize, held to the same words by sizeWords.vitest.js): "12 B",
@@ -268,7 +269,7 @@ export function buildCommandTools({
         why: z
           .string()
           .min(3)
-          .max(160)
+          .max(COMMAND_WHY_MAX)
           .describe("What it does, in a few plain words for the person, e.g. Making a GIF of the first 5 seconds"),
         script: z.string().min(1).max(20000).describe("The bash script"),
         seconds: z.number().int().min(5).max(1800).optional().describe("Most it may take in total; default 30 minutes"),

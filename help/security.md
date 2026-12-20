@@ -103,7 +103,7 @@ See [Approvals, safety and privacy](/help/approvals-and-privacy).
 
 ## Logging and activity
 
-- **Chats.** Every action a bot takes leaves a line in the chat, such as "Added to your calendar" or "Sent the draft", and approval cards stay in the history with their answer.
+- **Chats.** Every action a bot takes leaves a line in the chat, such as "Added "Lunch" to your calendar, which the home shares" or "Sent the draft", and approval cards stay in the history with their answer.
 - **Apps Activity.** Every change to a home's Apps records is recorded with who made it (a person, a bot, a script, a watch or a public visitor), where, and each value before and after. A change whose record fails isn't made. App creation and publishing are recorded too.
 - **Scripts.** Each Apps script keeps its last 200 runs with time, calls, errors and log.
 

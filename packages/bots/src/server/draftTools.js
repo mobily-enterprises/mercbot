@@ -1,7 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { EMAIL_ADDRESS } from "./botActions.js";
-import { ConnectedAppError, appBusy, busyAnswer, connectedAccounts, connectedKey, whoseAccounts } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, busyAnswer, connectedAccounts, connectedKey, tellApart, whoseAccounts } from "./connectedApps.js";
 import { MAIL } from "./mailTools.js";
 import { hiddenInEmail } from "./signInSecrets.js";
 
@@ -118,7 +118,9 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
       // Whose mailbox it goes from, for the card to say: the person's own, or the home's, connected by someone it names.
       if (entry) {
         const whose = (await whoseAccounts(appFor("show_draft"), [entry])).get(entry.id);
-        if (whose) body.mailbox = { app: entry.app, address: entry.address, ...whose };
+        // In words on the card, with what tells it apart only when its person connected two of its app (2026-12-20).
+        const apart = whose ? await tellApart(appFor("show_draft"), entry) : "";
+        if (whose) body.mailbox = { app: entry.app, address: entry.address, ...whose, ...(apart ? { tellApart: apart } : {}) };
       }
     } catch (error) {
       if (appBusy(error)) return busyAnswer(error);

@@ -30,7 +30,7 @@ test("an .xlsx shows every sheet by name, with dates as dates and nothing cut sh
   ]).toFile(file);
   assert.deepEqual(await sheetPreview(file, "xlsx"), {
     sheets: [
-      { name: "Gaps", rows: [["Port", "Missing piece", "Date raised", "Logged", "Open"], ["Northport", long, "2026-11-20", "2026-11-20 09:30", "TRUE"]], more: false },
+      { name: "Gaps", rows: [["Port", "Missing piece", "Date raised", "Logged", "Open"], ["Northport", long, "20/11/2026", "20/11/2026 09:30", "TRUE"]], more: false },
       { name: "Notes", rows: [["Count"], ["42"]], more: false }
     ],
     more: false
@@ -47,6 +47,71 @@ test("an .xlsx number shows without floating-point noise, and a long whole numbe
   ]).toFile(file);
   assert.deepEqual(await sheetPreview(file, "xlsx"), {
     sheets: [{ name: "Summary", rows: [["Total", "Id", "Share"], ["84.6", "123456789012345", "0.3"]], more: false }],
+    more: false
+  });
+});
+
+// A sheet's own number format says how a number reads: a money cell formatted 0.00 shows 84.60, not 84.6, as the
+// spreadsheet shows it. Fixed decimals, thousands, a currency, a percentage, a negative section in brackets and
+// scientific are shown as the format says, General as above, and a date and its time as its format says, whatever
+// the server's time zone (a spreadsheet's dates have none): here one where 23:59 is already the next day.
+test("an .xlsx number shows as its cell's number format says: decimals, thousands, currency, percent and dates", async (context) => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Pacific/Auckland";
+  context.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  const file = path.join(await folder(context), "budget.xlsx");
+  await writeExcelFile([
+    {
+      sheet: "Budget",
+      data: [
+        [{ value: 84.6, format: "0.00" }, { value: 1234.5, format: "#,##0.00" }, { value: 84.6, format: "\"$\"#,##0.00" },
+          { value: 1234.5, format: "€#,##0.00" }, { value: -1234.5, format: "$#,##0.00_);($#,##0.00)" }, { value: 0.125, format: "0%" },
+          { value: 0.1 + 0.2, format: "0.0%" }, { value: 1.005, format: "0.00" }, { value: 42, format: "0.00" }],
+        [{ value: 84.6 }, { value: 84.6000000000001, format: "General" }, { value: 12345.678, format: "0.00E+00" },
+          { value: -0.001, format: "0.00" }, { value: 5, format: "0.00 \"kg\"" }, { value: 0, format: "#,##0.00;-#,##0.00;\"-\"" },
+          { type: Date, value: new Date("2026-11-20T00:00:00Z"), format: "d/m/yyyy" }, { value: 1234567, format: "#,##0" },
+          { type: Date, value: new Date("2026-11-20T23:59:00Z"), format: "d/m/yyyy hh:mm" }]
+      ]
+    }
+  ]).toFile(file);
+  assert.deepEqual(await sheetPreview(file, "xlsx"), {
+    sheets: [{
+      name: "Budget",
+      rows: [
+        ["84.60", "1,234.50", "$84.60", "€1,234.50", "($1,234.50)", "13%", "30.0%", "1.01", "42.00"],
+        ["84.6", "84.6", "1.23E+04", "0.00", "5.00 kg", "-", "20/11/2026", "1,234,567", "20/11/2026 23:59"]
+      ],
+      more: false
+    }],
+    more: false
+  });
+});
+
+// Excel writes its own number formats (0.00, #,##0.00, 0%, its dates, ...) by id alone, with no format code in the
+// file; a format code the formatter can't read leaves the number as a plain one shows, and a date with no date format
+// of its own (a cell of type d) shows as 2026-11-20. 59 and 61 are 28 Feb and 1 Mar 1900, either side of the 29 Feb
+// 1900 Excel counts.
+test("an .xlsx number with one of Excel's built-in formats, named by its id alone, shows as that format says", async (context) => {
+  const file = path.join(await folder(context), "builtin.xlsx");
+  const [workbook, relations] = xlsxParts({ name: "Costs", cell: "" });
+  const cells = [[2, 84.6], [4, 1234.5], [9, 0.125], [10, 0.125], [3, 1234567], [0, 84.6], [14, 46346], [164, 84.6000000000001], [14, 59], [14, 61]];
+  const xfs = cells.map(([id]) => `<xf numFmtId="${id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join("");
+  await writeFile(file, zipOf([
+    workbook,
+    { ...relations, text: relations.text.replace("</Relationships>", `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
+    { name: "xl/styles.xml", text: `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.00&quot;"/></numFmts><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="${cells.length}">${xfs}</cellXfs></styleSheet>` },
+    {
+      name: "xl/worksheets/sheet1.xml",
+      text: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${
+        cells.map(([, value], index) => `<c r="${String.fromCharCode(65 + index)}1" s="${index}"><v>${value}</v></c>`).join("")
+        }<c r="K1" t="d"><v>2026-11-20T00:00:00Z</v></c></row></sheetData></worksheet>`
+    }
+  ]));
+  assert.deepEqual(await sheetPreview(file, "xlsx"), {
+    sheets: [{ name: "Costs", rows: [["84.60", "1,234.50", "13%", "12.50%", "1,234,567", "84.6", "11/20/2026", "84.6", "2/28/1900", "3/1/1900", "2026-11-20"]], more: false }],
     more: false
   });
 });

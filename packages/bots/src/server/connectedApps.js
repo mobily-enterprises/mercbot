@@ -327,6 +327,14 @@ export async function sendOrSimulate({ env }, effect, act, simulated = () => ({}
 }
 
 /**
+ * How a bot names accounts to the person, in the tools' answers over several accounts (the owner, 20 Dec 2026): in words,
+ * by whose each is and its app, never by its address, so fewer addresses reach the screen. The addresses stay in the
+ * results for the tools' `account` field.
+ */
+export const NAME_ACCOUNTS =
+  "Name each account in words, by whose it is and its app (your Google calendar, which the home shares; Ana's Outlook calendar; the home's Gmail Sam connected), never by its address: show an address only when the person asks for it, or when two accounts would otherwise read the same, and then only as much of it as tells them apart. Addresses are for the tools' account field, not for your answer.";
+
+/**
  * How an account is called: its label and address ("work · pat@example.com"), or just the address.
  * Accounts are integrations.reachableAccounts records.
  */
@@ -448,7 +456,8 @@ export async function connectedAccounts(
     if (offAccounts.some((entry) => named(entry, match))) throw switchedOff(offApps());
     throw new ConnectedAppError(
       `There's no connected ${name} account called ${wanted}. Connected: ${accounts.map(titled).join("; ")}. Don't guess: ask ` +
-        `which with ask_with_options (a card), listing these.`,
+        `which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two ` +
+        `would otherwise read the same.`,
       { person: `There's no connected ${name} account called ${wanted}. Connect apps lists the ones there are.` }
     );
   }
@@ -461,6 +470,33 @@ export async function connectedAccounts(
     userId: account.userId,
     mine: !script && Boolean(person) && account.userId === person
   }));
+}
+
+/**
+ * What tells an account apart, for words naming it by whose it is and its app (the owner, 20 Dec 2026: fewer addresses
+ * on screen): nothing when its person connected no other account of its app; else its label when that differs, else the
+ * shortest part of its address that does (the name before @, then @ and the domain), else the whole address. Nothing
+ * for an app's script, which names no account to anyone. One read of the app's accounts.
+ * @param {{ integrations: object, call: object, script?: boolean }} access
+ * @param {{ id: string, pluginId: string, userId: string, address?: string }} entry
+ * @returns {Promise<string>}
+ */
+export async function tellApart({ integrations, call, script = false }, entry) {
+  if (script) return "";
+  const rows = await integrations.reachableAccounts(call, { status: "connected", pluginIds: [entry.pluginId] });
+  const alike = rows.filter((row) => row.pluginId === entry.pluginId && (row.status ?? "connected") === "connected" &&
+    String(row.userId) === String(entry.userId) && String(row.id) !== String(entry.id));
+  if (!alike.length) return "";
+  const self = rows.find((row) => String(row.id) === String(entry.id)) || {};
+  const address = String(entry.address || self.label || "");
+  const parts = (name, at) => {
+    const split = String(at || "").lastIndexOf("@");
+    return [String(name || ""), split > 0 ? at.slice(0, split) : "", split > 0 ? at.slice(split) : "", String(at || "")];
+  };
+  const own = parts(self.name, address);
+  const others = alike.map((row) => parts(row.name, row.label));
+  const at = own.findIndex((part, index) => part && others.every((other) => other[index].toLowerCase() !== part.toLowerCase()));
+  return at < 0 ? address : own[at];
 }
 
 /**

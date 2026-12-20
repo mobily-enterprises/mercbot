@@ -8,6 +8,7 @@ import { buildCalendarTools } from "./calendarTools.js";
 import {
   CONTACT_WORDS,
   ConnectedAppError,
+  NAME_ACCOUNTS,
   appBusy,
   busyAnswer,
   connectedKey,
@@ -63,7 +64,7 @@ function documentHtml(text) {
 // How to answer from several accounts of one app, returned with the results so
 // it's fresh in mind when the bot writes.
 const SEVERAL_ACCOUNTS =
-  "Start with one line naming each account you checked, by label and address. Then answer in one section per account, headed with its address. Say you changed nothing in any of them. Then check each label against what you saw: whose mail it is and what kind (work or personal). If a label doesn't fit, for example work on a personal mailbox, or one that seems to be someone else's, say so beside that account and make your last line the question whether to check only one of them from now on, instead of any other follow-up.";
+  `Start with one line naming each account you checked. ${NAME_ACCOUNTS} Then answer in one section per account, headed with its name. Say you changed nothing in any of them. Then check each label against what you saw: whose mail it is and what kind (work or personal). If a label doesn't fit, for example work on a personal mailbox, or one that seems to be someone else's, say so beside that account and make your last line the question whether to check only one of them from now on, instead of any other follow-up.`;
 
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
 const GITHUB_SEARCH_INPUT = z.object({ query: z.string().min(2).max(300) });

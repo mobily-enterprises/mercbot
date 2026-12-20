@@ -162,6 +162,9 @@ export function leaderOf(chat) {
   return id == null ? null : (chat.bots || []).find((bot) => String(bot.botId) === String(id)) || null;
 }
 
+/** Who signs in to an app from a chat's connect card, as its explainer names them: the chat's one bot, else "your bot". */
+export const connectingBotName = (chat) => (chat?.bots?.length === 1 ? chat.bots[0].name : "your bot");
+
 /** Who uses a chat's computer: "Run by Chef", or "" with no leader. */
 export function leaderLine(chat) {
   const leader = leaderOf(chat);

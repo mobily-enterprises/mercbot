@@ -18,10 +18,11 @@ function takeOverRefusal(error) {
  * A chat's computer, full screen (D-13, D14, D16, D-197): watching it, a person taking it over and handing it back, a
  * hand-over card's "I'm done", and teaching a bot a task on it. While a person has control, no bot acts on it; each
  * take-over and hand-back posts its line in the chat. `chatBotFace(chatId, botId)` answers a bot's face as the chat has
- * it, and `chatLeader(chatId)` the face of the bot that leads the chat, or null.
+ * it, and `chatLeader(chatId)` the face of the bot that leads the chat, or null. The shell's chats have it, and an app's
+ * chat (AppBotChat.vue, D-147) for its hand-over cards.
  * @param {{
- *   store: import("../../types.js").ChatMessages,
- *   work: import("../../types.js").ChatWork,
+ *   store: Pick<import("../../types.js").ChatMessages, "appendMessages" | "updateChat">,
+ *   work: Pick<import("../../types.js").ChatWork, "setWork" | "requestReply">,
  *   chatBotFace: (chatId: string, botId: string) => object | null,
  *   chatLeader: (chatId: string) => object | null,
  *   reportFailure: import("../../types.js").ReportFailure

@@ -10,7 +10,8 @@ import { useThinkingWords, useTurns } from "./thinkingMotion.js";
 // stays "Thinking it over", and the words take the room of the longest, so Stop never moves. Several bots working take
 // turns (the owner, 10 Dec): each in turn steps forward from the huddle, its name and its own step (`steps`, by face id)
 // shown; what is read out names them all, once. The line is a status named Working, which tells it from the chat's other
-// statuses (who's typing, new messages) for a screen reader.
+// statuses (who's typing, new messages) for a screen reader. A bot another bot asked that isn't in the chat (O22, a face
+// with `asked`) is named beside its step even alone, as the timeline names its lines: "Learner, asked by Mercbot".
 const props = defineProps({
   status: { type: String, required: true },
   faces: { type: Array, required: true },
@@ -64,6 +65,8 @@ const stopLabel = computed(() => {
     </span>
     <span v-else class="mb-status__line" role="status" aria-label="Working">
       <MercbotAvatar v-if="faces.length" :bot="faces[0]" :size="25" :state="mood" />
+      <!-- A bot another asked, not in the chat (O22), is named beside its step: "Learner, asked by Mercbot". -->
+      <span v-if="faces[0]?.asked" class="mb-status__name">{{ faces[0].name }}</span>
       <span class="mb-status__text" :class="{ 'd-sr-only': rolling }">{{ status }}<span class="mb-status__glint" :data-words="status" aria-hidden="true" /></span>
       <span v-if="rolling" class="mb-status__roll" aria-hidden="true">
         <span

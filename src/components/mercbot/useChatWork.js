@@ -16,6 +16,9 @@ export function useChatWork({ store }) {
   const stepsByChat = ref({});
   // Whom each working bot works for, by chat and bot: its person's Stop ends it (D-172), so only they see Stop.
   const workingForByChat = ref({});
+  // The bot that asked each working bot not in the chat (O22, the "working" event's `askedBy`), by chat and bot: the
+  // status line draws it as the timeline names its lines (messageAuthors.js workingFaces).
+  const askedByChat = ref({});
   const moodByChat = ref({});
   const moodTimers = new Map();
   // When the server's status line started saying what each chat's line shows (stepLine.js `at`): a chat read that answers
@@ -48,25 +51,29 @@ export function useChatWork({ store }) {
   /**
    * A bot started or finished working in a chat (the "working" event): the bots shown working there, and whom each
    * works for (`forUserId`, when the server named them), and the step it's on (`status`; one that names none keeps
-   * the bot's last).
+   * the bot's last), and, for a bot another asked that isn't in the chat, the bot that asked it (`askedBy`).
    */
-  function botWorking(chatId, botId, working, forUserId = null, status = "") {
+  function botWorking(chatId, botId, working, forUserId = null, status = "", askedBy = null) {
     const now = new Set(speakersByChat.value[chatId] || []);
     const workingFor = { ...(workingForByChat.value[chatId] || {}) };
     const steps = { ...(stepsByChat.value[chatId] || {}) };
+    const asked = { ...(askedByChat.value[chatId] || {}) };
     if (working) {
       now.add(String(botId));
       if (forUserId) workingFor[String(botId)] = String(forUserId);
       steps[String(botId)] = status || steps[String(botId)] || "";
+      if (askedBy) asked[String(botId)] = askedBy;
     } else {
       now.delete(String(botId));
       delete workingFor[String(botId)];
       delete steps[String(botId)];
+      delete asked[String(botId)];
       stoppedAt.set(`${chatId} ${botId}`, performance.now());
     }
     speakersByChat.value = { ...speakersByChat.value, [chatId]: [...now] };
     workingForByChat.value = { ...workingForByChat.value, [chatId]: workingFor };
     stepsByChat.value = { ...stepsByChat.value, [chatId]: steps };
+    askedByChat.value = { ...askedByChat.value, [chatId]: asked };
   }
 
   /** Whether a bot works for `userId` in the chat now: their Stop there has something to end (D-172). */
@@ -216,6 +223,7 @@ export function useChatWork({ store }) {
     workByChat,
     speakersByChat,
     stepsByChat,
+    askedByChat,
     worksFor,
     moodByChat,
     setWork,

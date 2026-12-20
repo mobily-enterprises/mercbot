@@ -165,19 +165,36 @@ function storedZip(parts) {
 
 const pad = (number) => String(number).padStart(2, "0");
 
+/** A number as an app shows one (formulas.js showValue), as a sheet's General format shows it. */
+function plainNumber(value) {
+  return String(Math.abs(value) >= 1e10 ? Math.round(value) : Number(value.toPrecision(10)));
+}
+
 /**
- * A cell as text: a date as 2026-11-23 (with its time when it has one), true and false as TRUE and FALSE, and a number
- * as an app shows one (formulas.js showValue): a fraction to 10 significant figures, as a spreadsheet shows it, since
- * a saved sum keeps floating-point noise in its last digits (84.6 saved as 84.6000000000001), and one of 10 digits or
- * more whole. A whole number shows whole, however long.
+ * The serial number a spreadsheet keeps a date as, from the Date read-excel-file made of it: the days since its 1900
+ * epoch, with the time as their fraction. read-excel-file subtracts 25,569 days (to 1 Jan 1970, counting Excel's 29 Feb
+ * 1900) from every serial, and adds a 1904 workbook's 1,462 first, so adding them back gives the serial in the 1900
+ * system, before or after that day, with no time zone (numfmt then counts 1900's leap day as Excel does).
+ * @param {Date} date
  */
-function cellText(value) {
+const dateSerial = (date) => date.getTime() / 86400000 + 25569;
+
+/**
+ * A cell as text: a date as its cell's date format says (20/11/2026 for d/m/yyyy), or as 2026-11-23 (with its time
+ * when it has one) when its cell has no date format, true and false as TRUE and FALSE, and a number
+ * as its cell's number format says (sheetFormats), or else as an app shows one (plainNumber): a fraction to 10
+ * significant figures, as a spreadsheet shows it, since a saved sum keeps floating-point noise in its last digits (84.6
+ * saved as 84.6000000000001), and one of 10 digits or more whole. A whole number shows whole, however long.
+ * @param {unknown} value
+ * @param {(((value: number) => string) & { date: boolean }) | undefined} format the cell's number format, when it has one
+ */
+function cellText(value, format) {
   if (value === null || value === undefined) return "";
-  if (typeof value === "number" && !Number.isInteger(value)) {
-    return String(Math.abs(value) >= 1e10 ? Math.round(value) : Number(value.toPrecision(10)));
-  }
+  if (typeof value === "number" && format) return format(value);
+  if (typeof value === "number" && !Number.isInteger(value)) return plainNumber(value);
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return "";
+    if (format?.date) return format(dateSerial(value));
     // Excel keeps a time as a fraction of a day, so 09:30 can come back a hair early: to the nearest minute.
     const at = new Date(Math.round(value.getTime() / 60000) * 60000);
     const time = at.getUTCHours() || at.getUTCMinutes() ? ` ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}` : "";
@@ -187,9 +204,75 @@ function cellText(value) {
   return String(value).slice(0, SHEET_LIMITS.cell);
 }
 
+const unescapeXml = (text) => text.replace(/&(quot|apos|lt|gt|amp|#x?[0-9a-f]+);/giu, (_all, name) => ({
+  quot: "\"", apos: "'", lt: "<", gt: ">", amp: "&"
+})[name] ?? String.fromCodePoint(Number(name.startsWith("#x") ? `0${name.slice(1)}` : name.slice(1))));
+const attribute = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`, "u"))?.[1];
+
+/**
+ * Each sheet's number formats, in the workbook's order of sheets: a Map from "row:column" (from 0) to the function
+ * that shows a number in that cell as its format says, for the cells within SHEET_LIMITS whose style names a format
+ * other than General: a format code of the file's own (numFmts) or one of Excel's built-in ones by its id, shown by
+ * `numfmt`, which formats a number as a spreadsheet's format code says (0.00 as 84.60, #,##0 as 1,234, $#,##0.00 as
+ * $84.60, 0% as 13%, d/m/yyyy as 20/11/2026), each function's `date` saying whether its format is a date's. A format it
+ * can't read leaves the number as plainNumber shows it. The styles are read once for
+ * the file; the cells of the sheets shown only to the last row shown.
+ * @param {Map<string, Buffer>} parts
+ * @param {typeof import("numfmt")} numfmt
+ * @returns {Map<string, ((value: number) => string) & { date: boolean }>[]}
+ */
+function sheetFormats(parts, numfmt) {
+  const text = (name) => parts.get(name)?.toString("utf8") ?? "";
+  const targets = new Map();
+  let stylesPart = "xl/styles.xml";
+  for (const [relation] of text("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/gu)) {
+    const target = unescapeXml(attribute(relation, "Target") ?? "");
+    const name = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+    if (/\/styles$/u.test(attribute(relation, "Type") ?? "")) stylesPart = name;
+    else targets.set(attribute(relation, "Id"), name);
+  }
+  const styles = text(stylesPart);
+  const codes = new Map();
+  for (const [tag] of styles.matchAll(/<numFmt\b[^>]*>/gu)) {
+    codes.set(Number(attribute(tag, "numFmtId")), unescapeXml(attribute(tag, "formatCode") ?? ""));
+  }
+  const shows = new Map();
+  const formats = [...(styles.match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/u)?.[1] ?? "").matchAll(/<xf\b[^>]*>/gu)].map(([tag]) => {
+    const id = Number(attribute(tag, "numFmtId") ?? 0);
+    // Ids below 164 are Excel's own formats, which a file names without their code.
+    const format = codes.get(id) ?? (id < 164 ? numfmt.getFormatFromId(id) : "");
+    if (!format || /^general$/iu.test(format)) return null;
+    if (!shows.has(format)) {
+      const show = (value) => {
+        try {
+          return numfmt.format(format, value).trim().slice(0, SHEET_LIMITS.cell);
+        } catch {
+          return plainNumber(value);
+        }
+      };
+      // A date shows by its format only when that is a date format numfmt reads; otherwise as 2026-11-20 (cellText).
+      shows.set(format, Object.assign(show, { date: numfmt.isDateFormat(format) }));
+    }
+    return shows.get(format);
+  });
+  return [...text("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/gu)].slice(0, SHEET_LIMITS.sheets).map(([sheet]) => {
+    const cells = new Map();
+    const id = sheet.match(/\s[\w-]+:id="([^"]*)"/u)?.[1];
+    for (const [tag] of text(targets.get(id)).matchAll(/<c\b[^>]*>/gu)) {
+      const [, letters, row] = attribute(tag, "r")?.match(/^([A-Z]+)(\d+)$/u) ?? [];
+      if (!letters) continue;
+      if (Number(row) > SHEET_LIMITS.rows) break;
+      const format = formats[Number(attribute(tag, "s") ?? -1)];
+      const column = [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+      if (format && column <= SHEET_LIMITS.columns) cells.set(`${Number(row) - 1}:${column - 1}`, format);
+    }
+    return cells;
+  });
+}
+
 /** A sheet's rows within the limits, its empty rows at the end and empty columns on the right left out. */
-function shown(name, data) {
-  const rows = data.map((row) => row.map(cellText));
+function shown(name, data, formats = new Map()) {
+  const rows = data.map((row, at) => row.map((value, column) => cellText(value, formats.get(`${at}:${column}`))));
   while (rows.length && rows.at(-1).every((cell) => cell === "")) rows.pop();
   // Widest of all its rows, counted one by one: a long sheet's rows passed as arguments at once are past what a call takes.
   const width = rows.reduce((widest, row) => Math.max(widest, row.findLastIndex((cell) => cell !== "") + 1), 0);
@@ -237,10 +320,12 @@ async function readSheets(real, ext) {
     return { sheets: [{ ...sheet, more: sheet.more || more }], more: false };
   }
   // Loaded at the first .xlsx read, not with every server's start.
-  const { default: readXlsxFile } = await import("read-excel-file/node");
-  const sheets = await readXlsxFile(storedZip(await xlsxParts(real)));
+  const [{ default: readXlsxFile }, numfmt] = await Promise.all([import("read-excel-file/node"), import("numfmt")]);
+  const parts = await xlsxParts(real);
+  const sheets = await readXlsxFile(storedZip(parts));
+  const formats = sheetFormats(parts, numfmt);
   const first = sheets.slice(0, SHEET_LIMITS.sheets);
-  return { sheets: first.map((sheet) => shown(sheet.sheet, sheet.data)), more: sheets.length > SHEET_LIMITS.sheets };
+  return { sheets: first.map((sheet, at) => shown(sheet.sheet, sheet.data, formats[at])), more: sheets.length > SHEET_LIMITS.sheets };
 }
 
 // A worker thread readBeside started: it reads the one spreadsheet it was given and answers.

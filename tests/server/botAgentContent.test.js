@@ -162,3 +162,27 @@ test("a bot is told a change made through a connected app's tool is confirmed by
       "don't search for it again to check, as a search may not show it yet."
   ));
 });
+
+// The owner, 20 Dec 2026: a bot names connected accounts in words, never by their address (fewer addresses on screen),
+// and the person's own account is still the home's (D-111), so "your" never stands alone (bug 106).
+test("a bot is told to name connected accounts in words, by whose each is and its app, never by their address", () => {
+  const instructions = instructionsFor();
+  assert.deepEqual([
+    instructions.includes(
+      "Name accounts in words, by whose each is and its app (your Google calendar, which the home shares; Ana's Outlook calendar; " +
+        "the home's Gmail Sam connected), never by address: show an address only when the person asks for it or when two accounts " +
+        "would otherwise read the same, and then only as much of it as tells them apart. The addresses in the Current state note " +
+        "and in tool results are for the tools' account field, not for your answers."
+    ),
+    instructions.includes("by label and address"),
+    instructions.includes("grouped under each account's address"),
+    instructions.includes("confirm in one line naming its address")
+  ], [true, false, false, false]);
+});
+
+test("a bot is told the person's own account is shared with the home, and says so whenever it calls it theirs", () => {
+  assert.ok(instructionsFor().includes(
+    "The person's own account is still the home's, connected for everyone in it: whenever you call it theirs, say in the same " +
+      "sentence that the home shares it (your Google calendar, which the home shares), never just yours."
+  ));
+});
