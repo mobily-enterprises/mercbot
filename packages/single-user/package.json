@@ -13,7 +13,7 @@
   "dependencies": {
     "@jskit-ai/auth-provider-local-core": "0.2.87",
     "@jskit-ai/kernel": "0.2.61",
-    "@jskit-ai/resource-runtime": "0.2.96",
+    "@jskit-ai/resource-runtime": "0.2.97",
     "@local/account": "0.1.0"
   },
   "jskit": {
