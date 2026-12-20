@@ -21,8 +21,10 @@ const here = computed(() => route.path.startsWith(paths.page("/files")));
     <v-icon icon="$folder" size="24" />
   </MercbotSidebarRow>
   <div v-else class="mb-files-entry" :class="{ 'mb-files-entry--rail': rail }">
-    <v-btn :to="paths.page('/files')" variant="text" :prepend-icon="rail ? undefined : '$folder'" :icon="rail ? '$folder' : undefined" :block="!rail" class="mb-files-entry__link" aria-label="Home files">
-      <template v-if="!rail">Home files</template>
+    <v-btn :to="paths.page('/files')" variant="text" :prepend-icon="rail ? undefined : '$folder'" :icon="rail" :block="!rail" class="mb-files-entry__link" aria-label="Home files">
+      <!-- In the rail its icon is its content: an icon button's words, even none, take the place of its icon prop. -->
+      <v-icon v-if="rail" icon="$folder" />
+      <template v-else>Home files</template>
     </v-btn>
   </div>
 </template>

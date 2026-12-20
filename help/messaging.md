@@ -206,7 +206,7 @@ Press **Ctrl+/** to see this list in Mercbot. On a Mac, Cmd works in place of Ct
 | Full screen | F11 (your browser's own) |
 | Back or forward | Alt+← or Alt+→ (your browser's own) |
 
-**Ctrl+B** narrows the sidebar to a rail: the home switcher, BotApp Center and Home files, then each chat's picture with its name under it (pinned ones first, then rooms, people and bots), and **Skills**, **Connect apps** and your account at the bottom, without the sections' headings or the **Search** button (Ctrl+K still searches). Press it again to widen the sidebar; this browser remembers which you chose. Dragging the sidebar's edge almost to the window's left side makes it a rail too. In a narrow window the sidebar is always a rail, and on a phone, where the chats slide in from the side, Ctrl+B changes nothing.
+**Ctrl+B** narrows the sidebar to a rail: the home switcher, BotApp Center and Home files, then each chat's picture with its name under it (pinned ones first, then rooms, people and bots), and **Skills**, **Connect apps** and your account at the bottom, without the sections' headings or the **Search** button (Ctrl+K still searches). Press it again to widen the sidebar, or select **Show the full sidebar** at the rail's foot; this browser remembers which you chose. Dragging the sidebar's edge almost to the window's left side makes it a rail too, and dragging the rail's edge back out widens it again. In a narrow window the sidebar is always a rail, and on a phone, where the chats slide in from the side, Ctrl+B changes nothing.
 
 Escape closes the details beside the chat when nothing else is open.
 

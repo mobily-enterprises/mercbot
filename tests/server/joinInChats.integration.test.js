@@ -586,7 +586,8 @@ test("a decision reads a fraction of what a turn reads: no tools, a dozen lines,
   const measured = `Chorus' PASS decision read ${passed.tokens} tokens; Studio's turn read ${turn.tokens} (its prompt and tools, 4 characters a token, as the agent loop counts them).`;
   context.diagnostic(measured);
   assert.deepEqual(passed.tools, [], "a decision has none");
-  assert.equal(passed.tokens, 497, measured);
+  // 545 since D-316 added the rule that a question to the bots in general is theirs (its 187 characters, 48 tokens).
+  assert.equal(passed.tokens, 545, measured);
   // The turn's size is every tool's description and Mercbot's rules, which change with any tool: the rule is the ratio.
   assert.ok(passed.tokens * 10 < turn.tokens, measured);
 });

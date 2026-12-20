@@ -44,6 +44,12 @@ describe("dragging the sidebar's edge", () => {
     expect(shellPreferences.sidebarWidth).toBe(301);
   });
 
+  it("brings the full sidebar back from the rail when its edge is dragged past where it collapses", () => {
+    shellPreferences.compact = true;
+    layout().resizeSidebar({ x: 299.6 });
+    expect([shellPreferences.compact, shellPreferences.sidebarWidth]).toEqual([false, 301]);
+  });
+
   it("stops the sidebar at its widest", () => {
     layout().resizeSidebar({ x: 900 });
     expect(shellPreferences.sidebarWidth).toBe(400);

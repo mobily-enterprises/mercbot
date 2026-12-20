@@ -26,6 +26,8 @@ const props = defineProps({
   me: { type: String, default: "" },
   manages: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
+  // Whether the window has room for the full sidebar: below it the rail is forced and has no way out.
+  canExpand: { type: Boolean, default: true },
   width: { type: Number, required: true },
   hints: { type: Object, default: () => ({}) },
   switchHighlightId: { type: String, default: "" },
@@ -42,7 +44,7 @@ const props = defineProps({
   // The person's own picture, shown on the account button in place of their initials ("" when they have none).
   picture: { type: String, default: "" }
 });
-const emit = defineEmits(["select", "command", "search", "new-chat", "new-bot", "open-member", "connect-apps", "skills", "resize"]);
+const emit = defineEmits(["select", "command", "search", "new-chat", "new-bot", "open-member", "connect-apps", "skills", "resize", "expand"]);
 // The rail's faces: pinned chats, rooms, people and bots, each a chat row or a person's or bot's entry (chatDirectory.js).
 const rail = computed(() => buildRailModel(props.model));
 const railName = (item) => (item.entry === "bot" ? item.bot.name : item.entry === "person" ? item.person.name : chatTitle(item, props.me));
@@ -178,8 +180,16 @@ const paths = usePaths();
       </MercbotTooltip>
     </div>
 
-    <!-- The rail's Skills and Connect apps, in the full sidebar's order. -->
+    <!-- The rail's Skills and Connect apps, in the full sidebar's order, and the way back to the full sidebar. -->
     <div v-else class="mb-sidebar__rail-bottom">
+      <MercbotIconButton
+        v-if="canExpand"
+        icon="$chevronRight"
+        label="Show the full sidebar"
+        tone="bare"
+        size="small"
+        @click="emit('expand')"
+      />
       <MercbotIconButton
         icon="$menuBook"
         label="Skills"
@@ -209,7 +219,7 @@ const paths = usePaths();
     </div>
 
     <div
-      v-if="!compact"
+      v-if="!compact || canExpand"
       class="mb-sidebar__resize"
       role="separator"
       aria-orientation="vertical"
@@ -494,7 +504,8 @@ const paths = usePaths();
   top: 0;
   right: -4px;
   bottom: 0;
-  z-index: 2;
+  /* Above an open app's layer (MercbotAppSwitcher.vue, 15), which starts where the handle hangs past the edge. */
+  z-index: 16;
   width: 7px;
   cursor: col-resize;
   touch-action: none;

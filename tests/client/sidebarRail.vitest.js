@@ -49,6 +49,21 @@ describe("the compact rail", () => {
     expect(childrenIn(html, /aria-label="Loading people and bots"/u), "two faces' placeholders").toHaveLength(2);
   });
 
+  // The owner's report (20 Dec 2026): dragged into the rail, the sidebar had no way back but Ctrl+B.
+  it("can be widened again: its edge drags, and a button at its foot shows the full sidebar", async () => {
+    const html = await sidebar();
+    expect(elements(html, /aria-label="Resize sidebar"/u)).toHaveLength(1);
+    expect(html).toMatch(/aria-label="Show the full sidebar"/u);
+  });
+
+  // Its handle hangs 4px past the sidebar's edge, over where an open app's layer starts (MercbotAppSwitcher.vue, z-index
+  // 15): under it, an open app took most of the handle.
+  it("keeps its edge's handle above an open app, so all of it can be grabbed", () => {
+    const handle = Number(rule(stylesOf("MercbotSidebar.vue"), ".mb-sidebar__resize")["z-index"]);
+    const appLayer = Number(rule(stylesOf("MercbotAppSwitcher.vue"), ".mb-switcher__layer")["z-index"]);
+    expect(handle).toBeGreaterThan(appLayer);
+  });
+
   it("keeps the sidebar's places and buttons in the order the full sidebar has them: BotApp Center, Home files; Skills, Connect apps", async () => {
     const order = async (compact) => {
       const html = await sidebar({ compact });

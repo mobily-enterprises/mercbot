@@ -103,7 +103,10 @@ render across compact, medium, and expanded layouts.
 - From 600 px up, the desktop layout applies (rail below 704 px). The rail names each face under it, as Material 3's
   rail labels a destination, and scrolls up and down only, with BotApp Center, the pinned apps and Home files at the
   top of the same scrolling list, so only the home switcher stays above it and the faces keep its height; no scrollbar
-  takes a face's width (D-168, amended 2026-12-07). Crossing 600 px keeps the chat list mounted
+  takes a face's width (D-168, amended 2026-12-07). BotApp Center and Home files show their icons in the rail. A rail
+  the person chose (Ctrl+B, or the sidebar's edge dragged left of 210 px) widens again by its edge dragged back out,
+  as wide as it's let go, or by Show the full sidebar at its foot (`useShellLayout.js` `resizeSidebar`, `MercbotSidebar`
+  `expand`); a rail the window forces has neither. Crossing 600 px keeps the chat list mounted
   (`MercbotDrawer.vue` holds it in one element either way), so what it has open, such as New home and what was typed
   in it, stays open.
 

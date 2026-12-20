@@ -731,6 +731,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :me="me"
           :manages="manages"
           :compact="geometry.compact"
+          :can-expand="!geometry.railForced"
           :width="geometry.sidebarWidth"
           :hints="hints"
           :switch-highlight-id="switchHighlightId"
@@ -751,6 +752,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           @connect-apps="appsOpen = true"
           @skills="openSkills"
           @resize="resizeSidebar"
+          @expand="toggleCompact"
         />
       </MercbotDrawer>
       <!-- On a phone a chat's own header has the drawer's button (plan 4.6); an empty list shows this one. -->

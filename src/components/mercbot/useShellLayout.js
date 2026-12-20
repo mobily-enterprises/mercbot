@@ -66,6 +66,8 @@ export function useShellLayout({ dockOpen = () => false } = {}) {
       shellPreferences.sidebarWidth = SIDEBAR_MIN;
       return;
     }
+    // Dragged out of the rail past where it collapses, the full sidebar comes back as wide as it was let go.
+    shellPreferences.compact = false;
     shellPreferences.sidebarWidth = clamp(Math.round(x) + 1, SIDEBAR_MIN, SIDEBAR_MAX);
   }
 

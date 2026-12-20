@@ -26,8 +26,10 @@ const here = computed(() => route.path === paths.page("/apps"));
     <v-icon icon="$gridView" size="24" />
   </MercbotSidebarRow>
   <div v-else class="mb-apps-entry" :class="{ 'mb-apps-entry--rail': rail }">
-    <v-btn :to="paths.page('/apps')" variant="text" :prepend-icon="rail ? undefined : '$gridView'" :icon="rail ? '$gridView' : undefined" :block="!rail" class="mb-apps-entry__link" aria-label="BotApp Center" data-tour="botapp-center">
-      <template v-if="!rail">BotApp Center</template>
+    <v-btn :to="paths.page('/apps')" variant="text" :prepend-icon="rail ? undefined : '$gridView'" :icon="rail" :block="!rail" class="mb-apps-entry__link" aria-label="BotApp Center" data-tour="botapp-center">
+      <!-- In the rail its icon is its content: an icon button's words, even none, take the place of its icon prop. -->
+      <v-icon v-if="rail" icon="$gridView" />
+      <template v-else>BotApp Center</template>
     </v-btn>
     <v-btn
       v-for="app in pinned"

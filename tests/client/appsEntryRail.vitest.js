@@ -42,11 +42,12 @@ vi.mock("vuetify/components/VBtn", async (importOriginal) => {
   return { ...vuetify, VBtn };
 });
 const { default: MercbotAppsEntry } = await import("../../src/components/apps/MercbotAppsEntry.vue");
+const { default: MercbotFilesEntry } = await import("../../src/components/files/MercbotFilesEntry.vue");
 
 /** The entry drawn with `props`: each link or button's name, words and address, in order. */
-async function entry(props) {
+async function entry(props, component = MercbotAppsEntry) {
   buttons.length = 0;
-  const app = createSSRApp({ render: () => h(MercbotAppsEntry, props) });
+  const app = createSSRApp({ render: () => h(component, props) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   app.config.warnHandler = () => {};
   // vue-router's link, as Vuetify's buttons use it: its address.
@@ -54,24 +55,31 @@ async function entry(props) {
   const html = await renderToString(app);
   const drawn = [...html.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/gu)].map(([, , opening, inside]) => {
     const [found] = elements(`<x${opening}>`, /^<x/u);
-    return { name: found["aria-label"], words: textOf(inside), href: found.href };
+    return { name: found["aria-label"], words: textOf(inside), href: found.href, icon: /class="[^"]*\bv-icon\b/u.test(inside) };
   });
   return drawn;
 }
 
 describe("the Apps entry in the rail", () => {
   it("links to BotApp Center by an icon named for it, then each pinned app by its picture, named for it", async () => {
-    expect(await entry({ rail: true })).toEqual([
+    expect((await entry({ rail: true })).map(({ icon: _icon, ...button }) => button)).toEqual([
       { name: "BotApp Center", words: "", href: "/w/you/apps" },
       { name: "Shop", words: "", href: undefined },
       { name: "Diary", words: "", href: undefined }
     ]);
   });
+
+  // The owner's report (20 Dec 2026): in the rail BotApp Center and Home files were empty circles, their icons lost to
+  // the buttons' own empty words.
+  it("draws BotApp Center's icon, and Home files' too", async () => {
+    expect((await entry({ rail: true }))[0]).toMatchObject({ name: "BotApp Center", icon: true });
+    expect((await entry({ rail: true }, MercbotFilesEntry))[0]).toMatchObject({ name: "Home files", icon: true });
+  });
 });
 
 describe("the Apps entry as a list", () => {
   it("links to BotApp Center in words, then each pinned app by its name", async () => {
-    expect(await entry({})).toEqual([
+    expect((await entry({})).map(({ icon: _icon, ...button }) => button)).toEqual([
       { name: "BotApp Center", words: "BotApp Center", href: "/w/you/apps" },
       { name: "Shop", words: "Shop", href: undefined },
       { name: "Diary", words: "Diary", href: undefined }
