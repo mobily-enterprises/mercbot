@@ -109,7 +109,8 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   a quote stored before reads its markers as names when shown. Typing closes the person's own newest open choice card (marked inactive), wherever it is in the
   chat: one for them, or in their one-to-one chat with a bot one naming no one, neither answered nor closed (the
   `openCardFor`/`openOrUnaddressedCardFor` filters, by `ix_messages_open_choice`; R4, amended 2026-12-12); another
-  person's card, and the person's older open ones, stay as they are. It moves the welcome chat's steps on
+  person's card, and the person's older open ones, stay as they are, and so does an ask card (D-281), which words never
+  answer. It moves the welcome chat's steps on
   (`genesis/program/bots/onboarding.md`), resumes a goal a bot paused to wait for them, for the bots the message is
   for, marks the chat unread for its other people and tells open pages.
   Answers `{ messages, chat }`.
@@ -319,7 +320,11 @@ their number, `records.directory.homeBotJobs`), which bot is the home's Builder 
 this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122; for a main
 bot that is the Builder too, `builderLine`, D-313, making apps "You are this home's main bot, and its Builder too: here
 you make the home's apps.", and in every other turn that it's the home's main bot, helping with everything, its Builder
-too, making apps only in each person's Making apps chat, where `make_app_in_making_apps` takes an app asked for), the home's connected accounts and who connected each, the asker's own
+too, making apps only in each person's Making apps chat, where `make_app_in_making_apps` takes an app asked for), for an
+app's chat its app, live version and whether a draft waits (`chatAppLine`), and in any chat the apps whose drafts were
+saved there (its `app_draft` cards, the newest 5, each once), as they are now: each one's live version and whether a draft
+still waits (`draftedAppsLine`, one read of `apps.findApps` whatever their number), so the Builder never says "press
+Publish" of a draft the person published since (a card's history line sends it there), the home's connected accounts and who connected each, the asker's own
 skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
 leader runs routines there). Its tone (D-276) is one line there, "- Your tone: <the level's fixed text>"
 (`@local/homes/tones` `toneLine`, `turnTone`): the bot's own, else its home's (`mercbot.homes.tones`, read with the
@@ -340,7 +345,8 @@ key. Each turn is metered to the asker and the speaking bot (R8); the Builder's 
 **Ask cards** (D-281, `askCards.js`): work a bot's turn meets refused with an `ask` (`refuseWork`'s, naming a person,
 a title, a body, an action label and a code) leaves one `choice` card of purpose `ask` in the chat, `for` that person: a
 browser step's under the reply (once a turn), a reply whose own model call was refused at once in place of the paused
-line. The step's result tells the bot, in fixed words, "Refused: <Name> has to <title> first. A card for <Name> to do
+line. While that person's card for the same code is open in the chat (`withoutOpenAsks`: `openCardFor` and `askCode`),
+a later turn, or another bot's, meeting the same refusal posts no second card; their pages still hear of it. The step's result tells the bot, in fixed words, "Refused: <Name> has to <title> first. A card for <Name> to do
 that is in this chat now, and it's the only place to do it: say so, name no other place, and stop here. Once <Name> has
 done it, you'll be asked to try again."; that person's pages hear bot-events `refused` { chatId }. The card
 (`MercbotAskCard.vue`) shows the action to that person only, calls `extensions.answerAsk({ code })`, then answers the
@@ -482,7 +488,8 @@ task:
 - **Messages mid-reply:** what the person writes while a reply works reaches the bot with its next tool result, when
   the message is for that bot (R3), and that reply then counts as answering it.
 - **To-do list and job notes:** `update_todos` keeps one `todos` card per job, updated in place
-  (`MercbotTodoCard.vue`); `keep_notes` keeps the bot's own notes for the job on its seat (`chat_bots.job_notes`, up to
+  (`MercbotTodoCard.vue`), each update told to the chat's pages as it's made (`post([])` tells them, `botReplies.js`
+  `postNow`), so its ticks show while the bot works, not with its reply; `keep_notes` keeps the bot's own notes for the job on its seat (`chat_bots.job_notes`, up to
   30, never shown). Both are in the state note at every turn.
 - **Checks on a reply:** a reply the provider cut off part-way (the model's last step ended for its length limit, an
   error, or another reason than finishing: `generateReply`'s `cut`) is written again, whole, once (`CUT_CHECK`), before
@@ -572,11 +579,12 @@ card stays as it was. A bot still replying in that chat is asked again 30 second
 ordinary idle sleep, with nothing waiting, starts no turn.
 
 **Connect follow-ups** (D-77, `connectFollowUps.js`): `suggest_connect` posts a Connect card with the task the bot will
-do once the app is connected. Starting the sign-in from it keeps a `waiting` row in `connect_follow_ups` for the
-card's seat. Integrations tells the bots of every account that turns connected inside the transaction that saves it
+do once the app is connected, and tells the bot to stop there: it never opens the app's website meanwhile. Starting the
+sign-in from it keeps a `waiting` row in `connect_follow_ups` for the card's seat. Integrations tells the bots of every account that turns connected inside the transaction that saves it
 (`connections.whenConnected`), which marks `ready` the rows of that home and app whose sign-in began in the last 30
 minutes. Once that commits the same server starts them: one whose chat or bot is gone is closed, one whose app isn't
-connected after all waits again, one whose seat is busy starts when that reply ends, else a minute later. A start
+connected after all waits again, one whose seat is busy starts when that reply ends, else a minute later, its card
+showing the app signed in meanwhile (`signedIn`, still `connecting`, which the card shows as Connected). A start
 claims the seat's reply and holds the row under a 90-second lease with a run id (`runLease.js`); its first run turns
 the card `connected` in the same transaction, so it is followed up once whichever server does it. Every server sweeps
 once a minute: it removes rows waiting more than 30 minutes and ready ones no server could start for that long, and
@@ -626,7 +634,8 @@ per chat and per working bot (`useChatWork.js`).
 **The status line says the run's step (R9, D-155, `stepLine.js`).** Every turn (`replyTurn`) has a line: "Thinking it
 over…" as it starts; each of its tools, wrapped, says its step before it runs, in words made from the tool and what it
 works on (`stepWords`: "Opening facebook.com…" from `openWebPage`'s address, the page's site for `useWebPage`, a file's
-name for `readFile`, a family's words or the tool's own name in words for the rest, never what the model wrote for it,
+name for `readFile`, a family's words (the Builder's app steps their own: "Saving the app's draft…", never the email's
+words its name's "Draft" would match) or the tool's own name in words for the rest, never what the model wrote for it,
 which may hold a password); a step still going after 20 seconds says how long it has waited, every 10 seconds, then
 each minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes after it ("Reading the
 page…"), told behind the step's answer, which goes back to the bot at once (a request the step made is never held up
@@ -653,7 +662,8 @@ bots it stops, beside the line's live region, not in it; `useChatWork.js` `works
 nothing left to end says so, and a refused one says why (`useChatActions.js` `stopWork`).
 
 **For a copy built on Mercbot:** `bots.answerOnce(botId, { question, purpose }, options)` gives one answer the
-person's bot writes in its own voice, kept nowhere (refused work throws the refusal, D-73; any other failure answers
+person's bot writes in its own voice, knowing its template as in its chats (`botNotes` with `templateOf`), kept nowhere
+(refused work throws the refusal, D-73; any other failure answers
 ""); `records.messages.rewriteCards({ botId, kind, slug, homeId }, { merge, drop }, options)` changes the cards of
 one kind naming one slug in every chat of a bot in a home, answering only the cards the caller sees, each with its
 chat (`chatId`).
@@ -724,6 +734,7 @@ chat (`chatId`).
 - `tests/server/mentions.test.js`
 - `tests/server/chatReactions.integration.test.js`
 - `tests/server/typingClosesCard.integration.test.js` (typing closes the person's own newest open card, and no other)
+- `tests/server/askCards.integration.test.js` (one ask card for its person, kept open while they write and never posted again while it is open)
 - `tests/server/promptPrefix.test.js`
 - `tests/server/appsRules.test.js`
 - `tests/server/cachePrefix.test.js`

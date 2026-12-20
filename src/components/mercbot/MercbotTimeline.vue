@@ -935,8 +935,9 @@ const fileDate = (iso) => {
             </span>
             <span class="mb-connect__subtitle">{{ message.body.subtitle }}</span>
           </span>
-          <!-- Connected from this card: the bot carries on with the task by itself. -->
-          <span v-if="message.body.status === 'connected'" class="mb-connect__done"><v-icon icon="$check" size="16" />Connected</span>
+          <!-- Connected from this card: the bot carries on with the task by itself, at once or, while it's busy in the chat,
+               once that's done (signedIn). -->
+          <span v-if="message.body.status === 'connected' || message.body.signedIn" class="mb-connect__done"><v-icon icon="$check" size="16" />Connected</span>
           <MercbotPill v-else tone="dark" @click="emit('connect', message)">{{ message.body.button || "Connect" }}</MercbotPill>
         </section>
         <p class="mb-connect__footnote">{{ message.body.footnote }}</p>

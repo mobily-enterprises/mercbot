@@ -86,8 +86,11 @@ export function buildCardTools({ integrations, after, call }) {
       ? {
           status: "card shown",
           note:
+            // Stop and wait: the app's website shows only its sign-in meanwhile, and a turn still working holds the chat, so
+            // the follow-up the sign-in starts (connectFollowUps.js) would wait for it.
             `The connect card is below your message. In one line, say that once ${plugin.name} is connected you'll ${task.trim()} ` +
-            `straight away.`
+            "straight away, then stop: don't open its website meanwhile, even to look. Once they sign in from the card, you're " +
+            "woken here to do it."
         }
       : {
           status: "card shown, not connectable yet",

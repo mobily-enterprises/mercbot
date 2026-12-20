@@ -322,7 +322,7 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
       Object.freeze({
         id: "mail_account",
         description:
-          "About the person's connected mailboxes (every one unless you name one): whoami gives the address and the addresses it can send as; labels lists its labels (Outlook: folders) with their ids; filters lists Gmail's filters; " +
+          "About the home's connected mailboxes (every one unless you name one): whoami gives the address and the addresses it can send as; labels lists its labels (Outlook: folders) with their ids; filters lists Gmail's filters; " +
           "arrived gives what came into one mailbox since a position it answered before (none: starts now), oldest first, with the position to ask from next.",
         inputSchema: inputOnce(`mail_account:${infoActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(infoActions),

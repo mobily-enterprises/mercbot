@@ -161,7 +161,7 @@ export function buildCalendarTools({
     Object.freeze({
       id: "calendar_events",
       description:
-        "List the events on the person's connected calendars (Google Calendar or Outlook; every calendar in every connected account unless you name one) between two local times, to see their schedule, check for clashes, or find an event to change, remove or answer. Each account's times are in its own time zone, given in the result; events with blocksTime false (holidays, events marked free) don't take up their time.",
+        "List the events on the home's connected calendars (Google Calendar or Outlook; every calendar in every connected account unless you name one) between two local times, to see their schedule, check for clashes, or find an event to change, remove or answer. Each account's times are in its own time zone, given in the result; events with blocksTime false (holidays, events marked free) don't take up their time.",
       inputSchema: inputOnce("calendar_events", [account, statusLine, personAsked], () => z.object({
         acknowledgement: statusLine,
         from: z.string().min(10).max(25).regex(LOCAL_TIME, LOCAL_TIME_WORDS).describe("Start, local time, e.g. 2026-10-28T00:00"),
@@ -306,7 +306,7 @@ export function buildCalendarTools({
       Object.freeze({
         id: "calendar_info",
         description:
-          "More from the person's connected calendars (every account unless you name one): calendars lists them with whose they are; event reads one by id (and calendarId) from calendar_events; occurrences lists the dates of a repeating event (its repeats id) between from and to; availability gives the person's busy times and the free gaps between from and to, across all their calendars; search finds events whose title, place or notes contain words, between from and to.",
+          "More from the home's connected calendars (every account unless you name one): calendars lists them with whose they are; event reads one by id (and calendarId) from calendar_events; occurrences lists the dates of a repeating event (its repeats id) between from and to; availability gives the person's busy times and the free gaps between from and to, across all their calendars; search finds events whose title, place or notes contain words, between from and to.",
         inputSchema: inputOnce(`calendar_info:${infoActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(infoActions),
           acknowledgement: statusLine,
@@ -505,7 +505,7 @@ export function buildCalendarTools({
     Object.freeze({
       id: "change_calendar_event",
       description:
-        "Change an event on the person's connected calendar: move it, rename it, change its place or notes, or invite more people to it. Give only what changes.",
+        "Change an event on the home's connected calendar: move it, rename it, change its place or notes, or invite more people to it. Give only what changes.",
       inputSchema: inputOnce("change_calendar_event", [account, statusLine, personAsked], () => z.object({
         ...eventInput,
         title: z.string().min(1).max(200).optional().describe("A new title"),
@@ -530,7 +530,7 @@ export function buildCalendarTools({
     Object.freeze({
       id: "delete_calendar_event",
       description:
-        "Remove an event from the person's connected calendar, when they ask. For an event with guests, the calendar sends them its cancellation.",
+        "Remove an event from the home's connected calendar, when they ask. For an event with guests, the calendar sends them its cancellation.",
       inputSchema: inputOnce("delete_calendar_event", [account, statusLine, personAsked], () => z.object(eventInput)),
       execute: (input, options) => deleteCalendarEvent(input, options)
     })
@@ -550,7 +550,7 @@ export function buildCalendarTools({
     Object.freeze({
       id: "answer_invitation",
       description:
-        "Accept, decline or answer maybe to an invitation on the person's connected calendar (an event someone else organised); the organiser is told.",
+        "Accept, decline or answer maybe to an invitation on the home's connected calendar (an event someone else organised); the organiser is told.",
       inputSchema: inputOnce("answer_invitation", [account, statusLine, personAsked], () => z.object({ ...eventInput, answer: z.enum(["accept", "decline", "maybe"]) })),
       execute: (input, options) => answerInvitation(input, options)
     })

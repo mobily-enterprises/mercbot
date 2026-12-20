@@ -24,6 +24,8 @@ export const TURN_MESSAGE_SEARCH = Object.freeze({
   notKind: Object.freeze({ type: "string", actualField: "kind", filterOperator: "!=" }),
   // A bot's reply that saw the person's message `input` (its body.answers).
   answersFrom: onBody("integer", (query, body, input) => query.whereRaw("(?? ->> 'answers')::bigint >= ?", [body, Number(input)])),
+  // An ask card (askCards.js, D-281) for what one person has to do, by its code (body.ask.code).
+  askCode: onBody("string", (query, body, input) => query.whereRaw("?? ->> 'purpose' = 'ask' and ?? -> 'ask' ->> 'code' = ?", [body, body, String(input)])),
   // A question card the person answered.
   answeredQuestion: onBody("boolean", (query, body) => query.whereRaw("?? ->> 'purpose' = 'question' and ?? ->> 'chosen' is not null", [body, body])),
   // The messages written since a moment: a chat's bots awake now (D-174).

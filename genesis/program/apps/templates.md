@@ -104,6 +104,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   app back to the version it shipped with. One request starts updates for about 20 seconds and answers `{ results,
   remaining }`; the client asks again with the slugs it has `tried` (body `{ tried }`), which are left out.
   An app whose update fails there is named, not handed to the Builder (`takeTemplateUpdate`'s `{ handOff: false }`).
+  My BotApps shows the button to owners and admins only while an app that isn't a fork has an update (`AppsHome.vue`
+  `canUpdateAll`): a fork's update alone shows no Update all, only that app's own Has updates.
 - **Check for updates (D-248):** `POST /api/w/:home/apps/template-check`, any member, one request each 30 seconds from an
   address: each of the home's apps made from a template is read from the repository again now (`catalogue.check`,
   past the 5-minute keep; the gallery's list too once it is a minute old), waited for up to 20 seconds; the answer is
@@ -123,8 +125,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   offered), each passing the app check against its own tables and the shared tables it `uses` (D-130),
   which installing makes with `ensureTable`; a table of its own with a shared table's key adds its fields to that
   table (Meal planner's `meal` on `shopping_wants`). Each has `glyph` (its picture, `APP_ICON_NAMES`) and `audiences`
-  (`corporate`, `business`, `family`, `personal`), optionally `needs` (what an owner or admin must switch on: its
-  words in the install notice and the Builder's answer) and `scripts`. Contacts, To-dos and CRM are built on the
+  (`corporate`, `business`, `family`, `personal`), optionally `needs` (what it needs switched on: its words, on its
+  card, in the install notice and in the Builder's answer, say which an owner's or admin's install switches on with it
+  and which they switch on in its Logic tab, `tests/server/appsTemplates.test.js`) and `scripts`. Contacts, To-dos and CRM are built on the
   shared tables; Gift ideas' wishes on `list_items` (data.md), filtering on its `kind`; Shopping and Meal
   planner on Shopping's `shopping_*` tables (D-166). Contacts and To-dos are every home's starter apps (data.md).
   Canary (urgent email, D-136) checks the home's Gmail every hour (`check_mail`): what arrived in each Gmail inbox

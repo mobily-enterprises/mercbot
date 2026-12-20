@@ -99,3 +99,36 @@ test("a reply whose own model call is refused with an ask leaves the card for it
   const lines = await knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", [REFUSED]);
   assert.deepEqual([cards.map(({ body: { authorName: _name, ...body } }) => body), lines.length], [[benCard(ben)], 0]);
 });
+
+/** Ben writes to Chef again, and Chef's turn meets the same refusal; the chat's ask cards after, oldest first. */
+async function writesAgain({ turns, knex, chat, as, ben, drain }) {
+  const sent = await turns.chat.sendMessage(chat, { text: "Chef, please upload it now" }, as(ben));
+  await turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as(ben));
+  await drain();
+  return knex("messages").where({ conversation_id: chat, kind: "choice" }).orderBy("id");
+}
+
+test("writing again while the person's ask card is open leaves it open, with its button", async (context) => {
+  const kit = await setup(context, { modelRefused: true });
+  const [card] = await writesAgain(kit);
+  assert.equal(card.body.inactive, undefined);
+});
+
+test("a later turn refused with the same ask while its card is open posts no second card", async (context) => {
+  const kit = await setup(context, { modelRefused: true });
+  const cards = await writesAgain(kit);
+  assert.deepEqual(cards.map((card) => String(card.id)), [String(kit.cards[0].id)]);
+});
+
+test("a later turn's browser step refused with the same ask while its card is open posts no second card", async (context) => {
+  const kit = await setup(context);
+  const cards = await writesAgain(kit);
+  assert.deepEqual([cards.map((card) => String(card.id)), kit.told.at(-1)], [[String(kit.cards[0].id)], { error: TOLD }]);
+});
+
+test("once the person did what their card asked, the same refusal later posts a new card", async (context) => {
+  const kit = await setup(context, { modelRefused: true });
+  await kit.knex("messages").where({ id: kit.cards[0].id }).update({ body: { ...kit.cards[0].body, chosen: ASK.actionLabel } });
+  const cards = await writesAgain(kit);
+  assert.equal(cards.length, 2);
+});

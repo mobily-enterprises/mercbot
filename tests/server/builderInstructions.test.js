@@ -228,6 +228,13 @@ test("the Builder is told to keep tryouts as a few light tests, with the tools t
 // Totals stop at the 100 largest groups (D-164, amended 2026-12-12): a script's records.totals reads every group with
 // all: true or a page with page, and a call saying neither isn't saved, as the script guide says; a screen's totals part
 // says it itself, as the skill tells the Builder. No model is called.
+test("app_save_draft's summary is the whole draft's change, which its card and version show, never one step or a test", () => {
+  assert.equal(toolSchema(TOOLS.appSaveDraft.inputSchema).properties.summary.description,
+    "What the whole draft changes, in a line people read on its card and in the app's versions: for a new app what it does, " +
+    "else every change since the live version, never only this save's step or a test, e.g. Added a phone column to Contacts\n" +
+    "constraints: minimum length 1, maximum length 300");
+});
+
 test("the Builder is told that records.totals and a screen's totals answer at most the 100 largest groups", () => {
   assert.ok(SCRIPT_GUIDE.includes("params, all: true | page: 1 }) → with all: true every group, [{ key, count, total? }], the largest first (the most records when it counts; ties by the group), a record call for each 100 groups; with page, that page's 100 as { totals, capped, next } (capped: more groups follow; next: the page with them, else null). Each call says all or page, or the script isn't saved"), "script guide: records.totals");
   assert.ok(SKILL.includes("a script reads every group with records.totals' all: true, or a page at a time with page"), "skill: a script's totals");

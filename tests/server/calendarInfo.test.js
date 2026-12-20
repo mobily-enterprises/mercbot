@@ -358,8 +358,8 @@ test("a repeating event's dates are read page after page, and a read that stops 
 });
 
 // contact_change works on every provider with contacts, CardDAV among them, and says so.
-test("contact_change names every provider it changes contacts in", () => {
-  assert.equal(calendarTools().contactChange.description, "Change the person's connected contacts (Google Contacts, Outlook or CardDAV): change a contact's details " +
+test("contact_change names every provider it changes contacts in, the home's (D-111)", () => {
+  assert.equal(calendarTools().contactChange.description, "Change the home's connected contacts (Google Contacts, Outlook or CardDAV): change a contact's details " +
     "(only the fields given), add a contact to an address book, or remove one. Prefer changing the home's contacts records, which change here and there together.");
 });
 

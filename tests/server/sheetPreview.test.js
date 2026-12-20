@@ -9,7 +9,7 @@ import { tempFolder } from "../support/tempFolder.mjs";
 import { xlsxParts, zipOf } from "../support/zipArchive.mjs";
 
 // A spreadsheet in the viewer is a table per sheet (sheetPreview.js), never a printout whose narrow columns cut text
-// and turn dates into ####: every sheet by name, dates as dates, numbers as written, and within its limits.
+// and turn dates into ####: every sheet by name, dates as dates, numbers as a spreadsheet shows them, and within its limits.
 const folder = (context) => tempFolder(context, "mercbot-sheet-");
 
 test("an .xlsx shows every sheet by name, with dates as dates and nothing cut short", async (context) => {
@@ -33,6 +33,20 @@ test("an .xlsx shows every sheet by name, with dates as dates and nothing cut sh
       { name: "Gaps", rows: [["Port", "Missing piece", "Date raised", "Logged", "Open"], ["Northport", long, "2026-11-20", "2026-11-20 09:30", "TRUE"]], more: false },
       { name: "Notes", rows: [["Count"], ["42"]], more: false }
     ],
+    more: false
+  });
+});
+
+// A sum a spreadsheet saves can keep floating-point noise in its last digits (a total of 84.6 saved as
+// 84.6000000000001, 0.1 + 0.2 as 0.30000000000000004): the viewer shows it as a spreadsheet does, to 10 significant
+// figures, and a whole number whole.
+test("an .xlsx number shows without floating-point noise, and a long whole number in full", async (context) => {
+  const file = path.join(await folder(context), "family.xlsx");
+  await writeExcelFile([
+    { sheet: "Summary", data: [[{ value: "Total" }, { value: "Id" }, { value: "Share" }], [{ value: 84.6000000000001 }, { value: 123456789012345 }, { value: 0.1 + 0.2 }]] }
+  ]).toFile(file);
+  assert.deepEqual(await sheetPreview(file, "xlsx"), {
+    sheets: [{ name: "Summary", rows: [["Total", "Id", "Share"], ["84.6", "123456789012345", "0.3"]], more: false }],
     more: false
   });
 });

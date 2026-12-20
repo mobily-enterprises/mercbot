@@ -151,6 +151,15 @@ describe("Mercbot's own items of the account menu", () => {
     expect([settings.mock.calls, setup.menuOpen]).toEqual([[[]], false]);
   });
 
+  // On a computer the Spending row opens its box beside it under the pointer, and a click on the row itself opens
+  // Settings → Spending, as the box's See spending does, rather than only closing the menu.
+  it("Spending's row, clicked, opens Settings → Spending and closes the menu", async () => {
+    const usage = vi.fn();
+    const { drawn, setup } = await opened({ onUsage: usage });
+    pressOf(drawn, "VListItem", "Spending")();
+    expect([usage.mock.calls, setup.menuOpen]).toEqual([[[]], false]);
+  });
+
   it("Keyboard shortcuts asks the shell to show them and closes the menu", async () => {
     const shortcuts = vi.fn();
     const { drawn, setup } = await opened({ onShortcuts: shortcuts });

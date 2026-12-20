@@ -171,7 +171,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     // And the bot each comes with, by its library name (D-148), for the Builder to say.
     assert.deepEqual(family.map((entry) => entry.comesWith), ["Pantry", "Pantry"]);
     assert.equal((await run(builder.templateList, { search: "journal" })).templates[0].comesWith, undefined, "none for one that comes with no bot");
-    assert.equal((await run(builder.templateList, { search: "urgent gmail" })).templates[0].needs, "Needs Gmail connected, and Gmail and AI switched on for the app by an owner or admin in its Logic tab.", "what a template needs");
+    assert.equal((await run(builder.templateList, { search: "urgent gmail" })).templates[0].needs, "Needs Gmail connected, and Gmail switched on for the app by an owner or admin in its Logic tab. Its AI is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on.", "what a template needs");
     const installed = await run(builder.templateInstall, { key: "hiring" });
     assert.deepEqual([installed.status, installed.slug], ["draft saved", "hiring-pipeline"]);
     assert.equal(after.at(-1).kind, "app_draft");

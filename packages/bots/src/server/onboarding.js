@@ -466,7 +466,9 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
       role: "bot",
       authorBotId: String(main.id),
       body: {
-        text: `Your home's new bots are here: ${listInWords(added.map((bot) => bot.name))}. Start a chat with ${added.length === 1 ? "it" : "one of them"} whenever you like.`,
+        text: added.length === 1
+          ? `Your home's new bot is here: ${added[0].name}. Start a chat with it whenever you like.`
+          : `Your home's new bots are here: ${listInWords(added.map((bot) => bot.name))}. Start a chat with one of them whenever you like.`,
         team: added.map((bot) => ({ botId: String(bot.id), name: bot.name, color: bot.color, shape: cloudShape(bot.shape) }))
       }
     }], txOptions);

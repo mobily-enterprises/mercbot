@@ -15,7 +15,7 @@
       "gmail"
     ],
     "ai": true,
-    "words": "Needs Gmail connected, and Gmail and AI switched on for the app by an owner or admin in its Logic tab."
+    "words": "Needs Gmail connected, and Gmail switched on for the app by an owner or admin in its Logic tab. Its AI is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on."
   },
   "tables": [
     {

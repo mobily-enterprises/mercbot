@@ -274,9 +274,11 @@ test("a person with no calendar connected is offered to connect one, never shown
   });
 });
 
-test("find_contact says it looks in every kind of address book it reads", () => {
+// Bug 106: a bot called the connected Google Contacts "your own Google account". Every connected account is the home's
+// (D-111), connected by someone: the tools that use them say the home's, never the person's.
+test("find_contact says it looks in every kind of address book it reads, the home's", () => {
   assert.equal(toolsWith("carddav").findContact.description,
-    "Look someone up in the person's connected contacts (Google Contacts, Outlook or a CardDAV address book) by name, for their email address or phone number.");
+    "Look someone up in the home's connected contacts (Google Contacts, Outlook or a CardDAV address book) by name, for their email address or phone number.");
 });
 
 test("a contact's birthday that isn't a day is refused in words, never taken as one to remove", () => {

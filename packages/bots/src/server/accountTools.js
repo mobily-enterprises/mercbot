@@ -300,7 +300,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "search_email",
       description:
-        "Search the person's connected email (Gmail or Outlook; every connected mailbox unless you name one) with Gmail-style search words: from:, subject:, is:unread, newer_than:2d, in:inbox. Returns the newest 10 per mailbox with sender, subject, date and a snippet. " +
+        "Search the home's connected email (Gmail or Outlook; every connected mailbox unless you name one) with Gmail-style search words: from:, subject:, is:unread, newer_than:2d, in:inbox. Returns the newest 10 per mailbox with sender, subject, date and a snippet. " +
         "A search also finds archived mail: to tidy or archive the inbox, search with in:inbox, so you only see what's still there. To sort many, look at a search or two, then sort them all by the search's words (organise_email's query), rather than searching on and sorting them id by id. " +
         "When the person asks about their inbox, add in:inbox; search all mail only when they ask for all of it.",
       inputSchema: SEARCH_EMAIL_INPUT,
@@ -340,7 +340,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "read_email",
       description:
-        "Read one email from the person's connected mailbox, by the id search_email gave and the address of the mailbox it was in; " +
+        "Read one email from the home's connected mailbox, by the id search_email gave and the address of the mailbox it was in; " +
         "with whole, the whole conversation it belongs to, oldest first.",
       inputSchema: READ_EMAIL_INPUT,
       execute: (input, options) => readEmail(input, options)
@@ -394,7 +394,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "contacts_info",
       description:
-        "The person's connected address books (Google Contacts, Outlook or a CardDAV address book such as iCloud, Fastmail or Nextcloud): books lists each account's address books; changes reads what changed in one since a position, for an app keeping it in sync.",
+        "The home's connected address books (Google Contacts, Outlook or a CardDAV address book such as iCloud, Fastmail or Nextcloud): books lists each account's address books; changes reads what changed in one since a position, for an app keeping it in sync.",
       inputSchema: CONTACTS_INFO_INPUT,
       execute: (input, options) => contactsInfo(input, options)
     })
@@ -405,7 +405,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "find_contact",
       description:
-        "Look someone up in the person's connected contacts (Google Contacts, Outlook or a CardDAV address book) by name, for their email address or phone number.",
+        "Look someone up in the home's connected contacts (Google Contacts, Outlook or a CardDAV address book) by name, for their email address or phone number.",
       inputSchema: FIND_CONTACT_INPUT,
       execute: (input, options) => findContact(input, options)
     })
@@ -549,7 +549,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "save_to_drive",
       description:
-        "Put a copy of one of your files (/files/chat/…, /files/bot/… or /files/shared/…) in the person's connected Google Drive or OneDrive, in a Mercbot folder, and get its link.",
+        "Put a copy of one of your files (/files/chat/…, /files/bot/… or /files/shared/…) in the home's connected Google Drive or OneDrive, in a Mercbot folder, and get its link.",
       inputSchema: SAVE_TO_DRIVE_INPUT,
       execute: (input, options) => saveToDrive(input, options)
     })
@@ -590,7 +590,7 @@ export function buildAccountTools({
     Object.freeze({
       id: "github_search",
       description:
-        "Find issues and pull requests on the person's connected GitHub with GitHub's search words, e.g. is:pr is:open review-requested:<their login>, or repo:owner/name is:issue label:bug. Their login is the address of their GitHub account in the Current state note.",
+        "Find issues and pull requests on the home's connected GitHub with GitHub's search words, e.g. is:pr is:open review-requested:<their login>, or repo:owner/name is:issue label:bug. Their login is the address of their GitHub account in the Current state note.",
       inputSchema: GITHUB_SEARCH_INPUT,
       execute: (input, options) => githubSearch(input, options)
     })

@@ -80,6 +80,29 @@ test("Mercbot's own tools say what they do in the person's words, never the tool
   assert.deepEqual(stepWords("runCommand", {}), { doing: "Running a command…", waiting: "Still running a command", after: "Reading what the command said…" });
 });
 
+test("the Builder's steps say what it does with the app, never another tool family's words", () => {
+  const doing = (tool) => stepWords(tool, {}).doing;
+  assert.deepEqual(
+    Object.fromEntries(["appsOverview", "appGet", "appCreate", "appSaveDraft", "appSetIcon", "appTry", "appTestSave", "appTestRun", "appDataUpgrade",
+      "makeAppInMakingApps", "updateTodos", "keepNotes"].map((tool) => [tool, doing(tool)])),
+    {
+      appsOverview: "Looking over the home's apps…",
+      appGet: "Reading the app…",
+      appCreate: "Creating the app…",
+      appSaveDraft: "Saving the app's draft…",
+      appSetIcon: "Choosing the app's picture…",
+      appTry: "Trying the app…",
+      appTestSave: "Keeping a test of the app…",
+      appTestRun: "Running the app's tests…",
+      appDataUpgrade: "Bringing the app's records up to date…",
+      makeAppInMakingApps: "Starting the app in Making apps…",
+      updateTodos: "Updating its to-do list…",
+      keepNotes: "Noting what the job needs…"
+    }
+  );
+  assert.deepEqual(["showDraft", "discardDraft", "mailDrafts"].map(doing), Array(3).fill("Working on the email…"), "an email's draft stays the email's");
+});
+
 test("a long step says how long it has waited: in tens of seconds from 20, then in minutes", () => {
   assert.deepEqual([19999, 20000, 29999, 30000, 59999, 60000, 119999, 120000].map(waitedFor), ["10 s", "20 s", "20 s", "30 s", "50 s", "1 min", "1 min", "2 min"]);
 });

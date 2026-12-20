@@ -13,9 +13,13 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 // runs; the rule matcher (an AI call) is a stand-in matching a rule about deleting to an action that names a deletion.
 
 /** Seat 3's command tools; `viaBot` for work another bot asked for. `started` keeps each shell.start's options. */
-function commandTools({ viaBot = false, run = { status: "done", run: "7", exitCode: 0, output: "ok" }, found = null, checked = null } = {}) {
+function commandTools({ viaBot = false, run = { status: "done", run: "7", exitCode: 0, output: "ok" }, found = null, checked = null, sizes = {} } = {}) {
   const started = [];
   const files = {
+    // The files a command changed, as the store finds them: their sizes, or gone.
+    store: {
+      existingFiles: async (_place, paths) => paths.map((path) => (path in sizes ? { path, file: { stat: { size: sizes[path] } } } : { path, error: new Error("gone") }))
+    },
     shell: {
       start: async (options) => (started.push(options), run),
       check: async () => checked,
@@ -64,6 +68,22 @@ test("a check of a command whose output so far was cut says where the whole of i
 test("a command whose output wasn't cut has no pointer to the whole of it", async () => {
   const { tools } = commandTools();
   assert.deepEqual(await tools.runCommand.execute({ why: "List the files", script: "ls" }, {}), { status: "done", run: "7", exitCode: 0, output: "ok" });
+});
+
+// Bug 100: a bot said its GIF was "326 KB" (its bytes over 1,000) where its file card said 318 KB (over 1,024). A
+// command's answer gives each file it changed with its size as the file's card shows it, for the bot to say.
+test("a command's answer gives each file it changed with its size as its card shows it", async () => {
+  const { tools } = commandTools({
+    run: { status: "done", run: "7", exitCode: 0, output: "", changed: ["/files/chat/cat.gif", "/files/chat/notes.txt", "/files/chat/gone.txt"] },
+    sizes: { "/files/chat/cat.gif": 326_000, "/files/chat/notes.txt": 12 }
+  });
+  assert.deepEqual((await tools.runCommand.execute({ why: "Make a GIF", script: "ffmpeg -i in.mp4 cat.gif" }, {})).changed, [
+    { path: "/files/chat/cat.gif", size: "318 KB" },
+    { path: "/files/chat/notes.txt", size: "12 B" },
+    { path: "/files/chat/gone.txt" }
+  ]);
+  assert.ok(tools.runCommand.description.includes("Its answer's changed lists each file it changed with its size as the file's card shows it: " +
+    "give a file's name and size as listed there, never your own sum of its bytes."), "the bot is told to say them so");
 });
 
 test("read_command_output asks for the run's number when given anything else", async () => {

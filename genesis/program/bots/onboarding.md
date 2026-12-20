@@ -81,7 +81,7 @@ has already asked for something.
 
 **Bots added together** (a team, or Add bots' batch, D-105, D-109) are introduced in the person's welcome chat by the
 main bot as one message, "Your home's new bots are here: <names>. Start a chat with one of them whenever you like."
-(with "it" for a single bot), with a Message for each (`team`); they open no chats of their own. A starter app's bot
+(a single bot "Your home's new bot is here: <name>. Start a chat with it whenever you like."), with a Message for each (`team`); they open no chats of their own. A starter app's bot
 made as its app comes (Planner, D-277: `botTeams.js` `appBot`) isn't announced; the apps tour introduces it.
 
 **On the page** (`src/pages/w/[workspaceSlug]/index.vue`, `MercbotIntro.vue`, `useOnboarding.js`): a person's first

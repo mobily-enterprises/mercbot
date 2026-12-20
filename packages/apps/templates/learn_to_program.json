@@ -13,7 +13,7 @@
   "bot": "coach",
   "needs": {
     "ai": true,
-    "words": "Comes with Coach, a coding coach bot, added to the home (or the one it has) to do its AI work. Needs AI switched on for the app by an owner or admin in its Logic tab (AI: bots and pictures); it writes courses and explains failed answers once it's published. Checking answers needs a server with the bots' command line."
+    "words": "Comes with Coach, a coding coach bot, added to the home (or the one it has) to do its AI work. Its AI (AI: bots and pictures) is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on. It writes courses and explains failed answers once it's published. Checking answers needs a server with the bots' command line."
   },
   "tables": [
     {

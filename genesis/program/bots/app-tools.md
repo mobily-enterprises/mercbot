@@ -66,7 +66,8 @@ chat (D-35).
   - A reply whose turn saved a spreadsheet nobody asked for is sent back once (`SPREADSHEET_CHECK`, replyChecks.js:
     the turn's `savedFiles()` decide it).
 - The home's Builder also: `apps_overview`, `app_get`, `app_create`, `app_save_draft` (errors come
-  back to fix; success posts one `app_draft` card per app), `table_create`, `field_add`,
+  back to fix; success posts one `app_draft` card per app, whose summary, which the card and the version show, is the
+  whole draft's change since the live version, never one save's step or a test), `table_create`, `field_add`,
   `field_rename`, `field_formula` (a calculated field's new formula, D-78), `field_remove` (posts a card;
   nothing changes until a person confirms). `table_create` and `field_add` take a field's `formula` to make
   it calculated; `data_tables` shows each calculated field's formula by names (`calculated`) and
@@ -86,7 +87,7 @@ chat (D-35).
   back, fix what fails, then tell the person in a line or two and remind them to press Publish.
 - `app_test_save` and `app_test_run` (D-175, the Builder's alone) keep a tryout that worked as one of the app's tests and replay
   them (genesis/program/apps/practice.md): `app_test_save` runs the test first and saves it into the draft, by name, only when it
-  passes; every `app_save_draft` answers the tests ("Tests: 4 of 5 pass" and the first failure), and a definition sent without
+  passes, keeping the draft's summary of its change (a test is no change of the app's); every `app_save_draft` answers the tests ("Tests: 4 of 5 pass" and the first failure), and a definition sent without
   `tests` keeps the draft's own. The skill's Tests section and `BUILDER_RULES` say: one test for each main action, one for each
   data upgrade, what a person does and sees and never how it looks, few.
 - The Builder's scripts (genesis/program/apps/scripts.md): `script_list`, `script_remove`, `script_save` (saved

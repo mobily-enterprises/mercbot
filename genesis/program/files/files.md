@@ -506,7 +506,9 @@ saved during the reply becomes a `files` message (`{files: [{path, name, size}]}
 after the reply's text. The timeline shows it as file cards, and the viewer shows them: `GET …/files/preview` answers an
 .xlsx or .csv as `{kind: "sheet", sheets: [{name, rows, more}], more}` (`sheetPreview.js`: every sheet by name, at
 most 10 sheets, 500 rows and 40 columns each, cells as text with dates as `2026-11-23` and their time when they have
-one, empty rows at the end and empty columns on the right left out; one it can't read falls back on pictures), which
+one, an .xlsx number as an app's `showValue` shows one (a fraction to 10 significant figures, so a saved sum's
+floating-point noise, 84.6000000000001, shows as 84.6; a whole number whole), empty rows at the end and empty columns on
+the right left out; one it can't read falls back on pictures), which
 the viewer draws as a table with column letters and row numbers that stay in view, numbers to the right, and a tab per
 sheet; a Markdown file formatted, tables and task boxes included, with Formatted and Source to read it as written;
 other text as it is; and documents, other spreadsheets, slides and PDFs as page pictures. Given another file while

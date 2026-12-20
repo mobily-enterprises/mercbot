@@ -128,7 +128,7 @@ A bot that's in the chat with you is asked right there: the other bot mentions i
 
 1. The bot sends the other bot a brief with the details it needs. Otto works from the brief, and from what it was asked and answered in its earlier hand-offs from this chat (the last 5): it doesn't read your chat or any other.
 2. A card **Asked Otto** appears in your chat. It shows the brief and how the request stands: **Working**, **Has a question**, **Waiting for your OK**, **Done**, **Couldn't finish** or **Cancelled**.
-3. Otto works on it and sends the result back. If Otto needs to know something, it asks the first bot, which answers or asks you. Otto doesn't join your chat or use its computer: if a step needs a computer, Otto says in its answer what's needed.
+3. Otto works on it and sends the result back. If Otto needs to know something, it asks the first bot, which answers or asks you. Otto doesn't join your chat or use its computer: if a step needs a computer, Otto says in its answer what's needed. What Otto writes while it works still shows in your chat under its name: what it's doing, what its tools did, and a line saying it has sent its answer, though Otto isn't one of the chat's members.
 4. The first bot gets the answer, carries on with your request and tells you. The card shows the answer; **Show the whole answer** expands it.
 
 **Pass it on.** When you just want the other bot to deal with it ("Ask Ledger to check last month's invoices"), the bot passes it on with a **Passed to Ledger** card, and Ledger's answer comes back to the same chat.
@@ -205,6 +205,8 @@ Press **Ctrl+/** to see this list in Mercbot. On a Mac, Cmd works in place of Ct
 | Zoom in, out or reset | Ctrl+=, Ctrl+−, Ctrl+0 (your browser's own) |
 | Full screen | F11 (your browser's own) |
 | Back or forward | Alt+← or Alt+→ (your browser's own) |
+
+**Ctrl+B** narrows the sidebar to a rail: the home switcher, BotApp Center and Home files, then each chat's picture with its name under it (pinned ones first, then rooms, people and bots), and **Skills**, **Connect apps** and your account at the bottom, without the sections' headings or the **Search** button (Ctrl+K still searches). Press it again to widen the sidebar; this browser remembers which you chose. Dragging the sidebar's edge almost to the window's left side makes it a rail too. In a narrow window the sidebar is always a rail, and on a phone, where the chats slide in from the side, Ctrl+B changes nothing.
 
 Escape closes the details beside the chat when nothing else is open.
 

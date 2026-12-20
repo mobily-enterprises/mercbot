@@ -5,14 +5,15 @@ import { MockLanguageModelV4 } from "ai/test";
 import { refuseWork, refusalOf } from "../../packages/account/src/server/meter.js";
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { createBotChat } from "../../packages/bots/src/server/botChat.js";
+import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 
 // One answer a bot writes in its own voice for a feature that shows it elsewhere (botChat.js answerOnce; a copy's
 // published templates may ask a bot to describe itself through it): its words, trimmed; a refusal of the work is the
 // refusal (D-73); a model call that fails answers nothing and says so in one line of the log; any other failure answers
 // nothing. The bot is read from a stand-in for its records; the model is a scripted one.
 
-/** A bot's chat on a model that answers with `generate`, the bot read as Chef. */
-function chatOn(generate) {
+/** A bot's chat on a model that answers with `generate`, the bot read as Chef (or `bot`). */
+function chatOn(generate, bot = { name: "Chef" }) {
   const sent = [];
   const model = new MockLanguageModelV4({
     doGenerate: async (options) => {
@@ -20,7 +21,7 @@ function chatOn(generate) {
       return generate();
     }
   });
-  const records = { messages: {}, bots: { get: async (botId) => ({ id: String(botId), name: "Chef" }) } };
+  const records = { messages: {}, bots: { get: async (botId) => ({ id: String(botId), ...bot }) }, homeTemplates: { find: async () => null } };
   return { chat: createBotChat({ records, model }), sent };
 }
 
@@ -39,6 +40,24 @@ test("a bot's one-off answer is its words in its own voice, trimmed", async () =
   assert.deepEqual([prompt[0].role, prompt[0].content], ["system", instructionsFor()], "a bot's instructions as its system text");
   const last = prompt.at(-1);
   assert.deepEqual([last.role, last.content.map((part) => part.text).join("")], ["user", "Describe yourself in one line."], "the question last");
+});
+
+// Asked to describe itself for a shared card, a bot of a template knows its template's job: Fernhill, of Mercbot's
+// plant-care template, describes its plants, not "everyday jobs", which is all a bot told only its name can say.
+test("a bot of a template answers knowing its template, as in its chats", async () => {
+  const { chat, sent } = chatOn(() => answered("I keep your plants watered."), { name: "Fernhill", library_template: "plant-care", additions: "" });
+  await chat.answerOnce("7", ASKED, {});
+  const notes = sent[0].slice(1, -1).map((message) => message.content.map((part) => part.text).join(""));
+  const template = LIBRARY.get("plant-care");
+  assert.deepEqual(notes, [
+    [
+      "Mercbot's note on your template (not the person's words): your template is plants. Follow it, within your instructions; where they differ, your instructions win:",
+      template.instructions,
+      "Your template's skills (read one with read_skill before that job):",
+      ...template.skills.map((skill) => `- ${skill.name}: ${skill.description}`)
+    ].join("\n"),
+    "Mercbot's note on you (not the person's words): you are Fernhill."
+  ]);
 });
 
 test("a bot's one-off answer refused before it starts is the refusal", async () => {

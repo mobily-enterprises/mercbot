@@ -135,6 +135,21 @@ function familyWords(tool) {
     [/^view[A-Z]/u, "Working on a view…"],
     [/^script[A-Z]/u, "Working on a script…"],
     [/^template[A-Z]/u, "Working on an app template…"],
+    // The Builder's own steps on an app (D-35), before the families below that share their endings: app_save_draft is
+    // the app's draft, never an email's.
+    [/^appsOverview$/u, "Looking over the home's apps…"],
+    [/^appGet$/u, "Reading the app…"],
+    [/^appCreate$/u, "Creating the app…"],
+    [/^appSaveDraft$/u, "Saving the app's draft…"],
+    [/^appSetIcon$/u, "Choosing the app's picture…"],
+    [/^appTry$/u, "Trying the app…"],
+    [/^appTestSave$/u, "Keeping a test of the app…"],
+    [/^appTestRun$/u, "Running the app's tests…"],
+    [/^appDataUpgrade$/u, "Bringing the app's records up to date…"],
+    [/^makeAppInMakingApps$/u, "Starting the app in Making apps…"],
+    // A job's to-do list and notes (D-48).
+    [/^updateTodos$/u, "Updating its to-do list…"],
+    [/^keepNotes$/u, "Noting what the job needs…"],
     [/Coding/u, "Working on the code…"],
     // What it knows and remembers (D-107, D-113, D-305).
     [/^shareCommonKnowledge$/u, "Telling every bot in the home…"],

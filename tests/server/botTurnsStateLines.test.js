@@ -35,9 +35,10 @@ const BEN_GMAIL = Object.freeze({ id: "50", pluginId: "gmail", status: "connecte
 
 /**
  * The turns over stand-ins, each answering as given: the home's bots in use (`homeBots`), who leads the chat (`leader`), the computer's `status`, the home's
- * `reachable` accounts, the chat's files (`list`, a function) and the app the chat is for (`app`).
+ * `reachable` accounts, the chat's files (`list`, a function), the app the chat is for (`app`) and the home's apps by slug
+ * (`drafted`), as findApps answers them.
  */
-function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https://example.com" }, reachable = [BEN_GMAIL], list = async () => ({}), app = null, existingFile, homeBots = [] } = {}) {
+function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https://example.com" }, reachable = [BEN_GMAIL], list = async () => ({}), app = null, drafted = [], existingFile, homeBots = [] } = {}) {
   const doubles = turnDoubles({});
   return createBotTurns({
     records: {
@@ -65,7 +66,8 @@ function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https
       namesOf: async () => new Map([["11", "Ben"]])
     },
     files: { ...doubles.files, store: { ...doubles.files.store, list, ...(existingFile ? fileReads(existingFile) : {}) } },
-    apps: { ...doubles.apps, apps: { ...doubles.apps.apps, builder: async () => null, findApp: async () => app }, layers: { stateLine: async () => "" } },
+    apps: { ...doubles.apps, apps: { ...doubles.apps.apps, builder: async () => null, findApp: async () => app,
+      findApps: async (slugs) => drafted.filter((each) => slugs.includes(each.slug)) }, layers: { stateLine: async () => "" } },
     requests: { ask: async () => ({}) },
     cards: { settleDraft: async () => ({ messages: [] }) },
     tones: { homeTone: async () => "neutral" }
@@ -289,6 +291,27 @@ test("an app's chat for an app never published says so", async () => {
   const lines = await stateLines(turnsWith({ app }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } } });
   assert.equal(lineOf(lines, "- This chat is for"),
     '- This chat is for the app "Recipes" (slug recipes); work on that app here. Not published yet; it has a draft not yet published.');
+});
+
+test("apps whose drafts were saved in a chat say, as they are now, which version is live and whether a draft still waits", async () => {
+  const drafted = [
+    { name: "Lessons", slug: "lessons", liveVersionId: "60", liveVersion: 2, draftVersionId: null },
+    { name: "Pantry", slug: "pantry", liveVersionId: null, liveVersion: null, draftVersionId: "70" }
+  ];
+  const card = (slug, name) => ({ kind: "app_draft", role: "bot", body: { slug, name, summary: "A change", versionId: "1" } });
+  const history = [card("lessons", "Lessons"), card("pantry", "Pantry"), card("lessons", "Lessons"), card("gone", "Gone")];
+  const lines = await stateLines(turnsWith({ drafted }), { history });
+  assert.equal(lineOf(lines, "- Apps whose drafts were saved in this chat"),
+    '- Apps whose drafts were saved in this chat, as they are now (a draft published since is live, not waiting): ' +
+    '"Lessons" (slug lessons): Live version 2, no draft waiting; "Pantry" (slug pantry): Not published yet; it has a draft not yet published.');
+});
+
+test("a chat with no app draft saved in it says nothing of drafts, and an app's chat leaves its own app to its line", async () => {
+  const app = { name: "Recipes", slug: "recipes", liveVersionId: "40", liveVersion: 3, draftVersionId: null };
+  const history = [{ kind: "app_draft", role: "bot", body: { slug: "recipes", name: "Recipes", summary: "A change", versionId: "1" } }];
+  const plain = await stateLines(turnsWith({ drafted: [app] }));
+  const own = await stateLines(turnsWith({ app, drafted: [app] }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } }, history });
+  assert.deepEqual([lineOf(plain, "- Apps whose drafts"), lineOf(own, "- Apps whose drafts")], [undefined, undefined]);
 });
 
 test("a picture over the size the model takes stays a note, and one at that size is loaded", async (context) => {

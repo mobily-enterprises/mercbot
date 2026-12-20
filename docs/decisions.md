@@ -4052,8 +4052,10 @@ accounts into a person's own and the home's, and D-110's switch.
   can read and send from <address>." for a mailbox (Gmail, Outlook), "… can use <address>." for any other app ("the
   account you connect" before it's signed in), then "Added by <name>." or "Added by you." The bin asks "Remove it for
   everyone in <home>? Their bots stop using it."; Remove from this home asks "Remove <app> from <home>, with its account?
-  Everyone's bots stop using it." A bot's connect card says nothing is changed or sent without a yes on its card first.
-  Nothing about sending changes: a send card shows which mailbox the mail goes from, and it is answered
+  Everyone's bots stop using it." A bot's connect card says what asks first, as approvals decide: changes that can be
+  undone go ahead, and anything that reaches other people or can't be undone waits for a yes on its card unless the
+  person asked for exactly that (2026-12-20: it said nothing was changed or sent without a yes, yet sorting mail and
+  editing a Drive file go ahead). Nothing about sending changes: a send card shows which mailbox the mail goes from, and it is answered
   as every card is (in a person's own chat by them, in a group by the person who asked, D-46; in a Shared bot's shared
   tab by anyone in it).
 - **The bots' view.** Each reply's current state names every connected account with who connected it: "Gmail:
@@ -12457,6 +12459,10 @@ impossible to happen, but if it did, Mercbot should be able to make the dialog p
 - **The person's pages hear it:** the turn tells that person alone (bot-events `refused` { chatId }), and a page that
   knows the chat counts it into `workRefusals`, as a refused request of its own, so a copy's dialog that follows the
   count (Online's) opens too.
+- **One open card a person and code (2026-12-20):** typing in the chat never closes an ask card, which words don't
+  answer, and while the person's card for a code is open there, a later turn, or another bot's, meeting the same refusal
+  posts no second card (its pages still hear of it). Before, each message the person wrote closed their card (R4's
+  typing rule) and the next refused turn posted the same card again, so the chat showed it twice.
 - **Stagehand keeps the refusal whole:** a step whose model call the meter refused fails with that refusal, ask included
   (tests/server/browserStepsMeteredChrome.test.js), so nothing in the computer had to change.
 - Tests: `tests/server/askCards.integration.test.js`, `tests/server/meter.test.js`, `tests/server/webToolChecks.test.js`,

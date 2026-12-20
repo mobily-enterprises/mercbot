@@ -5,7 +5,7 @@ import { nextTurn } from "./settle.js";
 // Signing in from a bot's connect card in a chat (D-110, D-112): the explainer ends in the same Add account step as
 // Connect apps, whose answer makes the account (the home's, D-111: only a label is sent, never who uses it), then signs
 // it in; the card's chat is told, so its bot finishes its task by itself when the app is connected. On a phone, where
-// the sign-in takes the tab, the chat is told before it leaves. A card that isn't waiting, or one with no chat open,
+// the sign-in takes the tab, the chat is told before it leaves, and the sign-in comes back to that chat. A card that isn't waiting, or one with no chat open,
 // tells nobody.
 const server = vi.hoisted(() => ({ calls: [], failToTell: false, phone: false, refuseAdd: null }));
 vi.mock("vue-router", () => ({ useRoute: () => reactive({ query: {} }), useRouter: () => ({ replace: () => {} }) }));
@@ -22,7 +22,9 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
       return { plugins: [{ id: pluginId, name: "Google Drive", installed: true, accounts: [{ id: "77", name: label }] }], accountId: "77" };
     }
   },
-  openSignIn: (_path, plugin, account) => server.calls.push(`sign in ${plugin.id} account ${account.id}`)
+  // A sign-in from a card comes back to the card's chat when it takes the tab (signInReturn.js rememberWayBack).
+  openSignIn: (_path, plugin, account, _router, how = {}) =>
+    server.calls.push(`sign in ${plugin.id} account ${account.id}${how.cardChat ? ` back to chat ${how.cardChat}` : ""}`)
 }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
@@ -56,7 +58,7 @@ describe("signing in from a connect card", () => {
     await apps.continueConnect({ plugin: apps.explainerPlugin.value, label: "Work" });
     await nextTurn();
     expect(apps.explainerOpen.value).toBe(false);
-    expect(server.calls).toEqual(['add google-drive "Work"', "tell chat 8 card 41", "sign in google-drive account 77", "chat told"]);
+    expect(server.calls).toEqual(['add google-drive "Work"', "tell chat 8 card 41", "sign in google-drive account 77 back to chat 8", "chat told"]);
     expect(failures).toEqual([]);
 
     // Once told, a second sign-in from the explainer doesn't tell it again.
@@ -69,7 +71,7 @@ describe("signing in from a connect card", () => {
     const { apps } = connecting();
     await apps.explainConnect(card("waiting"));
     await apps.continueConnect({ plugin: apps.explainerPlugin.value, label: "" });
-    expect(server.calls).toEqual(['add google-drive ""', "tell chat 8 card 41", "chat told", "sign in google-drive account 77"]);
+    expect(server.calls).toEqual(['add google-drive ""', "tell chat 8 card 41", "chat told", "sign in google-drive account 77 back to chat 8"]);
   });
 
   it("tells nobody from an old card, or with no chat open", async () => {

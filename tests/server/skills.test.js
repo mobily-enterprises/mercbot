@@ -84,6 +84,15 @@ test("neither what's new nor the release notes tell of what came before the note
   assert.deepEqual(told, []);
 });
 
+// Bug 99: asked what's new, a bot said "each bot gets its own computer in each chat", from a note written before D-197.
+// A chat has one computer, run by its leader: neither what's new nor the release notes say a bot has one of its own.
+test("neither what's new nor the release notes give each bot a computer of its own in a chat", async () => {
+  const told = [findSkill("b-whats-new").instructions, await readFile(RELEASE_NOTES, "utf8")]
+    .flatMap((text) => text.split("\n"))
+    .filter((line) => /each bot (?:has|gets) its own computer|each bot's computer/iu.test(line));
+  assert.deepEqual(told, []);
+});
+
 // Listed to-dos (bug 55): a bot put the items someone listed under a placeholder to-do instead of on the list. The Shared
 // tables skill and To-dos' brief, as bots read them, put them on the list itself and have the bot read it back.
 test("bots are told to put listed to-dos on the list itself, never under a placeholder, and read the list back", async () => {

@@ -473,9 +473,22 @@ export function buildWebTools({
       execute: (input, options) => openOnScreen(input, options)
     })
   );
+  /**
+   * The card shows the screen live, so the bot is told the page it's on (its site and path, never its query, which may
+   * hold a token), to say which page that is: never that a page the card asks for is open when another one is.
+   */
   async function askForHelp({ task }) {
     await handOver(task);
-    return { status: "waiting_for_user", note: "Say the page is open and the screen is theirs now, then stop." };
+    const url = (await computer.status(String(computerId)).catch(() => null))?.url || "";
+    const page = /^https?:/iu.test(url) ? new URL(url) : null;
+    if (!page) return { status: "waiting_for_user", note: "Say in a line that the screen is theirs now, then stop." };
+    const shown = untrusted(`${page.host}${page.pathname === "/" ? "" : page.pathname}`.slice(0, 200));
+    return {
+      status: "waiting_for_user",
+      note: `The card shows your screen as it is now, on ${shown}. In one line say which page that is and that the screen is ` +
+        "theirs now, then stop. If it isn't the page your card asks them to use, say so plainly: never say a page is open " +
+        "that isn't this one."
+    };
   }
   tools.askForHelp = createTool(
     Object.freeze({

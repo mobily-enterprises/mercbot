@@ -163,7 +163,8 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
 - Sign-in opens `/account/connect?plugin=<id>&home=<slug>&account=<id>`: on a computer in a popup window
   (`noopener`); on a phone's width (`signInInThisTab`, under 600 px) in the same tab, through the router (so the
   browser's Back from the provider comes back to Mercbot), which first leaves its way back
-  (`mercbot-sign-in-back`, the page with `?connect=<id>`) in session storage.
+  (`mercbot-sign-in-back`, the page with `?connect=<id>`, or for one from a bot's connect card that card's chat,
+  `?chat=<id>`) in session storage.
 - That page leaves its own address (`mercbot-sign-in-again`) for Try again, asks `POST …/plugin-accounts/:accountId/connect`
   for the provider's consent screen and goes there. Each provider shows its account chooser (Google
   `prompt=select_account consent`, Microsoft and GitHub `select_account`), with the account's address suggested when it

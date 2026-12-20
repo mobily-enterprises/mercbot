@@ -601,6 +601,28 @@ test("Publishing desk's buttons say what they do, copying has one name, and no s
   assert.match(desk.scripts.find((script) => script.key === "newsletter_roundup").code, /notify: `Newsletter drafted from \$\{/u);
 });
 
+// A template whose work needs AI has it switched on when an owner or admin installs it (installTemplate's `allowAi`):
+// its card says so, and that installed any other way the app asks one to, never that an owner or admin must still
+// switch it on in the Logic tab.
+test("a template that needs AI says on its card that an owner's or admin's install switches it on", () => {
+  const needs = Object.fromEntries(["study", "learn_to_program", "canary"].map((key) => [key, templateNamed(key).needs]));
+  assert.deepEqual(needs, {
+    study: {
+      ai: true,
+      words: "Comes with Learner, a tutor bot, added to the home (or the one it has) to do its AI work. Its AI (AI: bots and pictures) is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on. It reads books and writes courses once it's published."
+    },
+    learn_to_program: {
+      ai: true,
+      words: "Comes with Coach, a coding coach bot, added to the home (or the one it has) to do its AI work. Its AI (AI: bots and pictures) is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on. It writes courses and explains failed answers once it's published. Checking answers needs a server with the bots' command line."
+    },
+    canary: {
+      connected: ["gmail"],
+      ai: true,
+      words: "Needs Gmail connected, and Gmail switched on for the app by an owner or admin in its Logic tab. Its AI is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on."
+    }
+  });
+});
+
 // The UX pass: Learn to program names each thing once (the next lesson is Carry on wherever it's offered, the trained
 // model is your model), a quiz's way out says what it stops, and the gallery says what the server needs in the help's
 // words, not the sandbox's. The Change the course dialog's Plan it again stays apart from the notice's Plan again, which

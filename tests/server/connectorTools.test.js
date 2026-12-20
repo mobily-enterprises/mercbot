@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildCardTools } from "../../packages/bots/src/server/cardTools.js";
+import { findSkill } from "../../packages/bots/src/server/skills.js";
 import { CONNECTOR_ACTIONS, buildConnectorTools } from "../../packages/bots/src/server/connectorTools.js";
 
 // The bot's two tools for apps that host their own connection point (D-34), with stand-ins for integrations: a bot reads
@@ -189,6 +190,22 @@ test("the connect card offers to sign in to such an app, not to ask for it", asy
     "what the card promises is what approvals do: a change that can be undone, or one a rule allows, isn't asked about");
   const connected = buildCardTools({ integrations: { ...integrations, hasConnected: async () => true }, reach: {}, notebook: null, after: [], call: {} });
   assert.equal((await connected.suggestConnect.execute({ app: "Tasks", task: "x" })).error, "Tasks is already connected; use it with use_connected_app.");
+});
+
+// Bug 86: asked to tidy Gmail before it was connected, a bot showed its card, then opened Gmail's website, where only the
+// signed-out page was, and held the chat while the person signed in. The card tells the bot to stop and wait, and the
+// Connecting apps skill keeps the website for an app Mercbot can't connect.
+test("a connect card tells the bot to say what it does once connected and stop, never trying the app's website meanwhile", async () => {
+  const integrations = { appNamed: () => TASKS, hasConnected: async () => false };
+  const { suggestConnect } = buildCardTools({ integrations, reach: {}, notebook: null, after: [], call: {} });
+  assert.equal((await suggestConnect.execute({ app: "Tasks", task: "tidy the inbox" })).note,
+    "The connect card is below your message. In one line, say that once Tasks is connected you'll tidy the inbox straight away, " +
+    "then stop: don't open its website meanwhile, even to look. Once they sign in from the card, you're woken here to do it.");
+  assert.equal(findSkill("b-connecting-apps").instructions.split("\n").find((line) => line.startsWith("- No connection")),
+    "- No connection for what they need? If Mercbot connects the app, show its card (suggest_connect) and stop: never open its " +
+    "website meanwhile. Only for an app Mercbot can't connect, or when they ask for its website, use your browser on the " +
+    "service's website instead of refusing (webmail, dashboards, messaging sites). Asking for the task is permission for " +
+    "everything except the sign-in.");
 });
 
 // D-265: an app that asks the person something on its own page while an action runs (a Vibe64 secret or confirmation).

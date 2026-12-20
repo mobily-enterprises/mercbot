@@ -51,7 +51,7 @@ test("a hand-over's task shows with a password in it blanked, and a name / passw
   const first = tools();
   assert.deepEqual(await first.askForHelp.execute({ task: "Sign in, the password is Hunter-22" }), {
     status: "waiting_for_user",
-    note: "Say the page is open and the screen is theirs now, then stop."
+    note: "Say in a line that the screen is theirs now, then stop."
   });
   const second = tools();
   await second.askForHelp.execute({ task: "Sign in as pat@example.com / Hunter-22" });
@@ -59,6 +59,18 @@ test("a hand-over's task shows with a password in it blanked, and a name / passw
     [{ kind: "handover", role: "bot", body: { task: "Sign in, the password is •••", status: "pending", screenshot: "shot.jpg" } }],
     ["Sign in as pat@example.com"]
   ]);
+});
+
+// Bug 103: a "Your turn" card said to check the shop's checkout while its screen showed a product page. The bot is told
+// the page its screen is on as the card shows it, to say which page that is, never that a page is open that isn't.
+test("a hand-over tells the bot the page its screen is on, to say which it is, never that another page is open", async () => {
+  const { askForHelp } = tools({ computer: { status: async () => ({ state: "awake", url: "https://www.bikesonline.com.au/reid-cycles-x?variant=2#top" }) } });
+  assert.deepEqual(await askForHelp.execute({ task: "Check the checkout and pay" }), {
+    status: "waiting_for_user",
+    note: "The card shows your screen as it is now, on [www.bikesonline.com.au/reid-cycles-x]. In one line say which page that is " +
+      "and that the screen is theirs now, then stop. If it isn't the page your card asks them to use, say so plainly: never say a " +
+      "page is open that isn't this one."
+  });
 });
 
 test("a second hand-over in one reply posts no second card", async () => {

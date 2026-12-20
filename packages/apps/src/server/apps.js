@@ -255,6 +255,31 @@ const findAppOf = ({ appRows, appVersions }) => async function findApp(appId, op
 };
 
 /**
+ * The home's apps by slug, those still in use (`slugs` at most a handful: a chat's drafted apps), each as findApp answers
+ * one: two reads whatever their number, the apps then their live versions' numbers. An app removed since isn't among them.
+ */
+const findAppsOf = ({ appRows, appVersions }) => async function findApps(slugs, options) {
+  const wanted = [...new Set((slugs || []).map(String))];
+  if (!wanted.length) return [];
+  const found = await appRows.queryAll(
+    { filters: { slugs: wanted, kind: "app", retired: false }, fields: ["id", "name", "slug", "kind", "liveVersionId", "draftVersionId"] },
+    passedOn(options)
+  );
+  const liveIds = found.map((app) => app.liveVersionId).filter(Boolean).map(String);
+  const versions = liveIds.length ? await appVersions.queryAll({ filters: { id: liveIds }, fields: ["id", "number"] }, passedOn(options)) : [];
+  const numbers = new Map(versions.map((version) => [String(version.id), version.number]));
+  return found.map((app) => ({
+    id: app.id,
+    name: app.name,
+    slug: app.slug,
+    kind: app.kind ?? "app",
+    liveVersionId: app.liveVersionId ? String(app.liveVersionId) : null,
+    liveVersion: app.liveVersionId ? numbers.get(String(app.liveVersionId)) ?? null : null,
+    draftVersionId: app.draftVersionId ? String(app.draftVersionId) : null
+  }));
+};
+
+/**
  * A home's apps: their versions, their look and the Builder (D-35). Everyone in the home uses every one (D-66).
  * Definitions are stored by ids and handed out by name.
  * The Builder's changes go into one draft; a person publishes it as the next numbered version.
@@ -282,6 +307,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   const fork = forkOf(appRows);
   const nextNumber = nextNumberOf(appVersions);
   const findApp = findAppOf({ appRows, appVersions });
+  const findApps = findAppsOf({ appRows, appVersions });
   const addVersions = versionsAdder({ appRows, appVersions, auditEvents });
   const derived = createDerivedDefinitions();
 
@@ -825,6 +851,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   return Object.freeze({
     list,
     findApp,
+    findApps,
     searchViews,
     createApp,
     get,

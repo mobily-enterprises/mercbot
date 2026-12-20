@@ -124,7 +124,10 @@ const APP_SET_ICON_INPUT = z.object({
 const APP_SAVE_DRAFT_INPUT = z.object({
   slug: z.string().min(1).max(64),
   definition: definitionInput("An object: the whole app, with home, navigation and screens"),
-  summary: z.string().min(1).max(300).describe("What changed, in plain words, e.g. Added a phone column to Contacts")
+  summary: z.string().min(1).max(300).describe(
+    "What the whole draft changes, in a line people read on its card and in the app's versions: for a new app what it does, " +
+    "else every change since the live version, never only this save's step or a test, e.g. Added a phone column to Contacts"
+  )
 });
 const APP_TRY_INPUT = z.object({
   slug: z.string().min(1).max(64),

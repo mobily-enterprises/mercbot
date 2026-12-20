@@ -60,8 +60,10 @@ With **Auto-review** on (it's on unless you turn it off), these are the rules Me
 | Setting up or changing a routine | Only if one of your rules says so |
 | Running a command on the bot's computer | Only if one of your rules says so |
 | Adding, moving or renaming an event on your calendar with no guests | Only if one of your rules says so |
+| Adding a contact to your Google Contacts, Outlook or CardDAV address book | Only if one of your rules says so |
 | Sending or forwarding an email | Yes, unless you asked for exactly that |
 | Deleting a saved draft or a mail label | Yes, unless you asked for exactly that |
+| Changing a contact's details, or removing a contact, in your Google Contacts, Outlook or CardDAV address book | Yes, unless you asked for exactly that |
 | Inviting people to an event, removing an event, answering an invitation | Yes, unless you asked for exactly that |
 | Any change on a calendar someone else in your home connected, or sending or forwarding an email from a mailbox they connected | Always, even when you asked for it or Auto-review is off |
 | Changing more than 5 records of a table your home shares at once, or emptying a list of things someone else added | Yes, always, even when you asked for it; the card says how many someone else added, and who |

@@ -79,8 +79,8 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
       Object.freeze({
         id: "calendars_link",
         description:
-          "The home's calendars from the person's connected calendar accounts (Google, Outlook, CalDAV, calendar feeds). list: " +
-          "the calendars of the person's connected accounts, each with " +
+          "The home's calendars from its connected calendar accounts (Google, Outlook, CalDAV, calendar feeds). list: " +
+          "the calendars of the home's connected accounts, each with " +
           "whether it's linked to the home. link: link one to the home (the person says yes on a card), by the provider, account " +
           "and id list answers; its events then come into the home's events table, where you read and change them as records. " +
           "Never ask the person for a calendar's id.",

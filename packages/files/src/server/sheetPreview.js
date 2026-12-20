@@ -165,9 +165,17 @@ function storedZip(parts) {
 
 const pad = (number) => String(number).padStart(2, "0");
 
-/** A cell as text: a date as 2026-11-23 (with its time when it has one), true and false as TRUE and FALSE. */
+/**
+ * A cell as text: a date as 2026-11-23 (with its time when it has one), true and false as TRUE and FALSE, and a number
+ * as an app shows one (formulas.js showValue): a fraction to 10 significant figures, as a spreadsheet shows it, since
+ * a saved sum keeps floating-point noise in its last digits (84.6 saved as 84.6000000000001), and one of 10 digits or
+ * more whole. A whole number shows whole, however long.
+ */
 function cellText(value) {
   if (value === null || value === undefined) return "";
+  if (typeof value === "number" && !Number.isInteger(value)) {
+    return String(Math.abs(value) >= 1e10 ? Math.round(value) : Number(value.toPrecision(10)));
+  }
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return "";
     // Excel keeps a time as a fraction of a day, so 09:30 can come back a hair early: to the nearest minute.

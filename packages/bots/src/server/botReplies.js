@@ -17,7 +17,7 @@ import { createStepLine, showOnRun } from "./stepLine.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
 import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.js";
 import { thinker } from "./records/thoughtRepository.js";
-import { askCardFor, tellAsked } from "./askCards.js";
+import { askCardFor, tellAsked, withoutOpenAsks } from "./askCards.js";
 import { replaceShareCards } from "./fileTools.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
@@ -130,12 +130,13 @@ function pausedHome({ records, say, tell, notices }) {
 
   /**
    * The card for what one person has to do before the turn's work can run (meter.js refuseWork's `ask`, D-281), in
-   * place of the paused line, and that person's pages hear of it.
+   * place of the paused line, unless their card for it is still open in the chat; that person's pages hear of it.
    */
   async function askLine(seat, ask, call) {
     const card = await askCardFor((ids) => records.chats.names(ids, call), ask);
-    const posted = await say(seat, [card], call);
-    await tell(seat.chat_id, { type: "messages" }, call);
+    const fresh = await withoutOpenAsks(records.turns, seat.chat_id, [card], call);
+    const posted = fresh.length ? await say(seat, fresh, call) : [];
+    if (posted.length) await tell(seat.chat_id, { type: "messages" }, call);
     await tellAsked(notices, seat.chat_id, [card]);
     return posted;
   }
@@ -175,6 +176,9 @@ export async function jobEnded({ goals, work }, seat) {
  * turn (`forPerson`) posts them only while its person can still open the chat (R4, chatSeats.js sayWhileOpen).
  */
 async function postNow({ secrets, say, tell, posted, seats, forPerson }, seat, messages, call) {
+  // Nothing to add (`post([])`): a card changed in place, a to-do ticked off (agent-runtime planning), only told to the
+  // chat's pages, so the card moves as the bot works rather than with its reply.
+  if (!messages.length) return tell(seat.chat_id, { type: "messages" }, call);
   const shown = await secrets.messages(messages);
   if (!shown.length) return;
   if (!forPerson) await say(seat, shown, call);
@@ -574,10 +578,12 @@ export function createBotReplies({
       }
       // A share card asks about its page once: its earlier cards for the same page close (pageOnCard).
       await replaceShareCards(records.messages, seat, after, txOptions);
+      // An ask card whose person's card for it is still open in the chat isn't posted again (D-281).
+      const cards = await withoutOpenAsks(records.turns, seat.chat_id, after, txOptions);
       return say(seat, [
         ...before,
         ...(replyText ? [{ kind: "text", role: "bot", body }] : []),
-        ...after.map(forAsker),
+        ...cards.map(forAsker),
         ...await secrets.messages(ending)
       ], txOptions);
     });

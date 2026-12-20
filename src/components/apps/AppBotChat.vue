@@ -106,7 +106,7 @@ const homeBots = ref(null);
 const choices = computed(() => guestChoices(chat.value, homeBots.value));
 const memberProblem = ref("");
 // A message the server wouldn't take says why over the chat, as the shell's chats do (useChatActions.js send); the
-// message stays, Not sent, with Try again.
+// message stays, Not sent, with Try again. So does a draft card's Send or Discard that didn't go through (settleDraft).
 const sendProblem = ref("");
 const changing = ref("");
 async function loadChoices() {
@@ -327,6 +327,31 @@ async function answer(given) {
   await reply(latestId(), { afterCard: true });
 }
 
+/**
+ * Send or Discard on a draft card the bot wrote here, as the shell's chats settle one (useChatActions.js settleDraft):
+ * the card shows the server's answer, and a Send the bot carries out gets its reply after the card. One that didn't go
+ * through is ready to press again (`onFail`), the chat says why, and a Send that may have gone all the same is marked
+ * `unsure`, as the server keeps it.
+ */
+async function settleDraft({ message, answer: given, onFail }) {
+  const asked = chat.value;
+  if (!asked) return onFail();
+  sendProblem.value = "";
+  let result;
+  try {
+    result = await chatsApi.settleDraft(asked.id, message.id, given);
+  } catch (error) {
+    if (chat.value !== asked || closed) return;
+    if (error?.code === "bots_draft_send_unsure") merge([{ ...message, body: { ...message.body, unsure: true } }]);
+    onFail();
+    sendProblem.value = saidByServer(error, "That didn't go through. Try again.");
+    return;
+  }
+  if (chat.value !== asked || closed) return;
+  merge(result.messages);
+  if (given.action === "send" && result.messages[0]?.body.status === "send") await reply(latestId(), { afterCard: true });
+}
+
 const columnWidth = computed(() => Math.max(240, props.width - 24));
 // Only until the person first writes here, and while the box is empty: a chip fills it with the question, ready to change
 // or send. Once they've written, the chips would only sit over the conversation (D-204).
@@ -428,6 +453,7 @@ watch(() => props.slug, () => {
         @send="send"
         @retry="retry"
         @answer="answer"
+        @settle-draft="settleDraft"
       >
         <template #notice>
           <div v-if="chips.length" class="app-bot-chat__chips" role="group" aria-label="Suggested questions">

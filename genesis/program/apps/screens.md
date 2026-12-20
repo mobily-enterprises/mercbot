@@ -399,7 +399,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   asks for the bot's reply to that card (`afterCard`, as the shell's chats do, D-204), and Try again after that reply
   failed asks for it the same way; otherwise the reply asked for is to the latest message. A card is answered once: a
   second press before the first is in sends nothing, and an answer that didn't go through says so under the card in the
-  server's words with Retry, which sends the same answer. A message the server wouldn't take, or a reply it wouldn't give,
+  server's words with Retry, which sends the same answer. A draft card's Send or Discard settles it there as the
+  shell's chats do (`settleDraft`): the card shows the server's answer, a Send the bot carries out asks for its reply
+  after the card, and one that didn't go through is ready to press again, the chat saying why over it. A message the server wouldn't take, or a reply it wouldn't give,
   says why in its words as the shell's chats do (`saidByServer`: over the chat, the message staying Not sent with Try
   again; in the chat's error line), else "Your message didn't send." and "Couldn't get a reply.". Older messages that
   didn't load say so at the chat's top with Retry, keeping what's shown. Closed, or moved to another
@@ -408,6 +410,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Proved by
 
+- `tests/client/appBotChatDrafts.vitest.js` (a draft card's Discard and Send in an app's chat reach the server; one that didn't go through is ready again and says why)
 - `tests/client/screenReturns.vitest.js` (a screen returned to starts with its values and reads its data again with them; what no longer fits starts afresh; Back, Forward and Up return)
 - `tests/client/appTableSearchLeave.vitest.js` (a table search browses 300 ms after the last key, and nothing once its part has closed)
 - `tests/client/appEmbed.vitest.js`

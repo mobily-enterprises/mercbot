@@ -370,7 +370,7 @@ month, whose figure it is ("Everyone in this home" or "Your bots' work for you")
 (shown as needing attention when `attention` says so), an item named by the summary's `action` when there is one, and
 See spending. See spending opens Settings → Spending (D-73); the summary's action opens the section a copy names for it
 (`extensions.js` `creditSection`, Spending unless it names another, D-226's 2026-12-07 amendment). On a computer the box opens beside the line under the
-pointer. On a phone (under 600px, `usePhone.js`), which has no pointer to hover with, it sits in the menu under the line,
+pointer, and a click on the line itself opens Settings → Spending, as See spending does. On a phone (under 600px, `usePhone.js`), which has no pointer to hover with, it sits in the menu under the line,
 in the same words; the menu is then as wide as the phone less 16px each side, its own items and the box's 48px tall
 and its words 14px. Help and support's items likewise open beside their line under the pointer on a computer, and on a
 phone under it, in the menu, each tap of the line (or Enter on it) opening or closing them while the menu stays open,

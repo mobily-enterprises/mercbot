@@ -205,6 +205,15 @@ describe("an app's Connect card", () => {
     expect(elements(part, /<button/u)).toEqual([]);
   });
 
+  // Bug 88: signed in while its bot was still busy in the chat, the card said Connect until that reply ended.
+  it("says Connected, with no button, once signed in from it while its bot is still busy in the chat", async () => {
+    const signedIn = connectCard({ status: "connecting", signedIn: true });
+    const { html } = await timeline([signedIn]);
+    const part = item(html, signedIn.id);
+    expect(wordsIn(part, /class="mb-connect__done"/u)).toEqual(["Connected"]);
+    expect(elements(part, /<button/u)).toEqual([]);
+  });
+
   it("names its button Connect when the bot gave it no name, and connects with it", async () => {
     const asked = connectCard({});
     const connects = [];

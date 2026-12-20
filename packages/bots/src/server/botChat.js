@@ -2,9 +2,11 @@ import { refusalOf, untracked } from "@local/account/meter";
 import { findSkill, pickable } from "./skills.js";
 import { plainMentions, withMentions } from "./mentions.js";
 import { mayAnswerCard } from "./botCards.js";
+import { ASK } from "./askCards.js";
 import { BotsError } from "./botsError.js";
 import { messageBody, plainText, toMessage } from "./botRows.js";
 import { answerAsBot, reactionTo } from "./botWriting.js";
+import { templateOf } from "./botTemplate.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { addressedBots } from "./addressedBots.js";
 import { isDirect } from "./records/chatRepository.js";
@@ -191,11 +193,12 @@ export function createBotChat({ records, model, integrations, goals, replies, se
       }
       // Typing closes one's own newest open choice card, wherever it is in the chat, marked inactive; another person's
       // card stays theirs (R4, amended 2026-12-12). In one's one-to-one chat with a bot, a card naming no one is one's own.
+      // A card for what refused work needs (D-281) isn't answered by words: it stays open, the one place to do it.
       const mine = chat.direct_bot_id != null && String(chat.direct_user_id) === me
         ? { openOrUnaddressedCardFor: me }
         : { openCardFor: me };
       const openChoice = await records.turns.latestMessage(chat.id, mine, txOptions);
-      const inactive = openChoice && mayAnswerCard(openChoice, chat, me)
+      const inactive = openChoice && openChoice.body?.purpose !== ASK && mayAnswerCard(openChoice, chat, me)
         ? [await history.setBody(openChoice.id, { ...openChoice.body, inactive: true }, txOptions)]
         : [];
       // The welcome chat's steps move on as the person writes (B's onboarding); one just greeted has ended.
@@ -286,11 +289,13 @@ export function createBotChat({ records, model, integrations, goals, replies, se
 
   /**
    * One answer a bot writes in its own voice to `question`, kept nowhere, for a feature that shows it somewhere else
-   * (`purpose` says what it is, in the log). Refused (meter.js refuseWork), it's the refusal (D-73); any other failure
+   * (`purpose` says what it is, in the log). It knows its template, as in its chats (botTurns.js): a bot told only its
+   * name describes itself as a general helper. Refused (meter.js refuseWork), it's the refusal (D-73); any other failure
    * answers "", and a model call's failure is logged in one line.
    */
   async function answerOnce(botId, { question, purpose }, options) {
-    const bot = await records.bots.get(String(botId), options);
+    const row = await records.bots.get(String(botId), options);
+    const bot = { ...row, template: await templateOf(row, records.homeTemplates, options) };
     // A copy may ask outside tracked work; then the answer charges no home.
     return untracked("bots.answer-once", () => answerAsBot(model, bot, question)).catch((error) => {
       if (refusalOf(error)) throw error;

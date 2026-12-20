@@ -189,7 +189,8 @@ anything is checked or drawn), `make_chart`, `send_voice_memo`, a download or an
 `/files/shared` is refused with 403 `files_asked_only_reads`, "This is work another bot asked for, so you only read
 /files/chat: nothing was changed there. Do the job without changing it, or say what's needed.", the office apps
 (`use_app`) have them mounted read-only, and `/files/bot` is written as the chat allows; a cut result says so and the
-whole output is `/runs/<run>.log`. `check_command` and `read_command_output` read only the runs of the bot's own seat in
+whole output is `/runs/<run>.log`. A finished `run_command`'s `changed` lists each file it changed as `{ path, size }`,
+the size in the words its file card shows ("318 KB", 1,024 bytes a KB, `sizeInWords`), which the bot is told to say. `check_command` and `read_command_output` read only the runs of the bot's own seat in
 this chat: another's run, which the chat's reader may reach by its number, is "There's no such command in this chat."
 (2026-12-11).
 
@@ -227,7 +228,8 @@ memo is still on its way. Try again in a moment." and plays nothing.
 **Web work on the chat's computer** (D14, D-197, `webTools.js`, the leader's alone; the computer is
 `genesis/program/computer/bot-computer.md`):
 `open_web_page`, `use_web_page` (an irreversible step asks first), `ask_for_help` (hands the screen to the person with
-a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153), `open_on_screen`
+a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153; the bot is told
+the site and path its screen is on, to say which page the card shows, never that another one is open), `open_on_screen`
 (one of the chat's files in its office app on the screen, as Edit on computer opens it, for the person to work in after
 `ask_for_help`; `/files/bot` refused, and refused while a person has control: `bot-computer.md`) and the sign-ins.
 Every bot's rules say that anything it leaves on its screen for the person to check, finish or send (drafts, a filled

@@ -115,7 +115,9 @@ export function useConnectApps({ reportFailure, currentChat }) {
         reportFailure("Your bot won't carry on by itself after you sign in. Ask it once you're connected.", error));
       // A sign-in that takes this tab (on a phone) waits until the bot is told, so leaving doesn't cut that off.
       if (signInInThisTab()) await told;
-      openSignIn(paths.page("/connect", { surface: "account" }), added, added.accounts.find((account) => account.id === accountId), router);
+      openSignIn(paths.page("/connect", { surface: "account" }), added, added.accounts.find((account) => account.id === accountId), router, {
+        cardChat: card?.chatId || ""
+      });
     } catch (error) {
       reportFailure("Couldn't start the sign-in. Try again.", error);
     }

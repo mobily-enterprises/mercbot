@@ -147,6 +147,7 @@ export function createConnectFollowUps({
       return;
     }
     if (!(await chatHistory.claimReply(seat, { stoppable: true }))) {
+      if (!followUp.runId) await showSignedIn(followUp.messageId, seat, call);
       if (!(await followUps.closeIfOlder(id, CONNECT_WAIT_MINUTES, system()))) await followUps.defer(id, SWEEP_MS / 1000, system());
       return;
     }
@@ -170,6 +171,19 @@ export function createConnectFollowUps({
     if (!held) return;
     if (held.run.first) await seats.tell(seat.chat_id, { type: "messages" }, call);
     carryOn(seat, call, held.run, held.card);
+  }
+
+  /**
+   * A follow-up that can't start yet because its chat is busy: its card, still connecting, shows the app signed in at
+   * once (`signedIn`), and the chat's pages hear it. Its status stays "connecting" for the first run to claim, so this
+   * never claims it: a card a run claimed meanwhile, or already showing it, is left as it is.
+   */
+  async function showSignedIn(messageId, seat, call) {
+    const card = await records.messages.messageById(messageId, call);
+    if (card?.body.status !== "connecting" || card.body.signedIn) return;
+    if (await records.messages.claimBody(card.id, "connecting", { ...card.body, signedIn: true }, call)) {
+      await seats.tell(seat.chat_id, { type: "messages" }, call);
+    }
   }
 
   /**

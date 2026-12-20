@@ -59,7 +59,7 @@ test("Planner, made with the sample Calendar, isn't announced by the main bot", 
   assert.deepEqual(told, []);
 });
 
-test("another app's bot is still announced by the main bot", async (context) => {
+test("another app's bot is still announced by the main bot, as the one new bot", async (context) => {
   const { said } = await announced(context, "coach");
-  assert.deepEqual(said, ["Your home's new bots are here: Coach. Start a chat with it whenever you like."]);
+  assert.deepEqual(said, ["Your home's new bot is here: Coach. Start a chat with it whenever you like."]);
 });

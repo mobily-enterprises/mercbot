@@ -79,6 +79,22 @@ export async function askCardFor(names, ask) {
 }
 
 /**
+ * `cards` without the ask cards the chat already shows open: a person's open card for the same code stays the one
+ * (D-281), so a later turn, or another bot's, meeting the same refusal posts no second card. Their pages still hear of
+ * the refusal (tellAsked).
+ * @param {{ latestMessage: Function }} turns records.turns
+ * @param {string} chatId
+ * @param {object[]} cards
+ * @param {object} options the call's, or its transaction's
+ */
+export async function withoutOpenAsks(turns, chatId, cards, options) {
+  const open = await Promise.all(cards.map((card) => (card.kind === "choice" && card.body?.purpose === ASK
+    ? turns.latestMessage(chatId, { openCardFor: String(card.body.for.id), askCode: card.body.ask.code }, options)
+    : null)));
+  return cards.filter((_card, at) => !open[at]);
+}
+
+/**
  * The person an ask card is for hears on their pages that work for them was refused (bot-events "refused", D-281), so
  * a page part that shows why (extensions.js) reads again, as after a refused request (accountApi.js workRefusals).
  * @param {{ publishEach: (topic: string, keys: string[], event: object) => Promise<void> }} notices

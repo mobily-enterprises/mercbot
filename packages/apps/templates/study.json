@@ -12,7 +12,7 @@
   "bot": "learner",
   "needs": {
     "ai": true,
-    "words": "Comes with Learner, a tutor bot, added to the home (or the one it has) to do its AI work. Needs AI switched on for the app by an owner or admin in its Logic tab (AI: bots and pictures); it reads books and writes courses once it's published."
+    "words": "Comes with Learner, a tutor bot, added to the home (or the one it has) to do its AI work. Its AI (AI: bots and pictures) is switched on with it when an owner or admin installs it; installed any other way, the app asks one to switch it on. It reads books and writes courses once it's published."
   },
   "tables": [
     {

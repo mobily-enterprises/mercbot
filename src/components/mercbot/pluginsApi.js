@@ -104,12 +104,13 @@ export const bridgeApi = {
 
 // Sign-in opens in a window of its own on a computer, which hands over to the provider's consent screen and closes once
 // it's done; on a phone it takes this tab, through the router, and comes back (D-110, signInReturn.js). `connectPage` is
-// its page, from usePaths().page("/connect", { surface: "account" }); `router` the caller's.
-export function openSignIn(connectPage, plugin, account, router) {
+// its page, from usePaths().page("/connect", { surface: "account" }); `router` the caller's; `cardChat` the chat of the
+// bot's connect card it was started from, which a sign-in that took the tab comes back to.
+export function openSignIn(connectPage, plugin, account, router, { cardChat = "" } = {}) {
   const query = new URLSearchParams({ plugin: plugin.id, home: currentHome(), ...(account ? { account: account.id } : {}) });
   const address = `${connectPage}?${query}`;
   if (signInInThisTab()) {
-    rememberWayBack(plugin.id);
+    rememberWayBack(plugin.id, cardChat);
     router.push(address);
   } else {
     window.open(address, "_blank", "popup,width=520,height=720,noopener");

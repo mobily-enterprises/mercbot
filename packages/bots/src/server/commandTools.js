@@ -5,6 +5,17 @@ import { listInWords } from "@local/account/list-in-words";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
 import { inputOnce } from "./toolInputs.js";
 
+/**
+ * A file's size as its card shows it (filesApi.js formatSize, held to the same words by sizeWords.vitest.js): "12 B",
+ * "318 KB", "4.2 MB", "1.5 GB", each step 1,024 of the one before.
+ * @param {number} bytes
+ */
+export function sizeInWords(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+}
+
 /** A command result that was cut says how to read the rest (D-48). */
 function withWholeOutput(result, run) {
   return result?.truncated && run
@@ -179,6 +190,17 @@ export function buildCommandTools({
         "there and that it's waiting for their OK. Their answer comes back to you, and then you run the command again."
     };
   }
+  /**
+   * A command's answer with each file it changed and its size as the file's card shows it ("318 KB"), so the bot says
+   * the card's size and name, never its own sum of the bytes; a file gone since has no size.
+   */
+  async function withSizes(result) {
+    if (!result?.changed?.length) return result;
+    const found = await files.store.existingFiles(place, result.changed).catch(() => null);
+    if (!found) return result;
+    const changed = found.map(({ path, file }) => (file ? { path, size: sizeInWords(file.stat.size) } : { path }));
+    return { ...result, changed };
+  }
   async function runCommand({ why, script, seconds, github, tables = false }) {
     attempted.push("run_command");
     // Offered in the tool's words wherever the bot has its tables, so work another bot started sends the same start as
@@ -221,7 +243,7 @@ export function buildCommandTools({
       if (run.status === "unavailable" || run.status === "busy") return { error: run.error };
       recordCommand(run, script, why);
       for (const changed of run.changed || []) saved.add(changed);
-      return withWholeOutput(run, run.run);
+      return withWholeOutput(await withSizes(run), run.run);
     } catch (error) {
       return failed(error);
     }
@@ -241,7 +263,7 @@ export function buildCommandTools({
             "mercbot-data import TABLE file.csv [--check]; mercbot-data change TABLE file.csv [--check] (an id column names each " +
             "record). Every row is checked before any is written, so a script can clean a file and load it in one go."
           : "") +
-        " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
+        " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. Its answer's changed lists each file it changed with its size as the file's card shows it: give a file's name and size as listed there, never your own sum of its bytes. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
       inputSchema: inputOnce(`run_command:${Boolean(bulkData)}:${githubOffered}`, [], () => z.object({
         why: z
           .string()

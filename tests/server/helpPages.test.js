@@ -176,7 +176,15 @@ const STALE_CLAIMS = [
   [/\bone week as a list\b/u, "on a phone a timeline shows one week and a month calendar the days with something, plus today (AppTimeline.vue, AppCalendar.vue)"],
   // A reply that failed offers Copy reference, the Ref its line shows, which the server logged the failure under
   // (messageMenus.js referenceOf); the request ID it copied before matched nothing on the server.
-  [/\brequest IDs?\b/iu, "a reply that failed offers Copy reference, the Ref its line shows (messageMenus.js referenceOf)"]
+  [/\brequest IDs?\b/iu, "a reply that failed offers Copy reference, the Ref its line shows (messageMenus.js referenceOf)"],
+  // The tutorial review of 2026-12-20. Bots add, change and remove connected contacts with contact_change
+  // (contactTools.js), as the approvals table says; and changes that can be undone, such as sorting mail or editing a
+  // Drive file, go ahead without a card (approvals.js decide), so connecting an app never promised a yes for everything.
+  [/\bnever change your contacts\b/iu, "bots add, change and remove connected contacts (contactTools.js), asking as the approvals table says"],
+  [/\bnothing (?:is|gets) changed or sent without a yes\b/iu, "changes that can be undone go ahead; what reaches other people or can't be undone asks (approvals.js decide)"],
+  // Update all updates the apps that aren't forks, and shows only while one of those has an update (AppsHome.vue
+  // canUpdateAll, D-221): a fork's update alone keeps its own Has updates, with no Update all.
+  [/\*\*Update all\*\*[^.]*\bwhenever an app has an update\b/u, "Update all shows while an app you haven't changed has an update (AppsHome.vue canUpdateAll, D-221)"]
 ];
 
 test("no help page keeps a claim the app stopped making", () => {
@@ -222,4 +230,15 @@ test("the help says what a failure's reference is for, and how to copy it from a
     [/Ref A7K2/u.test(section), /\*\*Copy reference\*\*/u.test(section), /its reference \(such as \*\*Ref A7K2\*\*\)/u.test(page)],
     [true, true, true]
   );
+});
+
+// The shortcut sheet (Ctrl+/) and the help's table list the same keys, and the help says what the compact sidebar is
+// (shortcuts.js toggleCompact, useShellLayout.js, shellGeometry.js: the rail).
+test("the help's keyboard shortcuts are the shortcut sheet's, and it says what Ctrl+B's compact sidebar is", async () => {
+  const { SHORTCUT_GROUPS } = await import("../../src/components/mercbot/shortcuts.js");
+  const page = pages.get("messaging");
+  const section = page.slice(page.indexOf("## Keyboard shortcuts"), page.indexOf("\n## ", page.indexOf("## Keyboard shortcuts") + 1));
+  const keys = SHORTCUT_GROUPS.flatMap((group) => group.items.flatMap((item) => item.keys.map((combo) => combo.join("+").replace("1…9", "1 to 9"))));
+  assert.deepEqual(keys.filter((combo) => !section.includes(combo)), []);
+  assert.match(section, /^\*\*Ctrl\+B\*\* narrows the sidebar to a rail\b/mu);
 });

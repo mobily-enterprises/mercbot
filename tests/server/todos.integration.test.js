@@ -14,7 +14,7 @@ import { memberOptions } from "../support/botRecords.mjs";
  * A bot (named from `name`) in the test person's chat with it, whose turns `reply` answers, and `ask`: the person says
  * `text` and the bot's reply runs to its end.
  */
-async function setup(context, name, reply) {
+async function setup(context, name, reply, { notices } = {}) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").first())?.id;
   const bot = await testBot(knex, userId, { name: `${name} ${Date.now().toString(36)}` });
@@ -23,7 +23,7 @@ async function setup(context, name, reply) {
     await knex.destroy();
   });
   const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
-  const { turns: service, drain } = await startChatTurns(context, { reply });
+  const { turns: service, drain } = await startChatTurns(context, { reply, ...(notices ? { notices } : {}) });
   const ask = async (text) => {
     const sent = await service.chat.sendMessage(bot.conversation_id, { text, clientId: `t-${Date.now()}-${Math.random()}` }, as(userId));
     await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
@@ -72,6 +72,23 @@ test("the to-do card is made, ticked off in place, remembered, and replaced for 
   assert.equal(list.length, 2, "the next job gets its own card");
   assert.equal(list[1].body.items[0].text, "Plan the trip");
   assert.equal(previewOf(list[0]), "To-do: 3 of 3 done", "the chat list's line for a card");
+});
+
+test("ticking an item off tells the chat's open pages at once, so its card moves while the bot still works", async (context) => {
+  const told = [];
+  const notices = { publishEach: async (_topic, _people, event) => told.push(event) };
+  const heard = [];
+  const { bot, ask } = await setup(context, "Ticks", async (_bot, _history, tools) => {
+    const news = () => told.filter((event) => event.type === "messages" && event.chatId === String(bot.conversation_id)).length;
+    const before = news();
+    await tools.updateTodos.execute({ items: [{ text: "Make the table", status: "doing" }, { text: "Save the draft", status: "todo" }] });
+    const made = news();
+    await tools.updateTodos.execute({ items: [{ text: "Make the table", status: "done" }, { text: "Save the draft", status: "doing" }] });
+    heard.push(made - before, news() - made);
+    return { text: "Done.", transcript: [] };
+  }, { notices });
+  await ask("Build me a lessons app");
+  assert.deepEqual(heard, [1, 1], "the card's making and its tick each told the chat before the reply");
 });
 
 test("job notes are kept for the bot, shown at the next turn, and cleared", async (context) => {

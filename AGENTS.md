@@ -75,8 +75,8 @@ heading or standalone title unless the person asks for one.
 ## What Mercbot is
 
 Mercbot is a person's own copy of a set of AI helpers ("bots") that do real work for them. A home's bots are its
-members, as its people are, and people talk to them in chats, Public or Private, where each bot has its own computer
-and command line (D-112); the person reaches the copy with its key (D-81). `genesis/blueprint.md` and
+members, as its people are, and people talk to them in chats, Public or Private, where each chat has one computer, run
+by the bot that leads it (D-197), and each bot its own command line (D-112); the person reaches the copy with its key (D-81). `genesis/blueprint.md` and
 the Program describe what it does; `help/` is what people read.
 
 ## Decisions

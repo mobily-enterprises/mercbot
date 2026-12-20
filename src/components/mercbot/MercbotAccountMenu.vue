@@ -19,7 +19,8 @@ import { replayAppsTour } from "./tour/appsTourApi.js";
 // Settings, asks the sidebar to open the person's own account page (/account), on the web and in the phone apps alike;
 // Settings is the home's. A copy built on Mercbot adds its own items (extensions.js), such as another account and
 // signing out: a person's own copy has neither (D-81). It is a menu (docs/ui-style.md, "Menus") named by the account
-// button, each row a menu item; on a phone Spending's row, which only says the month's figure, can't be chosen.
+// button, each row a menu item; on a computer a click on Spending's row opens Settings → Spending, as its box's See
+// spending does; on a phone Spending's row, which only says the month's figure, can't be chosen.
 const paths = usePaths();
 const props = defineProps({
   displayName: { type: String, required: true },
@@ -204,7 +205,7 @@ function choose(item) {
         </template>
         <MercbotMenu v-else v-model="beside.spending" open-on-hover location="end top" :offset="4" :capture-focus="false">
           <template #activator="{ props: spendingProps }">
-            <v-list-item v-bind="besideRow(spendingProps)" :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @keydown="enterBeside('spending', $event)">
+            <v-list-item v-bind="besideRow(spendingProps)" :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @click="seeSpending('See spending')" @keydown="enterBeside('spending', $event)">
               <template #prepend><v-icon icon="$speed" size="14" /></template>
               <span class="mb-account-menu__text">Spending</span>
               <template #append>

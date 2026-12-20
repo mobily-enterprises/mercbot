@@ -1,7 +1,7 @@
 # Mercbot
 
 Mercbot is your own copy of personal AI agents ("bots") that do real work for you. It is a Fastify and Vue application
-built with JSKIT, on PostgreSQL; each bot has a small desktop computer and a Linux command line, both in gVisor.
+built with JSKIT, on PostgreSQL; each chat has a small desktop computer, run by the bot that leads it, and each bot a Linux command line, both in gVisor.
 `genesis/blueprint.md` explains what it does, and `help/` is the help centre people read.
 
 ## Run locally

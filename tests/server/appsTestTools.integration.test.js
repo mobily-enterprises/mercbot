@@ -77,6 +77,8 @@ test("the Builder's test tools", async (context) => {
     const saved = await run(builder.appTestSave, { slug: "pantry", name: ADD.name, steps: ADD.steps, expect: ADD.expect });
     assert.deepEqual([saved.status, saved.test, saved.tests], ["test saved", "Typing milk adds it", 1]);
     assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, [ADD], "it is in the draft, by table and field names");
+    assert.equal((await apps.apps.get("pantry", { version: "draft" }, call)).version.summary, "First list",
+      "keeping a test leaves the draft's summary of its change, which its card and its version show, never the test's name");
     // A test with the name of one the draft has takes its place; a second is added.
     const again = await run(builder.appTestSave, { slug: "pantry", name: "typing MILK adds it", steps: ADD.steps, expect: { shows: ["milk"], hides: ["bread"] } });
     assert.deepEqual([again.status, again.tests], ["test replaced", 1]);
@@ -147,5 +149,16 @@ test("the Builder's test tools", async (context) => {
     const ran = await run(builder.appTestRun, { slug: "old-pantry" });
     assert.deepEqual([ran.status, ran.line], ["all pass", "Tests: 1 of 1 pass"]);
     assert.equal((await apps.apps.get("old-pantry", { version: "draft" }, call)).definition.screens.about.parent, undefined);
+  });
+
+  // The apps whose drafts a chat saved, as its turn's state note reads them (botTurns.js draftedAppsLine): a draft
+  // published since is live, with none waiting.
+  await context.test("findApps answers each app by slug as it is now: its live version and whether a draft waits", async () => {
+    const state = async () => (await apps.apps.findApps(["pantry", "old-pantry", "never-made"], call))
+      .map(({ slug, liveVersion, draftVersionId }) => [slug, liveVersion, Boolean(draftVersionId)])
+      .sort(([a], [b]) => a.localeCompare(b));
+    assert.deepEqual(await state(), [["old-pantry", null, true], ["pantry", null, true]]);
+    await apps.apps.publish({ type: "user", id: String(userId) }, "pantry", {}, call);
+    assert.deepEqual(await state(), [["old-pantry", null, true], ["pantry", 1, false]]);
   });
 });

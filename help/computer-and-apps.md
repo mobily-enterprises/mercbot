@@ -31,7 +31,7 @@ One bot in each chat leads it: the first bot in the chat, or the one chosen in *
 - **When the leader leaves.** If the leader is taken out of the chat, archived or deleted, the next bot leads, with the same line in the chat.
 - **Routines go to the leader.** Choosing a leader, or the leader leaving, moves the other bots' routines in that chat to the new leader, and the chat says which, for example "The routine "Morning news" runs as Chef now, as it leads this chat."
 - **Other bots in the chat** ask the leader with an @mention when a step needs the computer.
-- **A bot asked from another chat** doesn't join your chat or use its computer: it says in its answer what needs the computer.
+- **A bot asked from another chat** doesn't join your chat or use its computer, though what it writes while it works shows in your chat under its name: it says in its answer what needs the computer.
 - Bots joining or leaving never put the computer to sleep. Deleting the chat removes its computer.
 
 ## The command line
@@ -204,7 +204,7 @@ The app's maker handles your login on its own page, so Mercbot gets a key to act
 
 Finish the sign-in in the browser you started it in, within 15 minutes. A sign-in belongs to that browser: if the app's page sends another browser back to Mercbot, such as one you copied the sign-in page's address into or someone you sent it to, the page says **This sign-in was started in another browser, so nothing was connected**, and nothing is. Start again from Connect apps in the browser you sign in with.
 
-A bot can also suggest an app. If you ask for something that needs an app you haven't connected, the bot posts a card for it in the chat. Its **Connect** button explains what connecting means (nothing is changed or sent without a yes on its card first, and the account can be removed at any time) and shows the same **Add account** step, whose **Sign in with Google** (or the app's own) signs you in. As soon as you've signed in, the card shows **Connected** and the bot finishes the job it was waiting to do, by itself: there's no need to ask again. If the bot is busy with another of your messages, it finishes that first. It waits up to 30 minutes for you to finish signing in; if you cancel the sign-in, the card stays as it was, so you can select its button again.
+A bot can also suggest an app. If you ask for something that needs an app you haven't connected, the bot posts a card for it in the chat. Its **Connect** button explains what connecting means (changes you can undo go ahead, anything that reaches other people or can't be undone waits for a yes on its card unless you asked for exactly that, and the account can be removed at any time) and shows the same **Add account** step, whose **Sign in with Google** (or the app's own) signs you in. As soon as you've signed in, the card shows **Connected** and the bot finishes the job it was waiting to do, by itself: there's no need to ask again. If the bot is busy with another of your messages, it finishes that first. On a phone, where the sign-in takes the whole page, it brings you back to the card's chat. It waits up to 30 minutes for you to finish signing in; if you cancel the sign-in, the card stays as it was, so you can select its button again.
 
 If you run your own copy of Mercbot that's only reachable from your own machine, the sign-in may not be able to come back to Mercbot by itself. The app's page then shows a box: paste the whole address the sign-in page ended on and select **Finish**.
 
@@ -268,7 +268,7 @@ Your bots read at once and ask before changing anything. If CompAS later turns a
 
 ### Contacts on iCloud, Fastmail or Nextcloud: CardDAV
 
-**CardDAV contacts** connects address books on any server that speaks CardDAV, the open standard for contacts: iCloud (contacts.icloud.com), Fastmail (carddav.fastmail.com), Nextcloud (its address followed by /remote.php/dav) and many more. It's set up as **CalDAV calendar** is, with your username and an app password, and **How to set it up** has each provider's steps. Your bots then find, add, change and remove contacts, asking first, and apps' **Address books** link them into the home's contacts, each showing **CardDAV** as where it comes from.
+**CardDAV contacts** connects address books on any server that speaks CardDAV, the open standard for contacts: iCloud (contacts.icloud.com), Fastmail (carddav.fastmail.com), Nextcloud (its address followed by /remote.php/dav) and many more. It's set up as **CalDAV calendar** is, with your username and an app password, and **How to set it up** has each provider's steps. Your bots then find, add, change and remove contacts, as with [Google Contacts and Outlook](#contacts-google-contacts-and-outlook), and apps' **Address books** link them into the home's contacts, each showing **CardDAV** as where it comes from.
 
 ### Everyone in the home uses its accounts
 
@@ -369,7 +369,7 @@ Bots use your calendar's own time zone, so Google and Outlook show the same time
 
 ### Contacts: Google Contacts and Outlook
 
-Bots look people up by name for an email address or phone number. They never change your contacts.
+Bots look people up by name for an email address or phone number. They also add a contact to an address book, change a contact's details (name, first email and phone, organisation and role, address, birthday; the rest stays as it is) or remove one. Adding a contact goes ahead; changing or removing one asks first unless you asked for exactly that (see [What always asks first](/help/approvals-and-privacy#what-always-asks-first)). Each of the three is its own switch under the app's **Tools**. A change to a contact in your home's contacts, in the **Contacts** app say, reaches a linked address book too (see [Contacts in your apps](/help/apps-contacts)).
 
 ### Files: Google Drive and OneDrive
 

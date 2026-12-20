@@ -429,6 +429,37 @@ test("a follow-up its server marked but never started waits out its start there,
   assert.equal(await followUp(), undefined);
 });
 
+// Bug 88: the person signed in from a Gmail card while its bot was still busy in the chat, and the card said Connect until
+// that reply ended. A follow-up that can't start yet because its chat is busy shows its card signed in at once (help:
+// "As soon as you've signed in, the card shows Connected"), and claims it as ever once it starts.
+test("a sign-in finishing while the card's chat is busy shows the card signed in at once, and the bot carries on once the reply ends", async (context) => {
+  const replying = deferred();
+  const answer = deferred();
+  const { knex, b, card, as, bot, account, userId, homeId, followUp, botTexts } = await setup(context, {
+    b: async (_bot, _history, _tools, _state, prompt) => {
+      if (CARRIED_ON.test(prompt)) return { text: "Filed the receipts.", transcript: [] };
+      replying.resolve();
+      return answer.promise;
+    }
+  });
+  await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
+  const [asked] = (await b.turns.chat.sendMessage(bot.chat_id, { text: "What's in my inbox?" }, as)).messages;
+  const replied = b.turns.chat.reply(bot.chat_id, { afterMessageId: asked.id }, undefined, as);
+  await Promise.race([replying.promise, replied.then(() => assert.fail("the person's reply didn't run"))]);
+
+  await knex("plugin_accounts").where({ id: account.id }).update({ status: "connected" });
+  await b.followUps.connected({ pluginId: "testmail", userId: String(userId), homeId }, b.system);
+  await b.followUps.start(String((await followUp()).id));
+  const shown = (await knex("messages").where({ id: card.id }).first()).body;
+  assert.deepEqual([shown.status, shown.signedIn, (await followUp()).run_id], ["connecting", true, null], "signed in, not started");
+
+  answer.resolve({ text: "Here you are.", transcript: [] });
+  await replied;
+  await b.drain(10000);
+  assert.deepEqual(await botTexts(), ["Here you are.", "Filed the receipts."]);
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "connected");
+});
+
 /** The follow-up rows of the card, as [status] each. */
 const statusesOf = async (knex, card) => (await knex("connect_follow_ups").where({ message_id: card.id }).orderBy("id")).map((row) => row.status);
 

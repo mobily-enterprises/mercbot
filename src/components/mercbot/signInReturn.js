@@ -29,12 +29,14 @@ export function listenForSignIns(onConnected = () => {}) {
 }
 
 /**
- * Before a sign-in takes this tab: Connect apps on its app, where the person was, to come back to.
+ * Before a sign-in takes this tab: Connect apps on its app, where the person was, to come back to; or, for one started
+ * from a bot's connect card, that card's chat, named, so the shell opens it rather than the list's first chat.
  * @param {string} pluginId
+ * @param {string} [chatId] the connect card's chat
  */
-export function rememberWayBack(pluginId) {
-  const query = new URLSearchParams(window.location.search);
-  query.set("connect", pluginId);
+export function rememberWayBack(pluginId, chatId = "") {
+  const query = chatId ? new URLSearchParams({ chat: chatId }) : new URLSearchParams(window.location.search);
+  if (!chatId) query.set("connect", pluginId);
   try {
     window.sessionStorage.setItem(BACK, `${window.location.pathname}?${query}`);
   } catch {

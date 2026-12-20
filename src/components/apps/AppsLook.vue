@@ -3,6 +3,7 @@ import MercbotPill from "../mercbot/MercbotPill.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { DEFAULT_THEME, THEME_CHOICES, checkTheme } from "@local/apps/shared";
 import { APP_SWATCHES } from "@/theme/palettes.js";
+import { supportedTimeZones } from "@/browser.js";
 import { appsApi, errorText } from "./appsApi.js";
 import AppTheme from "./AppTheme.vue";
 import AppPictureFailed from "./AppPictureFailed.vue";
@@ -28,13 +29,21 @@ const saving = ref(false);
 const problems = computed(() => checkTheme({ ...draft }));
 const changed = computed(() => JSON.stringify(draft) !== saved.value);
 const items = (key) => THEME_CHOICES[key].map((value) => ({ value, title: LABELS[key][value] }));
-const ZONES = Intl.supportedValuesOf("timeZone").map((zone) => ({ value: zone, title: zone.replaceAll("_", " ") }));
+// UTC first, as a home's zone is until one is chosen, which the browser's own list leaves out.
+const ZONES = ["UTC", ...supportedTimeZones().filter((zone) => zone !== "UTC")].map((zone) => ({ value: zone, title: zone.replaceAll("_", " ") }));
 const timeZone = ref("UTC");
+const zoneTitle = computed(() => timeZone.value.replaceAll("_", " "));
+// What's typed in the field. Vuetify keeps the chosen zone's name there, so typing went after it ("UTCPerth", which
+// matches nothing): focused, the field's search starts empty, the zone it has shown as its placeholder.
+const zoneSearch = ref("");
+function zoneFocused(focused) {
+  if (focused) zoneSearch.value = "";
+}
 async function chooseZone(zone) {
   if (!zone || zone === timeZone.value) return;
   try {
     timeZone.value = (await appsApi.setTimeZone(zone)).timeZone;
-    emit("notify", `Saved. "Today" in this home's apps is now ${timeZone.value.replaceAll("_", " ")}'s.`);
+    emit("notify", `Saved. "Today" in this home's apps is now ${zoneTitle.value}'s.`);
   } catch (error) {
     emit("notify", errorText(error, "That couldn't be saved."), "error");
   }
@@ -110,9 +119,11 @@ async function save() {
       <v-select v-model="draft.density" :items="items('density')" label="Spacing" variant="outlined" density="comfortable" :disabled="!canManage" class="mb-2" />
       <!-- readable-check: allow selection-field - data: the time zones the browser knows (Intl), a fixed list -->
       <v-autocomplete
+        v-model:search="zoneSearch"
         :model-value="timeZone"
         :items="ZONES"
         label="Time zone"
+        :placeholder="zoneTitle"
         hint="Dates such as today and this week in the home's apps follow it"
         persistent-hint
         variant="outlined"
@@ -120,6 +131,7 @@ async function save() {
         :disabled="!canManage"
         class="mb-4"
         @update:model-value="chooseZone"
+        @update:focused="zoneFocused"
       />
       <div class="d-flex align-center ga-2 mb-2">
         <v-file-input accept="image/png,image/jpeg,image/webp" label="Logo (PNG, JPEG or WebP, up to 200 KB)" variant="outlined" density="comfortable" hide-details prepend-icon="" :disabled="!canManage" @update:model-value="pickLogo" />

@@ -69,8 +69,9 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
           note: "A test is saved only when it passes. Fix the app (app_save_draft), or what the test presses or expects (try it with app_try first), and send it again."
         };
       }
-      // Keeping a test moves no screen: an app saved before D-211 isn't asked for its inner screens' parents here.
-      const saved = await appStore.saveDraft(await actor(), slug, { ...definition, tests }, `Test: ${name}`.slice(0, 300), call, { movesNoScreen: true });
+      // Keeping a test moves no screen: an app saved before D-211 isn't asked for its inner screens' parents here. It keeps
+      // the draft's summary of its change, which the draft's card and its version show: a test is no change of the app's.
+      const saved = await appStore.saveDraft(await actor(), slug, { ...definition, tests }, version.summary ?? "", call, { movesNoScreen: true });
       if (saved.errors.length) return { status: "not saved", errors: saved.errors.slice(0, 20) };
       return {
         status: replaces ? "test replaced" : "test saved",

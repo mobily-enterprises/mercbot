@@ -40,11 +40,11 @@ for (const [action, what] of [["changes", "Reading the address book"], ["books",
   });
 }
 
-test("contacts_info says it reads Google's, Outlook's and CardDAV address books", () => {
+test("contacts_info says it reads Google's, Outlook's and CardDAV address books, the home's (D-111)", () => {
   const tools = buildTools(turnDoubles({ approvals: {}, computer: null, seat: SEAT })).tools;
   assert.equal(
     tools.contactsInfo.description,
-    "The person's connected address books (Google Contacts, Outlook or a CardDAV address book such as iCloud, Fastmail or Nextcloud): books lists each account's address books; changes reads what changed in one since a position, for an app keeping it in sync."
+    "The home's connected address books (Google Contacts, Outlook or a CardDAV address book such as iCloud, Fastmail or Nextcloud): books lists each account's address books; changes reads what changed in one since a position, for an app keeping it in sync."
   );
 });
 

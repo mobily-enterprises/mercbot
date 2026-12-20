@@ -77,6 +77,29 @@ describe("the Look tab's time zone", () => {
   });
 });
 
+// A home's zone is UTC until an owner or admin chooses one (homeZone.js), which the browser's list of zones leaves out:
+// the field shows it as a zone of its list. Typing in the field searches afresh, the zone it has shown as its
+// placeholder, rather than after the zone's name ("UTCPerth", which matches nothing).
+describe("the Look tab's time zone field", () => {
+  it("lists UTC first, as a home's zone is until one is chosen, then every zone the browser knows", async () => {
+    const { tab } = await lookTab();
+    expect([tab.setup.ZONES[0], tab.setup.ZONES.length, tab.setup.ZONES.find((zone) => zone.value === "Australia/Perth")]).toEqual([
+      { value: "UTC", title: "UTC" },
+      Intl.supportedValuesOf("timeZone").length + 1,
+      { value: "Australia/Perth", title: "Australia/Perth" }
+    ]);
+    tab.unmount();
+  });
+
+  it("starts its search empty when it's focused, with the zone it has as its placeholder", async () => {
+    const { tab } = await lookTab();
+    tab.setup.zoneSearch = "Europe/Rome";
+    tab.setup.zoneFocused(true);
+    expect([tab.setup.zoneSearch, tab.setup.zoneTitle]).toEqual(["", "Europe/Rome"]);
+    tab.unmount();
+  });
+});
+
 describe("the Look tab's Save", () => {
   it("sends the look as changed, and says every app uses it", async () => {
     const { tab, said } = await lookTab();

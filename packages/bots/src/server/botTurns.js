@@ -40,9 +40,39 @@ function builderLine(builder, seat, { mainBuilder = false, building = false } = 
  * @param {{ name: string, slug: string, liveVersion: number | null, draftVersionId: string | null }} app apps.findApp's
  */
 function chatAppLine(app) {
+  return `- This chat is for the app "${app.name}" (slug ${app.slug}); work on that app here. ${appState(app)}.`;
+}
+
+/** The most apps the state note says the state of for the drafts saved in a chat: its newest drafted. */
+const DRAFTED_SHOWN = 5;
+
+/** The apps whose drafts were saved in this chat (its app_draft cards in `history`): newest first, each once, at most DRAFTED_SHOWN. */
+function draftedSlugs(history) {
+  const slugs = [];
+  for (const message of [...history].reverse()) {
+    const slug = message.kind === "app_draft" ? String(message.body?.slug || "") : "";
+    if (slug && !slugs.includes(slug)) slugs.push(slug);
+  }
+  return slugs.slice(0, DRAFTED_SHOWN);
+}
+
+/**
+ * The state note's line for the apps whose drafts were saved in this chat (a Making apps chat, a room): each one's live
+ * version and whether a draft still waits, as they are now, so the Builder never says "press Publish" of a draft the
+ * person published since from its card or the app (the history's app_draft note sends it here). In the app's own
+ * chat, its line (chatAppLine) says it.
+ * @param {Array<{ name: string, slug: string, liveVersion: number | null, draftVersionId: string | null }>} drafted
+ */
+function draftedAppsLine(drafted) {
+  const each = drafted.map((app) => `"${app.name}" (slug ${app.slug}): ${appState(app)}`);
+  return "- Apps whose drafts were saved in this chat, as they are now (a draft published since is live, not waiting): " +
+    `${each.join("; ")}.`;
+}
+
+/** An app's live version and whether a draft waits, as chatAppLine and draftedAppsLine say it. */
+function appState(app) {
   const live = app.liveVersion ? `Live version ${app.liveVersion}` : "Not published yet";
-  const draft = app.draftVersionId ? "; it has a draft not yet published." : ", no draft waiting.";
-  return `- This chat is for the app "${app.name}" (slug ${app.slug}); work on that app here. ${live}${draft}`;
+  return `${live}${app.draftVersionId ? "; it has a draft not yet published" : ", no draft waiting"}`;
 }
 
 /** The most of the home's other bots the state note says the job of (D-299); past them, their names alone. */
@@ -454,6 +484,7 @@ export function createBotTurns({
   }, call) {
     shownEarlier(seen, seat.chat, history, summarisedUpTo);
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
+    const draftSlugs = draftedSlugs(history);
     // Every read the note needs goes out at once, none waiting for another's answer: the turn waits for the longest of
     // them, not for them one after another (each is a round trip to the database or another system).
     // Only the chat's leader uses its computer and runs its routines (D-197): what it leads is read after who leads.
@@ -468,6 +499,7 @@ export function createBotTurns({
       { lead, leads, status, routines },
       skills,
       chatApp,
+      drafted,
       homeBots,
       homeBuilder,
       chatSaid,
@@ -486,6 +518,8 @@ export function createBotTurns({
       integrations.skillNames(call, { limit: SKILLS_SHOWN }),
       // An app's chat with the Builder (owner, 2026-10-30).
       seat.chat.app_id ? apps.apps.findApp(String(seat.chat.app_id), call) : null,
+      // The apps whose drafts were saved here, as they are now (draftedAppsLine): none read without such a draft.
+      draftSlugs.length ? apps.apps.findApps(draftSlugs, call) : [],
       // The home's bots in use and what each does (D-299): two reads whatever their number.
       records.directory.homeBotJobs(call),
       // Which bot makes the home's apps (D-35, D-122): named here, never in the instructions, which stay the same in every chat.
@@ -510,6 +544,9 @@ export function createBotTurns({
       // How the bot sounds in its chat replies (D-276): its own tone, else its home's.
       tones.homeTone(call)
     ]);
+    // In the order their drafts were last saved here; the chat's own app is left to its line (chatAppLine).
+    const draftedShown = draftSlugs.map((slug) => drafted.find((app) => app.slug === slug))
+      .filter((app) => app && app.slug !== chatApp?.slug);
     const approvals = history
       .filter(
         (message) => message.kind === "choice" && message.body.purpose === "approval" && !message.body.chosen && !message.body.inactive &&
@@ -529,6 +566,7 @@ export function createBotTurns({
       // cached and applies on the next reply; a chat inside an app is never more playful than Neutral (D-276).
       toneLine(turnTone({ homeTone, botTone: seat.tone, inApp: Boolean(seat.chat.app_id || seat.chat.bot_app_id) })),
       ...(chatApp ? [chatAppLine(chatApp)] : []),
+      ...(draftedShown.length ? [draftedAppsLine(draftedShown)] : []),
       ...(!leads ? [elsewhereLine(lead, seat)] : builds ? [buildingLine(homeBots, seat)] : computerLines(status, seat)),
       ...(buildersRole && !builds ? [buildersRoleLine(homeBots, seat)] : []),
       `- Waiting for their approval: ${approvals.length ? approvals.join("; ") : "nothing"}.`,
