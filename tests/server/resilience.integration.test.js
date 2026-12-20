@@ -16,6 +16,7 @@ import { routeFetch } from "../support/routeFetch.mjs";
 import { setTestSettings, testFeatureEnv, testServerEnv } from "../support/testEnv.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { fileReads } from "../support/fileReads.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // Disposable machines (D-19), against the disposable test database: a bot's browser state comes
 // back on another machine, and repeated sends and replies don't double up. Each test's bot is in its direct chat with
@@ -114,7 +115,7 @@ async function savedBrowsers(context) {
     system: () => ({ context: systemContext("save and restore the test bot's browser") }),
     homeOf: async () => String(bot.workspace_id)
   });
-  const state = createBrowserState({ records, env: testFeatureEnv, folderOf: (id) => store.computerFolder(id), settle: (id) => store.settleComputer(id) });
+  const state = createBrowserState({ records, env: testFeatureEnv, folderOf: (id) => store.computerFolder(id), settle: (id) => store.settleComputer(id), sealed: sealedValuesFor(testFeatureEnv) });
   const machine = await tempFolder(context, "mercbot-a-");
   await mkdir(path.join(machine, "Default", "Cache"), { recursive: true });
   await writeFile(path.join(machine, "Default", "Cookies"), "signed-in");
@@ -253,6 +254,26 @@ test("two requests at once make one reply, and a failed reply still posts a mess
   assert.deepEqual(logged.mock.calls.map((call) => call.arguments).filter(([line]) => String(line).includes("reply failed")), [
     [`Bot ${bot.id}'s reply failed (Ref ${firstRef}): the model went away`],
     [`Bot ${bot.id}'s reply failed (Ref ${secondRef}): its model call failed (status 401): Invalid API key`]
+  ]);
+});
+
+// A failure's words may hold what the turn was handling (D-312): the log line keeps them as failures are kept
+// (failures.js), an email address and a long token each as [removed].
+test("a failed reply's log line holds neither the email address nor the long token its error named", async (context) => {
+  const { as, userId, bot, start } = await setup(context);
+  // Made here from harmless parts, so no file holds one that looks like a real key.
+  const token = ["sk", "proj", randomBytes(24).toString("base64url")].join("-");
+  const bots = start({
+    reply: async () => {
+      throw new Error(`Sending to ada.lovelace@example.co.uk with key ${token} was refused`);
+    }
+  });
+  const logged = context.mock.method(console, "error", () => {});
+  const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Mail Ada", clientId: "pending-scrub" }, as(userId));
+  const failed = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  const ref = failed.messages.at(-1).body.ref;
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments).filter(([line]) => String(line).includes("reply failed")), [
+    [`Bot ${bot.id}'s reply failed (Ref ${ref}): Sending to [removed] with key [removed] was refused`]
   ]);
 });
 

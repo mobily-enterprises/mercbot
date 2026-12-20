@@ -18,6 +18,7 @@ import { planOf, queriesAndAnswer, queriesDuring, statementsDuring } from "../su
 import { startS3Bucket } from "../support/s3Bucket.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // What the files feature's sweeps cost: stopping the command runs whose server went away, a sweep of the media checks
 // waiting (D-90) and the hourly sweep of week-old command outputs in the files bucket (D-48, D-91) each cost the same
@@ -306,7 +307,7 @@ test("the hourly sweep names the computers' folders in the bucket in as many lis
  * (storageSettings.folder): one statement each time a place's folders are looked up. No home here chose other storage.
  */
 async function storeOnTheDatabase(context, files) {
-  const storage = createStorageSettings({ fileStorage: files.fileStorage, systemContext: files.systemContext, env: {}, mounts: {}, drive: {}, moves: {} });
+  const storage = createStorageSettings({ fileStorage: files.fileStorage, systemContext: files.systemContext, env: {}, mounts: {}, drive: {}, moves: {}, sealed: sealedValuesFor({}) });
   const volume = await tempFolder(context, "mercbot-store-counts-");
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
   return createFileStore({ root: volume, ownStorage: (homeId, how) => storage.folder(homeId, how), settle: async () => {}, explain: async () => {} });

@@ -231,7 +231,11 @@ Stop staying while the server says the bot works (`useChatWork.js` `requestReply
 when the server answers one: a refusal, or Mercbot's own 500 with its reference (D-312). A reply that throws posts the
 bot's sorry naming a new reference ("… If it keeps happening, mention Ref A7K2.", `body.ref`, which Copy reference
 copies), logged with the failure ("Bot …'s reply failed (Ref A7K2): …") and handed to the server's record of failures
-(`fastify.failures`, D-312; `botReplies.js` `replyFailure`). Every reply ends with a message: one that
+(`fastify.failures`, D-312; `botReplies.js` `replyFailure`). That log line, and every other line a bot's or the AI's
+failed work writes (a discussion turn, a routine, a joining-in decision, a room's brief, a welcome, an app's AI batch or
+script), keeps the failure's words as its record does: a model call's status and message (`modelFailure`), else the
+error's message, its bearer tokens, email addresses and long tokens `[removed]` (`modelFailures.js` `loggedFailure`,
+`failures.js` `scrubbedMessage`). Every reply ends with a message: one that
 fails, runs out of steps (8; 40 with office apps or commands; 60 with web tools) or past its deadline (15 minutes; 30
 for the Builder and background work) ends with the bot's own account of what it did and what's left. The one exception
 is a reply that is only PASS (in any case, in bold or quotes, or with a full stop), which posts nothing whatever the bot

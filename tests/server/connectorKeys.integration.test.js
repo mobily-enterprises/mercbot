@@ -11,9 +11,8 @@ import { createAccountService } from "../../packages/account/src/server/accountS
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
-import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 
@@ -64,7 +63,7 @@ async function setup(context, { mcp = { actAs: "email" } } = {}) {
   const { resources, systemContext } = features["mercbot.integrations"];
   const emails = new Map([[patId, "pat@example.com"], [samId, "sam@example.com"], [leeId, "lee@example.com"]]);
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources,
     accounts,
     systemContext,
@@ -93,7 +92,7 @@ async function setup(context, { mcp = { actAs: "email" } } = {}) {
 
 /** The requests the stand-in was sent, as [key, Act-As-User, method]. */
 const sent = (fake) => fake.state.requests.map((request) => [request.key, request.actAs, request.method]);
-const opened = (stored) => unseal(stored.tokens, Buffer.from(VAULT, "base64"));
+const opened = (stored) => sealedValuesFor(ENV).open(stored.tokens, "plugin_accounts:tokens", String(stored.id));
 
 // ---- A person's own user key ----
 
@@ -112,7 +111,7 @@ test("a person's own key is tried naming them, then naming nobody, and kept seal
   const stored = await row();
   assert.deepEqual([stored.status, stored.label], ["connected", "pat@example.com"]);
   assert.ok(!JSON.stringify(stored.tokens).includes("key-pat"), "the key is sealed");
-  assert.deepEqual(opened(stored), { values: { key: "key-pat", keyKind: "user" }, access: "key-pat", expiresAt: null });
+  assert.deepEqual(await opened(stored), { values: { key: "key-pat", keyKind: "user" }, access: "key-pat", expiresAt: null });
   // Its actions kept for the switches on its page, as a sign-in's are.
   const app = await knex("connector_apps").where({ plugin_id: pluginId }).first();
   assert.deepEqual(app.tools, [{ id: "projects.list", name: "List projects", reads: true }, { id: "projects.create", name: "Make a project", reads: false }]);
@@ -202,7 +201,7 @@ test("a plain key of an app that names nobody is sent alone, and the account is 
   assert.equal(saved.label, new URL(fake.url).host);
   assert.deepEqual(await integrations.connectors.use(accountId, "projects.list", {}, asPat), { text: "Pat's projects: Harbour, Bridge", isError: false });
   assert.deepEqual([...new Set(fake.state.requests.map((request) => request.actAs))], [""]);
-  assert.deepEqual(opened(await row()).values, { key: "key-pat" });
+  assert.deepEqual((await opened(await row())).values, { key: "key-pat" });
 });
 
 test("a key the app turns down later signs the account out, for its person to enter it again", async (context) => {
@@ -242,7 +241,7 @@ test("the home's key is tried as the owner adding it, then naming nobody, and ke
   ]);
   const stored = await row();
   assert.deepEqual([stored.status, stored.label], ["connected", new URL(fake.url).host]);
-  assert.deepEqual(opened(stored), { values: { key: "key-super", keyKind: "home" }, access: "key-super", expiresAt: null });
+  assert.deepEqual(await opened(stored), { values: { key: "key-super", keyKind: "home" }, access: "key-super", expiresAt: null });
 });
 
 test("a member who doesn't manage the home can't add the home's key, and nothing is sent", async (context) => {

@@ -13,6 +13,7 @@ import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
 import { createStorageSettings } from "../../../packages/files/src/server/storageSettings.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { sealedValuesFor } from "../../support/sealedValues.mjs";
 
 // A copy built on Mercbot can turn WebDAV storage off (D-208, `webdavStorage` in config/extensions.js): saving a home's
 // own WebDAV storage is then refused before Mercbot reaches the address, while Mercbot's own copy checks it and moves
@@ -60,7 +61,8 @@ function storageSettings({ webdav, row = null }) {
     mounts: { folder: async (homeId, settings) => `/mounts/${homeId}/${settings.kind}`, check },
     drive: { accounts: async () => [] },
     moves: { start: async (homeId, target) => started.push({ homeId, target }) },
-    webdav
+    webdav,
+    sealed: sealedValuesFor(ENV)
   });
   return { storage, started };
 }
@@ -103,7 +105,7 @@ test("with WebDAV storage off, a home already on WebDAV keeps its files there an
 test("the app's configuration turning WebDAV storage off reaches the files' storage settings", async (context) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-webdav-off-"));
   const config = { webdavStorage: { enabled: false } };
-  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { ...ENV, MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null, config });
+  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { ...ENV, MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null, config, sealed: sealedValuesFor({ ...ENV, MERCBOT_DATA_DIR: dir }) });
   context.after(async () => {
     await files.mounts.closeAll();
     await fs.rm(dir, { recursive: true, force: true });

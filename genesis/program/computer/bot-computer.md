@@ -418,7 +418,9 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   the profile is archived (tar, compressed with zstd by Node itself, the format `tar --zstd` wrote, so no zstd program is needed; caches and lock files left out, and Chrome's service workers whole,
   `Default/Service Worker`: their registrations kept without their scripts left Stagehand's extension worker registered
   with no script on 28 Nov, which Chrome never started again; with neither kept, it registers the worker again as it starts), sealed
-  with the vault key and written under a new name (`profile-<time>-<random>.sealed`); the row is
+  for its computer by the account's sealed values ("chat_browser_state:profile", and the snapshot
+  "chat_browser_state:cookies", each sealed anew when saved, so it moves to the keeper in use as it's next saved) and
+  written under a new name (`profile-<time>-<random>.sealed`); the row is
   updated, and only then is the previous file removed. The profile holds the windows and tabs open
   (`Default/Sessions`, a few KB), and the office apps open and which tab is the bot's (`.mercbot-kept.json`, written
   into it just before it's archived). While it's awake, every 30 seconds its cookies (read from Chrome), its open tabs
@@ -499,7 +501,8 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   the computer before keeps its copy of a profile it saved or brought back (its marker file) only until its next wake
   there: with no saved profile left, the copy goes before Chrome starts (`restore`), so a Reset's sign-ins never come
   back on another server (2026-12-11).
-- **No key:** without `MERCBOT_VAULT_KEY`, nothing is saved and a warning is logged.
+- **No key:** without a key keeper (no `MERCBOT_VAULT_KEY`, nor OpenBao's settings), nothing is saved and a warning is
+  logged.
 
 Several servers (D-15): each computer runs on one server, its owner, recorded in
 `chat_computers` with its state, address and last error. Servers record

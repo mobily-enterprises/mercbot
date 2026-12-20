@@ -9,11 +9,10 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { rowsFrom } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
-import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { createFeedPositions } from "../../packages/integrations/src/server/feedPositions.js";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
@@ -61,7 +60,7 @@ async function setup(context) {
   const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
   // As the feature makes them: with each person's place in Sedna's feed (D-225).
   const connections = {
-    ...createConnections({
+    ...connectionsWith({
       resources,
       accounts,
       // No home's calendars or address books here to forget when an account goes (D-315).
@@ -131,7 +130,7 @@ test("credentials are checked with Sedna before they're saved, sealed, and match
   const stored = await row();
   assert.deepEqual([stored.status, stored.label], ["connected", "Acme Shipping"]);
   assert.doesNotMatch(JSON.stringify(stored.tokens), /acme-secret|acme-client/u, "the credentials are sealed");
-  const opened = unseal(stored.tokens, Buffer.from(VAULT, "base64"));
+  const opened = await sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(stored.tokens, "plugin_accounts:tokens", String(stored.id));
   assert.deepEqual(opened.values, { tenant: "acme", clientId: sedna.clientId, clientSecret: sedna.clientSecret });
   assert.deepEqual(
     sedna.requests.slice(saveFrom).map((entry) => entry.route),
@@ -141,7 +140,7 @@ test("credentials are checked with Sedna before they're saved, sealed, and match
   // The home's account is the home's: another home's admin can't reach it, and the hub never lends it.
   await assert.rejects(connections.connect(account.id, as(pat, true)), { statusCode: 409, code: "integrations_credentials_only" });
   await assert.rejects(connections.startBridgedSignIn("sedna", { connectionFor: async () => "1", lentTo: "1" }, as(pat)), { statusCode: 409, code: "integrations_credentials_only" });
-  await assert.rejects(connections.bridgedToken("sedna", stored.tokens, async () => {}, as(pat)), { code: "integrations_credentials_only" });
+  await assert.rejects(connections.bridgedToken("1", "sedna", stored.tokens, async () => {}, as(pat)), { code: "integrations_credentials_only" });
 });
 
 test("the hourly key is made again under the account's row lock, once for two calls at the same moment", async (context) => {

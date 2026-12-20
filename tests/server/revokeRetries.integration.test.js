@@ -14,7 +14,7 @@ import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { BotRecordsFeature } from "../../packages/bots/src/server/records/BotRecordsFeature.js";
 import { createAccountDeletingWithdrawal } from "../../packages/integrations/src/server/accountDeleting.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { PROVIDERS } from "../../packages/integrations/src/server/oauth.js";
 import { GIVE_UP_DAYS, createRevocations } from "../../packages/integrations/src/server/revocations.js";
@@ -64,8 +64,7 @@ async function setup(context) {
   const systemContext = runtime.declareSystemScope("mercbot.integrations", "the revocation tests' own");
   cleanup.after(() => knex("plugin_revocations").del());
   const google = standInGoogle();
-  const sealed = (value) => seal(value, KEY);
-  const opened = (value) => unseal(value, KEY);
+  const { seal: sealed, open: opened } = sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT });
   // No account signs in as a kept key's address here (signedInAs), unless a test makes one (withAccounts).
   const revocations = createRevocations({
     kept: resources.pluginRevocations, providers: PROVIDERS, oauthClient: google.client, sealed, opened, systemContext, catalogue: CATALOGUE, signedInAs: async () => []
@@ -74,7 +73,7 @@ async function setup(context) {
   async function keep(tokens, { attempts = 1, due = 1, keptDays = 0 } = {}) {
     await knex("plugin_revocations").insert(tokens.map((token) => ({
       provider: "google",
-      token: sealed({ token }),
+      token: seal({ token }, KEY),
       attempts,
       next_try_at: knex.raw("now() - make_interval(mins => ?)", [due]),
       created_at: knex.raw("now() - make_interval(days => ?)", [keptDays])
@@ -83,7 +82,8 @@ async function setup(context) {
   /** The kept keys, opened, with their tries and their wait from now in whole hours, in id order. */
   async function kept() {
     const rows = await knex("plugin_revocations").select("*", knex.raw("round(extract(epoch from next_try_at - now()) / 3600)::integer as wait_hours")).orderBy("id");
-    return rows.map((row) => ({ token: opened(row.token).token, attempts: row.attempts, waitHours: row.wait_hours }));
+    const keys = await Promise.all(rows.map((row) => opened(row.token, "plugin_revocations:token", String(row.id))));
+    return rows.map((row, n) => ({ token: keys[n].token, attempts: row.attempts, waitHours: row.wait_hours }));
   }
   return { knex, cleanup, capabilities, resources, systemContext, google, revocations, keep, kept };
 }
@@ -92,8 +92,10 @@ test("a key Google didn't answer withdrawing is kept sealed, to be tried again i
   const { knex, google, revocations } = await setup(context);
   google.unanswered.add("refresh-1");
   assert.equal(await revocations.revoke("google", "refresh-1"), false);
-  const rows = await knex("plugin_revocations").select("provider", "token", "attempts", knex.raw("extract(epoch from next_try_at - created_at)::integer as wait"));
-  assert.deepEqual(rows.map((row) => [row.provider, unseal(row.token, KEY), row.attempts, row.wait]), [["google", { token: "refresh-1" }, 1, 3600]]);
+  const rows = await knex("plugin_revocations").select("id", "provider", "token", "attempts", knex.raw("extract(epoch from next_try_at - created_at)::integer as wait"));
+  const { open } = sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT });
+  const keys = await Promise.all(rows.map((row) => open(row.token, "plugin_revocations:token", String(row.id))));
+  assert.deepEqual(rows.map((row, n) => [row.provider, keys[n], row.attempts, row.wait]), [["google", { token: "refresh-1" }, 1, 3600]]);
   assert.equal(JSON.stringify(rows).includes("refresh-1"), false, "never kept in plain");
 });
 
@@ -181,8 +183,8 @@ test("a kept key one server's round holds isn't tried by another server's round 
         await waitFor;
       }
     },
-    sealed: (value) => seal(value, KEY),
-    opened: (value) => unseal(value, KEY),
+    sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).seal,
+    opened: sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open,
     systemContext,
     catalogue: CATALOGUE,
     signedInAs: async () => []
@@ -219,7 +221,7 @@ test("deleting an account keeps the keys Google didn't answer: of the accounts i
     account(pat, patsHome, "pats-own"), account(sam, patsHome, "sams-in-pats-home"), account(pat, samsHome, "pats-in-sams-home"), account(sam, samsHome, "sams-own")
   ]);
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources, accounts, catalogue: CATALOGUE, systemContext, oauthClient: google.client, providers: PROVIDERS,
     env: { APP_PUBLIC_URL: "https://copy.test", MERCBOT_VAULT_KEY: VAULT }
   });
@@ -259,7 +261,7 @@ async function withAccounts(context, rows) {
   }
   await add(rows);
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources, accounts, catalogue: CATALOGUE, systemContext, oauthClient: google.client, providers: PROVIDERS,
     env: { APP_PUBLIC_URL: "https://copy.test", MERCBOT_VAULT_KEY: VAULT },
     // No home's calendars or address books here to forget when an account goes (D-315).

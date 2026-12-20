@@ -13,6 +13,7 @@ import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { testBot } from "../support/homes.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // The servers that share bot computers (D-15, computers.js), against the disposable test database: a server registers
 // where the others reach it and forgets those not seen for a day, another server's call is signed with the servers'
@@ -67,8 +68,7 @@ async function computersOf(context, name, env = {}) {
     files: { store: fileStoreIn(await tempFolder(context, "mb-servers-")), media: NO_CHECKS },
     meter: createMeter({ recorder: FREE_RECORDER }),
     placement: PLACE_HERE,
-    createManager: desktops.createManager
-  });
+    createManager: desktops.createManager, sealed: sealedValuesFor(testServerEnv({ MERCBOT_SERVER_ID: name, ...env })) });
   context.after(async () => {
     await computers.shutdown();
     await notices.close();

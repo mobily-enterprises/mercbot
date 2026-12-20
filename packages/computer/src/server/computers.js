@@ -20,7 +20,7 @@ import { desktopSandboxAvailable, startDesktopSandbox } from "./desktopSandbox.j
 import { TERMINAL_ICON, program } from "./desktop.js";
 import { craftCommand, openAppsIn, reopenCommand } from "./openApps.js";
 
-const NO_SAVED_BROWSERS = "MERCBOT_VAULT_KEY isn't set, or there's no files volume: bots' browser sign-ins won't survive this machine.";
+const NO_SAVED_BROWSERS = "This server has no key keeper (MERCBOT_VAULT_KEY isn't set), or there's no files volume: bots' browser sign-ins won't survive this machine.";
 // A server is alive while it was seen in the last 45 seconds (computerRecords.js ALIVE_SECONDS); it beats every third of
 // that, so two beats lost or late (a slow database, a long pause) never make a live server look gone. Its work can't
 // wake it: being seen is the work. Each beat is one update of its row (D-222).
@@ -352,6 +352,8 @@ export const LOG_COMPUTER_EVENTS = Object.freeze({
  *   copy built on Mercbot says (`mercbot.computer-placement`).
  * @param {import("./types.js").ComputerEvents} [dependencies.events] Who hears when computers run out of room (D-88):
  *   `LOG_COMPUTER_EVENTS`, or a feature (`mercbot.computer-events`).
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values, which seal each computer's saved browser (browserState.js)
  * @param {typeof createComputerManager} [dependencies.createManager] The computers this server runs
  *   (tests use stand-ins).
  * @param {{ zoneOf: (options: object) => Promise<string> } | null} [dependencies.homeZone] The homes' time zones
@@ -368,6 +370,7 @@ export function createComputers({
   files,
   meter,
   placement,
+  sealed,
   events = LOG_COMPUTER_EVENTS,
   createManager = createComputerManager,
   homeZone = null
@@ -393,7 +396,8 @@ export function createComputers({
   /** A computer's screenshots and saved browser are files on the shared volume (D-50). */
   const folderOf = (computerId, how) => files.store.computerFolder(computerId, how);
   // What it writes there reaches where the files are kept before it's recorded (D-91), so another server finds it.
-  const state = createBrowserState({ records, env, folderOf, settle: (computerId, name) => files.store.settleComputer(computerId, name) });
+  const settle = (computerId, name) => files.store.settleComputer(computerId, name);
+  const state = createBrowserState({ records, env, folderOf, settle, sealed });
   // Each awake computer's apps run in gVisor (D-47, branch computer-gvisor): Chrome and the Craft
   // apps in one desktop sandbox per computer, on the internet only through its gateway.
   const boxes = new Map();

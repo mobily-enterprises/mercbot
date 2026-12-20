@@ -20,6 +20,7 @@ import { separateHome, testBot } from "../support/homes.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { within } from "../support/within.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A copy that checks no pictures (Mercbot's own): nothing is queued.
 const NO_CHECKS = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: null, systemContext: null, store: null, records: null, notices: null });
@@ -135,8 +136,7 @@ async function startServer(knex, context, name, log, store, { placement = PLACE_
   const parts = await computerParts(knex, context);
   const computers = createComputers({
     ...parts, env: testServerEnv({ MERCBOT_SERVER_ID: name }), notices, files: { store, media }, meter: createMeter({ recorder: FREE_RECORDER }),
-    createManager: fakeDesktops(log, name, profile), placement, events
-  });
+    createManager: fakeDesktops(log, name, profile), placement, events, sealed: sealedValuesFor(testServerEnv({ MERCBOT_SERVER_ID: name })) });
   const httpServer = http.createServer(async (request, response) => {
     let raw = "";
     for await (const chunk of request) raw += chunk;
@@ -695,8 +695,7 @@ test("refused, a coding run doesn't start: its computer can't open its time", as
   };
   const computers = createComputers({
     ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-refused" }, notices, files: filesWithoutShell(store),
-    meter: createMeter({ recorder }), placement: PLACE_HERE
-  });
+    meter: createMeter({ recorder }), placement: PLACE_HERE, sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: "integration-refused" }) });
   await computers.register({ address: "127.0.0.1", port: 9 });
   const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Coder" });
@@ -757,8 +756,7 @@ test("a computer's time awake is recorded for its chat's leader as each block re
   const { store } = await volumeFor(context);
   const computers = createComputers({
     ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-time" }, notices, files: filesWithoutShell(store),
-    meter: createMeter({ recorder }), placement: PLACE_HERE, createManager: desktops
-  });
+    meter: createMeter({ recorder }), placement: PLACE_HERE, createManager: desktops, sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: "integration-time" }) });
   await computers.register({ address: "127.0.0.1", port: 9 });
   const userId = await firstUser(knex);
   const [slept, left] = [await testBot(knex, userId, { name: "Sleeper" }), await testBot(knex, userId, { name: "Stayer" })];
@@ -797,8 +795,7 @@ test("a server shut down while it registers starts nothing after: it hears no no
   const clock = moduleClock(context, "computer/src/server/computers.js");
   const computers = createComputers({
     ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-closing" }, notices, files: filesWithoutShell(store),
-    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE
-  });
+    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE, sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: "integration-closing" }) });
   context.after(async () => {
     await real.close();
     await knex("mercbot_servers").where({ id: "integration-closing" }).del();
@@ -823,8 +820,7 @@ test("a server's shutdown waits for the registration it cut short, so none of it
   const notices = createNotices({ knex });
   const computers = createComputers({
     ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-waiting" }, notices, files: filesWithoutShell(store),
-    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE
-  });
+    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE, sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: "integration-waiting" }) });
   context.after(async () => {
     await notices.close();
     await knex("mercbot_servers").where({ id: "integration-waiting" }).del();
@@ -1001,8 +997,7 @@ test("a chat's computer's Terminal attaches its leader's command line, by the le
   };
   const computers = createComputers({
     ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-terminal" }, notices, files,
-    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE, createManager: desktops
-  });
+    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE, createManager: desktops, sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: "integration-terminal" }) });
   await computers.register({ address: "127.0.0.1", port: 9 });
   const sam = await person(knex, "Sam");
   const homeId = await separateHome(knex, sam);

@@ -5,7 +5,7 @@ import { withoutPaths } from "./botAgent.js";
 import { LEAKED_MARKUP, reportsActions, stoppedShort, toolRecord, withoutClosingWords, withoutMarkup } from "@jskit-ai/agent/server";
 import { refusalOf } from "@local/account/meter";
 import { settledWithin } from "./backgroundWork.js";
-import { isModelFailure, modelFailure } from "./modelFailures.js";
+import { isModelFailure, loggedFailure } from "./modelFailures.js";
 import { RUN_LEASE, RunTakenOver, givenUpError } from "./runLease.js";
 import { failureEntry, failureRef } from "@local/account/failures";
 import { createReplyHandover } from "./replyHandover.js";
@@ -917,7 +917,8 @@ function inboxOf(records, { seat, heard, present, chatBots, call }) {
 
 /**
  * A reply's failure (D-312): logged under a new reference, which its sorry names, and recorded (`record`) once the sorry
- * is posted. A model call's error carries the person's words, so only its account (modelFailure) is kept, no stack.
+ * is posted. A model call's error carries the person's words, so only its account (modelFailure) is kept, no stack; the
+ * log line's words are scrubbed as the failure's record is (loggedFailure).
  * @param {object} seat
  * @param {any} error
  * @param {number} asks the person's message it answers
@@ -926,7 +927,7 @@ function inboxOf(records, { seat, heard, present, chatBots, call }) {
 function replyFailure(seat, error, asks, failures) {
   const ref = failureRef();
   const fromModel = isModelFailure(error);
-  const why = fromModel ? modelFailure(error) : String(error?.message || error);
+  const why = loggedFailure(error);
   console.error(`Bot ${seat.id}'s reply failed (Ref ${ref}): ${why}`);
   const text = "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are. " +
     `If it keeps happening, mention Ref ${ref}.`;

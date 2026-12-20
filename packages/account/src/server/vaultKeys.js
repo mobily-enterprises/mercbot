@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { AccountError } from "./accountError.js";
-import { claimJob } from "./jobs.js";
+import { claimJob, hourOf } from "./jobs.js";
 import { likeLiteral } from "./likeLiteral.js";
+import { keeperMissing } from "./sealedValues.js";
 import { openVaultSecret, sealForHome, vaultKey } from "./vaultCrypto.js";
 import { fingerprintsUnder } from "./vaultFingerprints.js";
 import { vaultUnavailable } from "./vaultEntry.js";
@@ -26,13 +27,7 @@ const BATCH = 100;
 const BATCHES = 20;
 /** The upkeep's job in usage_jobs, claimed for each hour ("YYYYMMDDHH"), and how long a claim's row is kept. */
 const UPKEEP_JOB = "vault-keys";
-const hourOf = (at) => at.toISOString().slice(0, 13).replace(/\D/gu, "");
 const CLAIMS_KEPT_MS = 24 * 60 * 60 * 1000;
-
-/** The answer while the keeper that locked a home's key can't be asked. */
-const keeperMissing = () => new AccountError(503, "The vault's key keeper isn't reachable right now. Try again in a moment.", {
-  code: "account_vault_keeper_missing"
-});
 
 /**
  * A keeper's answer to locking, refused unless it's a lock: a home key is stored only locked, so storing anything else

@@ -15,6 +15,7 @@ import { program } from "../../packages/computer/src/server/desktop.js";
 import { shellAvailable, toolsDir } from "../../packages/files/src/server/gvisor.js";
 import { freePort } from "./freePort.mjs";
 import { testServerEnv } from "./testEnv.mjs";
+import { sealedValuesFor } from "./sealedValues.mjs";
 
 // A bot's computer woken on servers of its own with a real Chromium (D-19, the restoredTabsChrome tests): each server is
 // a computer manager waking it as on a server (a real Xvfb, x11vnc and Chromium drawing on its display, in place of the
@@ -158,7 +159,8 @@ export async function servers(context, { onSocket = false, env = {}, starts = un
     },
     env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") },
     folderOf: async () => volume,
-    settle: async () => {}
+    settle: async () => {},
+    sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") })
   });
   // Each snapshot taken is told, so a test waits for the one it moved the clock for.
   const taken = [];

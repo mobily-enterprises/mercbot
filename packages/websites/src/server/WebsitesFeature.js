@@ -3,7 +3,8 @@ import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { homeWebsiteResource, pagePublicationResource } from "./tableResources.js";
 import { registerWebsiteRoutes } from "./websiteRoutes.js";
-import { createWebsites, websiteFoldersOn } from "./websites.js";
+import { createWebsites, websiteColumn, websiteFoldersOn } from "./websites.js";
+import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
 
 /** The search entry page_publications' owns entry adds: the publications of any of some pages, by their paths. */
 const PUBLICATION_FILTERS = Object.freeze({
@@ -12,6 +13,8 @@ const PUBLICATION_FILTERS = Object.freeze({
 
 /** The search entry home_websites' owns entry adds: a website no publish or change holds (its lease none, or ended). */
 const WEBSITE_FILTERS = Object.freeze({
+  // The websites after an id, which the account's re-seal upkeep walks forward by (websiteColumn).
+  ...SEALED_COLUMN_SEARCH,
   publishingFree: {
     type: "boolean",
     applyFilter(query, free, { column }) {
@@ -61,7 +64,11 @@ const WebsitesFeature = defineFeature({
    */
   setup({ records, account, http, env, files, publishCheck = null, resources, systemContext }) {
     const runsThisCopy = (options) => account.runsThisCopy(resolveAuditActorId(options?.context), passedOn(options));
-    const websites = createWebsites({ resources, systemContext, env, pages: files.pages, runsThisCopy, publishCheck });
+    // A website's place is sealed for its home's row (the account's sealed values, which keep it sealed as the keeper seals).
+    account.sealed?.addColumn(websiteColumn(resources, systemContext));
+    const websites = createWebsites({
+      resources, systemContext, env, pages: files.pages, runsThisCopy, publishCheck, sealed: account.sealed
+    });
     files.pages.follow(websites.pageChanged);
     // A folder on this computer is offered only to whoever runs the copy, and only where the copy keeps websites in folders.
     const mayUseFolder = async (options) => websiteFoldersOn(env) && runsThisCopy(options);

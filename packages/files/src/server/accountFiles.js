@@ -2,7 +2,8 @@
  * The `account.deleting` listener (JSKIT's users-core, once every package agreed to an account's deletion) that removes
  * the files of the homes going with the account: the homes the person owns, which the database deletes with them.
  * Only a home kept on Mercbot's own storage is emptied here; one kept in the person's own storage (Google Drive,
- * WebDAV) is theirs and stays. Two reads, whatever the number of homes.
+ * WebDAV) is theirs and stays there, and the working copies servers keep of it go at each server's next sweep, once the
+ * home's row has gone with it (remoteMounts.js, storageSettings.kept, D-317). Two reads, whatever the number of homes.
  * @param {object} dependencies
  * @param {{ available: () => Promise<boolean>, removeOwnFolder: (homeId: string) => Promise<void> }} dependencies.store
  * @param {(workspaceIds: string[], options: object) => Promise<Map<string, string>>} dependencies.storageKinds

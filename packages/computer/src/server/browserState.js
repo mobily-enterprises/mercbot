@@ -7,7 +7,6 @@ import path from "node:path";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createZstdCompress, gunzipSync, gzipSync, zstdDecompress } from "node:zlib";
-import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
 import { programEnv } from "./programEnv.js";
 
 // What a profile never holds when it's saved or brought back: lock files, caches, and Chrome's service workers whole.
@@ -32,6 +31,13 @@ const SESSIONS = path.join("Default", "Sessions");
 // which tab was the bot's, by its last pages (D-182), which a wake takes as the bot's again (browserTabs.js).
 const KEPT = ".mercbot-kept.json";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+/**
+ * What a computer's saved browser is sealed for (the account's sealed values): its chat_browser_state row, by the
+ * computer's id, the profile and the snapshot each in place of a column. Each is sealed anew whenever it's saved, so it
+ * moves to the keeper in use and its newest key as the computer next sleeps or changes.
+ */
+const PROFILE_AT = "chat_browser_state:profile";
+const SNAPSHOT_AT = "chat_browser_state:cookies";
 // The profile is the computer's sandbox's to change (D-47): a link it left there is never followed by this server, which
 // would read its own files into what the sandbox gets back, or write over them.
 const NO_LINK = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
@@ -160,12 +166,12 @@ function run(command, args, input, env) {
 }
 
 /**
- * A bot computer's browser, saved and brought back. Without the vault key nothing is saved.
+ * A bot computer's browser, saved and brought back. Without a key keeper nothing is saved.
  *
  * A bot's browser state outside the machine (D-19). Workers are disposable, so a computer's
  * profile (its sign-ins, site data and open tabs, which office apps its desktop had open, D-181, and which tab was the
  * bot's, D-182) is archived without caches or service workers (`SKIP`),
- * sealed with the vault key and kept whenever the computer sleeps or its server shuts down; one whose archive passes
+ * sealed for its computer (PROFILE_AT) and kept whenever the computer sleeps or its server shuts down; one whose archive passes
  * PROFILE_LIMIT isn't saved, and the one saved before stays. While
  * it's awake its cookies and open tabs are snapshotted too when they change, so even a machine that dies without
  * warning loses at most a few seconds of them. Waking on any server restores the newest of both.
@@ -183,10 +189,11 @@ function run(command, args, input, env) {
  * @param {(computerId: number | string, name?: string) => Promise<void>} dependencies.settle Sends what was written in
  *   that folder to where the files are kept (the files bucket, D-91), before it's recorded: the file `name` names alone,
  *   written or removed, or without one the whole folder.
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values; without them (or a key keeper) nothing is saved
  */
-export function createBrowserState({ records, env, folderOf, settle }) {
-  const key = vaultKey(env);
-  const available = Boolean(key);
+export function createBrowserState({ records, env, folderOf, settle, sealed }) {
+  const available = Boolean(sealed?.ready);
   // tar gets none of the server's secrets (programEnv.js).
   const tarEnv = programEnv(env);
 
@@ -199,15 +206,15 @@ export function createBrowserState({ records, env, folderOf, settle }) {
       console.warn(`Computer ${computerId}'s browser profile is bigger than ${PROFILE_LIMIT / 1024 / 1024} MB, the most Mercbot saves of one: it isn't saved, and the one saved before stays.`);
       return;
     }
-    const sealed = sealBytes(archive, key);
+    const sealedArchive = await sealed.sealBytes(archive, PROFILE_AT, String(computerId));
     const folder = await folderOf(computerId);
     const file = `profile-${Date.now()}-${randomBytes(4).toString("hex")}.sealed`;
-    await writeFile(path.join(folder, file), sealed);
+    await writeFile(path.join(folder, file), sealedArchive);
     await settle(computerId, file);
     const written = await records.saveBrowser(computerId, {
       profileFile: file,
-      profileSha256: sha256(sealed),
-      profileBytes: sealed.length,
+      profileSha256: sha256(sealedArchive),
+      profileBytes: sealedArchive.length,
       profileSavedAt: new Date().toISOString(),
       url
     });
@@ -254,13 +261,13 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     const held = Buffer.from(JSON.stringify({ cookies, tabs, ...keptOf(kept) }));
     const fingerprint = sha256(held);
     if (fingerprint === last) return last;
-    const sealed = sealBytes(held, key);
+    const sealedSnapshot = await sealed.sealBytes(held, SNAPSHOT_AT, String(computerId));
     const folder = await folderOf(computerId);
     const temporary = path.join(folder, `${COOKIES}.${randomBytes(4).toString("hex")}`);
-    await writeFile(temporary, sealed);
+    await writeFile(temporary, sealedSnapshot);
     await rename(temporary, path.join(folder, COOKIES));
     await settle(computerId, COOKIES);
-    await records.saveBrowser(computerId, { cookiesSha256: sha256(sealed), cookiesSavedAt: new Date().toISOString(), url });
+    await records.saveBrowser(computerId, { cookiesSha256: sha256(sealedSnapshot), cookiesSavedAt: new Date().toISOString(), url });
     return fingerprint;
   }
 
@@ -306,11 +313,12 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     if (row.profileFile) {
       const saved = new Date(row.profileSavedAt).toISOString();
       const local = await readFile(path.join(profileDir, MARKER), "utf8").catch(() => "");
-      const sealed = local === saved ? null : await sealedFile(folder, row.profileFile, row.profileSha256);
-      if (sealed) {
+      const savedProfile = local === saved ? null : await sealedFile(folder, row.profileFile, row.profileSha256);
+      if (savedProfile) {
+        const archive = await sealed.openBytes(savedProfile, PROFILE_AT, String(computerId));
         await rm(profileDir, { recursive: true, force: true });
         await mkdir(profileDir, { recursive: true });
-        await run("tar", ["-xf", "-", "-C", profileDir, ...EXCLUDE], await decompress(unsealBytes(sealed, key)), tarEnv);
+        await run("tar", ["-xf", "-", "-C", profileDir, ...EXCLUDE], await decompress(archive), tarEnv);
         await writeOwn(path.join(profileDir, MARKER), saved);
       }
     }
@@ -320,7 +328,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     // leaves the profile's.
     const newer = row.cookiesSha256 && (!row.profileSavedAt || new Date(row.cookiesSavedAt) > new Date(row.profileSavedAt));
     const sealedSnapshot = newer ? await sealedFile(folder, COOKIES, row.cookiesSha256) : null;
-    const held = sealedSnapshot ? JSON.parse(unsealBytes(sealedSnapshot, key).toString("utf8")) : {};
+    const held = sealedSnapshot ? JSON.parse((await sealed.openBytes(sealedSnapshot, SNAPSHOT_AT, String(computerId))).toString("utf8")) : {};
     const { cookies = [], tabs = {}, apps, botTab } = Array.isArray(held) ? { cookies: held } : held;
     if (Object.keys(tabs).length) await putTabs(profileDir, tabs);
     const profile = await keptIn(profileDir);

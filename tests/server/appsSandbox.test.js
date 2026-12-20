@@ -12,6 +12,7 @@ import { seal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
 import { jobSchedule } from "../../packages/apps/src/shared/schedules.js";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 const { originOf } = webAccessTestables;
 // The pool's wall clock (scriptPool.js) runs on a clock the test moves; the sandbox's own CPU limit on the real one.
@@ -26,7 +27,7 @@ function unanswered() {
 }
 
 /** Scripts' web access on a home whose web list's rows are `rows`, with `options` (env, insecure) over an empty env. */
-const webAccessOn = (rows, options = {}) => createWebAccess({ resources: { appWebAccess: { queryAll: async () => rows }, auditEvents: {} }, env: {}, ...options });
+const webAccessOn = (rows, options = {}) => createWebAccess({ resources: { appWebAccess: { queryAll: async () => rows }, auditEvents: {} }, env: {}, sealed: sealedValuesFor(options.env ?? {}), ...options });
 
 // The script sandbox (D-35): runaway scripts are stopped without affecting the server, only JSON
 // crosses, host calls are answered one at a time, and the pool keeps working afterwards.
@@ -387,7 +388,7 @@ function webListOn(rows, env) {
     deleteWhere: async () => {},
     createMany: async (made) => saved.push(...made)
   };
-  return { saved, web: createWebAccess({ resources: { appWebAccess, auditEvents: { create: async () => {} } }, env }) };
+  return { saved, web: createWebAccess({ resources: { appWebAccess, auditEvents: { create: async () => {} } }, env, sealed: sealedValuesFor(env) }) };
 }
 
 // The Scripts tab lists an address whose secret headers this server can't read (no vault key, or another than they were

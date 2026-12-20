@@ -42,6 +42,12 @@ const scrubbed = (text, most) =>
     .replace(LONG_TOKEN, REMOVED)
     .slice(0, most);
 
+/** A failure's message as it's kept and logged: cut to MESSAGE_CHARS and scrubbed. */
+export const scrubbedMessage = (text) => scrubbed(text, MESSAGE_CHARS);
+
+/** A failure's stack as it's kept and logged: cut to STACK_CHARS and scrubbed. */
+export const scrubbedStack = (text) => scrubbed(text, STACK_CHARS);
+
 /**
  * A failure as it's logged and recorded: never the request's body, headers, cookies or query, only its method and
  * route, and who it was for; its message and stack without bearer tokens, email addresses or long tokens (scrubbed).
@@ -56,8 +62,8 @@ export function failureEntry({ ref, source, status = null, code = "", message = 
     source,
     status: Number.isInteger(status) ? status : null,
     code: cut(code, 100),
-    message: scrubbed(message, MESSAGE_CHARS),
-    stack: scrubbed(stack, STACK_CHARS),
+    message: scrubbedMessage(message),
+    stack: scrubbedStack(stack),
     method: cut(method, 10),
     route: cut(route, 300),
     page: cut(page, 300),

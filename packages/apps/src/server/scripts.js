@@ -346,6 +346,8 @@ const draftedByKey = async (appScripts, appId, options) =>
  * @param {import("./types.js").AppStore} dependencies.apps
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {import("./types.js").ScriptPool} [dependencies.pool]
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values, which seal the addresses' secret headers (webAccess.js)
  * @param {import("./types.js").WebAccess} [dependencies.web] The addresses scripts may call (tests pass their own).
  * @param {{ findBot: Function, liveMainBot: Function, botNamed: Function, homeBotFaces: Function }} [dependencies.directory]
  *   the bots' directory (records.directory): the app's bot (appBots.js appBotOf), and the bots a script's `ai` names
@@ -365,8 +367,9 @@ export function createScripts({
   connected,
   directory,
   roleOf,
+  sealed,
   pool = createScriptPool(),
-  web = createWebAccess({ resources, env }),
+  web = createWebAccess({ resources, env, sealed }),
   computer,
   homeZone = createHomeZone({ resources }),
   webhooks = createAppWebhooks({ resources, systemContext, gate, env }),

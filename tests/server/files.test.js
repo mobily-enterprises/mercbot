@@ -10,6 +10,7 @@ import { createFilesRuntime } from "../../packages/files/src/server/filesRuntime
 import { runsc } from "../../packages/files/src/server/gvisor.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // Bots' files (D-20, D-21, D-36, D-47, R6, D13): in a chat, a bot reaches the chat's folder, its own folder for
 // everyone in the home, and the home's shared one, nothing else; in a private chat it only reads the last two. A place
@@ -43,7 +44,7 @@ test("files live in the data folder without a volume", () => {
 test("a move to Mercbot's storage ends in the data folder without a volume", async (context) => {
   const cleanup = cleanupStack(context);
   const dir = await tempFolder(cleanup, "mercbot-files-test-");
-  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null });
+  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null, sealed: sealedValuesFor({ MERCBOT_DATA_DIR: dir }) });
   cleanup.after(() => files.mounts.closeAll());
   assert.equal(await files.store.ownFolder(7), path.join(dir, "files", "homes", "7"));
 });
@@ -57,7 +58,7 @@ test("in a person's own copy, a coding run works on its project in the copy's da
   const env = { MERCBOT_DATA_DIR: dir, MERCBOT_RUNSC: "/usr/local/lib/mercbot/runsc" };
   // The home keeps its files in Mercbot's storage: it has no file_storage row.
   const resources = { fileStorage: { queryAll: async () => [] } };
-  const files = createFilesRuntime({ resources, systemContext: () => ({ forWorkspace: () => ({}) }), env, integrations: {}, mediaCheck: null, records: null, notices: null });
+  const files = createFilesRuntime({ resources, systemContext: () => ({ forWorkspace: () => ({}) }), env, integrations: {}, mediaCheck: null, records: null, notices: null, sealed: sealedValuesFor(env) });
   cleanup.after(() => files.mounts.closeAll());
   const { chat } = await files.store.prepare(at(3, 12, 7));
   await fs.mkdir(path.join(chat, "site"));

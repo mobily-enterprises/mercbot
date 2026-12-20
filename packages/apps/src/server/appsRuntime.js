@@ -46,9 +46,11 @@ import { createWatches } from "./watches.js";
  * @param {import("./types.js").AppProposals | null} dependencies.proposals a copy's way of proposing an app to BotApps
  *   (`mercbot.app-proposals`, D-300, else Mercbot's own sender, proposalSender.js); none when the copy's configuration
  *   turns proposing off, which then offers no Propose
+ * @param {import("@local/account/server/types").SealedValues | null} dependencies.sealed the account's sealed values, which
+ *   seal scripts' secret headers (webAccess.js); null without them
  */
 export function createAppsRuntime({
-  resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck, proposals
+  resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck, proposals, sealed
 }) {
   const repository = createAppsRepository(resources);
   const registry = createRegistry({ resources, anyapi, notices, homes });
@@ -139,6 +141,7 @@ export function createAppsRuntime({
     // The bots' directory: the app's bot (appBotOf), who a script's ai.work, computer.run and tell go to (D-136, D-146).
     directory: records.directory,
     roleOf: people.roleOf,
+    sealed,
     computer,
     homeZone,
     webhooks,

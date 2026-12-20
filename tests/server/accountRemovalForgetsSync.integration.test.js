@@ -17,7 +17,7 @@ import { layerAsk, layerRecords } from "../../packages/apps/src/server/layerAcce
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
 import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { PROVIDERS } from "../../packages/integrations/src/server/oauth.js";
 
@@ -132,7 +132,7 @@ test("removing a Google account forgets what the home's calendars and address bo
   const { features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const integrations = features["mercbot.integrations"];
   const revoked = [];
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources: integrations.resources,
     accounts: createAccounts({ pluginAccounts: integrations.resources.pluginAccounts, systemContext: integrations.systemContext }),
     catalogue: CATALOGUE,

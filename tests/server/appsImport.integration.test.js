@@ -6,6 +6,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // Spreadsheet import through the data gate (D-35): every row is checked, and one bad row means
 // nothing is written; cells are converted from how a spreadsheet writes them.
@@ -316,7 +317,8 @@ test("an import records its rules' runs, one row per run, in one insert", async 
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     rules: () => scripts
   });
-  const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
+  const webEnv = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const web = createWebAccess({ resources, env: webEnv, sealed: sealedValuesFor(webEnv) });
   scripts = createScripts({ roleOf, resources, repository, systemContext, notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   // Registered after appsHome's, so it runs before the home and its features go.
   context.after(async () => {

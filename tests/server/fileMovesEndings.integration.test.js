@@ -12,6 +12,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createFileMoves } from "../../packages/files/src/server/fileMoves.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // How a move of a home's files ends (fileMoves.js, D-80) when the copy never matches, and the move's refusals: one
 // move at a time, and no cancel with none going. Settings → Files chooses through storageSettings.js on the disposable
@@ -63,8 +64,8 @@ async function setup(context) {
   const { ran, mounts } = standInRclone();
   const store = { ownFolder: async () => own, settle: async () => {}, removeOwnFolder: async () => {} };
   const drive = { accounts: async () => [] };
-  const moves = createFileMoves({ fileStorage, systemContext, env, store, mounts, drive, runs: { runningBefore: async () => false } });
-  const storage = createStorageSettings({ fileStorage, systemContext, env, mounts, drive, moves });
+  const moves = createFileMoves({ fileStorage, systemContext, env, store, mounts, drive, runs: { runningBefore: async () => false }, sealed: sealedValuesFor(env) });
+  const storage = createStorageSettings({ fileStorage, systemContext, env, mounts, drive, moves, sealed: sealedValuesFor(env) });
   const as = requestContextOptions({ user: { id: pat }, workspace: { id: homeId, name: "Move endings" }, permissions: ["workspace.settings.update"] });
   const row = () => knex("file_storage").where({ workspace_id: homeId }).first();
   return { homeId, moves, storage, as, ran, end, row };

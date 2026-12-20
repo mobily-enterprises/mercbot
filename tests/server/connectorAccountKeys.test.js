@@ -43,8 +43,7 @@ function connected({ fields = {}, refresh = async () => assert.fail("nothing is 
     accounts,
     oauthClient: { refresh },
     pluginOf: (pluginId) => CATALOGUE.find((entry) => entry.id === pluginId) || null,
-    sealed: (value) => value,
-    opened: (value) => value,
+    tokens: { seal: async (_accountId, value) => value, open: async (_accountId, value) => value },
     paced: () => async () => assert.fail("nothing reaches the app here")
   });
   return { keys, account, asked };

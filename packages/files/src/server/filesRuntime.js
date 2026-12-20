@@ -33,13 +33,21 @@ import { createStorageSettings } from "./storageSettings.js";
  * @param {object} dependencies.records mercbot.bots.records: the line a later check's removal of a bot's saved file
  *   leaves in its chat (D-90)
  * @param {import("@local/notices/server/types").Notices} dependencies.notices that chat's open pages hear of the line
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values, which seal each home's storage settings (fileMoves.js STORAGE_AT)
  */
-export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, records, notices, config = {} }) {
+export function createFilesRuntime({
+  resources, systemContext, env, meter, integrations, mediaCheck, records, notices, config = {}, sealed
+}) {
   const drive = createDriveStorage({ integrations, systemContext, env });
-  // A Google Drive mount's keys come through the home's storage choice, so a mount the home left gets none.
+  // A Google Drive mount's keys come through the home's storage choice, so a mount the home left gets none; and a working
+  // copy whose home's storage is gone is removed at the next sweep (D-317).
   const webdavPrivate = config.webdavStorage?.privateAddresses !== false;
   const mounts = createRemoteMounts({
-    env, privateAddresses: webdavPrivate, driveKey: (homeId, settings, why) => storage.driveKey(homeId, settings, why)
+    env,
+    privateAddresses: webdavPrivate,
+    driveKey: (homeId, settings, why) => storage.driveKey(homeId, settings, why),
+    kept: (mounted) => storage.kept(mounted)
   });
   const runs = createShellRuns({ shellRuns: resources.shellRuns, systemContext });
   // The files bucket (D-91), when its settings are given; otherwise files stay in the files folder.
@@ -54,10 +62,10 @@ export function createFilesRuntime({ resources, systemContext, env, meter, integ
     explain: (homeId) => storage.explain(homeId)
   });
   // Choosing other storage moves every file there first (D-80).
-  const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs });
+  const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs, sealed });
   const webdav = config.webdavStorage?.enabled !== false;
   const storage = createStorageSettings({
-    fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav, webdavPrivate
+    fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav, webdavPrivate, sealed
   });
   const media = createMediaChecks({
     guard: createMediaGuard(mediaCheck), mediaChecks: resources.mediaChecks, systemContext, store, records, notices

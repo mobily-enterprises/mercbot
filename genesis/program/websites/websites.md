@@ -32,8 +32,9 @@ copy and `files.pages.follow` for its moves. It reads the optional `mercbot.publ
 Mercbot may provide.
 
 - **The website** (`save`, `describe`, `remove`): one `home_websites` row per home, its kind (`folder` or `s3`), its
-  base URL (http or https, without a query or user, ending in `/`) and where it uploads, sealed with the vault key
-  (`MERCBOT_VAULT_KEY`, `@local/account/vault-crypto`); without a vault key it refuses (503). A folder is a whole,
+  base URL (http or https, without a query or user, ending in `/`) and where it uploads, sealed for the home's row by
+  the account's sealed values ("home_websites:settings", `websiteColumn` adding it to their re-seal upkeep); without a
+  key keeper it refuses (503). A folder is a whole,
   normalised path; S3 is an endpoint (empty for Amazon S3), a bucket, a region, an optional folder in the bucket, an
   access key and its secret. Keys left empty keep the saved ones for the same endpoint. The place is checked before
   it's saved: the folder is there and writable, or the bucket lists with the keys. `describe` never answers the keys,

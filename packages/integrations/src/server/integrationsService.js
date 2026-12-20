@@ -54,17 +54,18 @@ export const SKILL_FILTERS = Object.freeze({
  * @param {object} options the call's
  * @param {import("./types.js").Accounts} accounts
  */
-function toAccount(account, { lacksAccess, github, keyKindOf }, names, options, accounts) {
+async function toAccount(account, { lacksAccess, github, keyKindOf }, names, options, accounts) {
   // A GitHub account signed in through this copy's GitHub App (D-128): where to choose the repositories it reaches.
-  const githubApp = github.shown(account);
+  const githubApp = await github.shown(account);
   // Whose key it holds, for an app whose keys follow docs/mcp-keys.md (D-290): a person's own, or the home's.
-  const keyKind = keyKindOf(account);
+  const keyKind = await keyKindOf(account);
+  const moreAccess = await lacksAccess(account);
   return {
     id: account.id,
     name: account.name,
     // A sign-in started and not finished, or one that was cancelled or refused; or a
     // connected one whose app now asks for more than it was given (D-42).
-    status: account.status === "needs-auth" && account.signInState ? account.signInState : lacksAccess(account) ? "more-access" : account.status,
+    status: account.status === "needs-auth" && account.signInState ? account.signInState : moreAccess ? "more-access" : account.status,
     label: account.label || null,
     addedBy: names.get(account.userId) || "",
     addedByYou: account.userId === String(accounts.personOf(options) ?? ""),
@@ -78,6 +79,19 @@ function toAccount(account, { lacksAccess, github, keyKindOf }, names, options, 
   };
 }
 
+/**
+ * Each app's accounts as Connect apps shows them (toAccount), by app id, each one's keys opened on its row.
+ * @param {Array<Record<string, any>>} rows records of accounts.reachable, with their tokens
+ * @param {Parameters<typeof toAccount>[1]} connections
+ * @param {Map<string, string>} names who added each account
+ * @param {object} options the call's
+ * @param {import("./types.js").Accounts} accounts
+ */
+async function shownByApp(rows, connections, names, options, accounts) {
+  const shown = await Promise.all(rows.map((row) => toAccount(row, connections, names, options, accounts)));
+  return Map.groupBy(shown, (_account, n) => rows[n].pluginId);
+}
+
 /** The apps whose keys follow docs/mcp-keys.md (D-290), whose accounts say whose key they hold. */
 const keyedApps = (catalogue) =>
   new Set(catalogue.filter((entry) => entry.mcp?.actAs === "email" && entry.credentials?.kind === "mcp-key").map((entry) => entry.id));
@@ -85,10 +99,10 @@ const keyedApps = (catalogue) =>
 /**
  * An account read with its tokens, as reachableAccounts answers it: without them, and with `keyKind` where it has one.
  * @param {Record<string, any>} account
- * @param {(account: object) => string | null} keyKindOf
+ * @param {(account: object) => Promise<string | null>} keyKindOf
  */
-function withKeyKind({ tokens, ...account }, keyKindOf) {
-  const keyKind = keyKindOf({ ...account, tokens });
+async function withKeyKind({ tokens, ...account }, keyKindOf) {
+  const keyKind = await keyKindOf({ ...account, tokens });
   return keyKind ? { ...account, keyKind } : account;
 }
 
@@ -272,7 +286,7 @@ export function createIntegrationsService({
       actionsOff(options)
     ]);
     const marks = new Map(markRecords.map((record) => [record.pluginId, record]));
-    const skills = skillRecords ? skillRecords.map(toSkill) : null;
+    const [shown, skills] = [await shownByApp(accountRows, connections, names, options, accounts), skillRecords?.map(toSkill) ?? null];
     const wanted = new Set(wishes.map((record) => record.pluginId));
     const stateOf = (entry) => {
       const actions = actionsOf(entry, listed);
@@ -280,7 +294,7 @@ export function createIntegrationsService({
       return {
         installed: marks.has(entry.id),
         canRemove: marks.has(entry.id) && mayRemoveApp(marks.get(entry.id), appAccounts, options),
-        accounts: appAccounts.map((row) => toAccount(row, connections, names, options, accounts)),
+        accounts: shown.get(entry.id) ?? [],
         // What the bot can do with the app, each with the person's switch.
         ...(actions ? { actions: actions.map((action) => ({ ...action, enabled: !off.get(entry.id)?.has(action.id) })) } : {}),
         ...(entry.soon ? { wanted: wanted.has(entry.id) } : {})
@@ -600,14 +614,13 @@ export function createIntegrationsService({
   }
 
   /**
-   * Whether the call reaches a connected account of the app that has all the access the app asks
-   * for (one that needs more shows as "more-access" in Connect apps, D-42).
+   * Whether the call reaches a connected account of the app with all the access it asks for (else "more-access", D-42).
    * @param {string} pluginId
    * @param {object} options
    */
   async function hasConnected(pluginId, options) {
     const connected = await accounts.reachable(options, { filters: { pluginId, status: "connected" }, tokens: true });
-    return connected.some((row) => !connections.lacksAccess(row));
+    return (await Promise.all(connected.map((row) => connections.lacksAccess(row)))).some((lacks) => !lacks);
   }
 
   const keyed = keyedApps(catalogue);
@@ -624,7 +637,7 @@ export function createIntegrationsService({
     const wanted = filters.pluginIds || (filters.pluginId ? [filters.pluginId] : null);
     const tokens = wanted ? wanted.some((id) => keyed.has(id)) : keyed.size > 0;
     const found = await accounts.reachable(options, { filters, tokens });
-    return tokens ? found.map((account) => withKeyKind(account, connections.keyKindOf)) : found;
+    return tokens ? Promise.all(found.map((account) => withKeyKind(account, connections.keyKindOf))) : found;
   }
 
   /**
@@ -633,7 +646,7 @@ export function createIntegrationsService({
    */
   async function accountStatus(accountId, options) {
     const found = await accounts.reachableAccount(accountId, options, { tokens: true });
-    return { account: toAccount(found, connections, await namesOf([found.userId], options), options, accounts) };
+    return { account: await toAccount(found, connections, await namesOf([found.userId], options), options, accounts) };
   }
 
   /** One account the call may use; 404 integrations_account_not_found. */
@@ -752,6 +765,7 @@ export function createIntegrationsService({
     accountStatus,
     reachableAccount,
     manageableAccount,
+    accountsThere: accounts.stillThere,
     // For whoever runs the copy: every account a person added, in every home, and disconnecting any by its id.
     acrossHomes: Object.freeze({
       accountsOf: accounts.addedBy,

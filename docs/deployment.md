@@ -220,18 +220,23 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   once the latest call that sent that start (a bot's reply or a warm-up, the Builder's aside) is over 9 minutes
   old, checked every minute, so the start never goes 10 minutes unsent. They're off in Mercbot itself, and only
   staging and production send them (elsewhere they're logged).
-- `MERCBOT_VAULT_KEY`: 32 random bytes, base64. It seals vault secrets, bots' saved browsers and where a home publishes
-  its pages (D-84) with that website's keys. Keep it safe; anything sealed with a lost key can't be recovered.
+- `MERCBOT_VAULT_KEY`: 32 random bytes, base64. Without OpenBao it locks the key of every secret Mercbot keeps: each
+  home's Vault key, connected accounts' keys, scripts' secret headers, a home's own storage and where a home publishes
+  its pages (D-84) with that website's keys, and bots' saved browsers; and it opens what was sealed under it before.
+  Keep it safe; anything sealed with a lost key can't be recovered.
   `mercbot backup` keeps it with the settings.
 - Optional, `MERCBOT_OPENBAO_URL`, `MERCBOT_OPENBAO_ROLE_ID`, `MERCBOT_OPENBAO_SECRET_ID`,
   `MERCBOT_OPENBAO_TRANSIT_MOUNT` and `MERCBOT_OPENBAO_TRANSIT_KEY` (all five or none, D-285): an OpenBao whose transit
-  engine then locks each home's Vault key, so a stolen copy of the database and the servers' files reveals no Vault
-  value. Make the transit key with `derived=true`, and an AppRole whose policy allows only `update` on
+  engine then locks each home's Vault key and the key of every other secret Mercbot keeps, so a stolen copy of the
+  database and the servers' files reveals none of them. Make the transit key with `derived=true`, and an AppRole whose policy allows only `update` on
   `<mount>/encrypt/<key>`, `…/decrypt/<key>` and `…/rewrap/<key>` and `read` on `<mount>/keys/<key>`. Use https (plain
   http is refused in staging and production unless OpenBao is on the same machine); a private authority's certificate
   (PEM) goes in the optional `MERCBOT_OPENBAO_CA_CERTIFICATE`, and the keeper then trusts that authority alone for
-  OpenBao, its certificate naming OpenBao's address. The upkeep moves existing home keys there; keep `MERCBOT_VAULT_KEY` set, and keep OpenBao's
-  storage backed up, since keys it locked open only with it.
+  OpenBao, its certificate naming OpenBao's address. Every server that seals needs them, computers servers too (their
+  saved browsers). The web servers' hourly upkeep moves existing home keys and every other sealed value there, and after
+  a rotation of the transit key (`<mount>/keys/<key>/rotate`) locks them again under the newest version; keep
+  `MERCBOT_VAULT_KEY` set while it does (and for bots' saved browsers not saved since), and keep OpenBao's storage
+  backed up, since keys it locked open only with it.
 - `MERCBOT_PUSH_SECRET`: any long random value, kept like the session secret. Mercbot derives the keys that sign its
   notifications to people's devices (web push, D-133) from it, so every server agrees and a restart keeps them; a new
   value means each device turns notifications on again. Unset, notifications are off. Only `APP_ENV=production` sends.

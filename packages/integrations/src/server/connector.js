@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publicFetch } from "@local/account/public-address";
+import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
+import { SEALED_AT } from "./sealedAt.js";
 import { AppBusyError, busyFor } from "./appRequests.js";
 import { ConnectionError, callbackUrl, credentials } from "./oauth.js";
 import { storedRegistrations } from "./connectorAppsRepository.js";
@@ -128,8 +130,12 @@ export function registrationKey(plugin) {
   return `${plugin.id}@${createHash("sha256").update(plain(plugin.mcp.url)).digest("hex").slice(0, 24)}`;
 }
 
-/** The search entries connector_apps' owns entry adds: `pluginIds`, the registrations kept under any of these keys. */
+/**
+ * The search entries connector_apps' owns entry adds: `pluginIds`, the registrations kept under any of these keys, and
+ * `idAfter`, which the re-seal upkeep walks forward by (sealedAt.js).
+ */
 export const CONNECTOR_APP_FILTERS = Object.freeze({
+  ...SEALED_COLUMN_SEARCH,
   pluginIds: { type: "array", actualField: "pluginId", filterOperator: "in", items: { type: "string" } }
 });
 
@@ -307,11 +313,11 @@ async function eachEvent(plugin, body, visit) {
 }
 
 /** The connector_apps row of an app that signs in with a key (D-288): no registration, only its actions, once listed. */
-const keyedRow = (plugin, key, sealed) => ({
+const keyedRow = async (plugin, key, sealed) => ({
   pluginId: key,
   redirectUri: "none: signs in with a key",
   server: { url: plugin.mcp.url, signsIn: "key" },
-  client: sealed({}),
+  client: await sealed({}, SEALED_AT.connectorClient, key),
   updatedAt: new Date().toISOString()
 });
 
@@ -320,8 +326,9 @@ const keyedRow = (plugin, key, sealed) => ({
  * @param {object} dependencies
  * @param {object} dependencies.connectorApps the connector_apps handle
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
- * @param {(value: unknown) => object} dependencies.sealed seals with the vault key
- * @param {(value: object) => any} dependencies.opened
+ * @param {(value: unknown, place: string, row: string) => Promise<object>} dependencies.sealed seals a value for its row:
+ *   a registration's client for its registration key (sealedAt.js)
+ * @param {(value: object, place: string, row: string) => Promise<any>} dependencies.opened opens a value on its row
  * @param {typeof fetch} [dependencies.fetch] how apps are reached: publicFetch() (tests: a stand-in, or publicFetch(true))
  * @param {ReadonlyArray<object>} dependencies.catalogue the apps, whose stored actions storedTools reads
  */
@@ -477,21 +484,19 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     let row = await storedRow(key, options);
     if (!row || row.redirectUri !== redirectUri || row.server?.url !== plugin.mcp.url) {
       const server = await discover(plugin);
-      const fields = { redirectUri, server, client: sealed(await register(plugin, server)), updatedAt: new Date().toISOString() };
+      const client = await sealed(await register(plugin, server), SEALED_AT.connectorClient, key);
+      const fields = { redirectUri, server, client, updatedAt: new Date().toISOString() };
       if (row) {
         await connectorApps.patch(String(row.id), fields, { ...passedOn(options), returning: "none", missing: "skip" });
       } else {
-        await connectorApps.createMany([{ pluginId: key, ...fields }], {
-          ...passedOn(options),
-          onConflict: { keys: ["pluginId"], action: "ignore" }
-        });
+        await connectorApps.createMany([{ pluginId: key, ...fields }], { ...passedOn(options), onConflict: { keys: ["pluginId"], action: "ignore" } });
       }
       row = await storedRow(key, options);
     }
     return {
       name: plugin.name,
       server: row.server,
-      client: opened(row.client),
+      client: await opened(row.client, SEALED_AT.connectorClient, key),
       resource: row.server.resource,
       scopes: plugin.mcp.scopes || row.server.scopes || [],
       params: {},
@@ -863,7 +868,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
       reads: tool.annotations?.readOnlyHint === true
     }));
     const key = registrationKey(plugin);
-    if (create) await connectorApps.createMany([keyedRow(plugin, key, sealed)], { ...passedOn(options), onConflict: { keys: ["pluginId"], action: "ignore" } });
+    if (create) await connectorApps.createMany([await keyedRow(plugin, key, sealed)], { ...passedOn(options), onConflict: { keys: ["pluginId"], action: "ignore" } });
     const row = await storedRow(key, options);
     if (!row || JSON.stringify(row.tools || []) === JSON.stringify(shown)) return;
     await connectorApps.patch(String(row.id), { tools: shown, updatedAt: new Date().toISOString() }, { ...passedOn(options), returning: "none", missing: "skip" });

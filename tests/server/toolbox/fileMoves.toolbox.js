@@ -12,7 +12,8 @@ import { filesEnv, filesHandles, startFilesServer } from "../../support/filesSer
 import { requestContextOptions } from "../../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
-import { seal, unseal } from "../../../packages/account/src/server/vaultCrypto.js";
+import { seal } from "../../../packages/account/src/server/vaultCrypto.js";
+import { sealedValuesFor } from "../../support/sealedValues.mjs";
 import { BEAT_MS, LEASE_SECONDS } from "../../../packages/files/src/server/fileMoves.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
@@ -135,7 +136,7 @@ async function setup(context) {
   const row = () => knex("file_storage").where({ workspace_id: homeId }).first();
   const stored = async () => {
     const found = await row();
-    return { kind: found.kind, settings: unseal(found.settings, VAULT_KEY) };
+    return { kind: found.kind, settings: await sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(found.settings, "file_storage:settings", homeId) };
   };
   /** Waits until the home's move is `status`; one that ended otherwise fails at once, with the move's own words. */
   const moved = (status) => until(async () => {

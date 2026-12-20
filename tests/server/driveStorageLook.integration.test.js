@@ -10,6 +10,7 @@ import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createDriveStorage } from "../../packages/files/src/server/driveStorage.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // What Mercbot sees of a home's Google Drive (driveStorage.js look, D-80) and keeps for the Files page: Mercbot's
 // folder deleted for good is "missing", and a Drive that doesn't answer is no look at all, so what was last seen stays.
@@ -53,7 +54,7 @@ async function setup(context) {
       await knex("file_storage").insert({ workspace_id: id, kind, settings: seal(settings, VAULT_KEY) }).onConflict("workspace_id").merge();
     }
   };
-  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive: driveStorage, moves });
+  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive: driveStorage, moves, sealed: sealedValuesFor(env) });
   const as = (permissions = ["workspace.settings.update"]) =>
     requestContextOptions({ user: { id: pat }, workspace: { id: homeId, name: "Drive look" }, permissions });
   const kept = async () => (await knex("file_storage").where({ workspace_id: homeId }).first("drive_look")).drive_look;

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { seal, unseal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
+import { seal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A home's choice of where its files live (storageSettings.js choose, D-26, D-80): a kind it doesn't know and a WebDAV
 // address that isn't one are refused before any storage is reached; a WebDAV password left empty keeps the saved one only
@@ -10,7 +11,8 @@ import { createStorageSettings } from "../../packages/files/src/server/storageSe
 // mount; and a Google Drive whose Mercbot folder was deleted for good is why the files can't be moved. The home's row,
 // its mounts, its Drive and its moves are stand-ins that keep what they're given and answer as the real ones do.
 const ENV = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
-const OPTIONS = { context: {} };
+// A request in home 7, as Settings → Files sends it.
+const OPTIONS = { context: { workspace: { id: "7" } } };
 const DAV = "https://dav.example.com/remote.php/dav";
 const said = (error) => ({ status: error.status, code: error.code, message: error.message });
 
@@ -47,9 +49,11 @@ function homeSeven({ kind = null, settings = {}, look = null } = {}) {
       ready: async () => reached.push(["drive ready"]),
       look: async () => (reached.push(["drive look"]), look)
     },
-    moves: { start: async (homeId, target) => reached.push(["move", homeId, target]) }
+    moves: { start: async (homeId, target) => reached.push(["move", homeId, target]) },
+    sealed: sealedValuesFor(ENV)
   });
-  return { storage, reached, row: () => (row ? { kind: row.kind, ...unseal(row.settings, vaultKey(ENV)) } : null) };
+  const opened = (kept) => sealedValuesFor(ENV).open(kept.settings, "file_storage:settings", "7");
+  return { storage, reached, row: async () => (row ? { kind: row.kind, ...await opened(row) } : null) };
 }
 
 const onWebdav = { kind: "webdav", settings: { url: DAV, user: "pat", password: "first-password", vendor: "other" } };
@@ -78,7 +82,7 @@ test("a WebDAV password left empty for the same address and username is the save
   const { storage, reached, row } = homeSeven(onWebdav);
   await storage.choose("7", { kind: "webdav", url: DAV, user: "pat", password: "" }, OPTIONS);
   assert.deepEqual(reached[0], ["check", { url: DAV, user: "pat", password: "first-password", vendor: "other" }]);
-  assert.equal(row().password, "first-password");
+  assert.equal((await row()).password, "first-password");
 });
 
 test("a WebDAV password left empty for another username is empty, never the saved one", async () => {
@@ -97,7 +101,7 @@ test("choosing the same WebDAV storage again saves its settings, moves nothing a
   const { storage, reached, row } = homeSeven(onWebdav);
   const chosen = await storage.choose("7", { kind: "webdav", url: DAV, user: "pat", password: "new-password", vendor: "nextcloud" }, OPTIONS);
   assert.deepEqual(reached, [["check", { url: DAV, user: "pat", password: "new-password", vendor: "nextcloud" }], ["stop", "7"]]);
-  assert.deepEqual(row(), { kind: "webdav", url: DAV, user: "pat", password: "new-password", vendor: "nextcloud" });
+  assert.deepEqual(await row(), { kind: "webdav", url: DAV, user: "pat", password: "new-password", vendor: "nextcloud" });
   assert.deepEqual(chosen, { kind: "webdav", url: DAV, user: "pat", vendor: "nextcloud", driveAccounts: [], move: null, webdav: true });
 });
 
@@ -132,6 +136,6 @@ test("a home whose Google Drive folder was deleted for good may switch without i
   const { storage, reached, row } = homeSeven({ kind: "drive", settings: drive, look: { folder: "missing", used: 0, limit: null } });
   const chosen = await storage.choose("7", { kind: "mercbot", withoutFiles: true }, OPTIONS);
   assert.deepEqual(reached, [["drive ready"], ["drive look"], ["stop", "7"]]);
-  assert.deepEqual(row(), { kind: "mercbot" });
+  assert.deepEqual(await row(), { kind: "mercbot" });
   assert.deepEqual(chosen, { kind: "mercbot", driveAccounts: [], move: null, webdav: true });
 });

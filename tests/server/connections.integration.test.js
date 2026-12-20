@@ -7,10 +7,10 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { newHome, newPeople, separateHome } from "../support/homes.mjs";
-import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
+import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS, runsThisCopyOf } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 
@@ -117,8 +117,8 @@ function standInHub(owner) {
       },
       token: async (ref) => {
         linked();
-        const row = byRef(ref);
-        return hub.bridgedToken(row.pluginId, row.tokens, async (tokens) => {
+        const [id, row] = [...state.rows].find(([, one]) => one.remoteRef === ref);
+        return hub.bridgedToken(id, row.pluginId, row.tokens, async (tokens) => {
           row.tokens = tokens;
         }, NO_ONE);
       },
@@ -166,7 +166,7 @@ async function setup(context) {
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   // No home's calendars or address books here to forget when an account goes (D-315).
   const forgetSynced = async () => {};
-  const connections = (fields) => createConnections({ resources, accounts, systemContext, forgetSynced, ...homeDependencies, ...fields });
+  const connections = (fields) => connectionsWith({ resources, accounts, systemContext, forgetSynced, ...homeDependencies, ...fields });
   const service = (env, hubFor = null, bridgedSignIns = null) =>
     connections({ catalogue, env, providers, oauthClient: createOAuth({ env, insecure: true }), bridgedSignIns, ...(hubFor ? { hubFor } : {}) });
   // The person signed in, in a home of the test's own where the account is, as the Connect apps routes' options
@@ -195,6 +195,8 @@ const OTHER_ACCOUNT = {
   message: "This sign-in is for another Mercbot account, the one the copy of Mercbot that started it is linked to. Sign in here with that account, then start again from that copy."
 };
 const VAULT_KEY = Buffer.from(VAULT, "base64");
+/** A value as this copy's sealed values open it on its row (sealedValues.js). */
+const openedAt = (sealed, place, row) => sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(sealed, place, String(row));
 // What a sign-in keeps sealed, from the stand-in provider's "good" code, exchanged on a clock the test stands still at.
 const signedInTokens = (now) => ({ access: "access-1", refresh: "refresh-1", expiresAt: now + 3_600_000, scope: null });
 
@@ -258,9 +260,9 @@ test("a copy links to the hub once the person approves its code there", async (c
 test("a linked copy keeps its install token sealed", async (context) => {
   const { knex, linked } = await hubAndCopy(context);
   await linked();
-  const { token } = await knex("bridge_link").first();
+  const { id, token } = await knex("bridge_link").first();
   assert.equal(JSON.stringify(token).includes("install-token"), false, "nothing of it is stored in plain");
-  assert.equal(unseal(token, VAULT_KEY), "install-token");
+  assert.equal(await openedAt(token, "bridge_link:token", id), "install-token");
 });
 
 // Connecting goes through the hub's app: the person begins it on the hub, signed in there (D-97).
@@ -320,7 +322,7 @@ test("the hub hands a lent sign-in to the bridge connection it lent it for, its 
   assert.equal(more.length, 0);
   assert.deepEqual([bridged.pluginId, bridged.label], ["testmail", "pat@example.com"]);
   assert.equal(JSON.stringify(bridged.tokens).includes("refresh-1"), false, "nothing of them is kept in plain");
-  assert.deepEqual(unseal(bridged.tokens, VAULT_KEY), signedInTokens(now));
+  assert.deepEqual(await openedAt(bridged.tokens, "bridged_sign_ins:tokens", "1"), signedInTokens(now));
 });
 
 // What waits for a connection (the bots' connect follow-ups) hears of it once, in its home, while it's saved (not yet
@@ -364,11 +366,11 @@ test("a hub sign-in's expired key is renewed on the hub, which keeps the renewed
   const { account, local, signedIn, as } = await hubAndCopy(context);
   const { bridged } = await signedIn();
   await local.syncPending(as);
-  bridged.tokens = seal({ ...unseal(bridged.tokens, VAULT_KEY), expiresAt: Date.now() - 1000 }, VAULT_KEY);
+  bridged.tokens = seal({ ...await openedAt(bridged.tokens, "bridged_sign_ins:tokens", "1"), expiresAt: Date.now() - 1000 }, VAULT_KEY);
   const now = Date.now();
   context.mock.timers.enable({ apis: ["Date"], now });
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-2");
-  assert.deepEqual(unseal(bridged.tokens, VAULT_KEY), { access: "access-2", refresh: "refresh-1", expiresAt: now + 3_600_000, scope: null });
+  assert.deepEqual(await openedAt(bridged.tokens, "bridged_sign_ins:tokens", "1"), { access: "access-2", refresh: "refresh-1", expiresAt: now + 3_600_000, scope: null });
 });
 
 test("a hub's sign-in link finishes only once", async (context) => {
@@ -427,7 +429,7 @@ test("a sign-in lent for a bridge connection is finished only through the featur
   // A key from a lent sign-in that ran out with nothing to renew it with is refused, and nothing is saved.
   const key = Buffer.from(VAULT, "base64");
   await assert.rejects(
-    alone.bridgedToken("testmail", seal({ access: "old", expiresAt: Date.now() - 1000 }, key), async () => assert.fail("nothing to save"), NO_ONE),
+    alone.bridgedToken("1", "testmail", seal({ access: "old", expiresAt: Date.now() - 1000 }, key), async () => assert.fail("nothing to save"), NO_ONE),
     { code: "integrations_sign_in_ran_out" }
   );
 });
@@ -482,7 +484,7 @@ test("a copy with its own app signs in directly", async (context) => {
   assert.equal(row.status, "connected");
   assert.equal(row.sign_in_state, null);
   assert.equal(JSON.stringify(row.tokens).includes("access-1"), false, "nothing of them is stored in plain");
-  assert.deepEqual(unseal(row.tokens, VAULT_KEY), signedInTokens(now), "tokens are sealed");
+  assert.deepEqual(await openedAt(row.tokens, "plugin_accounts:tokens", account.id), signedInTokens(now), "tokens are sealed");
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-1");
 });
 
@@ -818,13 +820,13 @@ test("a sign-in where the person unticked part of the access isn't connected", a
   // When the app later asks for more than the sign-in gave (D-42), the account needs more access.
   // The account as the integrations module reads it.
   const record = { ...row, pluginId: row.plugin_id };
-  assert.equal(local.lacksAccess(record), false);
+  assert.equal(await local.lacksAccess(record), false);
   const wider = connections({
     catalogue: [{ id: "testmail", name: "Testmail", oauth: { provider: "test", scopes: ["mail", "calendar"] } }],
     env: { MERCBOT_VAULT_KEY: VAULT }, providers: await standInProvider(context, who)
   });
-  assert.equal(wider.lacksAccess(record), true);
-  assert.equal(wider.lacksAccess({ ...record, status: "needs-auth" }), false, "only a connected account");
+  assert.equal(await wider.lacksAccess(record), true);
+  assert.equal(await wider.lacksAccess({ ...record, status: "needs-auth" }), false, "only a connected account");
 });
 
 // Unlinking (D-31): every account that borrowed the hub's sign-in is signed out, in every home, the one unlinking from

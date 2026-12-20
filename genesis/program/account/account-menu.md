@@ -36,6 +36,9 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/vaultKeys.js`
 - `packages/account/src/server/localKeeper.js`
 - `packages/account/src/server/openBaoKeeper.js`
+- `packages/account/src/server/sealedValues.js`
+- `packages/account/src/server/sealedColumns.js`
+- `packages/account/src/server/sealedUpkeep.js`
 - `packages/account/src/server/publicAddress.js`
 - `packages/account/package.json`
 - `migrations/20261113120000_baseline.cjs`
@@ -532,6 +535,38 @@ Try again. Its rules and
   only the rows it moves (partial index `ix_vault_items_sealed_before`, the keeper index). The bots get the home's logins that mention a site's domain opened (`openLogins`, narrowed in the query), what blanks
   the Vault's values out of replies (`vaultBlanker`, bots `vaultLogins.js` `vaultBlanking`, above), and the secure form's
   login sealed by `saveLogin`.
+- **Every other secret Mercbot keeps (sealed values, the decision after D-316)** goes through the same key keeper: connected
+  accounts' keys and API credentials, sign-ins' PKCE verifiers, kept withdrawals, apps' registrations, the link to a
+  hub, a sign-in this copy lends a linked copy, scripts' secret web headers, a home's storage and website details, and
+  bots' saved browsers. The account hands them over as `mercbot.account`'s `sealed` (`sealedValues.js`, contract
+  `SealedValues` in `types.js`; the packages that seal take `mercbot.account` as an optional capability, and without it,
+  or without any keeper, seal nothing and say so as before). Each value is sealed with AES-256-GCM under a key of its
+  own, and that key is stored with it only locked by the keeper in use (a copy's own, else OpenBao's transit engine, else
+  Mercbot's own under `MERCBOT_VAULT_KEY`), with its column as the keeper's context ("plugin_accounts:tokens"); the value
+  itself is bound to its row as additional data ("plugin_accounts:tokens:42"), so a value copied to another row or
+  column is refused ("A sealed value didn't open: it was sealed for another place, or it changed."). Stored as
+  `{ v: 3, keeper, key, iv, tag, data }`, or for bytes the mark `MBSEAL3`, a header naming the keeper and the locked key,
+  then the sealed bytes. A row sealed before its id exists is sealed for a key that names it for good (its home for
+  `file_storage` and `home_websites`, its home and address for `app_web_access`, its registration key for
+  `connector_apps`, its state for `oauth_states`), or sealed in the transaction that made it, once it has its id
+  (`plugin_revocations`, `bridge_link`). An unlocked key is kept in the process five minutes (1,000 at most), so a value
+  read again soon asks the keeper nothing; a keeper that fails is 503 `account_vault_keeper_missing`, said once in the
+  log without any value; no keeper at all is 503 `account_sealed_values_unavailable`. A value sealed before (`v: 1`,
+  under `MERCBOT_VAULT_KEY` itself, unbound) keeps opening. The re-seal upkeep (`sealedUpkeep.js`), claimed hourly on
+  one web server (`usage_jobs`, job `sealed-values`), walks every column its owner added (`addColumn`, made with
+  `sealedColumn` on the owner's own handle, whose table adds `SEALED_COLUMN_SEARCH`'s `idAfter`) a batch of 100 rows at
+  a time, at most 20 batches an hour, each batch one read and at most one write that changes only rows still holding
+  what was read: a value sealed before is bound and sealed anew, one another keeper locked has its key locked by the
+  keeper in use (Mercbot's own → OpenBao, once given), one locked under an older version of OpenBao's key has its key
+  rewrapped under the newest by OpenBao itself. It goes on where the last hour stopped (`details.position`), stops at the
+  keeper's own failure, leaves and logs (by column and row alone) a value that doesn't open on its row, and once a pass
+  has walked every column it reads nothing more until the keeper in use, its newest version or the columns change
+  (`details.doneFor`). A sign-in's verifier (15 minutes) isn't walked, nor a saved browser, which is sealed anew each time
+  the computer sleeps or its cookies change. Mercbot's own keeper has one version: changing `MERCBOT_VAULT_KEY` is
+  changing keys, not rotating one, so a copy without OpenBao has nothing to rotate. Tests: `sealedValues.test.js` (bound
+  values, the old format, OpenBao's seal, open, rotation and moving, an unreachable keeper) and
+  `sealedReseal.integration.test.js` (batches at 10 and 300 rows, binding, stop and resume, a done pass, one server an
+  hour, a value left, local → OpenBao → rotation).
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names
     are matched to the chosen kind's fields by the names password managers, browsers

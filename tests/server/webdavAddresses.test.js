@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A copy built on Mercbot that serves many people keeps WebDAV storage but only on the public internet (D-208, amended:
 // `webdavStorage: { privateAddresses: false }` in config/extensions.js): a WebDAV address that is, or resolves to, a
@@ -31,7 +32,8 @@ function publicOnly(answers) {
     lookupAll: async (host) => {
       reached.push(`resolve ${host}`);
       return (answers[host] || []).map((address) => ({ address }));
-    }
+    },
+    sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") })
   });
   return { storage, reached };
 }

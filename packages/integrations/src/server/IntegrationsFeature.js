@@ -23,8 +23,11 @@ import { firstMembers } from "./homePeopleRepository.js";
 import { createIcsCredentials } from "./icsCredentials.js";
 import { CREDENTIAL_TEST_FILTERS, testCredentials } from "./credentials.js";
 import { publicFetch, publicHost } from "@local/account/public-address";
+import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
+import { integrationsColumns } from "./sealedAt.js";
 import {
   TABLE_RESOURCES,
+  bridgeLinkResource,
   connectorAppResource,
   connectorWatchResource,
   credentialTestResource,
@@ -163,6 +166,8 @@ const OWNS_ENTRIES = new Map([
   [pluginAccountPersonResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
   [pluginAccountFeedResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
   [oauthStateResource, { searchSchema: SIGN_IN_STATE_FILTERS }],
+  // This copy's link to a hub, whose sealed token the re-seal upkeep walks (sealedAt.js).
+  [bridgeLinkResource, { searchSchema: SEALED_COLUMN_SEARCH }],
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
   // The registrations a removal of accounts at people's own addresses forgets at once (D-265).
   [connectorAppResource, { searchSchema: CONNECTOR_APP_FILTERS }],
@@ -210,7 +215,10 @@ const IntegrationsFeature = defineFeature({
     config: "runtime.config",
     bridgedSignIns: "mercbot.integrations.bridged-sign-ins",
     // Who runs this copy (D-84), who alone may link it to a hub (D-31).
-    copyRunners: "mercbot.copy-runners"
+    copyRunners: "mercbot.copy-runners",
+    // The account's sealed values, which seal accounts' keys bound to their rows under the key keeper in use; without it
+    // nothing can be sealed, so no app can be connected.
+    account: "mercbot.account"
   },
   provides: {
     integrations: "mercbot.integrations"
@@ -232,12 +240,17 @@ const IntegrationsFeature = defineFeature({
    *   lends its sign-ins to, if a feature keeps them
    * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} capabilities.copyRunners who
    *   runs this copy, who alone may link it to a hub (D-31, D-84)
+   * @param {import("@local/account/server/types").Account | null} capabilities.account whose sealed values seal accounts'
+   *   secrets
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
   async setup(capabilities) {
     const { http, fastify, env, events, profiles, memberships, workspaces, apps, notices, bridgedSignIns, resources } = capabilities;
     const { systemContext, copyRunners = null } = capabilities;
+    // Nothing sealed without the account's sealed values: apps then can't be connected, as without any key keeper.
+    const sealed = capabilities.account?.sealed ?? null;
+    for (const column of sealed ? integrationsColumns(resources, systemContext) : []) sealed.addColumn(column);
     // An optional capability no feature provides comes as null.
     const config = capabilities.config ?? {};
     const catalogue = withAddresses(await loadCatalogue(), config.connectorAddresses);
@@ -255,6 +268,7 @@ const IntegrationsFeature = defineFeature({
         runsThisCopy: runsThisCopyOf(copyRunners),
         recordActivity: (entry, options) => apps.activity.record(entry, options),
         bridgedSignIns: bridgedSignIns || null,
+        sealedValues: sealed,
         credentialKinds: kinds,
         systemContext,
         // What a home's calendars and address books linked through an account kept of it goes with the account (D-315).

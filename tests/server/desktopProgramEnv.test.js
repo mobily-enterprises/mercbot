@@ -11,6 +11,7 @@ import { openOnScreen } from "../../packages/computer/src/server/helperProcess.j
 import { openAppsIn } from "../../packages/computer/src/server/openApps.js";
 import { BASICS, SECRETS, envIn, useProcessEnv } from "../support/programEnv.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // The programs a bot's computer starts on this server (Xvfb, x11vnc, openbox, hsetroot, tint2, Chrome's sandbox, the
 // windows opened on its screen, gVisor's runsc and tar for the saved browser) get the machine's basics and what each
@@ -157,7 +158,8 @@ exec '${TAR}' "$@"
     },
     env,
     folderOf: async () => volume,
-    settle: async () => {}
+    settle: async () => {},
+    sealed: sealedValuesFor(env)
   });
   await mkdir(path.join(machineA, "Default"));
   await writeFile(path.join(machineA, "Default", "Preferences"), "{\"profile\":{\"name\":\"Bot 14\"}}");

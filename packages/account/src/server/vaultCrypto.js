@@ -1,5 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
+// What a package seals its secrets with is the account's sealed values (`mercbot.account`'s `sealed`, sealedValues.js),
+// bound to their rows and kept by the key keeper in use; a package adds each column it seals to their re-seal upkeep
+// with sealedColumn. The functions below are the format before them (`v: 1`, under MERCBOT_VAULT_KEY itself), which
+// sealed values still open, and the Vault's own (`v: 2`, under each home's key, D-264).
+export { SEALED_COLUMN_SEARCH, sealedColumn } from "./sealedColumns.js";
+
 /**
  * Vault secrets (D-17): passwords, card numbers and codes are sealed with AES-256-GCM under
  * MERCBOT_VAULT_KEY (32 random bytes, base64) before they're stored, and checked when opened against their whole 16-byte

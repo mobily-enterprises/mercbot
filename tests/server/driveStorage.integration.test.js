@@ -4,18 +4,19 @@ import test from "node:test";
 import { startFakeDrive } from "../support/fakeDrive.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { withinOrFail } from "../support/within.mjs";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
-import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
+import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createDriveStorage } from "../../packages/files/src/server/driveStorage.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/oauth.js";
@@ -27,6 +28,8 @@ import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/o
 // and its files stay. The mount itself is proven in driveMount.toolbox.js.
 const VAULT = randomBytes(32).toString("base64");
 const VAULT_KEY = Buffer.from(VAULT, "base64");
+/** A connected account's keys as stored, opened on its row (sealedValues.js). */
+const tokensOf = (found) => sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(found.tokens, "plugin_accounts:tokens", String(found.id));
 const SETTINGS_UPDATE = "workspace.settings.update";
 const catalogue = [{ id: "google-drive", name: "Google Drive", oauth: { provider: "google", scopes: ["https://www.googleapis.com/auth/drive"] }, limits: { requests: 3000, seconds: 60 } }];
 
@@ -84,7 +87,7 @@ async function setup(context) {
   /** One server's modules, as IntegrationsFeature and the files runtime build them; its mounts only record. */
   const serve = () => {
     const accounts = createAccounts({ pluginAccounts, systemContext: integrationsFeature.systemContext });
-    const connections = createConnections({
+    const connections = connectionsWith({
       resources: { ...integrationsFeature.resources, pluginAccounts },
       accounts,
       systemContext: integrationsFeature.systemContext,
@@ -117,7 +120,7 @@ async function setup(context) {
         await knex("file_storage").insert({ workspace_id: id, kind, settings: seal(settings, VAULT_KEY) }).onConflict("workspace_id").merge();
       }
     };
-    const storage = createStorageSettings({ fileStorage, systemContext: filesFeature.systemContext, env, mounts, drive: driveStorage, moves });
+    const storage = createStorageSettings({ fileStorage, systemContext: filesFeature.systemContext, env, mounts, drive: driveStorage, moves, sealed: sealedValuesFor(env) });
     return { drive: driveStorage, storage, mounted };
   };
 
@@ -144,7 +147,8 @@ async function setup(context) {
   const row = (id) => knex("plugin_accounts").where({ id }).first();
   const stored = async () => {
     const found = await knex("file_storage").where({ workspace_id: homeId }).first();
-    return found ? { kind: found.kind, raw: JSON.stringify(found.settings), settings: unseal(found.settings, VAULT_KEY) } : null;
+    const settings = found && await sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(found.settings, "file_storage:settings", String(homeId));
+    return found ? { kind: found.kind, raw: JSON.stringify(found.settings), settings } : null;
   };
   return { knex, drive, pat, kim, homeId, serve, account, as, row, stored, hooks };
 }
@@ -343,7 +347,7 @@ test("a key that ran out is renewed once across two servers, under the account's
   // The stand-in's keys are random: the new one is another, and Google's 3599 seconds from now.
   assert.notEqual(first.accessToken, old.access);
   assert.equal(first.expiresAt, now + 3599 * 1000);
-  const kept = unseal((await row(id)).tokens, VAULT_KEY);
+  const kept = await tokensOf(await row(id));
   assert.deepEqual([kept.access, kept.refresh], [first.accessToken, old.refresh], "the new key is saved, the permission kept");
 
   // The key works, and the next ask uses it without renewing.
@@ -375,7 +379,7 @@ test("a key Drive turned down is renewed at once, once across two servers; a ref
   assert.equal(first.accessToken, second.accessToken);
   assert.notEqual(first.accessToken, patDrive.access);
   assert.equal(first.expiresAt, now + 3599 * 1000);
-  assert.equal(unseal((await row(patDrive.id)).tokens, VAULT_KEY).access, first.accessToken, "the new key is saved");
+  assert.equal((await tokensOf(await row(patDrive.id))).access, first.accessToken, "the new key is saved");
   // A mount that still had the old key, asking later, takes the new one without asking Google.
   assert.equal((await one.storage.driveKey(homeId, settings, { refused: patDrive.access })).accessToken, first.accessToken);
   assert.equal(drive.state.refreshes, 1);
@@ -497,4 +501,75 @@ test("a refused renewal asks to sign in again; the home's choice and its files s
   const kept = await stored();
   assert.deepEqual([kept.kind, kept.settings], ["mercbot", { driveFolders: { [patDrive.id]: settings.folderId } }], "only which folder Mercbot made is kept");
   assert.equal(await storage.folder(homeId), null);
+});
+
+// D-317: the working copy each server keeps of a home's own storage (remoteMounts.js) stays only while that storage is
+// still the home's, its Google Drive account still there: the servers' sweeps ask `storage.kept` every 4 minutes.
+
+/** What a server's mount of the home's chosen Drive was made with (storage.folder): the home and its settings. */
+const mountOf = async (homeId, stored) => ({ homeId, settings: { kind: "drive", ...(await stored()).settings } });
+
+test("a home's Google Drive still its choice, its account there, keeps its working copies", async (context) => {
+  const { pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  assert.deepEqual([...await storage.kept([await mountOf(homeId, stored)])], [homeId]);
+});
+
+test("a home whose Google Drive account was removed keeps no working copy of it", async (context) => {
+  const { knex, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const mounted = await mountOf(homeId, stored);
+  await knex("plugin_accounts").where({ id: patDrive.id }).del();
+  assert.deepEqual([...await storage.kept([mounted])], []);
+});
+
+// D-80: a save waiting while the account is signed out goes up once it's signed in again.
+test("a home whose Google Drive account needs signing in again keeps its working copies, with the saves waiting there", async (context) => {
+  const { knex, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  await knex("plugin_accounts").where({ id: patDrive.id }).update({ status: "needs-auth", tokens: null });
+  assert.deepEqual([...await storage.kept([await mountOf(homeId, stored)])], [homeId]);
+});
+
+test("a home that chose another place keeps no working copy of the Google Drive it left", async (context) => {
+  const { pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const mounted = await mountOf(homeId, stored);
+  await storage.choose(homeId, { kind: "mercbot" }, as(pat));
+  assert.deepEqual([...await storage.kept([mounted])], []);
+});
+
+test("a deleted home keeps no working copy of its Google Drive", async (context) => {
+  const { knex, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const mounted = await mountOf(homeId, stored);
+  await knex("workspaces").where({ id: homeId }).del();
+  assert.deepEqual([...await storage.kept([mounted])], []);
+});
+
+test("which homes' working copies stay is two reads, for 30 homes as for 3", async (context) => {
+  const { knex, pat, patDrive, storage } = await threeDrives(context);
+  /** `count` homes keeping their files in Pat's Drive, each in a folder of its own, as servers' mounts have them. */
+  async function homesOnDrive(count) {
+    const homes = await knex("workspaces").insert(Array.from({ length: count }, (_, at) => ({
+      slug: `drive-kept-${randomBytes(4).toString("hex")}-${at}`, name: `Kept ${at}`, owner_user_id: pat, is_personal: false
+    }))).returning("id");
+    const ids = homes.map((home) => String(home.id));
+    made.push(...ids);
+    const settings = (at) => ({ accountId: patDrive.id, userId: pat, label: "pat@example.com", folderId: `folder-${at}`, folderName: "Mercbot" });
+    await knex("file_storage").insert(ids.map((id, at) => ({ workspace_id: id, kind: "drive", settings: seal(settings(at), VAULT_KEY) })));
+    return ids.map((homeId, at) => ({ homeId, settings: { kind: "drive", ...settings(at) } }));
+  }
+  const counted = async (mounted) => {
+    const { answer, queries } = await queriesAndAnswer(knex, () => storage.kept(mounted));
+    return { kept: answer.size, queries };
+  };
+  const made = [];
+  try {
+    assert.deepEqual(await counted(await homesOnDrive(3)), { kept: 3, queries: 2 });
+    assert.deepEqual(await counted(await homesOnDrive(30)), { kept: 30, queries: 2 });
+  } finally {
+    // Before the fixture's own clean-up closes the database.
+    await knex("workspaces").whereIn("id", made).del();
+  }
 });

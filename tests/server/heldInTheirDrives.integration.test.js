@@ -7,6 +7,7 @@ import { createStorageSettings } from "../../packages/files/src/server/storageSe
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // Which of a person's homes keep their files in a Google Drive account the person added (D-80, D-111), for a batch of
 // homes at once, as an account deleted leaves every home it is in: the homes' storage in one statement however many
@@ -46,7 +47,7 @@ test("whose Drive holds each of 2 or 40 homes' files: the same statements and Dr
   const { resources, systemContext } = features["mercbot.files"];
   const lookups = [];
   const drive = { account: async (homeId, place) => (lookups.push([String(homeId), place.accountId]), { id: place.accountId, pluginId: "google-drive" }) };
-  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts: {}, drive, moves: {} });
+  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts: {}, drive, moves: {}, sealed: sealedValuesFor(env) });
 
   const held = async (ids) => {
     lookups.length = 0;

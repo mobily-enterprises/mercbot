@@ -7,10 +7,10 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { GITHUB_API, GITHUB_APP_ENV } from "../support/githubAppStandIn.mjs";
 import { newPeople, separateHome } from "../support/homes.mjs";
-import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
+import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { createGithubApp } from "../../packages/integrations/src/server/githubApp.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/oauth.js";
@@ -72,7 +72,7 @@ async function githubHome(context) {
   const { resources, systemContext } = features["mercbot.integrations"];
   const { auditEvents } = features["mercbot.apps"].resources;
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connectionsOf = (env) => createConnections({
+  const connectionsOf = (env) => connectionsWith({
     resources,
     accounts,
     systemContext,
@@ -133,9 +133,9 @@ test("a bot's command uses the asker's own GitHub, never another person's in the
   // Carla signed in before the app: her account reads as before, shows as needing more access, and pushing asks her
   // to sign in again.
   await assert.rejects(github.repository(f.as(f.carla), "ann/site"), { code: "integrations_github_sign_in_again" });
-  assert.equal(connections.lacksAccess(carlasRow), true, "Connect apps shows Sign in again");
-  assert.equal(connections.lacksAccess(annsRow), false);
-  assert.equal(f.connectionsOf({ ...APP_ENV, GITHUB_APP_PRIVATE_KEY: "" }).lacksAccess(carlasRow), false, "without the app, nothing changes for her");
+  assert.equal(await connections.lacksAccess(carlasRow), true, "Connect apps shows Sign in again");
+  assert.equal(await connections.lacksAccess(annsRow), false);
+  assert.equal(await f.connectionsOf({ ...APP_ENV, GITHUB_APP_PRIVATE_KEY: "" }).lacksAccess(carlasRow), false, "without the app, nothing changes for her");
 
   // A copy without its app offers none of it.
   const without = f.connectionsOf({ ...APP_ENV, GITHUB_APP_ID: "" }).github;
@@ -190,7 +190,7 @@ test("a search reads the person's repositories where the app is installed, and k
   const f = await githubHome(context);
   const { github } = f.connectionsOf(APP_ENV);
   const row = await f.account(f.ann, "ghu_ann");
-  assert.deepEqual(github.shown(row), { reaches: [], chooseUrl: "https://github.test/apps/my-mercbot/installations/new" }, "nowhere yet, as far as Mercbot knows");
+  assert.deepEqual(await github.shown(row), { reaches: [], chooseUrl: "https://github.test/apps/my-mercbot/installations/new" }, "nowhere yet, as far as Mercbot knows");
   const page = await github.repositories(f.as(f.ann), { words: "SITE" });
   assert.deepEqual(page, {
     repositories: [{ id: "101", fullName: "ann/site", private: true, write: true, defaultBranch: null }],
@@ -198,8 +198,9 @@ test("a search reads the person's repositories where the app is installed, and k
     installUrl: "https://github.test/apps/my-mercbot/installations/new"
   });
   const kept = f.asAccount(await f.knex("plugin_accounts").where({ id: row.id }).first());
-  assert.deepEqual(unseal(kept.tokens, VAULT_KEY).installations, [{ id: "5", account: "ann", accountType: "person", all: false }]);
-  assert.equal(unseal(kept.tokens, VAULT_KEY).access, "ghu_ann", "her keys are kept as they were");
-  assert.deepEqual(github.shown(kept), { reaches: [{ account: "ann", all: false }], chooseUrl: "https://github.test/apps/my-mercbot/installations/new" });
-  assert.equal(github.shown({ ...kept, tokens: seal({ access: "gho_old" }, VAULT_KEY) }), null, "one from before the app shows none");
+  const keys = await sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(kept.tokens, "plugin_accounts:tokens", String(kept.id));
+  assert.deepEqual(keys.installations, [{ id: "5", account: "ann", accountType: "person", all: false }]);
+  assert.equal(keys.access, "ghu_ann", "her keys are kept as they were");
+  assert.deepEqual(await github.shown(kept), { reaches: [{ account: "ann", all: false }], chooseUrl: "https://github.test/apps/my-mercbot/installations/new" });
+  assert.equal(await github.shown({ ...kept, tokens: seal({ access: "gho_old" }, VAULT_KEY) }), null, "one from before the app shows none");
 });

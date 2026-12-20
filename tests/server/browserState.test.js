@@ -8,6 +8,7 @@ import test from "node:test";
 import { sealBytes } from "../../packages/account/src/server/vaultCrypto.js";
 import { PROFILE_LIMIT, createBrowserState } from "../../packages/computer/src/server/browserState.js";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // D-19: a saved profile is one Chrome starts from on any machine. Chrome's record of its registered service workers
 // (`Default/Service Worker/Database`), kept without their scripts (`ScriptCache`), left Stagehand's extension worker
@@ -37,7 +38,8 @@ async function savedBrowser(context, names) {
     records,
     env: { MERCBOT_VAULT_KEY: key.toString("base64") },
     folderOf: async () => volume,
-    settle: async () => {}
+    settle: async () => {},
+    sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: key.toString("base64") })
   });
   return { state, saved, volume, key, machines };
 }

@@ -3,6 +3,9 @@
 
 const CLAIM_FOR_MS = 60 * 60 * 1000;
 
+/** An hourly job's period: its hour, "YYYYMMDDHH". */
+export const hourOf = (at) => at.toISOString().slice(0, 13).replace(/\D/gu, "");
+
 /**
  * Claims a job's period for this server, unless another server holds it (claimed within the hour) or it's done.
  * @param {{ jobs: any, job: string, period: string, server: string, at: Date, options: object, claimFor?: number }} claim

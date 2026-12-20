@@ -42,8 +42,26 @@ export function createFileStorageRepository({ fileStorage }) {
     return new Map(rows.map(({ workspaceId, ...row }) => [String(workspaceId), row]));
   }
 
+  /**
+   * The storage rows of a batch of homes, kind and sealed settings by home: what a server's sweep of its working copies
+   * compares their mounts with (D-317). A home without a row (deleted, or never off Mercbot's own storage) isn't there.
+   * @param {string[]} workspaceIds
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   * @returns {Promise<Map<string, { kind: string, settings: object }>>}
+   */
+  // Knex: report - each home's storage choice, for a batch of homes (ux_file_storage_key)
+  async function choicesByHome(workspaceIds, options) {
+    if (workspaceIds.length === 0) return new Map();
+    const { query } = await fileStorage.scopedQuery({ alias: "f" }, passedOn(options));
+    const rows = await query
+      .whereIn(column("workspaceId"), workspaceIds.map(String))
+      .select({ workspaceId: column("workspaceId"), kind: column("kind"), settings: column("settings") });
+    return new Map(rows.map(({ workspaceId, ...row }) => [String(workspaceId), row]));
+  }
+
   return Object.freeze({
     kindsByHome,
-    drivesByHome
+    drivesByHome,
+    choicesByHome
   });
 }

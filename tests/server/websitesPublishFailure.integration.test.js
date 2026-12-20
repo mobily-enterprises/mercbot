@@ -14,6 +14,7 @@ import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createPages } from "../../packages/files/src/server/pages.js";
 import { WEBSITES_OWNS } from "../../packages/websites/src/server/WebsitesFeature.js";
 import { createWebsites } from "../../packages/websites/src/server/websites.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A home's website is held by a lease (D-84, websites.js `claim`) while a page is published or unpublished, against the
 // disposable test database and a folder website: claimed in one short transaction, the upload made with no transaction
@@ -62,7 +63,8 @@ async function siteWithPage(context, name) {
     }
     return pages.published(...args);
   } };
-  const websites = createWebsites({ ...features["mercbot.websites"], env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, pages: copying, runsThisCopy: async () => true });
+  const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const websites = createWebsites({ ...features["mercbot.websites"], env, pages: copying, runsThisCopy: async () => true, sealed: sealedValuesFor(env) });
   const options = { context: features["mercbot.websites"].systemContext("the websites test, as a person in the home").forWorkspace(homeId) };
   const siteDir = path.join(dir, "www");
   await fs.mkdir(siteDir);

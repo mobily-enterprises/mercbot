@@ -1,7 +1,7 @@
 import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { claimsSharedWork } from "@local/account/server-role";
 import { registerDriveTokenRoute } from "./driveTokenRoute.js";
-import { FILE_STORAGE_FILTERS } from "./fileMoves.js";
+import { FILE_STORAGE_FILTERS, storageColumns } from "./fileMoves.js";
 import { PAGE_VERSION_FILTERS } from "./pages.js";
 import { createFilesRuntime } from "./filesRuntime.js";
 import { createFileTransfer } from "./fileTransfer.js";
@@ -68,7 +68,10 @@ const FilesFeature = defineFeature({
     workspaces: "workspaces"
   },
   optional: {
-    mediaCheck: "mercbot.media-check"
+    mediaCheck: "mercbot.media-check",
+    // The account's sealed values, which seal each home's storage settings for its row; without them no home's own
+    // storage opens.
+    account: "mercbot.account"
   },
   provides: {
     files: "mercbot.files"
@@ -92,6 +95,7 @@ const FilesFeature = defineFeature({
    *   mercbot.apps, whose records' files and pictures live in the home's Database files (D-130), which this feature
    *   writes, and whose scripts run programs in its sandboxes (D-146)
    * @param {import("@local/account/server/types").MediaCheck | null} capabilities.mediaCheck how a copy checks pictures and videos (D-90)
+   * @param {import("@local/account/server/types").Account | null} capabilities.account whose sealed values seal homes' storage settings
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events where account.deleting tells of a deleted account
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces the homes a deleted account owned
    * @param {Record<string, any>} capabilities.resources this feature's handles
@@ -99,9 +103,13 @@ const FilesFeature = defineFeature({
    */
   async setup({
     records, http, fastify, uploads, storage, integrations, notices, env, config, meter, sweeps, apps, mediaCheck, events, workspaces,
-    resources, systemContext
+    account, resources, systemContext
   }) {
-    const runtime = createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config, records, notices });
+    const sealed = account?.sealed ?? null;
+    for (const column of sealed ? storageColumns(resources.fileStorage, systemContext) : []) sealed.addColumn(column);
+    const runtime = createFilesRuntime({
+      resources, systemContext, env, meter, integrations, mediaCheck, config, records, notices, sealed
+    });
     // Copy to… and Move to… between the places a person can open: chats and bots are the records' (D-120).
     const files = Object.freeze({ ...runtime, transfer: createFileTransfer({ files: runtime, records }) });
     sweeps.useFilesSync(files.volume.sync);
@@ -134,6 +142,9 @@ const FilesFeature = defineFeature({
     await registerDriveTokenRoute(fastify, files.mounts);
     fastify.addHook("onListen", () => {
       files.mounts.listening(fastify.server.address());
+      // Every server, of either role, sweeps its own working copies of homes' storage: what its last run left, then
+      // every few minutes those whose home's storage is gone (D-317).
+      files.mounts.startSweeping().catch((error) => console.warn("Sweeping homes' working copies failed; the next sweep tries again.", error?.message));
       // What this server writes in its copy of the files bucket goes there every few seconds too (D-91), its computers'
       // files on a computers server (D-131).
       if (files.volume.kind === "bucket") files.volume.startSyncing();

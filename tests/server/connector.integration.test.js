@@ -13,9 +13,9 @@ import { createAccountService } from "../../packages/account/src/server/accountS
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
-import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
+import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
@@ -106,7 +106,7 @@ async function setup(context, { mcp = {} } = {}) {
   });
   const serve = (env = ENV) => {
     const accounts = createAccounts({ pluginAccounts, systemContext });
-    const connections = createConnections({
+    const connections = connectionsWith({
       resources: { ...resources, pluginAccounts, connectorApps },
       accounts,
       // No home's calendars or address books here to forget when an account goes (D-315).
@@ -148,7 +148,8 @@ function browserOf(started) {
 
 /** The key the account now holds, opened. */
 async function keysOf(row) {
-  return unseal((await row()).tokens, VAULT_KEY);
+  const found = await row();
+  return sealedValuesFor(ENV).open(found.tokens, "plugin_accounts:tokens", String(found.id));
 }
 
 // Discovery and registration: the app's 401 named its description, which named its sign-in server.
@@ -165,7 +166,7 @@ test("an app is found from what it says about itself and registered once, its re
   assert.equal(stored.redirect_uri, CALLBACK);
   assert.deepEqual([stored.server.issuer, stored.server.resource, stored.server.scopes], [`${fake.base}/auth`, fake.url, ["tasks"]]);
   assert.equal(JSON.stringify(stored.client).includes("client-1"), false, "nothing of it is stored in plain");
-  assert.deepEqual(unseal(stored.client, VAULT_KEY), { id: "client-1", secret: null, method: "none" });
+  assert.deepEqual(await sealedValuesFor(ENV).open(stored.client, "connector_apps:client", stored.plugin_id), { id: "client-1", secret: null, method: "none" });
 });
 
 test("a person signed in to an app is labelled with who the app says signed in, the keys kept sealed", async (context) => {

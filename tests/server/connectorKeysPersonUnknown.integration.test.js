@@ -12,7 +12,7 @@ import { createLocalKeeper } from "../../packages/account/src/server/localKeeper
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 
@@ -62,7 +62,7 @@ async function setup(context) {
   // Each person's sign-in address, as their profile has it: Kim's has none.
   const emails = new Map([[patId, "pat@example.com"], [kimId, ""]]);
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources,
     accounts,
     systemContext,

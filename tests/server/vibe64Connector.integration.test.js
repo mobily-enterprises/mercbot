@@ -15,9 +15,8 @@ import { createAccountService } from "../../packages/account/src/server/accountS
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
-import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { registrationKey } from "../../packages/integrations/src/server/connector.js";
 import { createConnectorStreams } from "../../packages/integrations/src/server/connectorStreams.js";
 import { createConnectorWatches } from "../../packages/integrations/src/server/connectorWatches.js";
@@ -90,7 +89,7 @@ async function setup(context) {
   /** A server's integrations, and its event streams. */
   const serve = () => {
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-    const connections = createConnections({
+    const connections = connectionsWith({
       resources,
       accounts,
       // No home's calendars or address books here to forget when an account goes (D-315).
@@ -160,7 +159,7 @@ test("a Vibe64 account is added with its workspace's address, signed in there wi
   assert.deepEqual(result, { provider: "Vibe64", label: host });
   const signedIn = await row(accountId);
   assert.deepEqual([signedIn.status, signedIn.label], ["connected", host]);
-  assert.equal(unseal(signedIn.tokens, Buffer.from(VAULT, "base64")).access, "v64-access-1");
+  assert.equal((await sealedValuesFor(ENV).open(signedIn.tokens, "plugin_accounts:tokens", String(signedIn.id))).access, "v64-access-1");
   // The workspace's registration is kept under its own key, never the app's id alone.
   assert.deepEqual((await knex("connector_apps").where({ plugin_id: "vibe64" })), []);
   assert.equal((await knex("connector_apps").where({ plugin_id: registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: fake.url } }) })).length, 1);

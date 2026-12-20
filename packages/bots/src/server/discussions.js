@@ -14,6 +14,7 @@ import { plainMentions } from "./mentions.js";
 import { validTimeZone } from "./routineSchedule.js";
 import { signedInId } from "./records/recordRows.js";
 import { meteredAs } from "./botPicks.js";
+import { loggedFailure } from "./modelFailures.js";
 
 // Discuss (D-115, plan 4.5): the bots of a chat with two or more of them talk a question over, in rounds, as the person
 // who started it asks. A discussion is a card in the chat (a message of kind "discussion", written by that person),
@@ -577,7 +578,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
       if (posted.some((message) => message.role === "bot" && message.kind === "text")) outcome = "spoke";
       else outcome = (await meter.pausedMessage(seat.workspace_id)) ? "paused" : "passed";
     } catch (error) {
-      if (!signal.aborted) console.error(`Bot ${seat.id}'s turn in a discussion failed: ${error?.message || error}`);
+      if (!signal.aborted) console.error(`Bot ${seat.id}'s turn in a discussion failed: ${loggedFailure(error)}`);
       outcome = signal.aborted ? "stopped" : "failed";
     } finally {
       // Its step words go from the run the round still holds before the chat hears it stop: a page reading the chat at

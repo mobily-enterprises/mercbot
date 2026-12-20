@@ -14,6 +14,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/connections.js`
 - `packages/integrations/src/server/githubApp.js`
 - `packages/integrations/src/server/githubAccess.js`
+- `packages/integrations/src/server/sealedAt.js`
 - `packages/integrations/src/server/signInBinding.js`
 - `packages/integrations/src/server/hubLink.js`
 - `packages/integrations/src/server/oauth.js`
@@ -235,7 +236,8 @@ to be tried again. JSKIT publishes no event when a home alone is deleted (`delet
 homes, which have no accounts), so a home's accounts are withdrawn only as their owner's account goes.
 
 **A revocation that fails is tried again** (D-315, `revocations.js`, `plugin_revocations`). A key the provider refused
-or didn't answer withdrawing is kept, sealed under `MERCBOT_VAULT_KEY` as accounts' keys are, with its provider, its
+or didn't answer withdrawing is kept, sealed for its row as accounts' keys are (in the transaction that keeps it, once it
+has its id), with its provider, its
 tries and its next try, an hour later on the database's clock. Every serving web server runs a round every hour, and
 once at start (`claimsSharedWork`): it claims the due keys (`ix_plugin_revocations_due`, SKIP LOCKED, at most 500,
 held for the round), tries them ten at a time, deletes the withdrawn ones, and gives the others a wait twice as long as
@@ -538,9 +540,15 @@ anyone else gets 403 `integrations_sign_in_other_account`, an unknown or old sta
 `integrations_sign_in_link_expired`, and beginning again moves the sign-in to the browser that did. The copy's own
 browser keeps nothing: `connect` answers only the hub's `url`. The callback asks the feature which
 app that connection is for (`pluginOf`, none once it's gone or when no feature keeps them, which refuses the sign-in)
-and hands it the label and the sealed tokens (`signedIn`); `connections.bridgedToken(pluginId, sealedTokens, save)`
-answers an hourly key, renewing it, and handing the renewed tokens sealed to `save`, when it ran out. Tokens are
-sealed with `MERCBOT_VAULT_KEY`. Bot tools get a key with
+and hands it the label and the tokens sealed for that connection (`signedIn`, "bridged_sign_ins:tokens");
+`connections.bridgedToken(connectionId, pluginId, sealedTokens, save)` answers an hourly key, renewing it, and handing
+the renewed tokens sealed to `save`, when it ran out; `withdrawAll` opens a lent sign-in's tokens for the connection its
+`bridgeConnectionId` names. Every secret here is sealed for its row by the account's sealed values (`sealedAt.js`, the
+account's Program page): an account's keys and API credentials by its id, a sign-in's verifier by its state, a kept
+withdrawal by its id, a registration by its key, this copy's link to a hub by its id; each column but the verifier's
+(15 minutes) is added to the account's re-seal upkeep, which keeps them sealed as the key keeper in use seals now.
+Without the account's sealed values or a key keeper, nothing is sealed, so no app can be connected (503
+`integrations_vault_key_missing`). Bot tools get a key with
 `connections.accessToken(accountId, options)` from the `mercbot.integrations` output.
 Its `acrossHomes` is for whoever runs the copy and reads in the feature's own system context, which reaches every home:
 `accountsOf(userId, options)` lists every account a person added, in every home, in the order they were
@@ -549,6 +557,10 @@ its keys; `disconnect(accountId, options)` disconnects any account by its id, th
 longer have (D-110): the app's sign-in withdrawn as a removal's is, at the hub too when it borrowed the hub's, then its
 keys, label and status cleared, so its line shows Sign in and its bin; it answers what it disconnected, and refuses an
 id no account has with 404 `integrations_account_not_found`.
+`accountsThere(accountIds)` answers which of these accounts are still there, in any home (`accounts.stillThere`, one
+read of their ids whatever their number, in the feature's own system context): the files feature's servers ask it for
+the Google Drive accounts homes keep their files in, and remove their working copies of a home whose account went
+(D-317).
 A key from a direct sign-in that is about to run out (less than a minute left) is renewed
 holding the account's row lock (`tokenRenewal.js`, `accounts.withLockedAccount`, D-15): of two servers renewing at
 once, the second takes the first's new key, so the provider is asked once. A renewal the

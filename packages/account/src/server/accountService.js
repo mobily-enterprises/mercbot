@@ -103,8 +103,10 @@ function toItem(record) {
  *   this copy (`mercbot.copy-runners`): its one person (@local/single-user) or a copy built on Mercbot's own, or null
  * @param {ReturnType<typeof import("./vaultKeys.js").createVaultKeys>} dependencies.vaultKeys the homes' Vault keys
  *   (D-264), the ones AccountFeature keeps up
+ * @param {import("./types.js").SealedValues | null} [dependencies.sealed] every other secret this copy seals, with the
+ *   columns that hold them (sealedValues.js), which the account hands the packages that seal
  */
-export function createAccountService({ resources, env, copyRunners, vaultKeys }) {
+export function createAccountService({ resources, env, copyRunners, vaultKeys, sealed = null }) {
   const { vaultItems, vaultFingerprints } = resources;
 
   /**
@@ -462,6 +464,8 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys })
   }
 
   return Object.freeze({
+    // Every other secret this copy seals (sealedValues.js), for the packages that seal one; null where none was given.
+    sealed,
     runsThisCopy,
     vault,
     vaultItem,

@@ -13,6 +13,7 @@ import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { testDatabaseConfig } from "../support/testDatabase.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // Practice data for draft previews (D-71, owner 2026-11-11): a draft's preview, and the Builder trying it, read and
 // write a copy of the home's newest records. Save, Edit and scripts work there as in the live app; nothing reaches the
@@ -40,7 +41,8 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
     rules: () => scripts
   });
-  const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64"), APP_ENV: "production" }, insecure: true });
+  const webEnv = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64"), APP_ENV: "production" };
+  const web = createWebAccess({ resources, env: webEnv, insecure: true, sealed: sealedValuesFor(webEnv) });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const trial = createTrial({ apps, runtime, scripts });

@@ -1,6 +1,7 @@
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { ANSWER_MS, ConnectionError, deadline } from "./oauth.js";
+import { SEALED_AT } from "./sealedAt.js";
 import { mayUnlink, unlinkedEntry } from "./unlinking.js";
 
 /** What this copy is called on the hub, e.g. "Pat's laptop". */
@@ -87,8 +88,9 @@ export function createHttpHub(base, installToken = null) {
  * @param {object} dependencies.bridgeLink the bridge_link handle
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {typeof createHttpHub} dependencies.hubFor
- * @param {(value: unknown) => object} dependencies.sealed
- * @param {(value: object) => any} dependencies.opened
+ * @param {(value: unknown, place: string, row: string) => Promise<object>} dependencies.sealed seals a value for its row
+ *   (sealedAt.js)
+ * @param {(value: object, place: string, row: string) => Promise<any>} dependencies.opened opens a value on its row
  * @param {import("./types.js").Accounts} dependencies.accounts
  * @param {(homeId: string, userId: string, options: object) => Promise<boolean>} dependencies.isMember
  * @param {(userId: string, options: object) => Promise<boolean>} dependencies.runsThisCopy whether someone runs this
@@ -104,7 +106,7 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
 
   async function linkedHub(options) {
     const row = await linkRow(options);
-    return row?.token ? hubFor(row.hubUrl, opened(row.token)) : null;
+    return row?.token ? hubFor(row.hubUrl, await opened(row.token, SEALED_AT.linkToken, row.id)) : null;
   }
 
   const unlinkRules = { isMember };
@@ -152,12 +154,17 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
     }
     const request = await hubFor(base).createLinkRequest(clean);
     await bridgeLink.deleteWhere({}, { ...passedOn(options), all: true });
-    await bridgeLink.create({
-      hubUrl: base,
-      name: clean,
-      linkedBy: resolveActorId(options.context),
-      pending: sealed({ id: request.id, pollSecret: request.pollSecret })
-    }, { ...passedOn(options), returning: "none" });
+    // The request is sealed for the link's row, once it has its id, in the one transaction.
+    await bridgeLink.withTransaction(passedOn(options), async (txOptions) => {
+      const id = String(await bridgeLink.create({
+        hubUrl: base,
+        name: clean,
+        linkedBy: resolveActorId(options.context),
+        pending: null
+      }, { ...txOptions, returning: "id" }));
+      const pending = await sealed({ id: request.id, pollSecret: request.pollSecret }, SEALED_AT.linkPending, id);
+      await bridgeLink.patch(id, { pending }, { ...txOptions, returning: "none" });
+    });
     return { approveUrl: request.approveUrl, code: request.code };
   }
 
@@ -166,10 +173,11 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
     await mayLink(options);
     const row = await linkRow(options);
     if (row?.pending && !row.token) {
-      const { id, pollSecret } = opened(row.pending);
+      const { id, pollSecret } = await opened(row.pending, SEALED_AT.linkPending, row.id);
       const result = await hubFor(row.hubUrl).claim(id, pollSecret);
       if (result.token) {
-        await bridgeLink.patch(row.id, { token: sealed(result.token), pending: null }, { ...passedOn(options), returning: "none", missing: "skip" });
+        const token = await sealed(result.token, SEALED_AT.linkToken, row.id);
+        await bridgeLink.patch(row.id, { token, pending: null }, { ...passedOn(options), returning: "none", missing: "skip" });
       }
     }
     return linkStatus(options);
@@ -190,7 +198,7 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
       });
     }
     if (row.token) {
-      await hubFor(row.hubUrl, opened(row.token))
+      await hubFor(row.hubUrl, await opened(row.token, SEALED_AT.linkToken, row.id))
         .unlink()
         .catch((error) => console.warn("Telling the hub about an unlink failed; this copy is unlinked anyway.", error));
     }

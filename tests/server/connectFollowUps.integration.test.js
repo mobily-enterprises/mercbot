@@ -9,7 +9,7 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { planOf, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 import { botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
@@ -91,7 +91,7 @@ async function startServer(context, { home, providers, notices, reply = async ()
   const { features } = await ownedHandles(kit.knex, kit.cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources,
     accounts,
     systemContext,

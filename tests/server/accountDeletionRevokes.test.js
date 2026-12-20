@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
+import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccountDeletingWithdrawal } from "../../packages/integrations/src/server/accountDeleting.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { PROVIDERS } from "../../packages/integrations/src/server/oauth.js";
 
 // A deleted account's connected accounts are withdrawn at Google before the database deletes them with it (D-315):
@@ -53,17 +53,19 @@ function deletion({ unreadable = false, calendly = false, many = 0 } = {}) {
   const kept = [];
   const forgotten = [];
   const asked = [];
-  // plugin_revocations' handle: a kept key made, then its next try set, in one transaction.
+  // plugin_revocations' handle: a kept key made, then its key sealed for its row and its next try set, in one transaction.
   const pluginRevocations = {
     withTransaction: (options, work) => work(options),
     create: async (row) => {
-      kept.push(row);
+      kept.push({ ...row, id: String(kept.length + 1) });
       return String(kept.length);
     },
-    patchWhere: async () => {},
+    patchWhere: async ({ ids }, changes) => {
+      for (const id of ids) Object.assign(kept[Number(id) - 1], changes);
+    },
     raw: (sql, bindings) => ({ sql, bindings })
   };
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources: { pluginRevocations },
     // The connector's accounts listen for removals (connectorAccounts.js); none comes here.
     accounts: { whenRemoved: () => () => {}, signedInAs: async () => [] },
@@ -128,7 +130,8 @@ test("a key Google didn't answer withdrawing is kept sealed to be tried again, a
   google.refusal = Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } });
   await listener.handle({ type: "account.deleting", userId: PAT, email: "pat@example.com" });
   const byToken = (one, other) => one[1].token.localeCompare(other[1].token);
-  assert.deepEqual(kept.map((row) => [row.provider, unseal(row.token, KEY), row.attempts]).toSorted(byToken), [["google", { token: "access-2", address: "sam@example.com" }, 1], ["google", { token: "refresh-1", address: "pat@example.com" }, 1]]);
+  const opened = await Promise.all(kept.map((row) => sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(row.token, "plugin_revocations:token", row.id)));
+  assert.deepEqual(kept.map((row, n) => [row.provider, opened[n], row.attempts]).toSorted(byToken), [["google", { token: "access-2", address: "sam@example.com" }, 1], ["google", { token: "refresh-1", address: "pat@example.com" }, 1]]);
   assert.equal(JSON.stringify(kept).includes("refresh-1"), false, "no key is kept in plain");
 });
 
@@ -139,7 +142,7 @@ test("a key the vault key can't open any more isn't withdrawn, the log says so, 
   assert.deepEqual(google.sent, [["Google", "access-2"]]);
   assert.deepEqual(kept, []);
   assert.deepEqual(warned.mock.calls.map((call) => String(call.arguments[0])), [
-    "A removed Google account's key couldn't be opened, so it wasn't withdrawn there. Unsupported state or unable to authenticate data"
+    "A removed Google account's key couldn't be opened, so it wasn't withdrawn there. A sealed value didn't open: it was sealed for another place, or it changed."
   ]);
 });
 
@@ -150,7 +153,7 @@ test("an app on the general connector whose key the vault key can't open any mor
   assert.deepEqual(google.sent.toSorted(), [["Google", "access-2"], ["Google", "refresh-1"]]);
   assert.deepEqual(kept, []);
   assert.deepEqual(warned.mock.calls.map((call) => String(call.arguments[0])), [
-    "A removed Calendly account's key couldn't be opened, so it wasn't withdrawn there. Unsupported state or unable to authenticate data"
+    "A removed Calendly account's key couldn't be opened, so it wasn't withdrawn there. A sealed value didn't open: it was sealed for another place, or it changed."
   ]);
 });
 

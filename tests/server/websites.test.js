@@ -15,6 +15,7 @@ import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 const { baseUrlOf, placeFrom, slugOf, stillPublished } = __testables;
 
@@ -462,7 +463,8 @@ test("only the home's owners and admins set up the website and publish to it; an
 
   const touched = [];
   const service = (runsThisCopy) => createWebsites({
-    resources: { homeWebsites: untouchable(touched), pagePublications: untouchable(touched) }, systemContext: () => ({}), env: {}, pages: {}, runsThisCopy
+    resources: { homeWebsites: untouchable(touched), pagePublications: untouchable(touched) }, systemContext: () => ({}), env: {}, pages: {}, runsThisCopy,
+    sealed: sealedValuesFor({})
   });
   const folderSite = { kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" };
   await assert.rejects(service(async () => false).save(folderSite, {}), {
@@ -500,7 +502,8 @@ test("with MERCBOT_WEBSITE_FOLDERS=off no website is a folder, even for whoever 
   const touched = [];
   const off = createWebsites({
     resources: { homeWebsites: untouchable(touched), pagePublications: untouchable(touched) }, systemContext: () => ({}), env: { MERCBOT_WEBSITE_FOLDERS: "off" },
-    pages: {}, runsThisCopy: async () => true
+    pages: {}, runsThisCopy: async () => true,
+    sealed: sealedValuesFor({ MERCBOT_WEBSITE_FOLDERS: "off" })
   });
   await assert.rejects(off.save({ kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" }, {}), {
     statusCode: 403, code: "websites_folders_off",
@@ -526,7 +529,8 @@ test("a page's move stands when following its publication fails: the failure is 
     systemContext: inHome,
     env: {},
     pages,
-    runsThisCopy: async () => true
+    runsThisCopy: async () => true,
+    sealed: sealedValuesFor({})
   });
   pages.follow(websites.pageChanged);
   await pages.pathChanged({ homeId: "1", botId: "2", from: "/files/bot/Pages/party.html", to: "/files/bot/Pages/party-time.html" });

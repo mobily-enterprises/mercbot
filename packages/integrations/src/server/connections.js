@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { publicFetch } from "@local/account/public-address";
-import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { managesHome } from "@local/account/manages-home";
@@ -17,6 +16,7 @@ import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
 import { createMcpKeyCredentials, keyKindIn } from "./mcpKeyCredentials.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
 import { AT_ONCE, createRevocations } from "./revocations.js";
+import { SEALED_AT, sealingWith } from "./sealedAt.js";
 
 // A sign-in to an app that hosts its own connection point (D-34), in oauth_states.provider.
 const CONNECTOR = "connector";
@@ -89,7 +89,7 @@ const otherAddress = (app, kept, signedInAs) =>
     { code: "integrations_sign_in_different_account", params: { app, account: kept, signedInAs } }
   );
 
-/** A copy without its vault key can seal no sign-in, so no app can be connected (keys.js): who sets what. */
+/** A copy that can seal nothing (no key keeper: keys.js) keeps no sign-in, so no app can be connected: who sets what. */
 const keyless = () => {
   throw new ConnectionError(503, "Apps can't be connected on this copy of Mercbot yet: whoever runs it sets MERCBOT_VAULT_KEY, then starts it again.", {
     code: "integrations_vault_key_missing"
@@ -180,7 +180,8 @@ async function connectingApp({ accounts, pluginOf }, row, options) {
 function createWithdrawals({ forgetSynced, connectorAccounts, revocations, pluginOf, hubLink }) {
   /**
    * @param {{ id: string, pluginId: string, label?: string | null, signedInAs?: string | null, tokens?: object | null,
-   *   bridgeRef?: string | null, workspaceId?: string }} account
+   *   bridgeRef?: string | null, workspaceId?: string, bridgeConnectionId?: string }} account `bridgeConnectionId` for a
+   *   sign-in this copy lent, whose tokens are sealed for that connection
    * @param {object} options
    * @param {boolean} revoke false when its grant stays another account's
    */
@@ -191,7 +192,11 @@ function createWithdrawals({ forgetSynced, connectorAccounts, revocations, plugi
     // Signed in with this copy's own app: its long-lived permission withdrawn where the provider offers that (Google).
     if (revoke && !account.bridgeRef && account.tokens) {
       const address = account.signedInAs ?? account.label ?? "";
-      await revocations.revokeSealed(pluginOf(account.pluginId)?.oauth?.provider, account.tokens, address);
+      // A sign-in the hub lent is sealed for its bridge connection, any other for its account.
+      const at = account.bridgeConnectionId == null
+        ? [SEALED_AT.tokens, String(account.id)]
+        : [SEALED_AT.lentTokens, String(account.bridgeConnectionId)];
+      await revocations.revokeSealed(pluginOf(account.pluginId)?.oauth?.provider, account.tokens, at, address);
     }
     if (account.bridgeRef) {
       await (await hubLink.linkedHub(options))
@@ -251,6 +256,9 @@ function createWithdrawals({ forgetSynced, connectorAccounts, revocations, plugi
  * @param {typeof fetch} [dependencies.fetch] how the general connector reaches apps: public addresses only (tests: publicFetch(true))
  * @param {import("./types.js").BridgedSignIns | null} dependencies.bridgedSignIns the feature this copy lends its
  *   registered apps' sign-ins to (`mercbot.integrations.bridged-sign-ins`), or null when none does
+ * @param {import("@local/account/server/types").SealedValues | null} dependencies.sealedValues the account's sealed
+ *   values, which seal every secret here bound to its row (sealedAt.js); without them (or a key keeper) nothing is
+ *   sealed, so no app can be connected
  * @param {Record<string, object>} dependencies.credentialKinds the apps connected with API credentials, by the kind
  *   plugin.json names (credentials.js, D-93)
  * @param {(limit: number, options: object) => Promise<{ people: Array<{ id: string, name: string, email: string }>,
@@ -279,6 +287,7 @@ export function createConnections({
   recordActivity,
   fetch: fetchImpl = publicFetch(),
   bridgedSignIns,
+  sealedValues,
   credentialKinds: givenKinds = {},
   firstPeople,
   peopleAmong,
@@ -289,12 +298,11 @@ export function createConnections({
   forgetSynced
 }) {
   const { oauthStates, bridgeLink } = resources;
-  const key = () => vaultKey(env) || keyless();
-  const sealed = (value) => seal(value, key());
-  const opened = (value) => unseal(value, key());
+  // Every secret here sealed for its row; without a key keeper nothing is, so no app can be connected (keyless).
+  const { canSeal, sealed, opened, accountTokens } = sealingWith(sealedValues, keyless);
   const pluginOf = (pluginId) => catalogue.find((entry) => entry.id === pluginId) || null;
   // Whose key an account holds, for an app whose keys follow docs/mcp-keys.md (D-290): "user", "home", or null.
-  const keyKindOf = (account) => keyKindIn(pluginOf(account.pluginId), account, opened);
+  const keyKindOf = (account) => keyKindIn(pluginOf(account.pluginId), account, (sealedKeys) => accountTokens.open(account.id, sealedKeys));
   // An account's paced way to its app (D-96), through its credentials kind's own fetch when it names one (davCredentials.js).
   const accountFetch = (account, plugin) =>
     requests.fetchFor(account, plugin, plugin?.credentials ? credentialKinds[plugin.credentials.kind]?.via : undefined);
@@ -306,8 +314,10 @@ export function createConnections({
   // Every request to a connected account's app waits its turn in the account's Request pace (D-96).
   const requests = createAppRequests({ turns: resources.pluginAccountTurns, systemContext });
   const byPace = (account, plugin) => requests.fetchFor(account, plugin, fetchImpl);
-  const connectorAccounts = createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, sealed, opened, emailOf, paced: byPace });
-  const { renewedTokens, mintedTokens, refusedCredentials } = createTokenRenewal({ accounts, oauthClient, sealed, opened });
+  const connectorAccounts = createConnectorAccounts({
+    connector, accounts, oauthClient, pluginOf, tokens: accountTokens, emailOf, paced: byPace
+  });
+  const { renewedTokens, mintedTokens, refusedCredentials } = createTokenRenewal({ accounts, oauthClient, tokens: accountTokens });
   // A key a provider refused or didn't answer withdrawing is kept to be tried again, never only logged (D-315).
   const revocations = createRevocations({
     kept: resources.pluginRevocations, providers, oauthClient, sealed, opened, systemContext, catalogue, signedInAs: accounts.signedInAs
@@ -317,14 +327,15 @@ export function createConnections({
    * A connected account signed in before its app asked for more, as when Google Drive moved to full
    * Drive access (D-42). It keeps working with what it has, and shows as needing more access.
    */
-  function lacksAccess(row) {
+  async function lacksAccess(row) {
     const scopes = pluginOf(row.pluginId)?.oauth?.scopes;
     if (row.status !== "connected" || !row.tokens || !scopes) return false;
     try {
+      const tokens = await accountTokens.open(row.id, row.tokens);
       // A GitHub account signed in before this copy had its GitHub App (D-128) reads as before; its bots' commands push
       // once it's signed in again, through the app.
-      if (row.pluginId === "github" && githubAppSettings(env)) return !signedInThroughApp(opened(row.tokens));
-      return missingScopes(opened(row.tokens), scopes);
+      if (row.pluginId === "github" && githubAppSettings(env)) return !signedInThroughApp(tokens);
+      return missingScopes(tokens, scopes);
     } catch {
       return false;
     }
@@ -370,7 +381,7 @@ export function createConnections({
       bridgeConnectionId: row.bridgeId ?? null,
       lentTo: lent ? String(row.lentTo) : null,
       binding: lent ? null : binding,
-      verifier: sealed(verifier)
+      verifier: await sealed(verifier, SEALED_AT.verifier, state)
     }, { ...passedOn(options), returning: "none" });
     if (lent) return { url: `${publicUrl(env)}/account/connect?${new URLSearchParams({ lent: state })}` };
     return { url: await oauthClient.authorizeUrl(provider, scopes, state, verifier, { loginHint }), cookie };
@@ -385,11 +396,11 @@ export function createConnections({
    * The consent screen to send the person to: through this copy's own app, with the `cookie` for the browser that asked
    * (D-97), or the hub's (whose page the person begins it on, signed in there). An account is signed in by the person who
    * added it or the home's owners and admins (D-111). An account that already has an address suggests it to the
-   * provider, and only that address may sign it in again (finishSignIn). Without the vault key nothing starts (keyless).
+   * provider, and only that address may sign it in again (finishSignIn). Without a key keeper nothing starts (keyless).
    */
   async function connect(accountId, options) {
     const account = await accounts.manageableAccount(accountId, options);
-    key();
+    if (!canSeal()) keyless();
     const { plugin, provider, scopes } = await signInFor(account.pluginId, options, account.address);
     // An app that hosts its own connection point is signed in to directly by every copy, never through the hub.
     if (plugin.mcp || credentials(provider, env)) {
@@ -463,7 +474,7 @@ export function createConnections({
     if (plugin?.credentials) return { ...await credentialToken(account, options, refused), fetch: paced };
     const { provider } = await signInFor(account.pluginId, options, account.address);
     if (account.tokens) {
-      const stored = opened(account.tokens);
+      const stored = await accountTokens.open(account.id, account.tokens);
       if (fresh(stored) && stored.access !== refused) {
         return { accessToken: stored.access, expiresAt: stored.expiresAt, renewed: false, fetch: paced };
       }
@@ -493,7 +504,7 @@ export function createConnections({
   async function credentialToken(account, options, refused) {
     const kind = credentialKind(pluginOf(account.pluginId), credentialKinds);
     if (!account.tokens || account.status !== "connected") throw credentialsMissing(kind);
-    const stored = opened(account.tokens);
+    const stored = await accountTokens.open(account.id, account.tokens);
     const answer = (accessToken, expiresAt, renewed) => ({ accessToken, expiresAt, renewed, ...reachOf(kind, stored.values) });
     if (fresh(stored) && stored.access !== refused) return answer(stored.access, stored.expiresAt, false);
     const { tokens, renewed } = await mintedTokens(account, kind, refused || stored.access, options);
@@ -516,7 +527,8 @@ export function createConnections({
     const plugin = pluginOf(account.pluginId);
     const kind = credentialKind(plugin, credentialKinds);
     mustEnterHomeCredentials(plugin, options);
-    mustBeTheirOwn(plugin, account, accounts.personOf(options), { homeKey: keyKindOf(account) === "home", manages: managesHome(options?.context) });
+    const homeKey = (await keyKindOf(account)) === "home";
+    mustBeTheirOwn(plugin, account, accounts.personOf(options), { homeKey, manages: managesHome(options?.context) });
     const values = kind.normalize(credentialValues(plugin, body));
     mustAddHomeKey(plugin, values, options);
     if (kind.signsIn) await takeTry({ accounts, tests: resources.credentialTests, systemContext }, account, "save", options);
@@ -529,7 +541,9 @@ export function createConnections({
     const home = kind.peopleChecked ? await firstPeople(kind.peopleChecked, options) : { people: [], total: 0 };
     const checked = await kind.check({ values, access, people: home.people, total: home.total, ...connectorPart });
     await accounts.connectedHere(account, {
-      tokens: sealed({ values: checked.values || values, access: minted.access, expiresAt: minted.expiresAt }),
+      tokens: await accountTokens.seal(account.id, {
+        values: checked.values || values, access: minted.access, expiresAt: minted.expiresAt
+      }),
       label: labelOf(checked),
       status: "connected",
       signInState: null,
@@ -544,7 +558,7 @@ export function createConnections({
     kindOf: (account) => credentialKind(pluginOf(account.pluginId), credentialKinds),
     keyFor: async (account, options) => ({
       access: { token: (await credentialToken(account, options, "")).accessToken, fetch: accountFetch(account, pluginOf(account.pluginId)) },
-      values: opened(account.tokens).values
+      values: (await accountTokens.open(account.id, account.tokens)).values
     }),
     firstPeople,
     peopleAmong,
@@ -668,7 +682,8 @@ export function createConnections({
         { code: "integrations_sign_in_cancelled", params: { provider: provider.name } }
       );
     }
-    const tokens = await oauthClient.exchange(provider, new URLSearchParams(query), row.id, opened(row.verifier)).catch((error) => {
+    const verifier = await opened(row.verifier, SEALED_AT.verifier, row.id);
+    const tokens = await oauthClient.exchange(provider, new URLSearchParams(query), row.id, verifier).catch((error) => {
       const refusal = exchangeRefusal(provider, error);
       // The app no longer knows this copy's registration: the next sign-in registers again.
       if (connecting && /invalid_client/iu.test(refusal.params.reason || "")) {
@@ -703,10 +718,12 @@ export function createConnections({
         return [];
       });
     }
-    const update = { tokens: sealed(tokens), label };
+    // Sealed for the account it signs in, or for the bridge connection it was lent for.
     if (row.accountId) {
+      const update = { tokens: await accountTokens.seal(row.accountId, tokens), label };
       await accounts.signedIn(row.accountId, { ...update, status: "connected", signInState: null, connectedAt: new Date().toISOString() }, options);
     } else {
+      const update = { tokens: await sealed(tokens, SEALED_AT.lentTokens, row.bridgeConnectionId), label };
       await bridgedSignIns.signedIn(String(row.bridgeConnectionId), update, options);
     }
     return { provider: provider.name, label, ...(installing && !tokens.installations.length ? { install: githubApp.installUrl() } : {}) };
@@ -792,27 +809,28 @@ export function createConnections({
     const { plugin, provider, scopes } = await signInFor(await signInPluginId(row, options), options);
     const { cookie, binding } = newBinding(row.id);
     await oauthStates.patch(row.id, { binding }, { ...passedOn(options), returning: "none", missing: "skip" });
-    return { url: await oauthClient.authorizeUrl(provider, scopes, row.id, opened(row.verifier)), app: plugin.name, cookie };
+    const verifier = await opened(row.verifier, SEALED_AT.verifier, row.id);
+    return { url: await oauthClient.authorizeUrl(provider, scopes, row.id, verifier), app: plugin.name, cookie };
   }
 
   /**
-   * An hourly key from a lent sign-in's sealed tokens: renewed when it ran out, and the renewed tokens handed to `save`,
-   * sealed. The long-lived permission never leaves this server.
+   * An hourly key from a lent sign-in's sealed tokens, sealed for its bridge connection (`connectionId`): renewed when it
+   * ran out, and the renewed tokens handed to `save`, sealed. The long-lived permission never leaves this server.
    */
-  async function bridgedToken(pluginId, sealedTokens, save, options) {
+  async function bridgedToken(connectionId, pluginId, sealedTokens, save, options) {
     const { provider } = await signInFor(pluginId, options);
-    let tokens = opened(sealedTokens);
+    let tokens = await opened(sealedTokens, SEALED_AT.lentTokens, connectionId);
     if (!fresh(tokens)) {
       if (!tokens?.refresh) throw ranOut(provider);
       tokens = await oauthClient.refresh(provider, tokens);
-      await save(sealed(tokens));
+      await save(await sealed(tokens, SEALED_AT.lentTokens, connectionId));
     }
     return { accessToken: tokens.access, expiresAt: tokens.expiresAt };
   }
 
   // A person's own GitHub for bots' commands (D-128): their repositories through this copy's GitHub App, and a key for
   // one of them.
-  const github = createGithubAccess({ accounts, connections: { accessToken }, app: githubApp, sealed, opened });
+  const github = createGithubAccess({ accounts, connections: { accessToken }, app: githubApp, tokens: accountTokens });
 
   return Object.freeze({
     // Apps that host their own connection point (D-34): an account's actions (tools), a run (call) and its events (stream,

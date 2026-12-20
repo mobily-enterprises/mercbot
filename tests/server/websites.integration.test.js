@@ -16,6 +16,7 @@ import { createPages } from "../../packages/files/src/server/pages.js";
 import { WEBSITES_OWNS } from "../../packages/websites/src/server/WebsitesFeature.js";
 import { createWebsites } from "../../packages/websites/src/server/websites.js";
 import { markerFile } from "../../packages/websites/src/server/marker.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A home's own website (D-84) against the disposable test database: set up as a folder a local web server serves and
 // as a stand-in for S3-compatible storage; a page published, published again (its old files gone), unpublished, moved
@@ -51,8 +52,8 @@ async function started(context, name) {
   const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
   // The person runs this copy, so may choose a folder on its computer (websites.test.js has the refusal), and storage
   // and addresses on its own network; `theirs` is the same home's websites for someone who doesn't run the copy.
-  const websites = createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => true });
-  const theirs = createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => false });
+  const websites = createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => true, sealed: sealedValuesFor(env) });
+  const theirs = createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => false, sealed: sealedValuesFor(env) });
   // As the websites feature starts: its pages follow their files.
   pages.follow(websites.pageChanged);
   const { systemContext } = features["mercbot.websites"];
@@ -66,7 +67,7 @@ async function started(context, name) {
     for (const [file, content] of Object.entries(files)) await fs.writeFile(path.join(path.dirname(real), file), content);
   }
   // The websites of a copy that checks what homes publish (`mercbot.publish-check`, D-267), as its host's check answers.
-  const checkedBy = (publishCheck) => createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => true, publishCheck });
+  const checkedBy = (publishCheck) => createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => true, publishCheck, sealed: sealedValuesFor(env) });
   return { knex, dir, env, home, other, pages, websites, theirs, checkedBy, options: inHome(home.homeId), otherOptions: inHome(other.homeId), writePage };
 }
 
@@ -380,7 +381,7 @@ test("an S3 website: published to a bucket, published again, unpublished; its ke
   const saved = await answered(() => websites.save({ ...website, accessKeyId: KEY_ID, secretAccessKey: SECRET }, options));
   assert.deepEqual(saved, { website: { kind: "s3", baseUrl, endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", hasKeys: true, confirmed: false, hasPages: false } });
   const row = await knex("home_websites").where({ workspace_id: home.homeId }).first();
-  assert.deepEqual(Object.keys(row.settings).sort(), ["data", "iv", "tag", "v"], "what it uploads to is sealed");
+  assert.deepEqual(Object.keys(row.settings).sort(), ["data", "iv", "keeper", "key", "tag", "v"], "what it uploads to is sealed");
   // Saved again with the keys left empty, the saved ones stay.
   await answered(() => websites.save({ ...website, accessKeyId: "", secretAccessKey: "" }, options));
 

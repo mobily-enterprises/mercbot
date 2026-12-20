@@ -4,6 +4,7 @@ import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.j
 import { FilesFeature } from "../../packages/files/src/server/FilesFeature.js";
 import { createFileMoves } from "../../packages/files/src/server/fileMoves.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A server shutting down (D-19) stops its sweeps of the moves of homes' files (D-80) and of the media checks (D-90)
 // only once the look each has in progress has ended, so no look reads a database that is closing; the files feature's
@@ -54,7 +55,7 @@ test("stopping the moves of homes' files answers only once the sweep's look in p
       return [{ first: null }];
     }
   };
-  const moves = createFileMoves({ fileStorage, systemContext: () => ({}), env: {}, store: null, mounts: null, drive: null, runs: null });
+  const moves = createFileMoves({ fileStorage, systemContext: () => ({}), env: {}, store: null, mounts: null, drive: null, runs: null, sealed: sealedValuesFor({}) });
   moves.startSweeping();
   await look.reached;
   const stopped = Promise.resolve(moves.stopAll());

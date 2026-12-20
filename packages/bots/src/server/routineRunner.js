@@ -1,6 +1,7 @@
 import { startWakeLoop } from "@local/notices/server/wakeLoop";
 import { nextRunAt } from "./routineSchedule.js";
 import { RUN_LEASE, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
+import { loggedFailure } from "./modelFailures.js";
 
 // How many routines a server runs at once. A run holds its routine by RUN_LEASE.
 const CONCURRENCY = 2;
@@ -81,7 +82,7 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
         .then(() => run(routine, held.signal))
         // A run that fails in its chat's turn says so there (backgroundRuns.js); one that fails before or after it is
         // said here, and its lease runs out for another run to try it again.
-        .catch((error) => console.error(`Routine ${routine.id} ("${routine.name}") failed: ${error?.message || error}. Its lease runs out, and another run tries it again.`))
+        .catch((error) => console.error(`Routine ${routine.id} ("${routine.name}") failed: ${loggedFailure(error)}. Its lease runs out, and another run tries it again.`))
         .finally(() => {
           held.stop();
           active -= 1;

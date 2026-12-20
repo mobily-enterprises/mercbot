@@ -13,6 +13,7 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // Scripts (D-35, owner 2026-10-29: "make it powerful"): saved only with passing tests; buttons,
 // screen data, rules on saving, formula functions, jobs on a timetable or a watch, and outside web
@@ -48,7 +49,7 @@ test("an app's scripts", async (context) => {
   });
   // The live copy's web calls (APP_ENV=production, D-69, D-87); a test copy's are checked further down.
   const vaultKey = randomBytes(32).toString("base64");
-  const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "production" }, insecure: true });
+  const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "production" }, insecure: true, sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "production" }) });
   scripts = createScripts({ roleOf, resources, repository, systemContext, notices: home.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
@@ -398,7 +399,7 @@ test("an app's scripts", async (context) => {
       staging: `Staging: the script's POST to ${origin}/hello was logged, not sent: only production acts for real.`
     };
     for (const where of Object.keys(said)) {
-      const copy = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: where }, insecure: true });
+      const copy = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: where }, insecure: true, sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: vaultKey, APP_ENV: where }) });
       assert.deepEqual(await copy.fetch(`${origin}/hello?x=1`, { method: "POST", body: { hi: 1 } }, options), { status: 200, ok: true, headers: { "content-type": "" }, text: "", json: null, simulated: true }, where);
     }
     assert.deepEqual(served, []);
@@ -409,12 +410,12 @@ test("an app's scripts", async (context) => {
     logged.mock.restore();
   });
   await context.test("a copy that doesn't say where it runs refuses a POST before sending it", async () => {
-    const unsaid = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey }, insecure: true });
+    const unsaid = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey }, insecure: true, sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: vaultKey }) });
     await assert.rejects(unsaid.fetch(`${origin}/hello?x=1`, { method: "POST", body: { hi: 1 } }, options), /APP_ENV is not set/u);
     assert.deepEqual(served, []);
   });
   await context.test("a test copy's GET still reaches the outside service", async () => {
-    const testCopy = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "test" }, insecure: true });
+    const testCopy = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "test" }, insecure: true, sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "test" }) });
     assert.equal((await testCopy.fetch(`${origin}/hello`, {}, options)).json.key, "s3cret");
     assert.deepEqual(served, ["GET /hello"]);
   });
@@ -431,7 +432,7 @@ test("an app's scripts", async (context) => {
     await assert.rejects(scripts.runNamed("action", appId, "ping", {}, { kind: "button" }, null, options), /isn't on this home's list/u);
   });
   await context.test("without the test switch, http and private addresses are refused even when listed", async () => {
-    const strict = createWebAccess({ resources, env: {} });
+    const strict = createWebAccess({ resources, env: {}, sealed: sealedValuesFor({}) });
     await knex("app_web_access").insert({ workspace_id: workspaceId, origin: "https://127.0.0.1", created_by: actor });
     await assert.rejects(strict.fetch("https://127.0.0.1/x", {}, options), /private network address/u);
     await assert.rejects(strict.fetch(`${origin}/x`, {}, options), /isn't an https address/u);

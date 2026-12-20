@@ -8,7 +8,7 @@ import { cloudShape } from "./botRows.js";
 import { listInWords } from "@local/account/list-in-words";
 import { greetingWith, templateOf } from "./botTemplate.js";
 import { writeFirstQuestion, writeGreeting } from "./botWriting.js";
-import { isModelFailure, modelFailure } from "./modelFailures.js";
+import { isModelFailure, loggedFailure } from "./modelFailures.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { GENERAL } from "./templates.js";
 import { defaultGreeting } from "../shared/templateBody.js";
@@ -38,10 +38,11 @@ const text = (body) => ({ kind: "text", role: "bot", body });
 
 /**
  * Why a step's standard words stood in for what a bot would have written, for the log: a model call's failure in a few
- * words (modelFailure), anything else (an answer that didn't fit, a fault of Mercbot's own) by its own message.
+ * words (modelFailure), anything else (an answer that didn't fit, a fault of Mercbot's own) by its own message, both
+ * scrubbed (loggedFailure).
  * @param {unknown} error
  */
-const standardBecause = (error) => (isModelFailure(error) ? modelFailure(error) : `it failed: ${/** @type {any} */ (error)?.message || error}`);
+const standardBecause = (error) => (isModelFailure(error) ? loggedFailure(error) : `it failed: ${loggedFailure(error)}`);
 
 // Phase 3 of a new home's welcome chat (D-109, D-112): once the main bot is named, while the home has no bot but it, it
 // asks what the home is for. DESCRIBE opens Add bots on Describe what you need, SHOW_TEAMS on its ready-made sets;

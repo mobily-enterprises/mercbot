@@ -5,7 +5,7 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 
 // An account connected with a typed password (an Email account, a CalDAV or CardDAV server) whose server now turns it
@@ -47,7 +47,7 @@ async function setup(context) {
     }
   };
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources,
     accounts,
     systemContext,

@@ -133,6 +133,16 @@ export function createDriveStorage({ integrations, systemContext, env }) {
     return found && found.pluginId === DRIVE_PLUGIN ? found : null;
   }
 
+  /**
+   * Which of these Google Drive accounts, those homes' files are kept in, are still there (D-317): one read whatever
+   * their number. One signed out is still there: what waits for it goes up once it's signed in again.
+   * @param {string[]} accountIds
+   * @returns {Promise<Set<string>>}
+   */
+  function stillThere(accountIds) {
+    return integrations.accountsThere(accountIds);
+  }
+
   /** Throws "Sign in again" (or that the account was removed) unless the home's Drive can be used. */
   async function ready(homeId, settings) {
     const found = await account(homeId, settings);
@@ -205,6 +215,7 @@ export function createDriveStorage({ integrations, systemContext, env }) {
     accounts,
     prepare,
     account,
+    stillThere,
     ready,
     key,
     look,

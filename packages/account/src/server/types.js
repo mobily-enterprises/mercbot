@@ -179,4 +179,27 @@
  * }} VaultKeeper
  */
 
+/**
+ * A sealed column of an owner's table, as the re-seal upkeep walks it (sealedColumns.js `sealedColumn` makes one with the
+ * owner's own handle): `read(after, size)` answers up to `size` rows after the row `after` (null: from the first), in id
+ * order, each with its sealed value (null for none), what it's sealed for (`place`) and the row it's bound to (`row`);
+ * `write(changes)` stores each row's value sealed again, only where it still holds what was read (`was`), and answers
+ * how many it stored.
+ * @typedef {{
+ *   name: string,
+ *   read: (after: string | null, size: number) => Promise<Array<{ id: string, sealed: object | null, place: string, row: string }>>,
+ *   write: (changes: Array<{ id: string, was: object, sealed: object }>) => Promise<number>
+ * }} SealedColumn
+ */
+
+/**
+ * Every secret Mercbot seals besides the Vault's (`mercbot.account`'s `sealed`, sealedValues.js): each value bound to its
+ * row (`place`, its table and column, "plugin_accounts:tokens"; `row`, the row's id or the key that names it for good),
+ * under a key of its own the key keeper in use locks. `ready` says whether this server can seal at all (some keeper is
+ * in use: MERCBOT_VAULT_KEY, OpenBao or a copy's own). `addColumn` adds a column the owner seals to the re-seal upkeep.
+ * @typedef {ReturnType<typeof import("./sealedValues.js").createSealedValues> & {
+ *   addColumn: (column: SealedColumn) => void
+ * }} SealedValues
+ */
+
 export {};

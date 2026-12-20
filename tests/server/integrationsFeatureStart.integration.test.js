@@ -11,6 +11,7 @@ import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { separateHome } from "../support/homes.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // The integrations feature as a server starts it (D-31, D-87, D-93, D-111), on the disposable test database: the Test
 // Preview's stand-in Google and Sedna are reached only outside staging and production, whatever its settings say, and
@@ -67,6 +68,8 @@ async function started(context, env) {
         layers: { forgetAccount: async () => ({ calendars: 0, books: 0, records: 0 }) }
       },
       "mercbot.notices": { publish: async () => {}, subscribeAll: () => () => {} },
+      // The account's sealed values, as a server's account feature hands them over: Mercbot's own keeper on `env`.
+      "mercbot.account": { sealed: sealedValuesFor(env) },
       // The feature that keeps the bridge connections this copy lends its sign-ins to: connection 41 is Google Drive's.
       "mercbot.integrations.bridged-sign-ins": { pluginOf: async () => "google-drive", signedIn: async () => assert.fail("nothing is signed in") }
     }

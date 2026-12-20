@@ -15,6 +15,7 @@ import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A chat's computer (D-197, D16), through the computer routes as a person's request reaches them: one per chat, run by
 // its leader; anyone who can open the chat takes it over and hands it back, each with a line in the chat that its people
@@ -140,8 +141,7 @@ async function startComputers(context, { paused = null, meter = createMeter({ re
     files,
     meter,
     placement: { ...PLACE_HERE, secret },
-    createManager: fakeDesktops(log, { whoNow: heard && meter.currentMeter, heard, pasted, focused })
-  });
+    createManager: fakeDesktops(log, { whoNow: heard && meter.currentMeter, heard, pasted, focused }), sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: `chat-computers-${randomBytes(4).toString("hex")}` }) });
   await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
   const routes = registeredRoutes((http) => registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => paused } }));

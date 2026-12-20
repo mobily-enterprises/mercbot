@@ -17,7 +17,7 @@ const APP_ENV = Object.freeze({
 function githubOf(env) {
   const fetch = async (url) => assert.fail(`nothing is asked of GitHub: ${url}`);
   const app = createGithubApp({ env, fetch });
-  return createGithubAccess({ accounts: {}, connections: {}, app, sealed: (value) => value, opened: (value) => value });
+  return createGithubAccess({ accounts: {}, connections: {}, app, tokens: { seal: async (_accountId, value) => value, open: async (_accountId, value) => value } });
 }
 
 test("with its GitHub App, a copy's bots can push, a person installs it at its own page, and its commits show its name", () => {

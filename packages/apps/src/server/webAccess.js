@@ -5,13 +5,15 @@ import { logSideEffect } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { isPrivateAddress, publicLookup } from "@local/account/public-address";
-import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
+import { sealedColumn } from "@local/account/vault-crypto";
+import { resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
 
 // Outside web services for scripts (D-35, owner 2026-10-29): only https origins a home's owners or
 // admins allowed, never private network addresses (checked on the address actually connected to,
 // so DNS can't be switched after the check), no redirects, 10 s in all and 1 MB per call. Secret headers
-// (API keys) are sealed with the vault key and added here; scripts never see them. The list is AppsFeature's
+// (API keys) are sealed (the account's sealed values) for their home and address, which name the row for good (the list
+// is written whole each time), and added here; scripts never see them. The list is AppsFeature's
 // app_web_access, in the home of each call's options. A call that can change something there (any method but
 // GET) is an outbound webhook: outside production (APP_ENV, D-87) a test copy checks it like a real one, logs it and
 // answers as if it went (D-69), and so does a run in a draft's preview (`simulate`, D-71), which works on practice data.
@@ -22,6 +24,26 @@ const HEADER = /^[A-Za-z0-9-]{1,64}$/u;
 // Headers only the server sets: a script's own Host would send the address's secret headers to another site behind the
 // same server or CDN (the call's TLS name follows it), and the others say how the bytes go.
 const SERVER_HEADERS = new Set(["host", "connection", "content-length", "transfer-encoding", "te", "trailer", "upgrade", "keep-alive", "proxy-connection"]);
+/** What an address's secret headers are sealed for: its row, named by its home and its address. */
+const HEADERS = "app_web_access:headers";
+
+/**
+ * app_web_access's sealed headers, for the account's re-seal upkeep: read and written with AppsFeature's own handle.
+ * @param {Record<string, any>} resources AppsFeature's handles
+ * @param {(reason: string) => object} systemContext
+ * @returns {import("@local/account/server/types").SealedColumn}
+ */
+export function webAccessColumn(resources, systemContext) {
+  return sealedColumn({
+    name: "app_web_access.headers",
+    handle: resources.appWebAccess,
+    field: "headers",
+    place: HEADERS,
+    rowOf: (record) => `${record.workspaceId}:${record.origin}`,
+    fields: ["workspaceId", "origin"],
+    options: () => ({ context: systemContext("seal again scripts' secret headers as the key keeper in use seals now") })
+  });
+}
 
 function originOf(text) {
   if (!URL.canParse(String(text || ""))) return null;
@@ -35,22 +57,25 @@ function originOf(text) {
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources
  *   AppsFeature's handles: appWebAccess and auditEvents.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values; without them (or a key keeper) no secret header is kept
  * @param {boolean} [dependencies.insecure] Tests only: allows http and local addresses.
  */
-export function createWebAccess({ resources, env, insecure = false }) {
+export function createWebAccess({ resources, env, sealed, insecure = false }) {
   const { appWebAccess, auditEvents } = resources;
-  const key = () => {
-    const found = vaultKey(env);
-    if (!found) throw new GateError(503, "Secret headers can't be kept on this server: its vault isn't set up. Save the address without them; whoever runs this copy sets MERCBOT_VAULT_KEY.", { code: "apps_web_vault_key_missing" });
-    return found;
+  /** The sealed values, or the refusal while this server can't keep secrets. */
+  const sealer = () => {
+    if (!sealed?.ready) throw new GateError(503, "Secret headers can't be kept on this server: its vault isn't set up. Save the address without them; whoever runs this copy sets MERCBOT_VAULT_KEY.", { code: "apps_web_vault_key_missing" });
+    return sealed;
   };
+  /** The row an address's headers are bound to: the call's home and the address. */
+  const rowOf = (origin, options) => `${resolveWorkspaceScopeValue(options?.context) ?? ""}:${origin}`;
 
-  /** Sealed secret headers as this server reads them, or null when it can't (no vault key, or another one). */
-  const readable = (sealed) => {
-    const found = vaultKey(env);
-    if (!found) return null;
+  /** Sealed secret headers as this server reads them, or null when it can't (no key keeper, another key, or another row). */
+  const readable = async (stored, origin, options) => {
+    if (!sealed?.ready) return null;
     try {
-      return unseal(sealed, found);
+      return await sealed.open(stored, HEADERS, rowOf(origin, options));
     } catch {
       return null;
     }
@@ -66,12 +91,12 @@ export function createWebAccess({ resources, env, insecure = false }) {
    */
   async function list(options) {
     const rows = await rowsOf(options);
-    return rows.map((row) => {
+    return Promise.all(rows.map(async (row) => {
       if (!row.headers) return { origin: row.origin, secretHeaders: [] };
-      const headers = readable(row.headers);
+      const headers = await readable(row.headers, row.origin, options);
       if (!headers) return { origin: row.origin, secretHeaders: [], secretHeadersUnavailable: true };
       return { origin: row.origin, secretHeaders: Object.keys(headers) };
-    });
+    }));
   }
 
   /**
@@ -100,7 +125,7 @@ export function createWebAccess({ resources, env, insecure = false }) {
       }
       if (rows.some((row) => row.origin === origin)) continue;
       const stored = current.get(origin)?.headers ?? null;
-      const kept = stored ? readable(stored) : {};
+      const kept = stored ? await readable(stored, origin, options) : {};
       const given = Object.entries(entry.headers || {});
       // Secret headers this server can't read (no vault key, or another than they were sealed with) are listed with none
       // shown: saved back with none given, they stay as they were, for the key that reads them.
@@ -122,7 +147,8 @@ export function createWebAccess({ resources, env, insecure = false }) {
           headers[name] = String(value).slice(0, 4000);
         }
       }
-      rows.push({ origin, headers: Object.keys(headers).length ? seal(headers, key()) : null, createdBy: actor });
+      const sealedHeaders = Object.keys(headers).length ? await sealer().seal(headers, HEADERS, rowOf(origin, options)) : null;
+      rows.push({ origin, headers: sealedHeaders, createdBy: actor });
     }
     await appWebAccess.withTransaction(passedOn(options), async (txOptions) => {
       await appWebAccess.deleteWhere({}, { ...txOptions, all: true });
@@ -158,7 +184,8 @@ export function createWebAccess({ resources, env, insecure = false }) {
         .map(([name, value]) => [name.toLowerCase(), String(value)])
     );
     if (payload !== null && typeof body !== "string" && !sent["content-type"]) sent["content-type"] = "application/json";
-    for (const [name, value] of Object.entries(row.headers ? unseal(row.headers, key()) : {})) sent[name.toLowerCase()] = value;
+    const secret = row.headers ? await sealer().open(row.headers, HEADERS, rowOf(origin, options)) : {};
+    for (const [name, value] of Object.entries(secret)) sent[name.toLowerCase()] = value;
     // Only a call that could change something, outside a draft's practice run, asks where this copy runs.
     const environment = verb === "GET" || simulate ? "" : appEnvironment(env);
     if (verb !== "GET" && environment !== "production") {

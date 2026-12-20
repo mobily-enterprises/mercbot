@@ -9,6 +9,9 @@
 // (connections.js decides it for the accounts going; a kept key remembers its address, and the round drops untried one
 // an account signs in as again).
 
+import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
+import { SEALED_AT } from "./sealedAt.js";
+
 /** How long a key the provider refused or didn't answer is tried again before it's given up. */
 export const GIVE_UP_DAYS = 7;
 /** The most due keys one round tries: the rest wait for the next round, an hour later. */
@@ -22,6 +25,8 @@ const LONGEST_WAIT_HOURS = 24;
 
 /** The search entries plugin_revocations' owns entry adds, each on the database's clock. */
 export const REVOCATION_FILTERS = Object.freeze({
+  // The keys after an id, which the re-seal upkeep walks forward by (sealedAt.js).
+  ...SEALED_COLUMN_SEARCH,
   ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
   // Whose next try has come (ix_plugin_revocations_due).
   due: {
@@ -53,8 +58,9 @@ export function alreadyWithdrawn(error) {
  * @param {object} dependencies.kept the plugin_revocations handle: the keys kept to be tried again
  * @param {Record<string, { name: string, server: { revocation_endpoint?: string } }>} dependencies.providers by id
  * @param {{ revoke: (provider: object, token: string) => Promise<void> }} dependencies.oauthClient
- * @param {(value: unknown) => object} dependencies.sealed
- * @param {(value: object) => any} dependencies.opened
+ * @param {(value: unknown, place: string, row: string) => Promise<object>} dependencies.sealed seals a value for its row
+ *   (sealedAt.js)
+ * @param {(value: object, place: string, row: string) => Promise<any>} dependencies.opened opens a value on its row
  * @param {(reason: string) => object} dependencies.systemContext
  * @param {Array<{ id: string, oauth?: { provider: string } }>} dependencies.catalogue the apps, each with its provider
  * @param {(pluginIds: string[], labels: string[], exceptIds: string[], options?: object) =>
@@ -133,10 +139,12 @@ export function createRevocations({ kept, providers, oauthClient, sealed, opened
     if (!provider?.server.revocation_endpoint || !token) return true;
     if (await attempt(provider, token)) return true;
     const key = { token: String(token), ...(address ? { address: String(address).toLowerCase() } : {}) };
-    // Its next try an hour from its keeping, on the database's clock: set as it's made, in the one transaction.
+    // Its next try an hour from its keeping, on the database's clock: set as it's made, in the one transaction, with the
+    // key sealed for the row it's kept in, once that row has its id.
     await kept.withTransaction(options(), async (txOptions) => {
-      const id = await kept.create({ provider: String(providerId), token: sealed(key), attempts: 1 }, { ...txOptions, returning: "id" });
-      await kept.patchWhere({ ids: [String(id)] }, { nextTryAt: hoursFromNow(1) }, { ...txOptions, returning: "none" });
+      const id = String(await kept.create({ provider: String(providerId), token: {}, attempts: 1 }, { ...txOptions, returning: "id" }));
+      const token = await sealed(key, SEALED_AT.revocation, id);
+      await kept.patchWhere({ ids: [id] }, { token, nextTryAt: hoursFromNow(1) }, { ...txOptions, returning: "none" });
     });
     return false;
   }
@@ -146,14 +154,15 @@ export function createRevocations({ kept, providers, oauthClient, sealed, opened
    * can't be opened any more (the vault key changed) can't be withdrawn, and the log says so.
    * @param {string | undefined} providerId
    * @param {object} sealedTokens
+   * @param {[string, string]} at where they were sealed: their place and row (sealedAt.js)
    * @param {string} [address] the address the account was signed in as
    */
-  async function revokeSealed(providerId, sealedTokens, address = "") {
+  async function revokeSealed(providerId, sealedTokens, [place, row], address = "") {
     const provider = providers[providerId];
     if (!provider?.server.revocation_endpoint) return;
     let tokens = null;
     try {
-      tokens = opened(sealedTokens);
+      tokens = await opened(sealedTokens, place, row);
     } catch (error) {
       console.warn(`A removed ${provider.name} account's key couldn't be opened, so it wasn't withdrawn there. ${error?.message || error}`);
       return;
@@ -162,9 +171,9 @@ export function createRevocations({ kept, providers, oauthClient, sealed, opened
   }
 
   /** A kept key opened, `{ token, address }`, or null when it can't be any more (the vault key changed). */
-  function keyOf(row) {
+  async function keyOf(row) {
     try {
-      return opened(row.token) || null;
+      return (await opened(row.token, SEALED_AT.revocation, String(row.id))) || null;
     } catch {
       return null;
     }
@@ -197,7 +206,11 @@ export function createRevocations({ kept, providers, oauthClient, sealed, opened
       return found;
     });
     if (!due.length) return { withdrawn: 0, kept: 0, givenUp: 0 };
-    const rows = due.map((row) => ({ ...row, key: keyOf(row) }));
+    const rows = [];
+    for (let start = 0; start < due.length; start += AT_ONCE) {
+      const batch = due.slice(start, start + AT_ONCE);
+      rows.push(...await Promise.all(batch.map(async (row) => ({ ...row, key: await keyOf(row) }))));
+    }
     // One an account is signed in as again goes untried: withdrawing it would end that account's grant too.
     const asked = rows.filter((row) => row.key?.address).map((row) => ({ provider: row.provider, address: row.key.address }));
     const again = asked.length ? await signedInElsewhere(asked) : new Set();

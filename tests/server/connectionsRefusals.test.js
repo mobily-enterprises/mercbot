@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith as sealingConnections } from "../support/sealedValues.mjs";
 import { newBinding } from "../../packages/integrations/src/server/signInBinding.js";
 
 // Refusals of a sign-in's end that need no database (D-31, D-97): an address pasted that isn't this copy's return
@@ -37,7 +37,7 @@ function connectionsWith({ rows = new Map(), bridgedSignIns = null } = {}) {
   // Listening for accounts removed or connected, as the connections' parts do when made, reads nothing.
   const listening = { whenRemoved: () => () => {}, whenConnected: () => () => {} };
   const accounts = new Proxy(listening, { get: (target, name) => target[name] ?? unread("accounts")[name] });
-  const connections = createConnections({
+  const connections = sealingConnections({
     resources,
     accounts,
     catalogue: [DRIVE],

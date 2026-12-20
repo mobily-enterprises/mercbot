@@ -7,6 +7,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 import { newId } from "../../packages/apps/src/server/registry.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // The apps' lists and batches cost what the rows they handle cost, never one statement per app, script or record: each
 // is counted at a few rows and at as many as a home really holds, and the counts are the same.
@@ -30,7 +31,8 @@ async function home(context, slug) {
     beforeSaveEach: async () => (await lookUpRules(), { apply: async (values) => values, flush: async () => {} })
   });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
-  const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
+  const webEnv = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const web = createWebAccess({ resources, env: webEnv, sealed: sealedValuesFor(webEnv) });
   const scripts = createScripts({ roleOf, resources, repository, systemContext, notices: started.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   context.after(() => scripts.close());
   const person = { type: "person", id: started.userId, name: "Pat" };

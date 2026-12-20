@@ -13,7 +13,7 @@
   "dependencies": {
     "@jskit-ai/kernel": "0.2.61",
     "@jskit-ai/resource-core": "0.1.252",
-    "@jskit-ai/resource-runtime": "0.2.97"
+    "@jskit-ai/resource-runtime": "0.2.98"
   },
   "jskit": {
     "kind": "runtime",

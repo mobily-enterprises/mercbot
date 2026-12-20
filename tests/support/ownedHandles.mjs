@@ -12,7 +12,7 @@ import { createShell } from "../../packages/files/src/server/shell.js";
 import { createShellRuns } from "../../packages/files/src/server/shellRuns.js";
 import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "./sealedValues.mjs";
 import { INTEGRATIONS_OWNS, homeDirectory, runsThisCopyOf } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 
@@ -74,7 +74,7 @@ export async function startIntegrations(knex, context, { catalogue, connections 
   const { resources, systemContext } = features["mercbot.integrations"];
   const { auditEvents } = features["mercbot.apps"].resources;
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const real = () => createConnections({
+  const real = () => connectionsWith({
     resources,
     accounts,
     // No home's calendars or address books here to forget when an account goes (D-315).

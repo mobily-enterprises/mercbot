@@ -8,7 +8,7 @@ import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createSednaCredentials } from "../../packages/integrations/src/server/sednaCredentials.js";
 
@@ -40,7 +40,7 @@ async function setup(context) {
   });
   const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources,
     accounts: createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext }),
     systemContext,

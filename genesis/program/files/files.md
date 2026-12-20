@@ -113,7 +113,8 @@ files are kept.
   writable for every turn, so its browser's downloads land in `/files/chat/Downloads` in asked work too (D-112). `store.removeChatFolder(homeId, chatId)` removes a deleted chat's
   folder. When an account is deleted (JSKIT's `account.deleting`, once every package agreed), the homes the person
   owns, which go with it, are emptied from Mercbot's own storage; a home kept in the person's own Google Drive or
-  WebDAV keeps its files (`accountFiles.js`, two reads whatever the number of homes). **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
+  WebDAV keeps its files there (`accountFiles.js`, two reads whatever the number of homes), and the servers' working
+  copies of it go at their next sweep, its row gone with it (below, D-317). **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
   people, bots' file tools and office apps (403 `files_db_protected`: "Database files belong to their table's records:
   copy one out instead of moving it."), and mounted read-only for bots' commands and computers; it is never a Move-to
   destination. Copying out works everywhere: Copy to… (`POST …/files/transfer`) takes a path under `/files/db` from any
@@ -229,15 +230,31 @@ files are kept.
   sandboxes (D-68).
 
 - A home may keep its files in its own WebDAV storage instead (D-26): the home's
-  `file_storage` row holds the choice, sealed with the vault key. `storage.folder`
+  `file_storage` row holds the choice, sealed for the home's row by the account's sealed values (`fileMoves.js`
+  `STORAGE_AT`: its settings, and a move's target and source, each bound to the home; `storageColumns` adds them to the
+  account's re-seal upkeep; without a key keeper 503 `files_storage_vault_key_missing`). `storage.folder`
   starts the home's `rclone rcd` (`remoteMounts`: rclone's remote control on a private
   socket, its settings from the environment, no mount) and answers `{dir, tree}`: the
   home's folders are a working copy in `<data folder>/mounts/<home>` (emptied when it
-  starts; still called the home's mount), a synced tree whose remote is that rclone
-  (`operations/list`, `copyfile`, `deletefile`, `mkdir`, `rmdir`), pulled before
+  starts; still called the home's mount; fetched files wait beside it in `<home>.mbsync`), a synced tree whose remote
+  is that rclone (`operations/list`, `copyfile`, `deletefile`, `mkdir`, `rmdir`), pulled before
   they're read and pushed every 2 seconds. `store.settle(home)` waits
   until what changed there has reached the storage (at most 30 s); a reply that saved
   files waits for it before it's done, and shutdown settles every home's copy.
+  The copy never outlives its use on that server (D-317; `<data folder>/mounts` is the server's own, as its files
+  folder is with a bucket): `mounts.stop` removes it once its rclones have exited (shutdown's `closeAll`, a move's end,
+  a switch without the files, other settings), after settling unless the storage is gone; and every server, web or
+  computers, sweeps its copies (`mounts.startSweeping`, from FilesFeature's `onListen`): at once, removing whatever an
+  earlier run left, then every 4 minutes, asking `storage.kept` which of the homes it holds still keep their files
+  where its mounts reach (the home's row there, the same place by `samePlace`, and a Google Drive's account still
+  there, signed in or not: `drive.stillThere`, `integrations.accountsThere`; two reads whatever the number of mounts).
+  The others are stopped without settling (their saves have nowhere to go) and their copies removed, awake or asleep,
+  as is any copy no mount here holds (an rclone that ended on its own). So a copy goes within 4 minutes of its home
+  being deleted (its `file_storage` row goes with it), its Google Drive account going (every way through
+  `connections.withdraw`, or an account deletion's cascade) or another place being chosen, on every server that has
+  one; a sweep that can't read the database keeps the copies in use until the next. A Drive that only needs signing
+  in again keeps its copy, with the saves waiting there (D-80). A use of a home whose mount is stopping waits for the
+  stop and starts a fresh copy; a removal under way holds the home's next start.
   Any address may be chosen, private and local ones too (a home's NAS). A copy built on Mercbot that serves many people
   keeps it on the public internet (D-208, amended): `webdavStorage: { privateAddresses: false }` in
   `config/extensions.js` (`storageSettings` `webdavPrivate`) refuses an address that is, or whose name resolves to, a
@@ -541,6 +558,7 @@ address that would download the page.
 - `tests/server/mediaCheckRoutes.integration.test.js`
 - `tests/server/toolbox/driveMount.toolbox.js`
 - `tests/server/driveStorage.integration.test.js`
+- `tests/server/ownStorageCopies.test.js` (D-317: the working copies removed on stop, on start and by the sweep; `kept` in `tests/server/driveStorage.integration.test.js`, the sweep on every server's listen in `tests/server/filesFeatureLifecycle.integration.test.js`)
 - `tests/server/toolbox/fileMoves.toolbox.js`
 - `tests/server/fileTransfer.integration.test.js`
 - `tests/client/storageNotices.vitest.js`

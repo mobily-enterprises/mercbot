@@ -14,14 +14,14 @@ const TOOLS_MINUTES = 10;
  * @param {import("./types.js").Accounts} dependencies.accounts
  * @param {import("./types.js").OAuthClient} dependencies.oauthClient
  * @param {(pluginId: string) => object | null} dependencies.pluginOf the catalogue's entry for an app
- * @param {(value: unknown) => object} dependencies.sealed seals with the vault key
- * @param {(value: object) => any} dependencies.opened
+ * @param {{ seal: (accountId: string, value: unknown) => Promise<object>, open: (accountId: string, sealed: object) => Promise<any> }}
+ *   dependencies.tokens an account's keys, sealed for its row and opened on it (connections.js)
  * @param {(account: object, plugin: object) => typeof fetch} dependencies.paced the account's own way to its app, in its
  *   Request pace (appRequests.js, D-96)
  * @param {(userId: string, options: object) => Promise<string>} dependencies.emailOf a person's sign-in address, which the
  *   home's key of an app whose keys follow docs/mcp-keys.md names on each call (D-290)
  */
-export function createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, sealed, opened, paced, emailOf }) {
+export function createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, tokens: accountTokens, paced, emailOf }) {
   // Each account's list of its app's actions, as this server last asked for it: a bot asks for the
   // list before using an app, and each action it runs is checked against it. The home's key (D-290) lists what each
   // person may do there, so its lists are kept by the person it acted as too.
@@ -90,18 +90,18 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     const plugin = atAddress(listed, account.address);
     if (listed.credentials) return withPastedKey(account, plugin, options, work);
     const provider = await connector.provider(plugin, options);
-    let tokens = opened(account.tokens);
+    let tokens = await accountTokens.open(account.id, account.tokens);
     const renew = async () => {
       const used = tokens.access;
       const renewed = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
         if (!locked?.tokens || locked.status !== "connected") return { refused: notConnected(account, plugin) };
-        const current = opened(locked.tokens);
+        const current = await accountTokens.open(account.id, locked.tokens);
         // Renewed meanwhile by another server or call: its key is the one to use.
         if (current.access !== used && fresh(current)) return { tokens: current };
         if (!current.refresh) return { refused: await signedOutByApp(account, plugin, txOptions) };
         try {
           const next = await oauthClient.refresh(provider, current);
-          await accounts.patchAccount(account, { tokens: sealed(next) }, txOptions);
+          await accounts.patchAccount(account, { tokens: await accountTokens.seal(account.id, next) }, txOptions);
           return { tokens: next };
         } catch (error) {
           if (error?.error === "invalid_grant" || error?.error === "invalid_client") return { refused: await signedOutByApp(account, plugin, txOptions) };
@@ -162,7 +162,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
    * the home's key refused for the person it named (D-290) stays, and they are told to connect their own.
    */
   async function withPastedKey(account, plugin, options, work) {
-    const kept = opened(account.tokens);
+    const kept = await accountTokens.open(account.id, account.tokens);
     const actAs = await actingAs(account, plugin, kept, options);
     const access = { token: kept.access, fetch: paced(account, plugin), ...(actAs ? { actAs } : {}) };
     try {
@@ -228,7 +228,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     if (!account.tokens || !listed?.mcp || listed.credentials) return;
     let tokens = null;
     try {
-      tokens = opened(account.tokens);
+      tokens = await accountTokens.open(account.id, account.tokens);
     } catch (error) {
       console.warn(`A removed ${listed.name} account's key couldn't be opened, so it wasn't withdrawn there. ${error?.message || error}`);
       return;

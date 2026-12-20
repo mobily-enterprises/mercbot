@@ -15,6 +15,7 @@ import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // What the computers' lists and sweeps cost (D-197): which chats have a computer, the live servers a placement chooses
 // from, the hourly sweep of gone chats' folders and Settings → Reset each cost the same statements at a few chats,
@@ -70,8 +71,7 @@ async function startComputers(context, { register = false } = {}) {
     files,
     meter: createMeter({ recorder: FREE_RECORDER }),
     placement: PLACE_HERE,
-    createManager: resettingDesktops(log)
-  });
+    createManager: resettingDesktops(log), sealed: sealedValuesFor({ ...testServerEnv(), MERCBOT_SERVER_ID: `computer-counts-${randomBytes(4).toString("hex")}` }) });
   if (register) await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
   const routes = registeredRoutes((http) => registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => null } }));

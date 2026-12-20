@@ -1,4 +1,5 @@
 import { mentionsIn, plainMentions } from "./mentions.js";
+import { loggedFailure } from "./modelFailures.js";
 
 // Bots talking to each other in a chat (R3, D-123): a bot @-mentioned by another bot answers it there, where everyone
 // sees it, round after round. After BOT_TALK_LIMIT replies from one bot to another with no person writing, no bot
@@ -129,6 +130,6 @@ export function briefAnswerer({ records, background, speak }) {
       if (!bot || !writer) return;
       const own = String(by) === String(botId);
       await speak(chat, [{ ...bot, brief: true, botAsked: { id: String(by), name: writer.name, text: own ? String(text) : "", own } }], { asked: 0 }, String(userId), present);
-    })().catch((error) => console.error(`Answering a room's brief failed: ${error?.message || error}`)));
+    })().catch((error) => console.error(`Answering a room's brief failed: ${loggedFailure(error)}`)));
   };
 }

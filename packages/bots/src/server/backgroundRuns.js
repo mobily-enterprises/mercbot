@@ -1,5 +1,6 @@
 import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
+import { scrubbedStack } from "@local/account/failures";
 import { RunTakenOver, givenUpError, jobCheckpoint, routineCheckpoint } from "./runLease.js";
 import { meteredAs } from "./botPicks.js";
 
@@ -146,7 +147,7 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
           mine = false;
           appended = [];
         } else {
-          console.error(`Routine ${routine.id} ("${routine.name}") failed: ${isModelFailure(error) ? modelFailure(error) : error.stack}`);
+          console.error(`Routine ${routine.id} ("${routine.name}") failed: ${isModelFailure(error) ? modelFailure(error) : scrubbedStack(error?.stack)}`);
           appended = await records.chats.withTransaction(call, async (txOptions) => {
             const ending = held ? await held.end({ failed: true }, txOptions) : { paused: false, messages: [] };
             mine = Boolean(ending);

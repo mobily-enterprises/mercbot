@@ -1,11 +1,10 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { isPrivateAddress } from "@local/account/public-address";
-import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { managesHome } from "@local/account/manages-home";
-import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { GOING, alreadyMoving, lockedStorageRow, storageKey } from "./fileMoves.js";
+import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
+import { GOING, STORAGE_AT, alreadyMoving, lockedStorageRow, storageSealer } from "./fileMoves.js";
 import { createFileStorageRepository } from "./fileStorageRepository.js";
 import { FilesError } from "./fileStore.js";
 import { privateStorage } from "./remoteMounts.js";
@@ -23,14 +22,13 @@ const NEARLY_FULL_BYTES = 1024 ** 3;
 /**
  * Each home's choice of where its files live (D-26, D-36, D-80): Mercbot's own storage, its own
  * WebDAV storage (Nextcloud and most file services speak it), or a Google Drive account connected
- * in Connect apps, both mounted with rclone. The settings are sealed with the vault key; a WebDAV
+ * in Connect apps, both mounted with rclone. The settings are sealed for the home's row (fileMoves.js STORAGE_AT); a WebDAV
  * password never comes back out, and a Drive keeps only which account and Mercbot's folder there.
  * The settings screen reads and writes in its request's home; the bots' files open it in that
  * home's own context, as they run on no request.
  * @param {object} dependencies
  * @param {object} dependencies.fileStorage the file_storage handle
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {import("./types.js").RemoteMounts} dependencies.mounts
  * @param {import("./types.js").DriveStorage} dependencies.drive
  * @param {ReturnType<typeof import("./fileMoves.js").createFileMoves>} dependencies.moves moving the files when the
@@ -43,10 +41,12 @@ const NEARLY_FULL_BYTES = 1024 ** 3;
  *   turns it off, `webdavStorage.privateAddresses`, D-208 amended). Off, such an address, or a name resolving to one,
  *   is refused before it is reached.
  * @param {(host: string) => Promise<{ address: string }[]>} [dependencies.lookupAll] resolves a name to all its addresses
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values, which seal the home's settings; without them no home's own storage opens
  */
 export function createStorageSettings({
-  fileStorage, systemContext, env, mounts, drive, moves, webdav = true, webdavPrivate = true,
-  lookupAll = (host) => lookup(host, { all: true })
+  fileStorage, systemContext, mounts, drive, moves, webdav = true, webdavPrivate = true,
+  lookupAll = (host) => lookup(host, { all: true }), sealed
 }) {
   /** The bots' files run on no request, so they open the home's storage in that home's own context. */
   const storageRows = createFileStorageRepository({ fileStorage });
@@ -60,9 +60,9 @@ export function createStorageSettings({
     return found || null;
   }
 
-  /** A row's settings, unsealed. */
-  function opened(found) {
-    return { kind: found.kind, ...unseal(found.settings, storageKey(env)) };
+  /** A home's row's settings, opened on its row. */
+  async function opened(found, homeId) {
+    return { kind: found.kind, ...await storageSealer(sealed).open(found.settings, STORAGE_AT.settings, String(homeId)) };
   }
 
   /**
@@ -77,8 +77,10 @@ export function createStorageSettings({
     if (addresses.some(isPrivateAddress)) throw privateStorage();
   }
 
-  /** Where a running move takes the home's files (fileMoves.js), unsealed, or null. */
-  const moveTarget = (found) => (found?.moveStatus === "running" && found.move?.target ? unseal(found.move.target, vaultKey(env)) : null);
+  /** Where a running move takes the home's files (fileMoves.js), opened on the home's row, or null. */
+  const moveTarget = async (found, homeId) => (found?.moveStatus === "running" && found.move?.target
+    ? storageSealer(sealed).open(found.move.target, STORAGE_AT.target, String(homeId))
+    : null);
 
   /**
    * The home's settings, unsealed, in the call's home; null for Mercbot's storage, or kind "mercbot" when it only
@@ -86,7 +88,7 @@ export function createStorageSettings({
    */
   async function read(options) {
     const found = await row(options);
-    return found ? opened(found) : null;
+    return found ? opened(found, resolveWorkspaceScopeValue(options?.context)) : null;
   }
 
   /**
@@ -113,7 +115,7 @@ export function createStorageSettings({
   async function folder(homeId, { reading = false } = {}) {
     const found = await row(inHome(homeId), ["kind", "settings", "moveStatus"]);
     if (found?.moveStatus === "running" && !reading) throw moving();
-    const settings = found ? opened(found) : null;
+    const settings = found ? await opened(found, homeId) : null;
     if (!settings || settings.kind === "mercbot") return null;
     if (settings.kind === "drive") await drive.ready(homeId, settings);
     return mounts.folder(homeId, settings);
@@ -142,9 +144,9 @@ export function createStorageSettings({
    */
   async function driveKey(homeId, mounted, why = {}) {
     const found = await row(inHome(homeId), ["kind", "settings", "moveStatus", "move"]);
-    const settings = found ? opened(found) : null;
+    const settings = found ? await opened(found, homeId) : null;
     // A move's destination gets keys too, while the home's files are copied there (fileMoves.js).
-    const target = moveTarget(found);
+    const target = await moveTarget(found, homeId);
     const same = (chosen) => chosen?.kind === "drive" && chosen.accountId === mounted.accountId && chosen.folderId === mounted.folderId;
     const chosen = same(settings) ? settings : same(target) ? target : null;
     if (!chosen) {
@@ -159,6 +161,27 @@ export function createStorageSettings({
       looks.add(looking);
     }
     return key;
+  }
+
+  /**
+   * Which of these homes still keep their files where their mounts on this server were made to reach (D-317): the home
+   * is there, its choice is the same place (samePlace: the same Google Drive account and folder, or WebDAV address and
+   * user), and its Google Drive account is still there, signed in or not. A server's sweep stops the others' mounts and
+   * removes their working copies. Two reads whatever the number of mounts: the homes' rows, and their Drive accounts.
+   * @param {Array<{ homeId: string, settings: { kind: string, accountId?: string, folderId?: string, url?: string, user?: string } }>} mounted
+   * @returns {Promise<Set<string>>}
+   */
+  async function kept(mounted) {
+    const everyHome = { context: systemContext("see which homes still keep their files where this server's working copies of them reach") };
+    const rows = await storageRows.choicesByHome(mounted.map(({ homeId }) => String(homeId)), everyHome);
+    const same = [];
+    for (const entry of mounted) {
+      const found = rows.get(String(entry.homeId));
+      if (found && samePlace(await opened(found, entry.homeId), entry.settings)) same.push(entry);
+    }
+    const drives = same.filter(({ settings }) => settings.kind === "drive");
+    const accounts = drives.length ? await drive.stillThere(drives.map(({ settings }) => String(settings.accountId))) : new Set();
+    return new Set(same.filter(({ settings }) => settings.kind !== "drive" || accounts.has(String(settings.accountId))).map(({ homeId }) => String(homeId)));
   }
 
   /** Waits for the looks at homes' Google Drives that key renewals began here, so what they saw is kept before the server stops (D-19). */
@@ -224,7 +247,7 @@ export function createStorageSettings({
       row(options, ["kind", "settings", "driveLook", "move", "moveStatus", "moveCancel"]),
       drive.accounts(options)
     ]);
-    const settings = found ? opened(found) : null;
+    const settings = found ? await opened(found, resolveWorkspaceScopeValue(options?.context)) : null;
     const move = moveOf(found);
     if (settings?.kind === "drive") {
       const homeId = options.context.workspace.id;
@@ -292,7 +315,7 @@ export function createStorageSettings({
     }
     const found = await row(options, ["kind", "settings", "moveStatus"]);
     if (GOING.includes(found?.moveStatus)) throw alreadyMoving();
-    const previous = found && vaultKey(env) ? opened(found) : null;
+    const previous = found && sealed?.ready ? await opened(found, homeId) : null;
     // The folders Mercbot made in Google Drive accounts stay known whatever the home chooses, so choosing the same
     // account again finds its files there (D-80).
     const driveFolders = previous?.driveFolders || {};
@@ -300,8 +323,7 @@ export function createStorageSettings({
     if (input.kind !== "mercbot" && input.kind !== "webdav" && input.kind !== "drive") {
       throw new FilesError(400, "Choose Mercbot's storage, Google Drive or your own.", { code: "files_storage_kind_unknown" });
     }
-    const key = vaultKey(env);
-    if (!key) {
+    if (!sealed?.ready) {
       throw new FilesError(503, "This server can't keep your storage's settings safe: it has no vault key.", {
         code: "files_storage_password_unsafe"
       });
@@ -333,7 +355,7 @@ export function createStorageSettings({
       if (!samePlace(current, next) && !(await unreadable(homeId, current))) {
         throw new FilesError(409, "This home's files can be read where they are, so they move with it.", { code: "files_storage_move_needed" });
       }
-      await save(homeId, next, key, options);
+      await save(homeId, next, options);
       await mounts.stop(homeId);
       return describe(options, { fresh: true });
     }
@@ -389,8 +411,8 @@ export function createStorageSettings({
   /** heldInTheirDrive's answer for the home's storage row (`found`, or null). */
   async function heldBy(homeId, found, userId) {
     if (!found) return null;
-    const settings = opened(found);
-    const target = moveTarget(found);
+    const settings = await opened(found, homeId);
+    const target = await moveTarget(found, homeId);
     for (const place of [settings, target]) {
       if (place?.kind !== "drive" || String(place.userId) !== String(userId)) continue;
       const account = await drive.account(homeId, place);
@@ -404,10 +426,13 @@ export function createStorageSettings({
    * Saves a choice that moves no files, under the home's row lock (one row per home, keyed by it) unless a move
    * started meanwhile; the home's last move is then forgotten, as it's about a choice made before.
    */
-  function save(homeId, { kind, ...settings }, key, options) {
+  async function save(homeId, { kind, ...settings }, options) {
+    const sealer = storageSealer(sealed);
+    // Sealed before the row is locked, so the key keeper is never asked while it's held.
+    const sealedSettings = await sealer.seal(settings, STORAGE_AT.settings, String(homeId));
     return fileStorage.withTransaction({ ...passedOn(options), retry: false }, async (txOptions) => {
-      await lockedStorageRow(fileStorage, homeId, key, txOptions, ["moveStatus"]);
-      await fileStorage.patchWhere({ workspaceId: String(homeId) }, { kind, settings: seal(settings, key), move: null, moveStatus: null }, {
+      await lockedStorageRow(fileStorage, homeId, sealer, txOptions, ["moveStatus"]);
+      await fileStorage.patchWhere({ workspaceId: String(homeId) }, { kind, settings: sealedSettings, move: null, moveStatus: null }, {
         ...txOptions, returning: "none"
       });
     });
@@ -422,6 +447,7 @@ export function createStorageSettings({
     cancelMove,
     heldInTheirDrive,
     heldInTheirDrives,
+    kept,
     drain
   });
 }

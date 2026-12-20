@@ -11,13 +11,14 @@ import { GithubAppError, REPOSITORY_NAME, signedInThroughApp } from "./githubApp
  * @param {import("./types.js").Accounts} dependencies.accounts
  * @param {{ accessToken: (accountId: string, options: object) => Promise<{ accessToken: string, fetch: typeof fetch }> }} dependencies.connections
  * @param {ReturnType<typeof import("./githubApp.js").createGithubApp>} dependencies.app
- * @param {(value: unknown) => object} dependencies.sealed
- * @param {(value: object) => any} dependencies.opened
+ * @param {{ seal: (accountId: string, value: unknown) => Promise<object>, open: (accountId: string, sealed: object) => Promise<any> }}
+ *   dependencies.tokens an account's keys, sealed for its row and opened on it (connections.js)
  */
-export function createGithubAccess({ accounts, connections, app, sealed, opened }) {
-  const openedOrNull = (tokens) => {
+export function createGithubAccess({ accounts, connections, app, tokens: accountTokens }) {
+  /** An account's keys opened on its row (`sealed`, as read: its own or the locked row's), or null when they don't open. */
+  const openedOrNull = async (account, sealed = account.tokens) => {
     try {
-      return tokens ? opened(tokens) : null;
+      return sealed ? await accountTokens.open(account.id, sealed) : null;
     } catch {
       return null;
     }
@@ -32,7 +33,8 @@ export function createGithubAccess({ accounts, connections, app, sealed, opened 
     const person = String(accounts.personOf(options) ?? "");
     if (!person) return { app: [], before: 0 };
     const found = await accounts.reachable(options, { filters: { userId: person, pluginIds: ["github"], status: "connected" }, tokens: true });
-    const through = found.filter((account) => signedInThroughApp(openedOrNull(account.tokens)));
+    const opened = await Promise.all(found.map((account) => openedOrNull(account)));
+    const through = found.filter((_account, n) => signedInThroughApp(opened[n]));
     return { app: through, before: found.length - through.length };
   }
 
@@ -58,9 +60,9 @@ export function createGithubAccess({ accounts, connections, app, sealed, opened 
   /** Keeps what installations an account reaches with its keys, under its row lock (D-15). */
   async function keep(account, installations, options) {
     await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
-      const current = openedOrNull(locked?.tokens);
+      const current = await openedOrNull(account, locked?.tokens);
       if (!current) return;
-      await accounts.patchAccount(account, { tokens: sealed({ ...current, installations }) }, txOptions);
+      await accounts.patchAccount(account, { tokens: await accountTokens.seal(account.id, { ...current, installations }) }, txOptions);
     });
   }
 
@@ -120,9 +122,9 @@ export function createGithubAccess({ accounts, connections, app, sealed, opened 
    * nothing (it shows as needing more access).
    * @param {{ pluginId: string, status: string, tokens?: object | null }} row
    */
-  function shown(row) {
+  async function shown(row) {
     if (row.pluginId !== "github" || row.status !== "connected" || !app.configured()) return null;
-    const tokens = openedOrNull(row.tokens);
+    const tokens = await openedOrNull(row);
     if (!signedInThroughApp(tokens)) return null;
     const installations = Array.isArray(tokens.installations) ? tokens.installations : [];
     return {
@@ -132,9 +134,9 @@ export function createGithubAccess({ accounts, connections, app, sealed, opened 
   }
 
   /** Whether an account signed in before the GitHub App, now that this copy has one, needs signing in again to push. */
-  function signedInBefore(row) {
+  async function signedInBefore(row) {
     if (row.pluginId !== "github" || row.status !== "connected" || !row.tokens || !app.configured()) return false;
-    const tokens = openedOrNull(row.tokens);
+    const tokens = await openedOrNull(row);
     return Boolean(tokens) && !signedInThroughApp(tokens);
   }
 

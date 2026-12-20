@@ -7,6 +7,7 @@ import { __testables as sandbox } from "../../packages/computer/src/server/deskt
 import { __testables as computers, createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
 import { BASICS, useProcessEnv } from "../support/programEnv.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // D-310: the bot's browser is an ordinary person's browser, browsing for its own home. It runs in the home's time zone
 // and says its language as a person's Chrome does, and its command line carries no testing switch a page could notice
@@ -106,7 +107,8 @@ test("a computer starts its desktop in its own home's time zone, read for the ho
     createManager: (options) => {
       given = options;
       return {};
-    }
+    },
+    sealed: sealedValuesFor(env)
   });
   context.after(() => given.apps.closed("5"));
   const started = await given.browser("5", { display: 98, profile: path.join(dir, "profile") });

@@ -107,11 +107,13 @@ everything they read or write goes through the data gate, audited as the script.
   reads with the Scripts tab, `GET /api/w/:slug/apps-scripts`, and only owners and admins change, `PUT
   /api/w/:slug/apps-web-access`, else 403 `apps_web_access_manage_forbidden`), never
   private addresses (checked on the connected address), no redirects, 10 s and 1 MB per call;
-  secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again. A script never sets
+  secret headers are sealed by the account's sealed values for their home and address ("app_web_access:headers", the
+  row's lasting name, as the list is written whole each time; `webAccessColumn` adds them to the account's re-seal
+  upkeep), added by the server and never shown again. A script never sets
   the headers the server sets itself (`Host`, `Connection`, `Content-Length`, `Transfer-Encoding` and the like,
   `webAccess.js` `SERVER_HEADERS`): its own Host would send the address's secret headers to another site behind the same
   server or CDN, so such a call is refused in words naming the header, before anything is sent (2026-12-11). A server without
-  that key, or with another, still lists the address, its headers marked `secretHeadersUnavailable`, and the Scripts
+  a key keeper, or with another key, still lists the address, its headers marked `secretHeadersUnavailable`, and the Scripts
   tab says they can't be read on this server and that whoever runs the copy sets `MERCBOT_VAULT_KEY`; saving the list
   with such an address given no headers keeps them sealed as they were (2026-12-11: the save failed, 503 or 500). A
   secret header the server sets itself is refused when saved, 400 `apps_web_header_server`, naming it (2026-12-11).

@@ -16,7 +16,7 @@ import { createRemoteMounts } from "../../packages/files/src/server/remoteMounts
 import { createShellRuns } from "../../packages/files/src/server/shellRuns.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith, sealedValuesFor } from "./sealedValues.mjs";
 import { INTEGRATIONS_OWNS, standInGoogle } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 import { ownedHandles } from "./ownedHandles.mjs";
@@ -71,7 +71,7 @@ export async function startFilesServer({ handles, env }) {
   const integrationsFeature = features["mercbot.integrations"];
   const { resources, systemContext } = features["mercbot.files"];
   const accounts = createAccounts({ pluginAccounts: integrationsFeature.resources.pluginAccounts, systemContext: integrationsFeature.systemContext });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources: integrationsFeature.resources,
     accounts,
     // No home's calendars or address books here to forget when an account goes (D-315).
@@ -104,8 +104,8 @@ export async function startFilesServer({ handles, env }) {
     settle: mounts.settle,
     explain: (homeId) => storage.explain(homeId)
   });
-  const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs });
-  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves });
+  const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs, sealed: sealedValuesFor(env) });
+  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, sealed: sealedValuesFor(env) });
   const server = Fastify();
   await registerDriveTokenRoute(server, mounts);
   await server.listen({ host: "127.0.0.1", port: 0 });

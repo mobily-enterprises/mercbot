@@ -17,6 +17,7 @@ import {
   auditEventResource
 } from "./tableResources.js";
 import { likeLiteral } from "@local/account/like-literal";
+import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
 
 // The apps platform's own filters, beside each resource's `search: true` fields. Like every filter,
 // they only narrow the rows the call's context reaches.
@@ -328,8 +329,9 @@ const PLATFORM_OWNS = Object.freeze([
       whats: { type: "array", items: { type: "string" }, actualField: "what", filterOperator: "in" }
     }
   },
-  // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js).
-  { resource: appWebAccessResource, searchSchema: { origin: { type: "string", actualField: "origin", filterOperator: "=" } } }
+  // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js), and walked by id by the account's
+  // re-seal upkeep (webAccessColumn).
+  { resource: appWebAccessResource, searchSchema: { ...SEALED_COLUMN_SEARCH, origin: { type: "string", actualField: "origin", filterOperator: "=" } } }
 ]);
 
 /**

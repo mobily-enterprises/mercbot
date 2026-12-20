@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createFileMoves } from "../../packages/files/src/server/fileMoves.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A home's storage choice is sealed with the vault key (D-26, D-80): a server without one can neither open the home's
 // storage nor start moving its files, and says so in the same words either way. The handles are stand-ins that only
@@ -22,7 +23,8 @@ test("a server with no vault key refuses to open a home's own storage, saying it
     env: {},
     mounts: { folder: async () => reached.push("mount") },
     drive: {},
-    moves: {}
+    moves: {},
+    sealed: sealedValuesFor({})
   });
   await assert.rejects(storage.folder("7"), (error) => {
     assert.deepEqual(said(error), refusal);
@@ -40,7 +42,8 @@ test("a server with no vault key refuses to start moving a home's files, saying 
     store: {},
     mounts: {},
     drive: {},
-    runs: {}
+    runs: {},
+    sealed: sealedValuesFor({})
   });
   await assert.rejects(moves.start("7", { kind: "mercbot" }, { context: {} }), (error) => {
     assert.deepEqual(said(error), refusal);

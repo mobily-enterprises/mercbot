@@ -5,7 +5,9 @@ import { stubGlobalForFile } from "./fileGlobals.js";
 // Signing out forgets the person on this device (D-284): the chats' unsent drafts and a message waiting to be sent, the
 // home used last, the values an app's form remembers for its next record and what another app shared that no chat took,
 // none of them kept by person, go before the session ends, and a shell still open saves no draft back; what isn't the
-// person's (the theme, the reminders' choice, the shell's layout) stays.
+// person's (the theme, the reminders' choice, the shell's layout) stays. The account JSKIT's sign-in screen remembers
+// (its address and name, "Welcome back") goes too, unless the person chose Remember me on this device, which the screen
+// records in it (`chosen: true`).
 // JSKIT's sign-out runs every step a package added (auth-web's addSignOutStep): the stand-in keeps them as JSKIT does and
 // runs them as its sign-out does. The browser's storage is a stand-in; the clock is the test's.
 const signOutSteps = vi.hoisted(() => new Set());
@@ -64,6 +66,21 @@ describe("signing out on this device", () => {
     await signOut();
     expect([...stored.keys()].sort()).toEqual(["jskit.themePreference", "mercbot.appNotice.party", "mercbot.notify.noReminders", "mercbot.shell"]);
     expect(lastHome()).toBe("");
+  });
+
+  it("forgets the account the sign-in screen remembers, where Remember me on this device was never chosen (its default)", async () => {
+    configureSignOutForgets();
+    stored.set("auth.rememberedAccount", JSON.stringify({ email: "anna@example.com", displayName: "Anna" }));
+    await signOut();
+    expect([...stored.keys()]).toEqual([]);
+  });
+
+  it("keeps the remembered account where the person chose Remember me on this device", async () => {
+    configureSignOutForgets();
+    const anna = JSON.stringify({ email: "anna@example.com", displayName: "Anna", chosen: true });
+    stored.set("auth.rememberedAccount", anna);
+    await signOut();
+    expect([...stored.entries()]).toEqual([["auth.rememberedAccount", anna]]);
   });
 
   it("forgets what another app shared that no chat took yet, and the browser's other caches stay", async () => {

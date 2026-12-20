@@ -11,7 +11,7 @@ import { accountKey } from "../../packages/bots/src/server/connectedApps.js";
 import { mailLabels } from "../../packages/bots/src/server/imapApps.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { createEmailCredentials } from "../../packages/integrations/src/server/emailCredentials.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 
@@ -41,7 +41,7 @@ test("a mail server on this machine that a test copy's Email check signed in to 
     return publicHost(host, true);
   };
   const email = createEmailCredentials({ connecting: { resolve, Client: mailbox.Client, createTransport: mailbox.createTransport } });
-  const connections = createConnections({
+  const connections = connectionsWith({
     resources,
     accounts,
     systemContext,

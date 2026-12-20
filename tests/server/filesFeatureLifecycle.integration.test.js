@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { startTestFeatures } from "@jskit-ai/resource-runtime/test";
@@ -17,11 +18,12 @@ import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { separateHome } from "../support/homes.mjs";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // The files feature as a server starts and stops it (FilesFeature.js), on the test database, with its files in the
 // files bucket (D-91, the stand-in every bucket test uses): once the server listens, what it writes in its working copy
-// goes to the bucket on every server, and only a web server sweeps the moves of homes' files and the media checks
-// waiting (D-131); as it stops (D-19), what was written here reaches the bucket, a look at a home's Google Drive that a
+// goes to the bucket on every server, every server removes the working copies of homes' own storage its last run left
+// (D-317), and only a web server sweeps the moves of homes' files and the media checks waiting (D-131); as it stops (D-19), what was written here reaches the bucket, a look at a home's Google Drive that a
 // key renewal began is kept, and apps' programs are refused. Its routes are registered nowhere, and Google Drive is the
 // key's own fetch, which the test answers.
 
@@ -46,12 +48,14 @@ async function database(context) {
 
 /**
  * The files feature started as a server of `role` starts it, beside the owners of the tables it reads, with its files
- * in the bucket `s3`: `listen()` runs what it set to run once the server listens, `stop()` shuts the features down (once).
+ * in the bucket `s3` and its data folder `dir`: `listen()` runs what it set to run once the server listens, `stop()` shuts
+ * the features down (once).
  * `accessToken` answers for a home's Google Drive account (connections.accessToken).
  */
 async function startFiles({ knex, cleanup }, { role, s3, vault = randomBytes(32), accessToken = async () => assert.fail("no Drive key is asked for") }) {
   const dir = await tempFolder(cleanup, "mercbot-files-feature-");
   const hooks = [];
+  const vaultKey = vault.toString("base64");
   const { capabilities, stop } = await startTestFeatures({
     knex,
     features: [BotRecordsFeature, WorkspaceRecordsFeature, UsersIdentityProvider, UsersExtensionsProvider, FilesFeature],
@@ -63,7 +67,7 @@ async function startFiles({ knex, cleanup }, { role, s3, vault = randomBytes(32)
         MERCBOT_SERVER_ROLE: role,
         MERCBOT_DATA_DIR: dir,
         MERCBOT_FILES_DIR: path.join(dir, "files"),
-        MERCBOT_VAULT_KEY: vault.toString("base64")
+        MERCBOT_VAULT_KEY: vaultKey
       }),
       "runtime.http": { router: { register() {} } },
       "runtime.fastify": {
@@ -77,6 +81,8 @@ async function startFiles({ knex, cleanup }, { role, s3, vault = randomBytes(32)
       "mercbot.integrations": { connections: { accessToken } },
       "mercbot.notices": { publish: async () => {}, publishMany: async () => {}, subscribe: () => () => {} },
       "mercbot.meter": {},
+      // The account's sealed values, as a server's account feature hands them over: Mercbot's own keeper.
+      "mercbot.account": { sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: vaultKey }) },
       "mercbot.account.sweeps": { useFilesSync() {} },
       "mercbot.apps": { useRecordFiles() {}, useComputer() {} },
       // A copy that checks pictures and videos (D-90), so there are media checks to sweep.
@@ -88,6 +94,7 @@ async function startFiles({ knex, cleanup }, { role, s3, vault = randomBytes(32)
   cleanup.after(stopOnce);
   return {
     files: capabilities.files,
+    dir,
     stop: stopOnce,
     listen: async () => {
       for (const [name, hook] of hooks) if (name === "onListen") await hook();
@@ -139,6 +146,19 @@ test("a computers server sends what it writes to the files bucket once it listen
     for (let turn = 0; turn < 100 && !s3.objects.has(file); turn += 1) await new Promise((resolve) => setImmediate(resolve));
   }
   assert.equal(s3.objects.get(file).body.subarray(0, 4).toString(), "MBF1");
+});
+
+test("a computers server removes the working copies of homes' own storage its last run left, once it listens", async (context) => {
+  const kit = await database(context);
+  const s3 = await startS3Bucket(kit.cleanup);
+  const { dir, listen } = await startFiles(kit, { role: "computers", s3 });
+  const leftover = path.join(dir, "mounts", kit.homeId);
+  await mkdir(leftover, { recursive: true });
+  await writeFile(path.join(leftover, "notes.txt"), "a copy of the home's Google Drive, from the server's last run");
+
+  await listen();
+
+  await until(() => !existsSync(leftover), "removed the working copy the server's last run left");
 });
 
 test("a computers server sweeps neither the moves of homes' files nor the media checks once it listens", async (context) => {

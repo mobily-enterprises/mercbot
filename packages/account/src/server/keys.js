@@ -1,4 +1,5 @@
 import { AI_KINDS, WORK, aiReady, settingOf } from "./providers/index.js";
+import { OPENBAO_SETTINGS } from "./openBaoKeeper.js";
 import { serverRoleOf } from "./serverRole.js";
 
 /**
@@ -40,10 +41,12 @@ const OTHER_ENTRIES = [
   },
   {
     name: "Vault key",
-    purpose: "Locks each home's own Vault key (unless a copy keeps those keys another way) and seals connected accounts' tokens, scripts' secret web headers, a home's own storage details and bots' saved browsers.",
+    purpose: "Locks each home's own Vault key and the key of every other secret Mercbot keeps (connected accounts' tokens, scripts' secret web headers, a home's own storage and website details and bots' saved browsers), unless OpenBao or a copy's own keeper locks them; and opens what it sealed before.",
     settings: [{ name: "MERCBOT_VAULT_KEY" }],
     missing: "The Vault takes no logins, cards or secrets, apps can't be connected, and bots' browser sign-ins don't outlive their machine.",
-    computers: "Bots' browser sign-ins on this server's computers don't outlive their machine."
+    computers: "Bots' browser sign-ins on this server's computers don't outlive their machine.",
+    // OpenBao's keeper, given its five settings, keeps them without it (openBaoKeeper.js, D-285).
+    ready: (env) => Boolean(settingOf(env, "MERCBOT_VAULT_KEY")) || OPENBAO_SETTINGS.every((name) => settingOf(env, name))
   },
   {
     name: "Notifications key",

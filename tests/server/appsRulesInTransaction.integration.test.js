@@ -5,6 +5,7 @@ import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A save given its transaction explicitly (a button's grouped steps, an import's changes) runs its table's rules in that
 // transaction too (D-200), so a rule reads what earlier steps of the same save wrote, before it commits.
@@ -16,7 +17,8 @@ test("a rule on a save given its transaction reads the records written earlier i
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     rules: () => scripts
   });
-  const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
+  const webEnv = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const web = createWebAccess({ resources, env: webEnv, sealed: sealedValuesFor(webEnv) });
   scripts = createScripts({ roleOf, resources, repository, systemContext, notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   context.after(async () => {
     await scripts.close();

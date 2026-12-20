@@ -15,7 +15,9 @@
 /**
  * The bridge connections this copy lends its registered apps' sign-ins to (`mercbot.integrations.bridged-sign-ins`), as
  * `connections.startBridgedSignIn` made them: `pluginOf` answers the app a connection is for (null when it's gone), and
- * `signedIn` keeps what a finished sign-in gave it, its tokens already sealed.
+ * `signedIn` keeps what a finished sign-in gave it, its tokens already sealed, bound to that connection's id
+ * ("bridged_sign_ins:tokens", sealedAt.js): whoever keeps them hands them back with that id (`connections.bridgedToken`,
+ * and `bridgeConnectionId` to `connections.withdrawAll`), and may add their column to the account's re-seal upkeep.
  * @typedef {{
  *   pluginOf: (connectionId: string, options: object) => Promise<string | null>,
  *   signedIn: (connectionId: string, signIn: { tokens: object, label: string | null }, options: object) => Promise<void>

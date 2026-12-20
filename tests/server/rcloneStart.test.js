@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { createFileMoves } from "../../packages/files/src/server/fileMoves.js";
 import { createRemoteMounts } from "../../packages/files/src/server/remoteMounts.js";
+import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // When rclone can't start (remoteMounts.js transfer), the run says so, with the real error and none of the storage's
 // settings, and a move of a home's files (fileMoves.js) ends saying Mercbot couldn't start copying, not that the files
@@ -78,7 +79,8 @@ test("a move whose rclone can't start ends saying Mercbot couldn't start copying
     store: { ownFolder: async () => path.join(empty, "own"), settle: async () => {}, removeOwnFolder: async () => {} },
     mounts,
     drive: {},
-    runs: { runningBefore: async () => false }
+    runs: { runningBefore: async () => false },
+    sealed: sealedValuesFor(env)
   });
   await moves.start("7", { kind: "webdav", url: "https://dav.example.com", user: "pat", password: PASSWORD }, { context: {} });
   const ended = await fileStorage.done;

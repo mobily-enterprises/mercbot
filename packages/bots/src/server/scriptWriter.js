@@ -1,6 +1,6 @@
 import { LOOP_OUTPUT_TOKENS, REASONING, generateOnce } from "@jskit-ai/agent/server";
 import { refusalOf, sendingFixedStart } from "@local/account/meter";
-import { isModelFailure, modelFailure } from "./modelFailures.js";
+import { isModelFailure, loggedFailure } from "./modelFailures.js";
 
 // The Builder's small coding loop (D-35, owner 2026-10-29: "happy for us to write a small agent
 // loop"). Given a job in words, it asks the model for a script and its tests, runs the tests in the
@@ -180,7 +180,7 @@ export async function writeScriptRound(model, prompt, meter) {
 function couldntAnswer(key, error) {
   const refusal = refusalOf(error);
   if (refusal) return refusal.message;
-  console.warn(`Writing the script ${key}: ${isModelFailure(error) ? modelFailure(error) : error?.message || error}`);
+  console.warn(`Writing the script ${key}: ${loggedFailure(error)}`);
   return isModelFailure(error) ? "The AI provider didn't answer just now." : "Something went wrong on Mercbot's side.";
 }
 

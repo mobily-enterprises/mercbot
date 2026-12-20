@@ -2,6 +2,7 @@ import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContr
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { isSystemContext, passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { managesHome } from "@local/account/manages-home";
+import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
 
 // The connected accounts a call reaches (D-111): every account of the call's home, for everyone in it and their bots,
 // in any chat. The person and the home come from the call's context: a request's signed-in person in the home its
@@ -40,8 +41,10 @@ export class IntegrationsError extends AppError {
  * - `workspaceIds`: every account of these homes (the ones a deleted account owned, D-315).
  * - `labelIn`, `idsNot`, `ownKey`: the accounts signed in as any of these addresses, whatever their case, but these,
  *   that hold a key of this copy's own sign-in (not the hub's): those sharing a provider's grant (D-315).
+ * - `idAfter`: the accounts after an id, which the re-seal upkeep walks forward by (sealedAt.js).
  */
 export const ACCOUNT_FILTERS = Object.freeze({
+  ...SEALED_COLUMN_SEARCH,
   ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
   pluginIds: { type: "array", actualField: "pluginId", filterOperator: "in", items: { type: "string" } },
   workspaceIds: { type: "array", actualField: "workspaceId", filterOperator: "in", items: { type: "id" } },
@@ -308,6 +311,21 @@ export function createAccounts({ pluginAccounts, systemContext }) {
   }
 
   /**
+   * Which of these accounts are still there, in any home: the Google Drive accounts homes keep their files in, which a
+   * server's sweep of its working copies asks about (D-317). One read whatever their number.
+   * @param {(string | number)[]} accountIds
+   * @param {object} [options] the call's transaction, if any
+   * @returns {Promise<Set<string>>}
+   */
+  async function stillThere(accountIds, options = {}) {
+    const ids = [...new Set(accountIds.map(String))].filter((id) => /^\d+$/u.test(id));
+    if (!ids.length) return new Set();
+    const context = systemContext("tell which of the accounts homes keep their files in are still there, in any home");
+    const records = await pluginAccounts.queryAll({ filters: { ids }, fields: ["id"] }, { ...passedOn(options), context });
+    return new Set(records.map((record) => String(record.id)));
+  }
+
+  /**
    * The accounts that go with a deleted person's account (D-315), with their keys and homes: every one they added, in
    * any home, and every one of the homes they own, which go with them. Two reads, whatever the number of homes; each
    * account once, in id order.
@@ -518,6 +536,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     addedBy,
     anywhere,
     anyAccount,
+    stillThere,
     goingWith,
     signedInAs,
     signOutBridged

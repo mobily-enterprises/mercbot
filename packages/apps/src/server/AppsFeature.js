@@ -14,6 +14,7 @@ import { createHomePurge } from "./homePurge.js";
 import { withPlatformSearch } from "./platformTables.js";
 import { TABLE_RESOURCES } from "./tableResources.js";
 import { loadTables } from "./tables.js";
+import { webAccessColumn } from "./webAccess.js";
 
 // Apps (D-35, docs/apps-design.md): mini-apps built by bots on one AnyAPI database per home (D-36).
 const AppsFeature = defineFeature({
@@ -44,7 +45,9 @@ const AppsFeature = defineFeature({
     publishCheck: "mercbot.publish-check",
     // A copy's way of proposing an app to BotApps (D-300): a copy that provides one files it with its own GitHub key. Without one,
     // Mercbot's own sender posts it to the configured proposals address (proposalSender.js).
-    proposals: "mercbot.app-proposals"
+    proposals: "mercbot.app-proposals",
+    // The account's sealed values, which seal scripts' secret headers for their row (webAccess.js); without them none is kept.
+    account: "mercbot.account"
   },
   // Connected apps for scripts (D-136): the bots' tools for one person, from a feature that itself requires apps.
   late: {
@@ -69,6 +72,8 @@ const AppsFeature = defineFeature({
    *   home publishes beyond itself (D-267); none in Mercbot itself
    * @param {import("./types.js").AppProposals | null} capabilities.proposals a copy's way of proposing an app to BotApps
    *   (D-300), which wins over Mercbot's own sender; none in Mercbot itself
+   * @param {import("@local/account/server/types").Account | null} capabilities.account whose sealed values seal scripts'
+   *   secret headers
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces, events } = capabilities;
@@ -83,8 +88,10 @@ const AppsFeature = defineFeature({
       loadTables: (workspaceId) => loadTables(resources, { context: systemContext("build a home's runtime tables").forWorkspace(workspaceId) })
     });
     const connected = () => capabilities.connectedApps;
+    const sealed = capabilities.account?.sealed ?? null;
+    sealed?.addColumn(webAccessColumn(resources, systemContext));
     const apps = createAppsRuntime({
-      resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck, proposals
+      resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck, proposals, sealed
     });
     const reports = createAppsRepository(resources);
     // A home's apps' records, which no foreign key ties to it (D-314): a deleted account's homes' go as it goes.

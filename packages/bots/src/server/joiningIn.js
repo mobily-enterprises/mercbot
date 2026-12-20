@@ -2,7 +2,7 @@ import { generateOnce } from "@jskit-ai/agent/server";
 import { sendingFixedStart } from "@local/account/meter";
 import { templateChipOf } from "./botTemplate.js";
 import { plainMentions } from "./mentions.js";
-import { isModelFailure, modelFailure } from "./modelFailures.js";
+import { loggedFailure } from "./modelFailures.js";
 import { GENERAL } from "./templates.js";
 import { meteredAs } from "./botPicks.js";
 
@@ -130,8 +130,7 @@ export function createJoiningIn({ records, meter, model }) {
       if (decided === undefined) console.warn(`Bot ${seat.id} stayed quiet in chat ${seat.chat_id}: its decision came back in another shape.`);
       return decided === true;
     } catch (error) {
-      const why = isModelFailure(error) ? modelFailure(error) : error?.message || error;
-      console.warn(`Bot ${seat.id} stayed quiet in chat ${seat.chat_id}: its decision failed: ${why}`);
+      console.warn(`Bot ${seat.id} stayed quiet in chat ${seat.chat_id}: its decision failed: ${loggedFailure(error)}`);
       return false;
     }
   }

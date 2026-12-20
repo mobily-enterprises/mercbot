@@ -533,8 +533,18 @@ test("a bot signing in gets only its own home's login for a site, never another 
 });
 
 test("blanking a bot's reply reads the home's fingerprints and its items with none alone, at 20 other items as at 2,000", async (context) => {
-  const { knex, homeId, build, owner } = await setup(context);
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
   const { account } = build();
+  // Other homes' fingerprints, as a deployment's table holds them: the home's own must be found among them by its index.
+  const ownerId = (await knex("workspaces").where({ id: homeId }).first("owner_user_id")).owner_user_id;
+  const [elsewhere] = await knex("workspaces")
+    .insert({ slug: `vhk-o-${homeId}`, name: `Other ${homeId}`, owner_user_id: ownerId, is_personal: false })
+    .returning("id");
+  cleanup.after(() => knex("workspaces").where({ id: elsewhere.id }).del());
+  await knex.raw(
+    "insert into vault_fingerprints (workspace_id, length, tag, fingerprint) select ?, 8 + g % 20, g % 997, md5(g::text) from generate_series(1, 2000) g",
+    [elsewhere.id]
+  );
   await account.addVaultItem(LOGIN(1), owner);
   await account.addVaultItem({ kind: "secret", data: { name: "Wi-Fi", value: "Purple-Llama-9" } }, owner);
   const others = (from, count) => knex.raw(
@@ -543,7 +553,7 @@ test("blanking a bot's reply reads the home's fingerprints and its items with no
     [homeId, from, from + count - 1]
   );
   const reads = async () => {
-    await knex.raw("analyze vault_items");
+    await knex.raw("analyze vault_items, vault_fingerprints");
     let blanked = null;
     const plans = await plansDuring(knex, async () => {
       blanked = (await account.vaultBlanker(owner))("Secret-1 and Purple-Llama-9");

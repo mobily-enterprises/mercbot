@@ -12,7 +12,7 @@ import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
-import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { connectionsWith } from "../support/sealedValues.mjs";
 import { createFeedPositions } from "../../packages/integrations/src/server/feedPositions.js";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createSednaCredentials } from "../../packages/integrations/src/server/sednaCredentials.js";
@@ -59,7 +59,7 @@ async function setup(context, { members = 0, now } = {}) {
   const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
   // As the feature makes them: with each person's place in Sedna's feed (D-225).
   const connections = {
-    ...createConnections({
+    ...connectionsWith({
       resources,
       accounts,
       catalogue,

@@ -95,7 +95,9 @@ const ComputerFeature = defineFeature({
     placement: "mercbot.computer-placement",
     events: "mercbot.computer-events",
     // The homes' time zones, which their computers run in (D-310).
-    apps: "mercbot.apps"
+    apps: "mercbot.apps",
+    // The account's sealed values, which seal each computer's saved browser; without them none is saved.
+    account: "mercbot.account"
   },
   provides: {
     computer: "mercbot.computer"
@@ -115,10 +117,11 @@ const ComputerFeature = defineFeature({
    *   else `LOG_COMPUTER_EVENTS`
    * @param {{ homeZone: { zoneOf: (options: object) => Promise<string> } } | null} capabilities.apps the homes' time
    *   zones (D-140), which their computers start in (D-310); UTC without them
+   * @param {import("@local/account/server/types").Account | null} capabilities.account whose sealed values seal saved browsers
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
-  async setup({ records, http, fastify, notices, files, meter, env, placement, events, apps, resources, systemContext }) {
+  async setup({ records, http, fastify, notices, files, meter, env, placement, events, apps, account, resources, systemContext }) {
     // The Test Preview's computers pretend (standInDesktops.js); everywhere else they're real.
     const standIn = standInDesktops(env);
     const computers = createComputers({
@@ -134,6 +137,7 @@ const ComputerFeature = defineFeature({
       placement: placement ?? PLACE_HERE,
       events: events ?? LOG_COMPUTER_EVENTS,
       homeZone: apps?.homeZone ?? null,
+      sealed: account?.sealed ?? null,
       ...(standIn ? { createManager: standIn } : {})
     });
     fastify.addHook("onListen", () => {

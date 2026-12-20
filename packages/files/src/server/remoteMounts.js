@@ -24,7 +24,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // (`rclone rcd`, one per home on each server that needs it) with no mount and no FUSE (D-91). The home's folders are a
 // working copy here (syncedTree.js), so the apps, the sandbox and the desktop work on them like on any other folder:
 // pulled from the storage before they're read, pushed after a write, a reply or a command (`settle`) and every
-// PUSH_EVERY_MS, and pushed whole before the server stops. Proven on 2026-10-25 against WebDAV, through a mount, which
+// PUSH_EVERY_MS, and pushed whole before the server stops. The copy never outlives its use here (D-317): it's removed
+// when the home's storage stops here (`stop`: the server stopping, a move done, other settings), by the server's first
+// sweep (`startSweeping`: what an earlier run left), and every SWEEP_MS once the home's storage is gone (`kept`: the home
+// deleted, its Google Drive account removed, another place chosen), with whatever it held. Every server sweeps its own
+// copies, so the removal reaches each server that has one. Proven on 2026-10-25 against WebDAV, through a mount, which
 // taught two rules kept here:
 // - Before a reply is reported done, and before the server stops, Mercbot waits until what was saved has reached the
 //   storage (`settle`). A machine that vanishes after that loses nothing.
@@ -50,6 +54,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // A move's runs (`transfer`) are handed their keys too, run until just before the soonest runs out (`--max-duration`,
 // rclone then exits RAN_OUT) and run again with fresh ones, the copy carrying on where it stopped.
 const PUSH_EVERY_MS = 2000;
+// How often a server removes its working copies whose home's storage is gone (D-317): as often as a Drive mount looks at
+// its key and the home's choice, so a copy goes within minutes, at one read of the homes' rows and one of their Drive
+// accounts a sweep, whatever the number of copies.
+const SWEEP_MS = 4 * 60 * 1000;
 // A mount nothing used and with nothing to send for this long sleeps: its rclone and push loop stop until its next use.
 const IDLE_MS = 10 * 60 * 1000;
 const SETTLE_MS = 30000;
@@ -396,10 +404,115 @@ export class DriveKeyError extends Error {
 }
 
 /**
- * Each home's own storage, kept here as a working copy through its rclone.
+ * Checks a home's WebDAV storage before it's saved: it must answer, and Mercbot's folder must be creatable there.
+ * One the gateway found at a private address (`reach`, createRemoteMounts's) is refused as such.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {(settings: object) => Promise<{ variables: object, refusedPrivate: () => boolean, close: () => Promise<unknown> }>} reach
+ * @param {object} settings
+ */
+async function checkStorage(env, reach, settings) {
+  const reached = await reach(settings);
+  try {
+    await run(rcloneBinary(env), [
+      "mkdir", "person:Mercbot", "--config", "/dev/null", "--contimeout", "10s", "--timeout", "15s", "--retries", "1"
+    ], { env: reached.variables, timeout: 30000 });
+  } catch (error) {
+    if (reached.refusedPrivate()) throw privateStorage();
+    const said = String(error.stderr || "").split("\n").find((line) => /ERROR|CRITICAL|Failed/u.test(line)) || "";
+    // The storage's own answer ends the line ("…: 401 Unauthorized"); the address before it may hold 401 or 403 too.
+    if (/^40[13]\b|unauthori[sz]ed|forbidden/iu.test(said.slice(said.lastIndexOf(": ") + 2))) {
+      throw new FilesError(400, "The storage turned down that username and password.", { code: "files_storage_sign_in_refused" });
+    }
+    throw new FilesError(400, "Mercbot couldn't reach that storage. Check the address.", { code: "files_storage_unreachable" });
+  } finally {
+    await reached.close();
+  }
+}
+
+/**
+ * Removing homes' working copies from `copiesDir` (D-317): a home's copy and the files fetched beside it, one removal
+ * of a home after another, so a start of the home, which removes what was there first, waits for one under way.
+ * @param {string} copiesDir
+ * @returns {(homeId: string) => Promise<unknown>}
+ */
+function copyRemovals(copiesDir) {
+  const removing = new Map();
+  return function removeCopy(homeId) {
+    const key = String(homeId);
+    const dir = path.join(copiesDir, key);
+    const removal = (removing.get(key) ?? Promise.resolve())
+      .then(() => Promise.all([fs.rm(dir, { recursive: true, force: true }), fs.rm(`${dir}.mbsync`, { recursive: true, force: true })]))
+      .finally(() => {
+        if (removing.get(key) === removal) removing.delete(key);
+      });
+    removing.set(key, removal);
+    return removal;
+  };
+}
+
+/**
+ * The sweeps of a server's working copies in `copiesDir` (D-317). One sweep: the homes of `mounts` whose storage is
+ * gone (`kept`) are stopped without waiting for their saves, which have nowhere to go, and their copies removed; then
+ * every copy no mount here holds and none is `starting` for (an earlier run's, or one whose rclone ended on its own) is
+ * removed. A sweep that can't tell which storage stays keeps the copies in use until the next. `start` sweeps at once
+ * (what an earlier run left: pushed as it stopped, or lost with a server that stopped without it), then every SWEEP_MS,
+ * answering the first sweep; `end` stops the timer once a sweep under way is done.
+ * @param {{ copiesDir: string, mounts: Map<string, any>, starting: Map<string, Promise<unknown>>,
+ *   kept: (mounted: Array<{ homeId: string, settings: object }>) => Promise<Set<string>>,
+ *   stop: (homeId: string, how: { settling: boolean }) => Promise<void>, removeCopy: (homeId: string) => Promise<unknown> }} parts
+ */
+function copySweeps({ copiesDir, mounts, starting, kept, stop, removeCopy }) {
+  let sweeping = null;
+  let timer = null;
+
+  async function sweepNow() {
+    const held = [...mounts.values()].filter((entry) => !entry.stopping);
+    if (held.length) {
+      const staying = await kept(held.map(({ homeId, settings }) => ({ homeId, settings }))).catch((error) => {
+        console.warn("Mercbot couldn't tell which homes' storage stays; their working copies here wait for the next sweep.", error?.message);
+        return null;
+      });
+      const gone = staying ? held.filter((entry) => !staying.has(entry.homeId)) : [];
+      await Promise.all(gone.map((entry) => (mounts.get(entry.homeId) === entry ? stop(entry.homeId, { settling: false }) : null)));
+    }
+    const names = await fs.readdir(copiesDir).catch(() => []);
+    const homes = new Set(names.map((name) => name.replace(/\.mbsync$/u, "")));
+    await Promise.all([...homes].filter((homeId) => !mounts.has(homeId) && !starting.has(homeId)).map(removeCopy));
+  }
+
+  /** Sweeps now unless a sweep is under way, answering it. */
+  function sweep() {
+    sweeping ??= sweepNow().finally(() => {
+      sweeping = null;
+    });
+    return sweeping;
+  }
+
+  return Object.freeze({
+    start() {
+      if (!timer) {
+        timer = setInterval(() => sweep().catch((error) => console.warn("Sweeping homes' working copies failed; the next sweep tries again.", error?.message)), SWEEP_MS);
+        timer.unref();
+      }
+      return sweep();
+    },
+    async end() {
+      clearInterval(timer);
+      timer = null;
+      await sweeping?.catch(() => {});
+    }
+  });
+}
+
+/**
+ * Each home's own storage, kept here as a working copy through its rclone, in `<data folder>/mounts/<home>` (this
+ * server's own, as its files folder is with a bucket, D-91), the files it fetches waiting in `<home>.mbsync`.
  * @param {object} dependencies
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {string} [dependencies.dataDir]
+ * @param {(mounted: Array<{ homeId: string, settings: object }>) => Promise<Set<string>>} dependencies.kept which of
+ *   these homes' storage, as their mounts were made, is still theirs (storageSettings.js); a sweep stops the others and
+ *   removes their copies (D-317)
  * @param {(homeId: string, settings: object, why?: { refused?: string }) => Promise<{ accessToken: string, expiresAt: number | null }>} [dependencies.driveKey]
  *   a key for a home's Google Drive while it's the home's choice, renewed at once when given the key Drive turned
  *   down (storageSettings.js)
@@ -411,12 +524,15 @@ export class DriveKeyError extends Error {
  * @param {typeof startGateway} [dependencies.gateway] how such a gateway starts (tests: one with stand-ins)
  */
 export function createRemoteMounts({
-  env, dataDir = dataFolder(env), driveKey, keySeconds = KEY_SECONDS, privateAddresses = true, gateway: openGateway = startGateway
+  env, dataDir = dataFolder(env), driveKey, kept, keySeconds = KEY_SECONDS, privateAddresses = true, gateway: openGateway = startGateway
 }) {
   // Sockets live in a short private folder of this process.
   const sockets = mkdtempSync(path.join(os.tmpdir(), "mbrc-"));
+  const copiesDir = path.join(dataDir, "mounts");
+  const removeCopy = copyRemovals(copiesDir);
   const mounts = new Map();
   const starting = new Map();
+  const sweeps = copySweeps({ copiesDir, mounts, starting, kept, stop, removeCopy });
   // Each Google Drive mount's own key, which its rclone sends to ask for a Drive key, to what that mount knows:
   // { homeId, settings, key (what the home's choice gave, until `until`), handed (the key rclone has now), renewing
   // (a renewal under way), refused (the last key renewed because Drive turned it down), retryAt, backoff, blocked (rclone
@@ -470,28 +586,9 @@ export function createRemoteMounts({
     };
   }
 
-  /**
-   * Checks a home's WebDAV storage before it's saved: it must answer, and Mercbot's folder must be creatable there.
-   * One the gateway found at a private address (`reach`) is refused as such.
-   * @param {object} settings
-   */
-  async function check(settings) {
-    const reached = await reach(settings);
-    try {
-      await run(rcloneBinary(env), [
-        "mkdir", "person:Mercbot", "--config", "/dev/null", "--contimeout", "10s", "--timeout", "15s", "--retries", "1"
-      ], { env: reached.variables, timeout: 30000 });
-    } catch (error) {
-      if (reached.refusedPrivate()) throw privateStorage();
-      const said = String(error.stderr || "").split("\n").find((line) => /ERROR|CRITICAL|Failed/u.test(line)) || "";
-      // The storage's own answer ends the line ("…: 401 Unauthorized"); the address before it may hold 401 or 403 too.
-      if (/^40[13]\b|unauthori[sz]ed|forbidden/iu.test(said.slice(said.lastIndexOf(": ") + 2))) {
-        throw new FilesError(400, "The storage turned down that username and password.", { code: "files_storage_sign_in_refused" });
-      }
-      throw new FilesError(400, "Mercbot couldn't reach that storage. Check the address.", { code: "files_storage_unreachable" });
-    } finally {
-      await reached.close();
-    }
+  /** Checks a home's WebDAV storage before it's saved (checkStorage), through this server's way to it. */
+  function check(settings) {
+    return checkStorage(env, reach, settings);
   }
 
   /**
@@ -511,13 +608,12 @@ export function createRemoteMounts({
    * its folders are pulled.
    */
   async function start(homeId, settings) {
-    const dir = path.join(dataDir, "mounts", String(homeId));
+    const dir = path.join(copiesDir, String(homeId));
     const socket = path.join(sockets, `${homeId}.sock`);
     const drive = settings.kind === "drive";
     if (drive && driveUnreachable()) throw driveUnreachable();
     // What a copy here held before was pushed when it stopped, or is from a server that stopped without it.
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rm(`${dir}.mbsync`, { recursive: true, force: true });
+    await removeCopy(homeId);
     await fs.mkdir(dir, { recursive: true });
     const driveKeyOf = drive ? randomBytes(32).toString("hex") : null;
     // `asleep` is the watch on its folder while it sleeps; `usedAt` when it was last used or sent a change. On a socket
@@ -924,12 +1020,12 @@ export function createRemoteMounts({
 
   /**
    * The home's storage as a folder here, with the synced tree that keeps it (`{ dir, tree }`), starting its rclone if
-   * needed (again if the settings changed).
+   * needed (again if the settings changed, or once a stop under way, whose copy is going, is done).
    */
   async function folder(homeId, settings) {
     const key = String(homeId);
     const entry = mounts.get(key);
-    if (entry?.key === JSON.stringify(settings) && (entry.asleep || entry.child.exitCode === null)) {
+    if (entry?.key === JSON.stringify(settings) && !entry.stopping && (entry.asleep || entry.child.exitCode === null)) {
       await wake(entry);
       return { dir: entry.dir, tree: entry.tree };
     }
@@ -968,9 +1064,20 @@ export function createRemoteMounts({
     }
   }
 
-  async function stop(homeId) {
+  /**
+   * Stops a home's storage here and removes its working copy (D-317). Its saves reach the storage first (`settle`),
+   * unless `settling` is false: the storage is gone (`sweep`), so they have nowhere to go. A second stop while one runs
+   * is the same stop.
+   * @param {string} homeId
+   * @param {{ settling?: boolean }} [how]
+   */
+  function stop(homeId, { settling = true } = {}) {
     const entry = mounts.get(String(homeId));
-    if (!entry) return;
+    return entry ? (entry.stopped ??= stopNow(entry, settling)) : Promise.resolve();
+  }
+
+  async function stopNow(entry, settling) {
+    const { homeId } = entry;
     entry.stopping = true;
     await entry.waking?.catch(() => {});
     await entry.swapping;
@@ -981,19 +1088,23 @@ export function createRemoteMounts({
       clearInterval(entry.timer);
       clearTimeout(entry.keyTimer);
       clearInterval(entry.checkTimer);
-      await settle(homeId);
+      if (settling) await settle(homeId);
       entry.child.kill("SIGTERM");
     }
     // Stopped means its rclones have exited (one put to sleep, or swapped out, may still be exiting): nothing of it
-    // outlives the stop.
+    // outlives the stop, its copy included.
     const left = [entry.child, ...entry.draining.keys()];
     quiet(entry);
     await Promise.all(left.filter((child) => child.exitCode === null && child.signalCode === null).map((child) => once(child, "exit")));
     if (entry.driveKey) driveMounts.delete(entry.driveKey);
-    mounts.delete(String(homeId));
+    // Its rclone's end may have taken it away already, and a use since then started the home again, in its own copy.
+    const ours = mounts.get(homeId) === entry;
+    if (ours) mounts.delete(homeId);
+    if (ours || (!mounts.has(homeId) && !starting.has(homeId))) await removeCopy(homeId);
   }
 
   async function closeAll() {
+    await sweeps.end();
     await Promise.all([...mounts.keys()].map((homeId) => stop(homeId).catch(() => {})));
     await fs.rm(sockets, { recursive: true, force: true });
   }
@@ -1007,6 +1118,7 @@ export function createRemoteMounts({
     transfer,
     settle,
     stop,
+    startSweeping: sweeps.start,
     closeAll
   });
 }

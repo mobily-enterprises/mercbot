@@ -24,12 +24,13 @@ export function pastedKey(typed) {
  * kept before the home's key was one), "home", or null for any other app's account or one with no key yet.
  * @param {object | null} plugin the account's app
  * @param {{ tokens?: object | null }} account a record with its tokens
- * @param {(sealed: object) => any} opened
+ * @param {(sealed: object) => Promise<any>} opened opens the account's keys on its row
+ * @returns {Promise<"home" | "user" | null>}
  */
-export function keyKindIn(plugin, account, opened) {
+export async function keyKindIn(plugin, account, opened) {
   if (plugin?.mcp?.actAs !== "email" || plugin.credentials?.kind !== "mcp-key" || !account.tokens) return null;
   try {
-    return opened(account.tokens).values?.keyKind === "home" ? "home" : "user";
+    return (await opened(account.tokens)).values?.keyKind === "home" ? "home" : "user";
   } catch {
     return null;
   }

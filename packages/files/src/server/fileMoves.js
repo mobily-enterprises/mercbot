@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
+import { SEALED_COLUMN_SEARCH, sealedColumn } from "@local/account/vault-crypto";
 import { earliest, startWakeLoop } from "@local/notices/server/wakeLoop";
 import { FilesError } from "./fileStore.js";
 
@@ -28,6 +28,8 @@ const FIELDS = Object.freeze(["kind", "settings", "move", "moveStatus"]);
 
 /** The search entries file_storage's owns entry adds: moves in one of some states; moves whose server's lease ran out. */
 export const FILE_STORAGE_FILTERS = Object.freeze({
+  // The homes' rows after an id, which the account's re-seal upkeep walks forward by (storageColumns).
+  ...SEALED_COLUMN_SEARCH,
   moveStatuses: { type: "array", actualField: "moveStatus", filterOperator: "in" },
   moveLeaseExpired: {
     type: "boolean",
@@ -70,23 +72,53 @@ export function alreadyMoving() {
   return new FilesError(409, "This home's files are being moved. Wait until that's done, or cancel it.", { code: "files_storage_move_going" });
 }
 
-/** The vault key a home's storage settings are sealed with; refused on a server that has none. */
-export function storageKey(env) {
-  const key = vaultKey(env);
-  if (!key) throw new FilesError(503, "This home's storage can't be opened: this server has no vault key.", { code: "files_storage_vault_key_missing" });
-  return key;
+/**
+ * Where a home's storage settings are sealed (the account's sealed values), each bound to the home's file_storage row,
+ * which is keyed by the home's id: its settings, and a move's target and source.
+ */
+export const STORAGE_AT = Object.freeze({
+  settings: "file_storage:settings",
+  target: "file_storage:move.target",
+  source: "file_storage:move.source"
+});
+
+/** The sealed values a home's storage settings are sealed with; refused on a server that can't keep secrets. */
+export function storageSealer(sealed) {
+  if (!sealed?.ready) throw new FilesError(503, "This home's storage can't be opened: this server has no vault key.", { code: "files_storage_vault_key_missing" });
+  return sealed;
+}
+
+/**
+ * file_storage's sealed columns, for the account's re-seal upkeep: read and written with the files feature's own handle,
+ * each value bound to its home.
+ * @param {object} fileStorage the file_storage handle
+ * @param {(reason: string) => object} systemContext
+ * @returns {Array<import("@local/account/server/types").SealedColumn>}
+ */
+export function storageColumns(fileStorage, systemContext) {
+  const options = () => ({ context: systemContext("seal again homes' storage settings as the key keeper in use seals now") });
+  const at = { handle: fileStorage, rowOf: (record) => String(record.workspaceId), fields: ["workspaceId"], options };
+  return [
+    sealedColumn({ ...at, name: "file_storage.settings", field: "settings", place: STORAGE_AT.settings }),
+    sealedColumn({ ...at, name: "file_storage.move.target", field: "move", inside: "target", place: STORAGE_AT.target }),
+    sealedColumn({ ...at, name: "file_storage.move.source", field: "move", inside: "source", place: STORAGE_AT.source })
+  ];
 }
 
 /**
  * The home's file_storage row under its lock, in the transaction `txOptions` is in, with `fields`: made first when the
- * home has none yet (a home on Mercbot's storage may not), saying Mercbot's storage, and refused while a move of its
- * files is going.
+ * home has none yet (a home on Mercbot's storage may not), saying Mercbot's storage, its empty settings sealed for it,
+ * and refused while a move of its files is going.
  */
-export async function lockedStorageRow(fileStorage, homeId, key, txOptions, fields) {
-  await fileStorage.createMany([{ kind: "mercbot", settings: seal({}, key) }], {
-    ...txOptions, onConflict: { keys: ["workspaceId"], action: "ignore" }, returning: "none"
-  });
-  const [row] = await fileStorage.lockWhere({ workspaceId: String(homeId) }, { ...txOptions, fields });
+export async function lockedStorageRow(fileStorage, homeId, sealer, txOptions, fields) {
+  let [row] = await fileStorage.lockWhere({ workspaceId: String(homeId) }, { ...txOptions, fields });
+  if (!row) {
+    const settings = await sealer.seal({}, STORAGE_AT.settings, String(homeId));
+    await fileStorage.createMany([{ kind: "mercbot", settings }], {
+      ...txOptions, onConflict: { keys: ["workspaceId"], action: "ignore" }, returning: "none"
+    });
+    [row] = await fileStorage.lockWhere({ workspaceId: String(homeId) }, { ...txOptions, fields });
+  }
   if (GOING.includes(row?.moveStatus)) throw alreadyMoving();
   return row;
 }
@@ -102,13 +134,14 @@ export function placeOf(settings) {
  * @param {object} dependencies
  * @param {object} dependencies.fileStorage the file_storage handle
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {import("./types.js").FileStore} dependencies.store
  * @param {import("./types.js").RemoteMounts} dependencies.mounts
  * @param {import("./types.js").DriveStorage} dependencies.drive
  * @param {import("./types.js").ShellRuns} dependencies.runs
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values, which seal the home's storage settings (STORAGE_AT); without them no move starts
  */
-export function createFileMoves({ fileStorage, systemContext, env, store, mounts, drive, runs }) {
+export function createFileMoves({ fileStorage, systemContext, store, mounts, drive, runs, sealed }) {
   const inHome = (homeId) => ({ context: systemContext("move a home's files to the storage it chose, claiming and finishing that move").forWorkspace(String(homeId)) });
   const everyHome = () => ({ context: systemContext("find the moves of homes' files whose server stopped, in every home") });
   const lease = () => fileStorage.raw("now() + make_interval(secs => ?)", [LEASE_SECONDS]);
@@ -126,15 +159,15 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
    * @param {object} options the request's
    */
   async function start(homeId, target, options) {
-    const key = storageKey(env);
+    const sealer = storageSealer(sealed);
     await fileStorage.withTransaction({ ...inHome(homeId), retry: false }, async (txOptions) => {
-      const row = await lockedStorageRow(fileStorage, homeId, key, txOptions, FIELDS);
+      const row = await lockedStorageRow(fileStorage, homeId, sealer, txOptions, FIELDS);
       const move = {
         id: randomUUID(),
         stage: "waiting",
-        from: placeOf({ kind: row.kind, ...unseal(row.settings, key) }),
+        from: placeOf({ kind: row.kind, ...await sealer.open(row.settings, STORAGE_AT.settings, String(homeId)) }),
         to: placeOf(target),
-        target: seal(target, key),
+        target: await sealer.seal(target, STORAGE_AT.target, String(homeId)),
         startedAt: new Date().toISOString(),
         startedBy: String(resolveAuditActorId(options.context) ?? "") || null,
         files: null,
@@ -302,10 +335,10 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   }
 
   async function copyAndSwitch(job, signal) {
-    const key = storageKey(env);
+    const sealer = storageSealer(sealed);
     const move = job.move;
-    const source = { kind: job.kind, ...unseal(job.settings, key) };
-    const target = unseal(move.target, key);
+    const source = { kind: job.kind, ...await sealer.open(job.settings, STORAGE_AT.settings, job.homeId) };
+    const target = await sealer.open(move.target, STORAGE_AT.target, job.homeId);
     if (move.stage === "waiting") {
       for (const listener of starting) await listener(job.homeId).catch((error) => console.warn("Telling a home's files are moving failed.", error?.message));
       if (source.kind !== "mercbot") await pause(SETTLE_MS, signal);
@@ -339,15 +372,20 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
 
   /** The switch, in one write under the home's row lock, while this server still holds the move and nobody cancelled it. */
   async function switchOver(job, source, target) {
-    const key = storageKey(env);
+    const sealer = storageSealer(sealed);
+    const { kind, ...settings } = target;
+    // Sealed before the row is locked, so the key keeper is never asked while it's held.
+    const [sealedSource, sealedSettings] = await Promise.all([
+      sealer.seal(source, STORAGE_AT.source, job.homeId),
+      sealer.seal(settings, STORAGE_AT.settings, job.homeId)
+    ]);
     await fileStorage.withTransaction({ ...inHome(job.homeId), retry: false }, async (txOptions) => {
       const [row] = await fileStorage.lockWhere({ workspaceId: job.homeId, moveClaim: job.token }, { ...txOptions, fields: ["moveCancel"] });
       if (!row) throw new Error(LOST);
       if (row.moveCancel) throw new Error(CANCELLED);
-      const { kind, ...settings } = target;
-      job.move = { ...job.move, stage: "cleaning", filesDone: job.move.files, bytesDone: job.move.bytes, source: seal(source, key) };
+      job.move = { ...job.move, stage: "cleaning", filesDone: job.move.files, bytesDone: job.move.bytes, source: sealedSource };
       await fileStorage.patchWhere({ workspaceId: job.homeId }, {
-        kind, settings: seal(settings, key), move: job.move, moveStatus: "switched", moveLeaseUntil: lease()
+        kind, settings: sealedSettings, move: job.move, moveStatus: "switched", moveLeaseUntil: lease()
       }, { ...txOptions, returning: "none" });
     });
     job.status = "switched";
@@ -371,7 +409,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
    * After the switch the old copy goes (putAway). A step that fails is told in the log and the move still ends.
    */
   async function cleanUp(job) {
-    const source = unseal(job.move.source, storageKey(env));
+    const source = await storageSealer(sealed).open(job.move.source, STORAGE_AT.source, job.homeId);
     await putAway(job.homeId, source, "Putting a home's old Google Drive folder in the bin failed.");
     await mounts.stop(job.homeId).catch(() => {});
     const { target: _target, source: _source, ...kept } = job.move;
@@ -406,7 +444,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
       moveLeaseUntil: null
     }, { ...inHome(job.homeId), returning: "count" });
     if (!ended) return;
-    await putAway(job.homeId, unseal(target, storageKey(env)), "Putting a stopped move's copy in Google Drive's bin failed.");
+    await putAway(job.homeId, await storageSealer(sealed).open(target, STORAGE_AT.target, job.homeId), "Putting a stopped move's copy in Google Drive's bin failed.");
   }
 
   /** Every server: moves whose server stopped (lease run out) are carried on here. Answers how many it found. */

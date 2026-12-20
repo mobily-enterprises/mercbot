@@ -2812,7 +2812,8 @@ people's storage through rclone's remote control: nothing mounts, and nothing ne
   the two keys to the names above, lists `MERCBOT_FILES_PASSPHRASE` among the Generated secrets, and asks the sandbox
   for `gvisor` only. `npm run tools:install` no longer installs JuiceFS or a `fusermount3`, `scripts/serve.sh` mounts
   nothing, and `scripts/mount-files.sh` and `npm run files:mount` are gone.
-- **Limits:** a server's working copy is not trimmed yet: what it pulled stays until it restarts. A home's folders are
+- **Limits:** a server's working copy is not trimmed yet: what it pulled stays until it restarts (since D-317, a home's own storage's copy goes when it stops there, at the
+  server's start, and within 4 minutes once the home's storage is gone). A home's folders are
   pulled whole the first time they're used on a server. Saves a home's Drive is waiting for (signed out) are lost if
   that server restarts before it's signed in again. A JuiceFS volume's files aren't moved to the bucket by Mercbot
   itself; mounted, the volume is a files folder, brought in as below.
@@ -12657,6 +12658,12 @@ Four rules a security review asked for, settled together:
   and a `signin` value (a one-time sign-in link a copy built on Mercbot may send) are logged by name alone too. Signing out also forgets what
   another app shared that no chat took yet (the service worker's `mercbot-shared` cache, D-133), which otherwise waited
   its hour on the device.
+- **The remembered account only by choice (the owner, 2026-12-20).** The sign-in screen keeps the account last signed
+  in with, its address and name and never a token (`auth.rememberedAccount`), and offers it next time. It is kept only
+  by the person's explicit choice, Remember me on this device, off by default, which the screen records in what it
+  keeps (`chosen: true`). Without that choice, signing out forgets the account with everything else (`signOutForgets.js`
+  `forgetAccountUnlessRemembered`). Forget on the sign-in screen removes a remembered account (JSKIT's sign-in view,
+  catalog 0.2.233 and later, offers the box and Forget and records the choice).
 
 Tests: `tests/server/requestLog.test.js`, `tests/server/pageFallback.test.js`, `tests/server/filesRoutesServing.test.js`,
 `tests/client/signOutForgets.vitest.js`.
@@ -13633,7 +13640,12 @@ Decided:
   `[removed]` before they're cut to size (`failureEntry`; `tests/server/failureScrub.test.js`); only what is kept, and
   256 characters past it, is read, so a long message costs no more than a short one. The "Unexpected failure" line logs
   the cause the same way, its words scrubbed and its code, never the rest of what it carried, such as a database error's
-  row values (`tests/server/failureRecorder.test.js`). JSKIT's own error lines (kernel 0.2.61 and later) carry no values
+  row values (`tests/server/failureRecorder.test.js`). A bot's or the AI's failed work logs its words the same way (2026-12-20): a
+  reply's, a discussion turn's, a routine's (its stack scrubbed), a joining-in decision's, a room's brief's, a welcome's,
+  an app's AI batch's and a script's log line each keep a model call's status and message (`modelFailure`) or else the
+  error's message, with bearer tokens, email addresses and long tokens `[removed]` (`modelFailures.js` `loggedFailure`,
+  through `failures.js` `scrubbedMessage` and `scrubbedStack`; `tests/server/resilience.integration.test.js`,
+  `tests/server/modelFailures.test.js`). JSKIT's own error lines (kernel 0.2.61 and later) carry no values
   either: a database error by its code and constraint alone, every other error with its message scrubbed the same way.
 - **Not the files gateway.** Its 500 answers a bot's own data command, mostly the bot's own mistakes, which no person
   reads: it keeps its words and no reference.
@@ -13804,3 +13816,71 @@ any of them answer. It amends R3, D-129 and D-174.
 
 Proved by `tests/server/addressedBotsRules.test.js`, `tests/client/asleepNote.vitest.js` and
 `tests/server/botsTogether.test.js`, each seen failing first.
+
+## D-317 — A home's own storage leaves no working copy behind on any server (2026-12-20)
+
+A home whose files are kept in its own storage, a Google Drive (D-80) or WebDAV (D-26), is worked on through a working
+copy on each server that uses it (`<data folder>/mounts/<home>`, with fetched files beside it in `<home>.mbsync`;
+D-91). The copy was emptied only when the same home's storage started again on the same server. Stopping it (the server
+stopping, a move done, a switch without the files), sleeping, the home's Google Drive account being removed, the home or
+its owner's account being deleted, or the home choosing another place all left it on the server's disk, with copies of
+the person's files, for as long as the machine lived, and on every other server that had used the home.
+
+Decided:
+- **A stop removes the copy.** `mounts.stop` removes the home's working copy once its rclones have exited: as the server
+  stops (after every save has reached the storage, D-19), at a move's end, at a switch without the files, and when the
+  home's settings change. A save still waiting for a Drive that needs signing in again goes with it, as D-80's "Saves
+  lost with their machine" accepted; it was lost before too, since the next start emptied the copy.
+- **Every server sweeps its own copies.** Every server, web or computers (D-131), sweeps as it starts listening and every
+  4 minutes after (`mounts.startSweeping`), as often as a Drive mount reads its key and the home's choice. The first
+  sweep removes whatever an earlier run left. Each sweep asks which of the homes it holds still keep their files where
+  its mounts reach (`storage.kept`: the home's `file_storage` row, the same place as the mount's, and its Google Drive
+  account still there, signed in or not, `integrations.accountsThere`): two reads whatever the number of copies. The
+  others are stopped without waiting for their saves, which have nowhere to go, and their copies removed, awake or
+  asleep, as is any copy no mount holds (an rclone that ended on its own). A sweep that can't read the database keeps
+  the copies in use until the next.
+- **So the removal reaches every server within 4 minutes,** whatever made the storage go: its Google Drive account
+  removed in any way (its bin, Remove from this home, its person leaving, a disconnect, D-315's withdrawals, or its
+  person's account deleted), the home deleted (its row goes with it, as the homes of a deleted account do, D-314), or
+  another place chosen. No notice between servers is needed: each server holds only its own copies and finds them
+  itself, and one that was down makes up its sweeps with its first.
+- **A Drive that only needs signing in again keeps its copy,** with the saves waiting there (D-80), while that server
+  runs.
+- `<data folder>/mounts` is the server's own, as its files folder is with a bucket (D-91).
+
+This changes D-91's limit that a server's working copy stays until it restarts, for homes' own storage. Proved by
+`tests/server/ownStorageCopies.test.js`, `tests/server/driveStorage.integration.test.js` and
+`tests/server/filesFeatureLifecycle.integration.test.js`, each seen failing first.
+
+## D-318 — Every secret Mercbot seals goes through the key keeper, bound to its row (the owner, 2026-12-20)
+
+*Builds on D-17, D-264, D-285.*
+
+Until now only each home's Vault key went through the key keeper. Connected accounts' keys and credentials, sign-ins'
+verifiers, kept withdrawals, apps' registrations, the link to a hub and the sign-ins lent through it, scripts' secret
+headers, a home's storage and website details and bots' saved browsers were sealed with AES-256-GCM under
+`MERCBOT_VAULT_KEY` itself, not bound to their rows, with no rotation. Now:
+
+- **One seam, the keeper.** The account hands out `sealed` (`sealedValues.js`). Each value is sealed under a 32-byte key
+  of its own, locked by the keeper in use (a copy's own, else OpenBao transit, else Mercbot's own under
+  `MERCBOT_VAULT_KEY`) with its column as context. The value is bound to its row as additional data
+  (`plugin_accounts:tokens:42`), so a value copied to another row or column is refused. Format
+  `{v:3, keeper, key, iv, tag, data}`; bytes carry an `MBSEAL3` header. An unlocked key is kept five minutes (at most
+  1,000). A row sealed before its id exists is bound to a key that names it for good (its home, its home and address, a
+  registration key, a state) or sealed in the transaction that made it.
+- **Old values keep opening.** `v:1` values and old bytes open under `MERCBOT_VAULT_KEY` until sealed again, so a copy
+  keeps that key set until every value has been sealed again.
+- **Sealing again.** Each owner adds its columns (`sealedColumn` on its own handle). Hourly, on one web server, 100 rows
+  a batch, 20 batches an hour, one read and at most one write a batch, going on where it stopped. It binds old values,
+  moves values to the keeper in use (Mercbot's own → OpenBao) and rewraps each value's key after OpenBao's key is
+  rotated. A value that doesn't open is left and logged by column and row. A finished pass reads nothing until the
+  keeper, its newest version or the columns change. Verifiers (15 minutes) aren't walked; a saved browser is sealed anew
+  each time it's saved.
+- **Rotation.** OpenBao transit key versions: rotate in OpenBao, old versions decrypt, sealing again rewraps. Mercbot's
+  own keeper has one version; changing `MERCBOT_VAULT_KEY` is changing keys, so a copy without OpenBao rotates nothing,
+  and its behaviour and data are as before.
+- **Why envelope.** One keeper call per new value, and per value read again after five minutes. Saved browsers are too
+  big for transit. It is the scheme the home keys already use.
+
+Proved by `tests/server/sealedValues.test.js` and `tests/server/sealedReseal.integration.test.js` (the second seen
+failing with sealing again switched off).

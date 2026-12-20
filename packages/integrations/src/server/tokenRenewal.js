@@ -19,10 +19,10 @@ export const ranOut = (provider) =>
  * @param {object} dependencies
  * @param {import("./types.js").Accounts} dependencies.accounts
  * @param {import("./types.js").OAuthClient} dependencies.oauthClient
- * @param {(value: unknown) => object} dependencies.sealed seals with the vault key
- * @param {(value: object) => any} dependencies.opened
+ * @param {{ seal: (accountId: string, value: unknown) => Promise<object>, open: (accountId: string, sealed: object) => Promise<any> }}
+ *   dependencies.tokens an account's keys, sealed for its row and opened on it (connections.js)
  */
-export function createTokenRenewal({ accounts, oauthClient, sealed, opened }) {
+export function createTokenRenewal({ accounts, oauthClient, tokens: accountTokens }) {
   /**
    * The account's next keys, made by `renew` from its saved ones while its row is held: `{ tokens, renewed }`, `renewed`
    * when this call asked the app. `renew` answering null, or an error `final` takes as the app's last word, refuses
@@ -31,7 +31,7 @@ export function createTokenRenewal({ accounts, oauthClient, sealed, opened }) {
   async function underLock(account, used, options, { name, renew, final, signedOut }) {
     const outcome = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
       if (!locked?.tokens || locked.status !== "connected") return { refused: signedOut() };
-      const current = opened(locked.tokens);
+      const current = await accountTokens.open(account.id, locked.tokens);
       // Renewed meanwhile by another server or call: its key is the one to use.
       if (current.access !== used && fresh(current)) return { tokens: current, renewed: false };
       let next;
@@ -50,7 +50,7 @@ export function createTokenRenewal({ accounts, oauthClient, sealed, opened }) {
         return { refused: signedOut() };
       }
       if (!next) return { refused: signedOut() };
-      await accounts.patchAccount(account, { tokens: sealed(next) }, txOptions);
+      await accounts.patchAccount(account, { tokens: await accountTokens.seal(account.id, next) }, txOptions);
       return { tokens: next, renewed: true };
     });
     if (outcome.refused) throw outcome.refused;
@@ -104,7 +104,7 @@ export function createTokenRenewal({ accounts, oauthClient, sealed, opened }) {
    */
   function refusedCredentials(account, used, options) {
     return accounts.withLockedAccount(account, options, async (locked, txOptions) => {
-      if (!locked?.tokens || locked.status !== "connected" || opened(locked.tokens)?.access !== used) return false;
+      if (!locked?.tokens || locked.status !== "connected" || (await accountTokens.open(account.id, locked.tokens))?.access !== used) return false;
       await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, txOptions);
       return true;
     });

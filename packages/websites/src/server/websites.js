@@ -2,9 +2,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import path from "node:path";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { isPrivateAddress, publicLookup } from "@local/account/public-address";
-import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
+import { sealedColumn } from "@local/account/vault-crypto";
 import { listInWords } from "@local/account/list-in-words";
 import { publishGate } from "@local/account/publish-check";
 import { checkAnswer } from "./answerCheck.js";
@@ -151,6 +151,28 @@ const foldersOff = () => new WebsiteError(403, "This copy of Mercbot runs on mor
   code: "websites_folders_off"
 });
 
+/** What a website's place is sealed for (the account's sealed values): its home's row, keyed by the home's id. */
+const WEBSITE_AT = "home_websites:settings";
+
+/**
+ * home_websites' sealed settings, for the account's re-seal upkeep: read and written with the websites feature's own
+ * handle, each bound to its home.
+ * @param {{ homeWebsites: object }} resources
+ * @param {(reason: string) => object} systemContext
+ * @returns {import("@local/account/server/types").SealedColumn}
+ */
+export function websiteColumn(resources, systemContext) {
+  return sealedColumn({
+    name: "home_websites.settings",
+    handle: resources.homeWebsites,
+    field: "settings",
+    place: WEBSITE_AT,
+    rowOf: (record) => String(record.workspaceId),
+    fields: ["workspaceId"],
+    options: () => ({ context: systemContext("seal again homes' websites' keys as the key keeper in use seals now") })
+  });
+}
+
 const notSetUp = () => new WebsiteError(409, "Set up your website first, in Settings → Website.", { code: "websites_not_set_up" });
 // The home's website is held by another publish or change (its lease, claim).
 const busy = () => new WebsiteError(409, "Another publish or change of the home's website is under way: try again in a moment.", { code: "websites_busy" });
@@ -170,26 +192,32 @@ const confirmFirst = () => new WebsiteError(409, "Publishing puts this page on t
  * @param {typeof checkAnswer} [dependencies.check] reading a page back at its address
  * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
  *   a home publishes beyond itself (D-267); none allows every publish
+ * @param {import("@local/account/server/types").SealedValues | null | undefined} dependencies.sealed the account's sealed
+ *   values, which seal a website's place for its home's row; without them no website is set up
  */
-export function createWebsites({ resources, systemContext, env, pages, runsThisCopy, check = checkAnswer, publishCheck = null }) {
+export function createWebsites({ resources, systemContext, env, pages, runsThisCopy, check = checkAnswer, publishCheck = null, sealed }) {
   const { homeWebsites, pagePublications } = resources;
   const mayPublish = publishGate(publishCheck);
   /** The options of following a page's moves, which run after the files' own route already allowed them. */
   const inHome = (homeId) => ({ context: systemContext("follow a published page as it moves or goes in its home's files").forWorkspace(String(homeId)) });
 
-  function keyOf() {
-    const key = vaultKey(env);
-    if (!key) {
+  /** The sealed values a website's place is sealed with, or the refusal while this server can't keep secrets. */
+  function sealer() {
+    if (!sealed?.ready) {
       throw new WebsiteError(503, "This server can't keep a website's keys safe: it has no vault key.", { code: "websites_vault_key_missing" });
     }
-    return key;
+    return sealed;
   }
 
   async function websiteOf(options) {
     const [found] = await homeWebsites.queryAll({ fields: WEBSITE_FIELDS }, passedOn(options));
     return found ?? null;
   }
-  const placeOf = (found) => ({ kind: found.kind, ...unseal(found.settings, keyOf()) });
+  /** A website's place, its settings opened on its home's row (the call's home). */
+  const placeOf = async (found, options) => ({
+    kind: found.kind,
+    ...await sealer().open(found.settings, WEBSITE_AT, String(resolveWorkspaceScopeValue(options?.context)))
+  });
   // Storage set up by someone who doesn't run the copy is reached only at public internet addresses.
   const siteOf = (place) => {
     if (place.kind !== "folder") return createS3Site({ ...place, guarded: place.setUpByRunner !== true });
@@ -215,7 +243,7 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
   async function describe(options) {
     const found = await websiteOf(options);
     if (!found) return { website: null };
-    const place = placeOf(found);
+    const place = await placeOf(found, options);
     const shown = place.kind === "folder"
       ? { folder: place.folder }
       : { endpoint: place.endpoint, region: place.region, bucket: place.bucket, prefix: place.prefix, hasKeys: true };
@@ -238,9 +266,9 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
         code: "websites_folder_forbidden"
       });
     }
-    const key = keyOf();
+    sealer();
     const found = await websiteOf(options);
-    const previous = found ? placeOf(found) : null;
+    const previous = found ? await placeOf(found, options) : null;
     const baseUrl = baseUrlOf(input.baseUrl);
     const place = { ...placeFrom(input || {}, previous), setUpByRunner };
     if (!setUpByRunner && (await onPrivateNetwork(baseUrl))) {
@@ -253,15 +281,17 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
     if (moving) throw moving; // before the new place is checked, which reaches it
     await siteOf(place).check();
     const { kind, ...settings } = place;
+    // Sealed for the home's row before the claim, so the key keeper is never asked while its row is held.
+    const sealedSettings = await sealer().seal(settings, WEBSITE_AT, String(resolveWorkspaceScopeValue(options?.context)));
     // Saved under the website's claim, so never while a publish holds it, and its pages read again in the claim's
     // transaction: a page published since the first look is on it now, so its place still doesn't change.
     await claim(options, async (held, txOptions) => {
-      const current = held ? placeOf(held) : null;
+      const current = held ? await placeOf(held, txOptions) : null;
       const published = current && !samePlace(current, place) ? await pagesOn(txOptions, "changing where the website uploads") : null;
       if (published) throw published;
       const stillConfirmed = current && samePlace(current, place) && held.baseUrl === baseUrl && held.confirmedAt;
       const confirmedAt = stillConfirmed ? new Date(held.confirmedAt).toISOString() : null;
-      await homeWebsites.createMany([{ kind, baseUrl, settings: seal(settings, key), confirmedAt }], {
+      await homeWebsites.createMany([{ kind, baseUrl, settings: sealedSettings, confirmedAt }], {
         ...txOptions, onConflict: { keys: ["workspaceId"], action: "merge" }, returning: "none"
       });
     });
@@ -404,7 +434,7 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
     const { token, answer: { held, place, site, publication } } = await claim(options, async (website, txOptions) => {
       if (!website) throw notSetUp();
       if (!website.confirmedAt && !confirmed) throw confirmFirst();
-      const where = placeOf(website);
+      const where = await placeOf(website, txOptions);
       return { held: website, place: where, site: siteOf(where), publication: await reserve(page, txOptions) };
     }, { keep: true });
     const id = String(publication.id);
@@ -450,7 +480,7 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
   async function unpublish(page, options) {
     const { token, answer: taking } = await claim(options, async (held, txOptions) => {
       const publication = await publicationOf(page, txOptions);
-      if (publication && held) return { publication, site: siteOf(placeOf(held)) };
+      if (publication && held) return { publication, site: siteOf(await placeOf(held, txOptions)) };
       if (publication) await pagePublications.deleteWhere({ id: String(publication.id) }, { ...txOptions, returning: "none" });
       return null;
     }, { keep: true });
@@ -511,7 +541,7 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
     const found = await websiteOf(options);
     if (found) {
       // One client for the website, and TAKE_DOWNS_AT_ONCE copies at a time: each is a marker read, a list and a delete.
-      const site = siteOf(placeOf(found));
+      const site = siteOf(await placeOf(found, options));
       for (let at = 0; at < going.length; at += TAKE_DOWNS_AT_ONCE) {
         await Promise.all(going.slice(at, at + TAKE_DOWNS_AT_ONCE).map((publication) => takeDown(site, publication).catch((error) =>
           console.warn("Taking a deleted page off its home's website failed; its copy stays there.", error?.message))));

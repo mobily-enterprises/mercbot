@@ -3,6 +3,8 @@ import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { VAULT_SEARCH, createAccountService } from "./accountService.js";
 import { createLocalKeeper } from "./localKeeper.js";
 import { openBaoKeeperFrom } from "./openBaoKeeper.js";
+import { createSealedUpkeep } from "./sealedUpkeep.js";
+import { createSealedValues } from "./sealedValues.js";
 import { VAULT_HOME_KEY_SEARCH, createVaultKeys } from "./vaultKeys.js";
 import { createMediaGuard } from "./mediaCheck.js";
 import { createMeter, logAiFailure, logUntrackedCalls } from "./meter.js";
@@ -47,7 +49,10 @@ const UPKEEP_MS = 60 * 60 * 1000;
 // home has spent. The AI providers' failures go to `mercbot.provider-failures` when a feature provides it, and to the server
 // log otherwise. A photo the Vault reads is checked first by a copy that checks pictures (`mercbot.media-check`, D-90).
 // Each home's Vault key is locked by a copy's own key keeper (`mercbot.vault-keeper`, D-264), else by OpenBao when its
-// five settings are given (openBaoKeeper.js, D-285), else by Mercbot's own under MERCBOT_VAULT_KEY.
+// five settings are given (openBaoKeeper.js, D-285), else by Mercbot's own under MERCBOT_VAULT_KEY. The same keeper
+// keeps every other secret Mercbot seals (`account.sealed`, sealedValues.js): each value under a key of its own that the
+// keeper locks, bound to its row; the packages that seal add their columns, which the upkeep keeps sealed as the keeper
+// in use seals now.
 const AccountFeature = defineFeature({
   id: "mercbot.account",
   domain: "account",
@@ -100,8 +105,12 @@ const AccountFeature = defineFeature({
     systemContext
   }) {
     const keeper = vaultKeeper || openBaoKeeperFrom(env);
-    const vaultKeys = createVaultKeys({ resources, keeper, localKeeper: createLocalKeeper(env), env, systemContext });
-    const account = createAccountService({ resources, env, copyRunners, vaultKeys });
+    const localKeeper = createLocalKeeper(env);
+    const vaultKeys = createVaultKeys({ resources, keeper, localKeeper, env, systemContext });
+    const sealedValues = createSealedValues({ keeper, localKeeper, env });
+    const sealedUpkeep = createSealedUpkeep({ sealedValues, usageJobs: resources.usageJobs, systemContext });
+    const sealed = Object.freeze({ ...sealedValues, addColumn: sealedUpkeep.addColumn });
+    const account = createAccountService({ resources, env, copyRunners, vaultKeys, sealed });
     const recorder = usageRecorder || createUsageRecorder({ resources, systemContext, directory: records.directory });
     const spending = usageRecorder?.spending || {
       ...createSpending({ resources, systemContext }),
@@ -121,12 +130,15 @@ const AccountFeature = defineFeature({
     // there; a failure is logged and tried again next time. A computers server leaves them to the web servers (D-131).
     const timers = [];
     // The same upkeep moves homes' Vault keys to the keeper in use, locks them again after its key is rotated, and seals
-    // again under its home's key each Vault value sealed before home keys (D-264), a bounded batch each time, on the one
-    // web server that claims the hour.
+    // again under its home's key each Vault value sealed before home keys (D-264), and seals again every other sealed
+    // value not sealed as the keeper in use seals now (sealedUpkeep.js), a bounded batch each time, on the one web server
+    // that claims the hour.
     const upkeep = () => Promise.all([
       retention.sweep().catch((error) => console.warn("Keeping the usage tables failed; the next sweep tries again.", error)),
       vaultKeys.upkeep()
-        .catch((error) => console.warn(`Moving the Vault's keys failed; the next sweep tries again. ${error?.message || error}`))
+        .catch((error) => console.warn(`Moving the Vault's keys failed; the next sweep tries again. ${error?.message || error}`)),
+      sealedUpkeep.upkeep()
+        .catch((error) => console.warn(`Sealing values again failed; the next sweep tries again. ${error?.message || error}`))
     ]);
     fastify.addHook("onListen", () => {
       if (!claimsSharedWork(env)) return;
