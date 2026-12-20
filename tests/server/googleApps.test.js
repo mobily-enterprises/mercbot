@@ -251,7 +251,7 @@ test("tools use every connected account unless one is named", async () => {
   });
   await assert.rejects(connectedKeys(app, "gmail", "Gmail", "home"), {
     message: "There's no connected Gmail account called home. Connected: pat@example.com; work · pat@work.example. Don't guess: ask " +
-      "which with ask_with_options (a card), listing these."
+      "which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two would otherwise read the same."
   });
   assert.equal(accountTitle({ name: "", label: null }), "");
 });
@@ -344,7 +344,7 @@ test("one address in two apps: named by app, listed with the app's name", async 
   assert.equal((await connectedKeys(app, ["google-calendar", "outlook"], "calendar", "pat@example.com")).length, 2);
   await assert.rejects(connectedKey(app, ["google-calendar", "outlook"], "calendar", "work"), {
     message: "There's no connected calendar account called work. Connected: Google Calendar: pat@example.com; Outlook: pat@example.com. " +
-      "Don't guess: ask which with ask_with_options (a card), listing these."
+      "Don't guess: ask which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two would otherwise read the same."
   });
 });
 
@@ -366,7 +366,7 @@ test("an action switched off for the named account's app is reported as switched
   await assert.rejects(connectedKey(app(["outlook"]), ["outlook"], "email"), { message: SWITCHED_OFF("Outlook") });
   await assert.rejects(connectedKey(app([]), ["gmail", "outlook"], "email", "nope"), {
     message: "There's no connected email account called nope. Connected: Gmail: work · pat@gmail.com; Outlook: pat@outlook.com. " +
-      "Don't guess: ask which with ask_with_options (a card), listing these."
+      "Don't guess: ask which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two would otherwise read the same."
   });
 });
 

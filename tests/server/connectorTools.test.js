@@ -307,7 +307,7 @@ test("a person's own app (plugin.json personal, D-288) is used only as the perso
   await sam.run({ pluginId: "projects", app: "Projects", action: "list-tasks", summary: "list projects", input: {} });
   assert.deepEqual(sam.used, [["5", "list-tasks"]]);
   assert.deepEqual(await sam.tools.connectedAppActions.execute({ app: "Projects", account: "pat@example.com" }), {
-    error: "There's no connected Projects account called pat@example.com. Connected: sam@example.com. Don't guess: ask which with ask_with_options (a card), listing these."
+    error: "There's no connected Projects account called pat@example.com. Connected: sam@example.com. Don't guess: ask which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two would otherwise read the same."
   });
 
   // Someone who hasn't connected their own: told to connect their own, not to use another's.
@@ -352,7 +352,7 @@ test("a person's own key wins over the home's key, which acts for everyone else;
   await sam.tools.useConnectedApp.execute({ app: "Projects", action: "list-tasks", summary: "list projects" });
   assert.deepEqual(sam.used, [["3", "list-tasks"]]);
   assert.deepEqual(await sam.tools.connectedAppActions.execute({ app: "Projects", account: "pat@example.com" }), {
-    error: "There's no connected Projects account called pat@example.com. Connected: projects.example. Don't guess: ask which with ask_with_options (a card), listing these."
+    error: "There's no connected Projects account called pat@example.com. Connected: projects.example. Don't guess: ask which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two would otherwise read the same."
   });
 
   // No home key and none of their own: told to connect their own, never given Pat's.
