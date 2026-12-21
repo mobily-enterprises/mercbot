@@ -31,6 +31,24 @@ test("a reply the provider stopped part-way is cut; one that ended isn't", async
   }
 });
 
+// A step that ran into the output limit while still thinking (DeepSeek reasoned 32,000 tokens and wrote nothing, chat
+// 180, 21 Dec 2026) is unfinished, as running out of steps or time is: it carries on by itself instead of asking the
+// person to say "carry on". JSKIT's loop counted it as a finished answer with no words (public/patches).
+const thinkingOnly = () => new MockLanguageModelV4({
+  doGenerate: async () => ({
+    content: [{ type: "reasoning", text: "Hmm, the ring or the chip? Hmm." }],
+    finishReason: { unified: "length", raw: "length" },
+    usage: { inputTokens: { total: 1 }, outputTokens: { total: 32000 } },
+    warnings: []
+  })
+});
+
+test("a reply that ran into the output limit while still thinking is unfinished, so it carries on", async () => {
+  const out = await generateReply(BOT, ASKED, {}, "", "", { languageModel: thinkingOnly(), reasoning: {}, carriesOn: true });
+  assert.equal(out.unfinished, "my thinking ran past the most I write in one go");
+  assert.equal(out.cut, undefined);
+});
+
 // A reply whose call its recorder opened for a shorter reply than it asked for (a copy's recorder may, meter.js) and
 // that limit cut ends the way refused work ends, with the recorder's notice (botReplies' pausedTurn says it): whether
 // the model wrote nothing visible, thinking first, or part of an answer. Through the meter and the provider's client,

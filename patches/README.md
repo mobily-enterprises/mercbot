@@ -14,3 +14,7 @@ bug is reported to JSKIT at once; Mercbot's JSKIT patches were all removed when 
   `useRegExpEngine(compile)`, so Mercbot's server runs it on RE2's linear-time engine (re2js, `packages/apps/src/server/patterns.js`);
   browsers keep RegExp. It also adds `useOrderGuard(guard)`, asked before `<`, `<=`, `>` and `>=` compare, so
   Mercbot's formulas leave an empty field out of an order comparison, as SQL does (`packages/apps/src/shared/formulas.js`).
+- `@jskit-ai+agent+0.1.13.patch`: the agent loop took a step the output limit stopped while still thinking, with
+  no words yet, for a finished answer with nothing in it: the reply ended asking the person to say "carry on"
+  instead of carrying on by itself as out of steps or time does. The patch counts it as unfinished
+  (`tests/server/cutReplies.test.js`). Reported to JSKIT.

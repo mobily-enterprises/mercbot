@@ -173,6 +173,13 @@ test("the Builder's skill says how a whole app is built, and to wait for the ans
   assert.match(work, /When you ask the person something \(ask_with_options, or a question in words\), stop and wait for their answer: never build, guess or carry on while your own question is unanswered\./u);
 });
 
+// A Builder that weighed a row's layout for 32,000 tokens without a tool call (chat 180, 21 Dec 2026) is told to decide
+// by saving a draft and reading its phone view instead.
+test("the Builder is told to decide a layout by trying a draft, not by thinking it over", () => {
+  const work = SKILL.slice(SKILL.indexOf("How to work:"), SKILL.indexOf("Trying a draft (app_try):"));
+  assert.match(work, /Decide by trying, not by thinking it over: when two ways to lay out or word something both seem reasonable, pick one, save the draft and read its phone view with app_try, then change what reads badly\./u);
+});
+
 // An app's own light tests (D-175): the Builder is told to keep each tryout that worked as one, how, and how many; the two
 // tools say what a cheap model needs to give them; and the skill's one example is a test that passes the save check.
 test("the Builder is told to keep tryouts as a few light tests, with the tools that say how", () => {
