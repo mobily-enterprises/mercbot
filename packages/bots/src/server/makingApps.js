@@ -1,6 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { createCallerReaders } from "./records/recordRows.js";
+import { BUILDING_DONE, isBuilding } from "./building.js";
 
 // Making apps (the owner, 19 Dec 2026): in a home whose Builder is its main bot, that bot makes apps in a private chat of
 // its own with each person, "Making apps" (records/chatRepository.js makingApps), with the tools a Builder of its own
@@ -99,8 +100,41 @@ export function createMakingApps({ records, notices, systemContext, answerBrief 
     return { chatId: String(chat.id), title: chat.title };
   }
 
+  /**
+   * The person published an app from its draft card in a chat (`options` theirs): a chat making an app (D-324) asks them,
+   * on a card from its first bot, whether they're done making it; "Yes, we're done" ends it (botCards.js answerChoice).
+   * Any other chat, and one with no bot, gets nothing. Answers the card it posted, if any.
+   * @param {string} chatId
+   * @param {object} options
+   */
+  async function published(chatId, options) {
+    const chat = await records.chats.get(String(chatId), options);
+    if (!isBuilding(chat)) return { messages: [] };
+    const [bot] = (await records.chats.botsOf([String(chat.id)], options)).get(String(chat.id)) ?? [];
+    if (!bot) return { messages: [] };
+    const userId = personOf(options);
+    const card = {
+      kind: "choice",
+      role: "bot",
+      authorBotId: String(bot.bot_id),
+      body: {
+        purpose: BUILDING_DONE.purpose,
+        question: BUILDING_DONE.question,
+        options: [BUILDING_DONE.yes, BUILDING_DONE.no],
+        multi: false,
+        chosen: null,
+        for: { id: String(userId) },
+        authorName: bot.name
+      }
+    };
+    const messages = await records.messages.append(String(chat.id), [card], options);
+    await tell(userId, { type: "messages", chatId: String(chat.id) });
+    return { messages };
+  }
+
   return Object.freeze({
     open,
-    handOff
+    handOff,
+    published
   });
 }

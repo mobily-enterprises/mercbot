@@ -8,6 +8,7 @@ import { knowledgeInstructions } from "./knowledgePrompt.js";
 import { onScreenText } from "../shared/onScreen.js";
 import { escape, peopleNamed } from "./mentions.js";
 import { catalogue } from "./skills.js";
+import { BUILDING_HISTORY_TOKENS } from "./building.js";
 
 // What makes a reply a Mercbot bot's reply: its instructions and how Mercbot's messages and cards
 // read to the model (its one-shot writing jobs are botWriting.js). The agent loop itself is
@@ -745,14 +746,16 @@ export async function generateReply(
     languageModel,
     reasoning = REASONING.on,
     modelSettings = {},
-    onReasoning = null
+    onReasoning = null,
+    building = false
   } = {}
 ) {
   const instructions = transformInstructions(instructionsFor());
   // A reply starts as every home's bots' requests do (D-274), the Builder's too, and its model calls are recorded so,
   // unless its instructions or reasoning are changed (an evaluation's variant, or a discussion's turn without reasoning).
   const shared = transformInstructions === unchangedInstructions && reasoning === REASONING.on;
-  const history = withinBudget(toModelHistory(timeline, { botId: bot.id }), HISTORY_CUT_TOKENS);
+  // A chat making an app reads up to 700,000 tokens of it, unsummarised (D-324, building.js).
+  const history = withinBudget(toModelHistory(timeline, { botId: bot.id }), building ? BUILDING_HISTORY_TOKENS : HISTORY_CUT_TOKENS);
   while (history.length && history[0].role === "assistant") history.shift();
   // A long chat's summary (D-41) is that chat's own, so it follows the shared start too: after an app's note, before the
   // chat, never in the system text, where it would come before every tool (D-270).

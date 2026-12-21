@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatModel } from "@jskit-ai/agent/server";
+import { chatModel, createTool } from "@jskit-ai/agent/server";
+import { z } from "zod";
 import { MockLanguageModelV4 } from "ai/test";
 import { createMeter, createMeteredFetch, refusalOf } from "../../packages/account/src/server/meter.js";
 import { generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
@@ -45,6 +46,30 @@ const thinkingOnly = () => new MockLanguageModelV4({
 
 test("a reply that ran into the output limit while still thinking is unfinished, so it carries on", async () => {
   const out = await generateReply(BOT, ASKED, {}, "", "", { languageModel: thinkingOnly(), reasoning: {}, carriesOn: true });
+  assert.equal(out.unfinished, "my thinking ran past the most I write in one go");
+  assert.equal(out.cut, undefined);
+});
+
+// As it happened again on 21 Dec 2026: a first step said a line and read a skill, then the next thought past the limit.
+test("a reply whose later step thought past the limit is unfinished, whatever an earlier step said", async () => {
+  let calls = 0;
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => (calls++ === 0
+      ? {
+        content: [{ type: "text", text: "I'll start by reading the skill." }, { type: "tool-call", toolCallId: "1", toolName: "look", input: "{}" }],
+        finishReason: { unified: "tool-calls", raw: "tool_calls" },
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        warnings: []
+      }
+      : {
+        content: [{ type: "reasoning", text: "Hmm, one table or two? Hmm." }],
+        finishReason: { unified: "length", raw: "length" },
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 32000 } },
+        warnings: []
+      })
+  });
+  const look = createTool({ id: "look", description: "Look.", inputSchema: z.object({}), execute: async () => ({ ok: true }) });
+  const out = await generateReply(BOT, ASKED, { look }, "", "", { languageModel: model, reasoning: {}, carriesOn: true });
   assert.equal(out.unfinished, "my thinking ran past the most I write in one go");
   assert.equal(out.cut, undefined);
 });

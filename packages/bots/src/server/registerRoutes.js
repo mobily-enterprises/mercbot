@@ -236,6 +236,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.chat.findOlder(request.params.chatId, { q: request.query?.q, before: request.query?.before }, options, guarded.chat)));
   router.register("POST", `${chat}/messages`, aiWork, handle(async (request, _user, options, guarded) =>
     bots.chat.sendMessage(request.params.chatId, body(request), options, guarded.chat)));
+  // The person published an app from its draft card here: a chat making an app asks whether they're done (D-324).
+  router.register("POST", `${chat}/app-published`, auth, handle(async (request, _user, options) =>
+    bots.chat.appPublished(request.params.chatId, options)));
   router.register("POST", `${chat}/reply`, aiWork, handle(async (request, user, options, guarded) =>
     bots.chat.reply(request.params.chatId, body(request), user.displayName, options, guarded.chat)));
   router.register("PUT", `${chat}/messages/:messageId/reaction`, auth, handle(async (request, _user, options) =>

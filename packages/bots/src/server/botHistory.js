@@ -67,9 +67,11 @@ export function createBotHistory({ records, systemContext, model, meter, notices
    * invited into a room with a long history reads it from its seat's start (`reads_from_message_id`): the summary only
    * when it was written up to its start or past it, and otherwise the chat from its start with none. `summarisedUpTo` is
    * the last message the summary it reads folded in (0 with none), so the turn knows which replies it keeps (D-305).
+   * `building`: the chat is making an app (D-324), so it isn't summarised first.
    */
-  async function chatHistory(seat, reader) {
-    await compaction.ensureWithin(seat.chat_id);
+  async function chatHistory(seat, reader, { building = false } = {}) {
+    // A chat making an app is never summarised while it is (D-324, building.js): its reply reads it whole, up to 700,000.
+    if (!building) await compaction.ensureWithin(seat.chat_id);
     const { summary, after } = await compaction.current(seat.chat_id);
     const start = Number(seat.reads_from_message_id) || 0;
     const kept = !start || after >= start;

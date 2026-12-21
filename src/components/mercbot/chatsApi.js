@@ -146,6 +146,8 @@ export const chatsApi = {
     retrying(() => post(chat(chatId, "/reply"), { ...where(), afterMessageId, afterCard })),
   // Stop on the working line (D-172): the person's bots' work in the chat ends → { stopped }, how many runs it reached.
   stopWork: (chatId) => post(chat(chatId, "/stop")),
+  // The person published an app from its draft card here: a chat making an app asks whether they're done (D-324).
+  appPublished: (chatId) => post(chat(chatId, "/app-published")),
   react: (chatId, messageId, emoji) => request(chat(chatId, `/messages/${messageId}/reaction`), { method: "PUT", body: { emoji } }),
   // A GitHub card's answer may name another repository chosen on it (D-128).
   answer: (chatId, messageId, selected, repository = null) =>

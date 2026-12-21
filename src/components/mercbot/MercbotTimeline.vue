@@ -788,7 +788,7 @@ const fileDate = (iso) => {
 
       <MercbotDraftCard v-else-if="message.kind === 'draft'" :key="`${message.id}-${message.body.status}`" :message="message" :waiting-for="waitingFor(message)" @settle="(answer, onFail) => emit('settle-draft', { message, answer, onFail })" @manage-rules="emit('manage-rules')" />
 
-      <MercbotAppDraftCard v-else-if="message.kind === 'app_draft'" :message="message" />
+      <MercbotAppDraftCard v-else-if="message.kind === 'app_draft'" :message="message" :chat-id="chat.id" />
       <MercbotFieldRemovalCard v-else-if="message.kind === 'field_removal'" :message="message" />
       <MercbotVoiceMemo v-else-if="message.kind === 'voice'" :bot-id="botOf(message)" :chat-id="chatId" :memo="message.body" />
 

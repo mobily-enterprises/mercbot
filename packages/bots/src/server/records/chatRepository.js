@@ -125,6 +125,19 @@ function messageMarks(chatPeople, homeWide, systemContext) {
 }
 
 /**
+ * A chat making an app (D-324, building.js): `markBuilding(chatId, until, options)` sets until when, or null when it's done.
+ * @param {ResourceHandle} conversations
+ * @param {(options: object, system: object) => object} homeWide
+ * @param {(reason: string) => object} systemContext
+ */
+function buildingMarker(conversations, homeWide, systemContext) {
+  return async function markBuilding(chatId, until, options) {
+    const home = homeWide(options, systemContext("a chat making an app keeps its whole history while the app is made"));
+    await conversations.patch(String(chatId), { buildingUntil: until }, { ...home, returning: "none" });
+  };
+}
+
+/**
  * A change to a chat the caller may read (`get`), never a direct chat's: its title shows its bot's or the other person's
  * name, and a chat with a bot has one person, so its bot always answers. Answers the chat's row.
  * @param {(chatId: string, options: object) => Promise<object>} get
@@ -923,6 +936,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     directsWith: directsMaker(resources, (options) => homeWide(options, systemContext("each person's private chat with a bot is made once"))),
     directWith,
     makingApps: makingAppsOf(conversations, { create, firstOf, asRow, personOf }),
+    markBuilding: buildingMarker(conversations, homeWide, systemContext),
     personDirect,
     everyoneChat,
     makeEveryoneChat,

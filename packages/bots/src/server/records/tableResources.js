@@ -65,6 +65,8 @@ export const conversationResource = defineTableResource({
     madeBy: { type: "id", nullable: true, search: true },
     // A person's Making apps chat (19 Dec 2026): the home's main bot that is its Builder too, which makes apps here alone.
     makingAppsBotId: { type: "id", nullable: true, search: true },
+    // A chat making an app (D-324): until when it keeps its whole history, unsummarised (building.js).
+    buildingUntil: { type: "dateTime", nullable: true },
     onboardingStep: { type: "string", maxLength: 32, noTrim: true, nullable: true },
     // Each other chat a bot's reply here was shown (D-305), as { chatId: the newest such reply's message id }: written
     // with the reply (messageRepository.js append), read with the chat by its next turns, which keep those its summary

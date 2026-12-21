@@ -11,6 +11,7 @@ import { BotsError } from "./botsError.js";
 import { askedSeat } from "./chatSeats.js";
 import { SHARE_YES, sharedOnCard } from "./fileTools.js";
 import { GITHUB_ALWAYS, GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
+import { BUILDING_DONE } from "./building.js";
 
 /** Every email address in a draft's To or Cc, as it's sent to. */
 const addresses = (value) => String(value || "").match(new RegExp(EMAIL_ADDRESS.source, "giu")) || [];
@@ -229,6 +230,10 @@ export function createBotCards({
         // Just this task is the bot's seat in this chat: one that left it has none.
         if (!always && !seat.chat_bot_id) throw new BotsError(409, "That card's bot isn't here any more.", { code: "bots_card_closed" });
         await records.githubRepos.allow({ botId: seat.id, chatBotId: seat.chat_bot_id, repository, always }, txOptions);
+      }
+      // "Yes, we're done" on the card after a publish: the chat stops making the app (D-324, building.js).
+      if (choice.body.purpose === BUILDING_DONE.purpose && picks[0] === BUILDING_DONE.yes) {
+        await records.chats.markBuilding(chat.id, null, txOptions);
       }
       const extra = chat.onboarding_step && choice.body.purpose
         ? await onboarding.choiceAnswered(chat, choice, picks, txOptions)

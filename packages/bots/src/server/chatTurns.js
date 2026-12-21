@@ -302,6 +302,8 @@ export function createChatTurns({
       reply: chat.reply,
       react: chat.react,
       answerChoice: cards.answerChoice,
+      // A chat making an app asks, after each publish, whether the person is done making it (D-324).
+      appPublished: makingApps.published,
       settleHandover: cards.settleHandover,
       settleSecureForm: cards.settleSecureForm,
       settleVaultCard: cards.settleVaultCard,

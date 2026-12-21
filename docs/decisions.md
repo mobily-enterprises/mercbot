@@ -14121,3 +14121,27 @@ sections they use, and to the Skills button joining the Connect accounts entry.
 - **Two guards keep the names.** `tests/server/retiredScreenNames.test.js` reads every screen and server message for
   the retired names and names the file, line and new name; `tests/server/helpPages.test.js` `RETIRED_NAMES` does the
   same for the help. The words in use are listed in `help/WRITING.md`; the release notes keep the old ones as history.
+
+## D-324 — A chat making an app keeps its whole history while the app is made (the owner, 2026-12-21)
+
+*Amends D-275 for chats making an app.* D-275 summarises a chat past 80,000 tokens and before a reply past 100,000, and
+a reply reads at most 120,000. One build turn alone can pass that (tool calls and their results replayed whole): the
+next message then summarised the whole build, and the Builder kept what was decided but not the app it wrote, so it
+read its skill, tables and app again. The owner: increase the context "ONLY while making an app", ending when the
+person says they're done or the chat is quiet long enough for the cache to expire; not by the chat's name; no summaries
+while it's on.
+
+Decided (`packages/bots/src/server/building.js`):
+- **The mark.** `conversations.building_until` is when a chat making an app stops being one if nothing happens before.
+  The Builder's own turn making apps (a person's turn or a round of their goal where it builds, `botTurns.js` buildsApps,
+  or in an app's chat; never a routine's run or the reply to a card just answered) sets it 20 minutes ahead as it
+  starts and again as it ends (`botReplies.js`). That covers a Making apps chat, a Builder of its own's chat and app chats.
+- **While it's ahead:** the chat is never summarised, neither before a reply (`botHistory.js` chatHistory) nor after it
+  (`compactLater`), and a reply reads up to 700,000 tokens of it (`botAgent.js`, `BUILDING_HISTORY_TOKENS`), where
+  JSKIT's own trimming inside a reply starts.
+- **It ends** when the person answers "Yes, we're done" on the card "Are you done making this app?", which the chat's
+  bot posts after each publish from a draft card there (`POST …/chats/:chatId/app-published`, `makingApps.js`
+  published; the answer in `botCards.js` answerChoice), or when the chat stays quiet past the mark: 20 minutes, when a
+  provider's cache is cold anyway (D-274). The next turn then summarises the build once, as D-275 says.
+
+Proved by `tests/server/buildingMode.test.js`.

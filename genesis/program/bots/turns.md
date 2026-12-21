@@ -348,7 +348,7 @@ results whole, as sent (`storedSteps`, `replayedStep`), so a turn's request begi
 and its output; every message under its author's name. A chat carries at most what D-275 sets (`botHistory.js`
 `HISTORY_LIMITS`): summarised in the background past 80,000 tokens, its latest turns kept word for word, at most 64
 within 40,000; a reply summarises first past 100,000, and past 120,000 (`HISTORY_CUT_TOKENS`) the oldest messages give
-way, the bot told. The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
+way, the bot told. A chat making an app (D-324, `building.js`) is never summarised while its `building_until` is ahead, and its reply reads up to 700,000 tokens: the Builder's own turn making apps (where it builds, or in an app's chat; not a routine's or the reply to a card) sets it 20 minutes on as it starts and ends, and it ends on "Yes, we're done" on the card each publish from a draft card there posts (`POST …/chats/:chatId/app-published`), or once the chat is quiet past it. The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
 key. Each turn is metered to the asker and the speaking bot (R8); the Builder's turns making apps (its own one-to-one chat, or a main bot that is the Builder too a Making apps chat, D-313), the welcome over, as `build` (D-59); each call names its chat, kind, app, the person's message's turn and its path's purpose (D-73); summaries to the chat's home and one of its bots with no person.
 
 **Ask cards** (D-281, `askCards.js`): work a bot's turn meets refused with an `ask` (`refuseWork`'s, naming a person,

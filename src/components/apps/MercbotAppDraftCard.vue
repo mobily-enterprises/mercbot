@@ -3,11 +3,13 @@ import { computed, onMounted, ref } from "vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { readApps } from "./usePinnedApps.js";
 import { useOpenApp } from "./useOpenApps.js";
+import { chatsApi } from "../mercbot/chatsApi.js";
 
 // The Builder saved an app draft (D-35): the person previews it on practice data (D-71) and
 // decides. Publish acts as the person who clicks it, in any chat; published, the card leads on to the app, live. Opened
 // again later, a card whose draft is no longer the app's says it was published or replaced.
-const props = defineProps({ message: { type: Object, required: true } });
+// `chatId`: the chat the card is in, told of a publish so a chat making an app asks whether the person is done (D-324).
+const props = defineProps({ message: { type: Object, required: true }, chatId: { type: [String, Number], default: null } });
 // Preview opens the draft the one way an app opens (D-202): on its own screen, its icon in the bar.
 const openApp = useOpenApp();
 const body = computed(() => props.message.body || {});
@@ -39,6 +41,8 @@ async function publish() {
   try {
     published.value = (await appsApi.publish(body.value.slug)).number;
     state.value = "published";
+    // The question is a nicety: the app is published whatever it says.
+    if (props.chatId != null) chatsApi.appPublished(props.chatId).catch(() => {});
   } catch (error) {
     // No draft to publish (409 apps_draft_missing): someone published or replaced it meanwhile.
     if (error?.code === "apps_draft_missing") state.value = "gone";

@@ -1,5 +1,5 @@
 diff --git a/node_modules/@jskit-ai/agent/src/server/loop.js b/node_modules/@jskit-ai/agent/src/server/loop.js
-index 83219e1..847a257 100644
+index 83219e1..073fefb 100644
 --- a/node_modules/@jskit-ai/agent/src/server/loop.js
 +++ b/node_modules/@jskit-ai/agent/src/server/loop.js
 @@ -27,7 +27,7 @@ const CALLS_SPENT = "I reached the most tool calls I make in one go";
@@ -11,12 +11,13 @@ index 83219e1..847a257 100644
   * job can carry on from here, and `account` is the account the reply ends with, when it ends with
   * one, so a check that sends a reply back can leave the engine's own words alone. With `onText(text)` the reply streams: each step's words so far, as they
   * come. `onStep(step)` hears each finished step. Aborting `signal` (the person pressed Stop, or a
-@@ -128,8 +128,11 @@ export async function runLoop({
+@@ -128,8 +128,12 @@ export async function runLoop({
    // A final step that answered is the reply's end, whatever its number.
    const outOfSteps = result && (result.finishReason === "tool-calls" || (done.length >= maxSteps && !final));
    if (outOfSteps) stopped ||= "I reached the most steps I take in one go";
-+  // A step the output limit stopped while still thinking, with no words yet, is unfinished too, not an empty answer.
-+  const cutShort = result?.finishReason === "length" && !text;
++  // A last step the output limit stopped while still thinking, before any words of its own, is unfinished too, not an
++  // empty answer, whatever an earlier step said before its tool calls.
++  const cutShort = result?.finishReason === "length" && !String(result.text || "").trim();
 +  if (cutShort) stopped ||= "my thinking ran past the most I write in one go";
    if (result && deadline.signal.aborted) stopped = "it was taking too long";
 -  const resumable = Boolean(outOfSteps || deadline.signal.aborted);

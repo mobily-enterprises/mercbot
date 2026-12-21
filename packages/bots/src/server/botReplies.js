@@ -19,6 +19,7 @@ import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.j
 import { thinker } from "./records/thoughtRepository.js";
 import { askCardFor, tellAsked, withoutOpenAsks } from "./askCards.js";
 import { replaceShareCards } from "./fileTools.js";
+import { buildingUntil, isBuilding, makesApps } from "./building.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
@@ -287,6 +288,7 @@ export function createBotReplies({
       signal = null,
       holdEnding = "",
       resumes = 0,
+      afterCard = false,
       call
     }
   ) {
@@ -333,12 +335,18 @@ export function createBotReplies({
     const blank = async (why) => (await secrets.messages([{ kind: "event", body: { text: why } }]))[0]?.body.text || "";
     const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }), { blank });
     const shownTools = line.wrap(run.tools);
+    // A chat making an app keeps its whole history while the app is made (D-324, building.js): its building turn moves
+    // its end on, never the reply to a card, so "Yes, we're done" ends it.
+    const personsTurn = (human || goalTurn) && !requestTurn && !discussion;
+    const makes = makesApps({ personsTurn, routineRun, afterCard, isBuilder, builds, chat: seat.chat });
+    if (makes) await records.chats.markBuilding(seat.chat_id, buildingUntil(), call);
+    const role = { builds, building: makes || isBuilding(seat.chat) };
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
     const { summary, history, summarisedUpTo = 0 } = briefOnly
       ? { summary: "", history: [] }
       : routine
         ? await chatHistory.routineHistory(seat, routine.id, call)
-        : recentOnly ? await chatHistory.recentHistory(seat, call) : await chatHistory.chatHistory(seat, call);
+        : recentOnly ? await chatHistory.recentHistory(seat, call) : await chatHistory.chatHistory(seat, call, role);
     // Straight after an approval decision the bot only reports back; it doesn't act again. A discussion's turn only
     // talks too (D-115).
     const lastTurn = [...history].reverse().find((message) => message.kind !== "event");
@@ -445,7 +453,7 @@ export function createBotReplies({
           signal: stops.signal ?? discussion?.signal,
           ...discussion?.model,
           onReasoning,
-          builds
+          ...role
         }
       ));
       // A follow-up with nothing to add stays quiet (R3): nothing is posted, and nothing it made is shown.
@@ -472,7 +480,7 @@ export function createBotReplies({
         const steps = withoutClosingWords(transcript);
         const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: replyText, transcript: steps, ...(prompt ? { trigger: prompt } : {}) } };
         const asked = `${check}\n\n${ONLY_WHAT_WAS_ASKED}`;
-        const next = await reply(bot, [...seen, sofar], stops.tools, state, asked, { summary, signal: stops.signal, onReasoning, builds });
+        const next = await reply(bot, [...seen, sofar], stops.tools, state, asked, { summary, signal: stops.signal, onReasoning, ...role });
         await line.writing();
         // The words the second pass read are kept where it read them, so the next turn replays it as it was (D-190).
         return { ...next, transcript: [...steps, { role: "user", content: asked }, ...next.transcript] };
@@ -597,7 +605,9 @@ export function createBotReplies({
         .hold(String(seat.chat_id), true)
         .catch((error) => console.warn("Holding the bot's computer awake for its card failed.", error));
     }
-    chatHistory.compactLater(seat.chat_id);
+    // A chat making an app is never summarised while it is (D-324); its building turn moves its end on as it ends too.
+    if (makes) await records.chats.markBuilding(seat.chat_id, buildingUntil(), call);
+    if (!role.building) chatHistory.compactLater(seat.chat_id);
     await jobEnded({ goals, work }, seat);
     // What it said in a public chat is for its memory, and its chat's other bots' (D-113). A discussion's turn asks for
     // no refresh: the next one another message asks for reads what it said (D-115).
@@ -729,6 +739,7 @@ export function createBotReplies({
             human: true,
             followUp: Boolean(input.followUp || input.mayPass),
             answersBot: input.botAsked?.id ?? null,
+            afterCard: Boolean(input.afterCard),
             present,
             checkpoint: held,
             holdEnding: input.holdEnding || "",
