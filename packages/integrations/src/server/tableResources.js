@@ -16,6 +16,9 @@ export const pluginAccountResource = defineTableResource({
     connectedAt: { type: "dateTime", nullable: true },
     label: { type: "string", maxLength: 200, noTrim: true, nullable: true },
     name: { type: "string", maxLength: 80, noTrim: true, required: true, search: true },
+    // "Only I can send or change things with this account" (D-319): set only by the person who connected it (userId);
+    // on, everyone else in the home, and their bots, only read it. False by default.
+    onlyConnectorWrites: { type: "boolean" },
     // The Request pace chosen in Connect apps (D-96): "gentle", "normal" or "fast"; null is Normal.
     pace: { type: "string", maxLength: 16, noTrim: true, nullable: true },
     pluginId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },

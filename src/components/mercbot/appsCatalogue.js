@@ -145,8 +145,10 @@ export function connectingWords(plugin, homeName) {
 /**
  * One account's line in Connect apps (D-110, D-111): that everyone in the home and their bots use it, who added it,
  * and what the person looking at it may do (the server's `canChange`: the person who added it, and the home's owners
- * and admins). Every line has the same bin, the first one included.
- * @param {{ addedBy?: string, addedByYou?: boolean, canChange?: boolean, status: string, label?: string | null }} account
+ * and admins). Every line has the same bin, the first one included. The person who connected it alone has its "Only I
+ * can send or change things with this account" switch (`ownSwitch`, D-319); everyone else reads `onlyNote` while it's on.
+ * @param {{ addedBy?: string, addedByYou?: boolean, canChange?: boolean, status: string, label?: string | null,
+ *   onlyConnectorWrites?: boolean }} account
  * @param {{ id: string, credentials?: object }} plugin
  * @param {{ homeName: string }} where
  */
@@ -159,6 +161,9 @@ export function accountLine(account, plugin, { homeName }) {
   // and admins may still remove it.
   const someoneElses = Boolean(plugin.personal) && !account.addedByYou && !homeKey;
   const whose = account.addedBy || "the person who added it";
+  // "Only I can send or change things with this account" (D-319) is for an account the home shares as it is: a person's
+  // own app and an account acting as each person (the home's key, the home's API credentials) never offer it.
+  const sharedAsIs = !plugin.personal && !homeKey && !plugin.credentials?.home;
   const who = homeKey
     ? `Everyone in ${homeName}, and their bots, use the home's key: it acts as each person, by their sign-in address, unless they add their own key.`
     : someoneElses ? `Only ${whose}, and their bots, use it: it acts as them.` : sharedWith(plugin, homeName, account.label || "");
@@ -167,6 +172,10 @@ export function accountLine(account, plugin, { homeName }) {
     addedBy: account.addedByYou ? "you" : account.addedBy || "",
     canChange,
     canRemove: canChange,
+    // The switch is the person's who connected it alone, whoever else may change the account.
+    ownSwitch: sharedAsIs && Boolean(account.addedByYou),
+    // Everyone else reads, while it's on, who alone sends or changes things with it.
+    onlyNote: sharedAsIs && !account.addedByYou && account.onlyConnectorWrites ? `Only ${whose} can send or change things with it.` : "",
     // Whether the person looking enters its key again (Change credentials).
     entersKey: canChange && !someoneElses,
     removeQuestion: homeKey

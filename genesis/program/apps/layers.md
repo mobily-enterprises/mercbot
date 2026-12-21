@@ -59,7 +59,15 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   goes to Google or Outlook first, as the person who linked the calendar or book, and is saved here only once taken;
   refused is 422 `apps_layer_refused`, waiting for the person's yes 409 `apps_layer_waiting`, nothing changed. Any
   member may link a calendar or address book someone else in the home connected, and its changes go by the linker's
-  rules alone, as on an account of their own (D-111; the owner, 21 Dec 2026, amending D-311). The
+  rules alone, as on an account of their own (D-111; the owner, 21 Dec 2026, amending D-311). An account its connector
+  keeps for themselves (`onlyConnectorWrites`, the owner, 21 Dec 2026) is linked by them alone, and takes only their
+  changes: linking it as anyone else (a script's `calendars.link`, the bots' `calendars_link`, `linkCalendar`) is
+  refused before anything is made or asked (the bots' `appConnected.js` `mayChange`), the picker's calendars of it
+  carrying the refusal as `keptFor` so a bot's link asks no card; and a write-through of anyone else's change, though it
+  acts as the linker, is refused 422 `apps_layer_refused` in the sentence naming the connector ("Sam keeps Google
+  Calendar sam@example.com for themselves: only they can send or change things with it. Reading it is fine."): the
+  layer passes who made the change (`layerAccess.js` `layerAsk` `writer`: a job's person, else the call's). Its reads,
+  and the layer's own syncs, are everyone's. The
   caller's change access to the table (D-138) is checked first, before anything goes to the provider; only the kept
   values that differ from what is stored go (one read of the linked records; moments compared by time, links by id), so
   a whole record saved from the Data tab sends nothing unchanged (`layerWrites.js`). New events and contacts go to the
@@ -185,3 +193,4 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/layerWriteCounts.integration.test.js`, `tests/server/layerPageWhole.integration.test.js`
 - `tests/server/appsPublishCheck.integration.test.js` (a refused home's notices, D-267)
 - `tests/server/accountRemovalForgetsSync.integration.test.js` (an account that goes takes its copies, D-315)
+- `tests/server/onlyConnectorWrites.test.js` (an account its connector keeps: linking it, and another member's write-through, refused)

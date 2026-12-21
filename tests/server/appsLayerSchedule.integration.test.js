@@ -25,6 +25,8 @@ function google() {
     asked,
     events: [swim("1", "Swim")],
     usable: () => true,
+    // Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
+    mayChange: async () => {},
     choices: async () => [],
     actions: async () => [],
     async run(_call, request) {
@@ -138,6 +140,8 @@ test("the platform keeps a linked address book current at its turn: contacts mad
   const book = { contacts: [person("c1", "1", "Ana"), person("c2", "1", "Ben")], token: "s1" };
   const provider = {
     usable: () => true,
+    // Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
+    mayChange: async () => {},
     choices: async () => [],
     actions: async () => [],
     async run(_call, request) {

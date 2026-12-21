@@ -309,6 +309,33 @@ test("a pressed button's send from a mailbox someone else connected, which the p
   assert.equal(info.mock.callCount(), 1, "the test copy logs the send it would make (D-69)");
 });
 
+// D-136: a button's press is the person asking, so their rules decide: under Auto-review (only a change that can be undone,
+// or one they asked for, goes ahead) a pressed send is theirs and goes, unless one of their Always ask rules matches it.
+// The tools take a missing personAsked for false, so a press used to reach the rules as the bot's own idea and asked.
+const ROTA = { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "ana@example.com" }, { name: "Subject", value: "Rota" }], body: { data: "" } } } };
+/** The person's Auto-review, with an Always ask rule matching any change whose words start with `alwaysAsk`. */
+const autoReview = (alwaysAsk = null) => ({
+  decide: async (action, { reversible }) => (alwaysAsk && action.startsWith(alwaysAsk) ? "ask" : reversible ? "allow" : "ask")
+});
+
+test("a pressed button's send under Auto-review, with no Always ask rule, is sent without asking: the press is the person asking", async (context) => {
+  routeFetch(context, { "https://gmail.googleapis.com/": [200, ROTA] }, { batches: true });
+  const info = context.mock.method(console, "info", () => {});
+  const outcome = { made: [], waiting: [] };
+  const answer = await connectedApps(fakeIntegrations({ connected: ["gmail"] }), autoReview()).run(call, { app: "gmail", action: "mail_drafts.send", input: { id: "d1" } }, "button", outcome);
+  assert.deepEqual([answer.status, outcome.made, outcome.waiting], ["done", ["mail_drafts.send"], []]);
+  assert.equal(info.mock.callCount(), 1, "the test copy logs the send it makes (D-69)");
+});
+
+test("a pressed button's send that one of the person's Always ask rules matches still waits for their yes", async (context) => {
+  routeFetch(context, { "https://gmail.googleapis.com/": [200, ROTA] }, { batches: true });
+  const info = context.mock.method(console, "info", () => {});
+  const outcome = { made: [], waiting: [] };
+  const answer = await connectedApps(fakeIntegrations({ connected: ["gmail"] }), autoReview("send ")).run(call, { app: "gmail", action: "mail_drafts.send", input: { id: "d1" } }, "button", outcome);
+  assert.deepEqual([answer, outcome.made, outcome.waiting.map(({ question }) => question)], [WAITS, [], ["Shall I send the draft \"Rota\" to ana@example.com?"]]);
+  assert.equal(info.mock.callCount(), 0, "nothing is sent");
+});
+
 test("a pressed button's change to a calendar someone else connected, which the presser's rules ask about, waits naming who connected it, and is made once they confirm", async (context) => {
   const sams = { id: "4", pluginId: "google-calendar", name: "", label: "sam@example.com", status: "connected", userId: "8" };
   const integrations = {

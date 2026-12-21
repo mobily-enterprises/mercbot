@@ -2,6 +2,7 @@ import { CALENDAR_PROVIDERS, LINKED, calendarWords, capitalised, createCalendarS
 import { CONTACT_PROVIDERS, LINKED_BOOKS, bookWords, createContactsSync, sourceWords } from "./contactsSync.js";
 import { homeIdOf } from "./callOptions.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
+import { personOf } from "./scriptConnected.js";
 import { layerTableOf } from "./tableCatalog.js";
 import { GateError, cleanRecord } from "./validate.js";
 import { isFenced } from "./visitorAccess.js";
@@ -98,6 +99,14 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   }
 
   /**
+   * Who makes a change, whatever the layer acts as: a job's own person, else the call's (a member, or the person a bot
+   * works for), else a person acting themselves. A calendar or book whose connector keeps it for themselves takes only
+   * their changes, though the person who linked it is acted as (the bots' connectedApps.js).
+   */
+  const writerOf = (ctx) =>
+    String(Object.hasOwn(ctx, "person") ? ctx.person ?? "" : personOf(ctx.options) || (ctx.actor?.type === "person" ? ctx.actor.id ?? "" : ""));
+
+  /**
    * A provider's call for a calendar, as the person who linked it (or, for one linked before that was kept, the person
    * changing it). A person's own change is theirs to make; a bot's or a script's waits for the yes its rules ask for.
    */
@@ -106,7 +115,8 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     actorOf: (owner) => owner.linked_by || (ctx.actor?.type === "person" ? ctx.actor.id : ""),
     providers,
     personAsked: ctx.actor?.type === "person",
-    missing: `no one is kept as the person who linked this ${what}: link it again`
+    missing: `no one is kept as the person who linked this ${what}: link it again`,
+    writer: writerOf(ctx)
   });
 
   /** The calendar layer for a call: changing, removing and making events (it opens no notices here). */

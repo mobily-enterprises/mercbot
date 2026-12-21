@@ -91,7 +91,8 @@ const { skill, skillDraft, confirmingDelete, openSkill, skillChanged, saveSkill,
   usePrivateSkill({ skills, page, showToast, onFailure });
 const {
   addingAccount, adding, removingAccount, removing, removeAccount, addAccount,
-  renamingAccountId, accountName, startAccountRename, commitAccountRename
+  renamingAccountId, accountName, startAccountRename, commitAccountRename,
+  switching, chooseOnlyConnectorWrites
 } = useAppAccounts({ plugins, signIn, onFailure });
 /** How each account's line reads and what the person may do with it (D-110, D-111). */
 const lineOf = (account) => accountLine(account, current.value, { homeName: homeName.value });
@@ -545,7 +546,17 @@ function openTemplates() {
                     <v-icon v-if="lineOf(account).canChange" icon="$edit" size="12" />
                   </button>
                   <span class="mb-detail__home">
-                    <v-icon icon="$home" size="12" />{{ lineOf(account).who }}<template v-if="lineOf(account).addedBy"> Added by {{ lineOf(account).addedBy }}.</template>
+                    <v-icon icon="$home" size="12" />{{ lineOf(account).who }}<template v-if="lineOf(account).addedBy"> Added by {{ lineOf(account).addedBy }}.</template><template v-if="lineOf(account).onlyNote"> {{ lineOf(account).onlyNote }}</template>
+                  </span>
+                  <!-- The switch of the person who connected it (D-319): on, everyone else in the home, and their bots, only read it. -->
+                  <span v-if="lineOf(account).ownSwitch" class="mb-detail__only-me">
+                    <MercbotSwitch
+                      :model-value="account.onlyConnectorWrites === true"
+                      :label="`Only I can send or change things with this account (${accountTitle(account)})`"
+                      :disabled="switching === account.id"
+                      @update:model-value="chooseOnlyConnectorWrites(account, $event)"
+                    />
+                    <span>Only I can send or change things with this account</span>
                   </span>
                   <!-- Signed in through the copy's GitHub App (D-128): where it's installed, and where to choose its repositories. -->
                   <span v-if="account.github" class="mb-detail__home">

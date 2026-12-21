@@ -5,6 +5,8 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 ## 21 December 2026
 
 - **The home's accounts are everyone's in it:** a calendar or mailbox someone else in your home connected now asks first by the same rules as one you connected: your **Always ask** rules, **Auto-review**, and what you asked for in so many words. Connecting an account says who will use it, and that a private account belongs in a home of your own. See [When your own request counts](/help/approvals-and-privacy#when-your-own-request-counts).
+- **Only I can send or change things with this account:** the person who connected an account can turn this on in **Connect apps**; then everyone else can still read it, but only they can send or change anything with it.
+- **A button you press is you asking:** sending an email with an app's button no longer shows an extra card under **Auto-review**; only one of your **Always ask** rules stops it.
 
 ## 18 December 2026
 

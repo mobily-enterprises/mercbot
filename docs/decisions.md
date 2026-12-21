@@ -13939,7 +13939,7 @@ Decided:
   (`calendarWords`, `calendarFor`), and the bot calls it the home's, never the person's own.
 - **App layers:** anyone in the home may add the home's calendar to an app layer, under the usual rules.
 - **App jobs and public forms** (D-137) use the home's accounts as before.
-- **A switch for the person who connected it (not built yet):** each connected account is to have "Others in this home
+- **A switch for the person who connected it (built in its simplest form by D-321):** each connected account is to have "Others in this home
   must ask me first", set only by the person who connected it, off by default. Off, the rules above. On, others' use
   of it waits for that person's OK, adding it to an app layer asks them, and an app's jobs and public forms use it
   only once they have agreed, when the app is set up to use it. Its simplest form is agreed before it is built.
@@ -13965,4 +13965,32 @@ for and a routine's run never count as the person asking, whatever the script pa
 Sedna send or assignment asks unless a rule allows it.
 
 Tests: `tests/server/appCallAsks.test.js`, `tests/server/appsConnected.integration.test.js`.
+
+## D-321 — "Only I can send or change things with this account", and a press is the person asking (the owner, 2026-12-21)
+
+*Builds D-319's switch in its simplest form; amends D-320.*
+
+The owner chose the simplest form of D-319's switch: a private account belongs in a home of one's own, so an account
+its connector must keep to themselves inside a shared home is rare, and gets no cards for anyone else.
+- **The switch:** `plugin_accounts.only_connector_writes` (`onlyConnectorWrites`, off by default), on the account's line
+  in Connect apps, "Only I can send or change things with this account". Only the person who connected it may set it
+  (`PUT …/plugin-accounts/:accountId/only-connector-writes`, `accounts.chooseOnlyConnectorWrites`): anyone else,
+  owners and admins included, gets 403 `integrations_account_connector_only`, decided before the value is read. Others
+  see "Only <Name> can send or change things with it."
+- **On, only the connector sends or changes:** the check sits where each tool picks its account (`connectedApps.js`
+  `connectedAccounts`), so bots, draft cards, pressed buttons, a bot's app_call, connector apps (`connectorTools.js`)
+  and a linked calendar's write-through share it. Anyone else is refused before any rule, card or write, in one
+  sentence: "<Name> keeps <account> for themselves: only they can send or change things with it. Reading it is fine."
+  Reading stays open to everyone. Only the connector links its calendars to an app (`appConnected.mayChange`); an
+  app's job sends from it only when it runs as the connector, and a public form never does
+  (`apps_email_mailbox_kept`).
+- **A press is the person asking:** a pressed button's built-in tool call gets `personAsked: input.personAsked ?? true`
+  (`appConnected.js` `run`), so under Auto-review a pressed send goes ahead and only one of the person's Always ask
+  rules, or an action that always asks, stops it; a layer's or script's explicit `false` holds. A bot's app_call keeps
+  what its turn says (D-320): never asking in another bot's work or a routine.
+- **Not covered yet:** an approval card made before the switch was turned on still runs if answered yes (a draft
+  card's Send is checked); linking an address book to an app isn't refused, though its write-through changes are.
+
+Tests: `tests/server/onlyConnectorWrites.integration.test.js`, `tests/server/onlyConnectorWrites.test.js`,
+`tests/server/appConnected.test.js`, `tests/client/appsModalOnlyConnector.vitest.js`.
 

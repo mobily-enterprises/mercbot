@@ -45,10 +45,12 @@ function handle(work) {
  * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
  * @param {object} capabilities
  * @param {import("./types.js").Integrations} capabilities.integrations
+ * @param {import("./types.js").Accounts} [capabilities.accounts] the home's connected accounts, for the switch only the
+ *   person who connected one sets (D-319)
  * @param {import("./catalogue.js").Catalogue} capabilities.catalogue
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
  */
-export function registerRoutes(http, { integrations, catalogue, env }) {
+export function registerRoutes(http, { integrations, accounts, catalogue, env }) {
   const { connections } = integrations;
   const router = http.router;
 
@@ -124,6 +126,11 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
 
   function choosePace(request, options) {
     return integrations.choosePace(request.params.accountId, request.body?.pace, options);
+  }
+
+  async function chooseOnlyConnectorWrites(request, options) {
+    await accounts.chooseOnlyConnectorWrites(request.params.accountId, request.body?.onlyConnectorWrites, options);
+    return integrations.changed(options);
   }
 
   function switchAction(request, options) {
@@ -322,6 +329,8 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   router.register("PATCH", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, listing(renameAccount));
   // An account's Request pace (D-96): Gentle, Normal or Fast.
   router.register("PUT", "/api/w/:workspaceSlug/plugin-accounts/:accountId/pace", IN_HOME, listing(choosePace));
+  // An account's "Only I can send or change things with this account" (D-319): the person who added it alone sets it.
+  router.register("PUT", "/api/w/:workspaceSlug/plugin-accounts/:accountId/only-connector-writes", IN_HOME, listing(chooseOnlyConnectorWrites));
   // An action's switch on an app's page.
   router.register("PUT", "/api/w/:workspaceSlug/plugins/:pluginId/actions/:actionId", IN_HOME, listing(switchAction));
   router.register("DELETE", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, listing(removeAccount));

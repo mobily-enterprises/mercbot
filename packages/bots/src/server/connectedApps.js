@@ -367,6 +367,42 @@ const APP_NAMES = {
 const appName = (account) => APP_NAMES[account.pluginId] || account.pluginId;
 
 /**
+ * Whether an account is kept by the person who connected it (`onlyConnectorWrites`, set by them alone) and `writer`,
+ * the person a send or change is for, isn't them: only its connector sends or changes things with it; anyone reads it.
+ * @param {{ onlyConnectorWrites?: boolean, userId?: string | null }} account
+ * @param {string} writer
+ */
+export const keptFrom = (account, writer) =>
+  Boolean(account?.onlyConnectorWrites) && !(writer && String(account.userId ?? "") === String(writer));
+
+/**
+ * The one sentence a send or change through an account its connector keeps is refused with, the same for a bot, a
+ * person pressing a button and an app: "Sam keeps Gmail sam@example.com for themselves: only they can send or change
+ * things with it. Reading it is fine." `kept` marks it for a caller that says it its own way (a draft card's Send).
+ * @param {{ integrations: { namesOf?: Function }, call: object }} access
+ * @param {{ pluginId: string, userId?: string | null, label?: string, address?: string, name?: string }} account
+ */
+export async function keptByConnector({ integrations, call }, account) {
+  const names = integrations.namesOf ? await integrations.namesOf([String(account.userId ?? "")], call) : new Map();
+  const who = names.get(String(account.userId ?? "")) || "The person who connected it";
+  const address = account.label ?? account.address ?? account.name ?? "";
+  const words = `${who} keeps ${appName(account)}${address ? ` ${address}` : ""} for themselves: only they can send or change things with it. Reading it is fine.`;
+  return Object.assign(new ConnectedAppError(words, { person: words }), { kept: true });
+}
+
+/**
+ * A send or change through `account` for `writer` (the call's person unless named): refused, before anything is sent,
+ * changed or asked on a card, when the account's connector keeps it (keptFrom). For a caller that has its account
+ * already and learns only then that it changes something (a connector's action, an app's email).
+ * @param {{ integrations: object, call: object }} access
+ * @param {object} account
+ * @param {string} [writer]
+ */
+export async function mustBeConnector(access, account, writer = turnPerson(access.call)) {
+  if (keptFrom(account, writer)) throw await keptByConnector(access, account);
+}
+
+/**
  * An account the bot named: by its exact label, address or title, or by its app's name with or
  * without the address ("Google", "the Outlook calendar", "Google sam@example.com"), since
  * one address can be connected in two apps.
@@ -413,9 +449,14 @@ const switchedOff = (apps) =>
  * the home's, so it never reads a sign-in code or link, even in the person's own mailbox (2026-12-06).
  * `addedByPerson`: whether the person whose turn it is connected it, a script's call too: a calendar change's card names
  * one someone else connected, and who did, a pressed button's too (calendarTools.js whoseCalendar).
+ * `changes`: the call sends or changes something with the account it picks (the tools' `appFor` of an action,
+ * botActions.js `changesAccount`). An account its connector keeps for themselves (`onlyConnectorWrites`) is then only for
+ * them: for anyone else (`writer`, the person the change is for, else the call's) it is left out when another fits, and
+ * when none does the change is refused in one sentence naming its connector (keptByConnector), before anything is sent,
+ * changed or asked on a card. Reads are never kept from anyone.
  */
 export async function connectedAccounts(
-  { integrations, skip = [], call, own = false, personal = false, script = false },
+  { integrations, skip = [], call, own = false, personal = false, script = false, changes = false, writer },
   pluginIds,
   name,
   wanted = ""
@@ -453,7 +494,11 @@ export async function connectedAccounts(
     );
   }
   const match = String(wanted || "").trim().toLowerCase();
-  const chosen = match ? accounts.filter((entry) => named(entry, match)) : accounts;
+  const found = match ? accounts.filter((entry) => named(entry, match)) : accounts;
+  // A send or change leaves out the accounts their connectors keep from its person; with none left, it is refused.
+  const kept = changes ? found.filter((entry) => keptFrom(entry, writer === undefined ? person : String(writer ?? ""))) : [];
+  const chosen = kept.length ? found.filter((entry) => !kept.includes(entry)) : found;
+  if (found.length && !chosen.length) throw await keptByConnector({ integrations, call }, kept[0]);
   if (!chosen.length) {
     if (offAccounts.some((entry) => named(entry, match))) throw switchedOff(offApps());
     throw new ConnectedAppError(
@@ -471,7 +516,8 @@ export async function connectedAccounts(
     address: account.label,
     userId: account.userId,
     mine: !script && Boolean(person) && account.userId === person,
-    addedByPerson: Boolean(person) && account.userId === person
+    addedByPerson: Boolean(person) && account.userId === person,
+    onlyConnectorWrites: Boolean(account.onlyConnectorWrites)
   }));
 }
 

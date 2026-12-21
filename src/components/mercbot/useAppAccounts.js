@@ -6,7 +6,8 @@ import { pluginsApi } from "./pluginsApi.js";
  * click can't remove an account, and removing withdraws its sign-in, sent once (Remove pending until the answer);
  * "+ Add account" opens the Add account step (a label, if any), then signs it in; names edit in place, where Enter or
  * leaving the field saves and Escape cancels. An account is changed by the person who added it and the home's owners
- * and admins.
+ * and admins; its "Only I can send or change things with this account" (D-319) by the person who added it alone, sent
+ * once (pending until the answer).
  * @param {{
  *   plugins: import("vue").Ref<Array<import("../../types.js").Plugin>>,
  *   signIn: (plugin: import("../../types.js").Plugin, account: Record<string, any>) => void,
@@ -70,8 +71,24 @@ export function useAppAccounts({ plugins, signIn, onFailure }) {
     }
   }
 
+  // The account whose switch is being saved, or "".
+  const switching = ref("");
+
+  async function chooseOnlyConnectorWrites(account, on) {
+    if (switching.value) return;
+    switching.value = account.id;
+    try {
+      plugins.value = (await pluginsApi.chooseOnlyConnectorWrites(account.id, on)).plugins;
+    } catch (error) {
+      onFailure(error);
+    } finally {
+      switching.value = "";
+    }
+  }
+
   return {
     addingAccount, adding, removingAccount, removing, removeAccount, addAccount,
-    renamingAccountId, accountName, startAccountRename, commitAccountRename
+    renamingAccountId, accountName, startAccountRename, commitAccountRename,
+    switching, chooseOnlyConnectorWrites
   };
 }

@@ -57,7 +57,8 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
   async function viaMailbox(via) {
     const address = String(via || "").match(EMAIL_ADDRESS)?.[0]?.toLowerCase();
     if (!address) return "";
-    const accounts = await connectedAccounts(appFor("show_draft"), Object.keys(MAIL), "email").catch((error) => {
+    // Every mailbox, one its connector keeps among them: it's found here, and refused as the draft's mailbox below.
+    const accounts = await connectedAccounts({ ...appFor("show_draft"), changes: false }, Object.keys(MAIL), "email").catch((error) => {
       if (error instanceof ConnectedAppError) return [];
       throw error;
     });

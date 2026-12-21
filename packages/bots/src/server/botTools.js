@@ -2,7 +2,7 @@ import { fenced } from "@local/account/fenced";
 import { createTool, hearWhileWorking, remindOnRepeat } from "@jskit-ai/agent/server";
 import { planningTools } from "@jskit-ai/agent-runtime/server";
 import { z } from "zod";
-import { ACTIONS, APPROVAL_OPTIONS } from "./botActions.js";
+import { ACTIONS, APPROVAL_OPTIONS, changesAccount } from "./botActions.js";
 import { buildAccountTools } from "./accountTools.js";
 import { buildAppTools, manyRecords } from "./appTools.js";
 import { botGateCtx, createBulkData } from "./bulkData.js";
@@ -317,8 +317,9 @@ export function buildTools({
   const computerId = leadsChat && !buildsApps ? chatId : null;
   // The connected accounts are the home's, in any chat (D-111, R4): the call names the home and the person it works for.
   // Actions the person switched off for an app in Connect apps are skipped for that app, and left out altogether when
-  // every connected app offering them has them off.
-  const appFor = (toolId) => ({ integrations, skip: toolSwitches.skip[toolId] || [], call });
+  // every connected app offering them has them off. A send or change (`changes`) never uses an account its connector
+  // keeps for themselves, unless the person is them (connectedApps.js connectedAccounts).
+  const appFor = (toolId) => ({ integrations, skip: toolSwitches.skip[toolId] || [], call, changes: changesAccount(toolId) });
   // Set by nothing_new: a routine run that found nothing to tell the person.
   let nothingPosted = false;
   const before = [];

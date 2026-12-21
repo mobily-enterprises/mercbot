@@ -2,8 +2,8 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { CALENDARS, zoneName } from "./botActions.js";
 import {
-  ConnectedAppError, EVENT_WORDS, accountKey, connectedAccounts, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy,
-  NAME_ACCOUNTS, tellApart, whoseAccounts, zoned
+  ConnectedAppError, EVENT_WORDS, accountKey, connectedAccounts, connectedKey, connectedKeys, keptByConnector, localTime, markedForBot,
+  unlessBusy, NAME_ACCOUNTS, tellApart, whoseAccounts, zoned
 } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import { inputOnce } from "./toolInputs.js";
@@ -213,12 +213,17 @@ export function buildCalendarTools({
         }
         const accounts = await connectedKeys(app, Object.keys(CALENDARS), "calendar", wanted);
         if (action === "calendars") {
+          // An account its connector keeps for themselves says so (`keptFor`, the sentence naming them), for anyone else:
+          // they read it, and may not change it or link it to an app's layer (the calendar layer's available()).
+          const kept = async (entry) =>
+            entry.onlyConnectorWrites && !entry.addedByPerson ? { keptFor: (await keptByConnector(app, entry)).message } : {};
           return {
             accounts: await inTime(
               Promise.all(
                 accounts.map(async (entry) => ({
                   account: entry.account,
-                  calendars: marked(app, await CALENDARS[entry.pluginId].listCalendars(entry.key))
+                  calendars: marked(app, await CALENDARS[entry.pluginId].listCalendars(entry.key)),
+                  ...await kept(entry)
                 }))
               ),
               "Reading the calendars"

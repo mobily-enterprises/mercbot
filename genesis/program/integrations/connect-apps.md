@@ -90,6 +90,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `migrations/20270109130000_credential_tries_person.cjs`
 - `migrations/20270110140000_plugin_accounts_address_index.cjs`
 - `migrations/20261224120000_plugin_account_feeds.cjs`
+- `migrations/20270217120000_plugin_accounts_only_connector_writes.cjs`
 
 ## Public contract
 
@@ -115,7 +116,8 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
 
 **Routes:**
 - `GET …/plugins`: the catalogue with each plugin's `installed` (on the home's list) and `canRemove`, and the home's
-  accounts, each with `addedBy` (the adder's name, as chats name people), `addedByYou` and `canChange`. Private skills
+  accounts, each with `addedBy` (the adder's name, as chats name people), `addedByYou`, `canChange` and
+  `onlyConnectorWrites` (below). Private skills
   and `managesHome` come with it. `?installed=1` answers the installed apps alone, without skills (the composer's @ and
   the search palette). `?state=1`, on it and on every change below that answers the list, answers only the home's part
   (`homePart`: the apps with something of the home's) and the catalogue's version, `catalogue`; the page reads the
@@ -153,9 +155,24 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   `integrations_skill_not_found`, "That skill isn't there any more: it was deleted, perhaps in another tab.") (`tests/server/skillRoutes.integration.test.js`).
 - `PUT …/plugin-accounts/:accountId/pace {pace}`: the account's Request pace, `gentle`, `normal` or `fast` (400
   otherwise), answering the list.
-- Changing an account (rename, sign in, remove, its pace) is for the person who added it and the home's owners and
-  admins (`workspace.settings.update`), `accounts.mayChange`; anyone else gets 403
-  `integrations_account_manage_forbidden` ("Only the person who added this account and the home's owners and admins
+- `PUT …/plugin-accounts/:accountId/only-connector-writes {onlyConnectorWrites}`: the account's "Only I can send or
+  change things with this account" (D-319, `plugin_accounts.only_connector_writes`, off by default), answering the
+  list. Only the person who added it may set it, never the home's owners and admins for them: anyone else gets 403
+  `integrations_account_connector_only` ("Only the person who connected this account can turn this on or off."),
+  another home's account 404 `integrations_account_not_found`, both before the value is read; then anything but true or
+  false is 400 `integrations_account_connector_only_invalid` ("Choose on or off."). `accounts.chooseOnlyConnectorWrites`,
+  which the route calls directly; `tests/server/onlyConnectorWrites.integration.test.js`.
+- Where it is kept: with the switch on, a send or change through the account is only for its connector. Anyone else's
+  (their bots, a draft card's Send, an app's button they press, a bot's `app_call`, a linked calendar's write-through
+  of their change, an app's job that doesn't run as the connector, a public form) is refused before anything is sent,
+  changed or asked on a card, in one sentence: "Sam keeps Gmail sam@example.com for themselves: only they can send or
+  change things with it. Reading it is fine."; linking its calendar to an app's layer is the connector's alone too.
+  Searching and reading it stay everyone's. The bots decide it where a tool picks its account (`connectedApps.js`
+  `connectedAccounts` with `changes`, `keptByConnector`; `appMessages.js` for an app's email); `bots/bot-tools.md`,
+  `apps/connected.md` and `apps/layers.md` say how each path takes it (`tests/server/onlyConnectorWrites.test.js`).
+- Changing an account (rename, sign in, remove, its pace; not its "Only I can send or change things", above) is for
+  the person who added it and the home's owners and admins (`workspace.settings.update`), `accounts.mayChange`; anyone
+  else gets 403 `integrations_account_manage_forbidden` ("Only the person who added this account and the home's owners and admins
   can change it."). There is no route that moves an account between a person and a home (D-110's `PUT
   …/plugin-accounts/:accountId/home` is gone: 404).
 
@@ -203,6 +220,13 @@ descriptions; their and its connectors' code names are in View source) and the I
 - Its status, and, only where `canChange`, rename, the button it needs (Sign in again for a line with an address, else
   Sign in, Reconnect or Try again) and a bin, which asks "Remove it for everyone in <home>? Their bots stop using it.".
   Request pace's choices follow `canChange` too.
+- **Only I can send or change things with this account** (D-319): under who uses it, the person who connected the
+  account (`addedByYou`) alone has this switch (`MercbotSwitch.vue`, named with the account's title), whoever else may
+  change the account; it is sent once, disabled until the answer. On, everyone else in the home, and their bots, apps'
+  buttons and jobs, only read the account (the bots' and apps' tools hold them to it). Everyone else reads, while it's on,
+  "Only <name> can send or change things with it." after "Added by <name>." A person's own app (D-288) and an account
+  acting as each person (the home's key, D-290; the home's API credentials, D-93) don't offer it (`accountLine`
+  `ownSwitch`, `onlyNote`; `tests/client/appsModalOnlyConnector.vitest.js`).
 - **+ Add account** opens the Add account step (`MercbotAddAccount.vue`, `addAccountStep`): a label (optional), the
   same sentence for "the account you connect", a note on what opens ("A Google window opens so you can pick the
   account.", or on a phone "Google's sign-in opens here, then brings you back."), Cancel, and **Sign in with Google**,
@@ -302,6 +326,10 @@ for everyone's bots in every chat: 403 otherwise).
   (`plugin_accounts_signed_out`, migration `20270214120000_plugin_accounts_signed_out_at.cjs`) stamps it whenever the
   status changes, so every sign-out counts whichever code wrote it, and a sign-out written again keeps the first time;
   it's null while the account is connected. Nothing writes it (D-317).
+- `only_connector_writes` (boolean, not null, false by default; migration
+  `20270217120000_plugin_accounts_only_connector_writes.cjs`): whether only the person who added the account (its
+  `user_id`) sends or changes things through it (D-319). Every read of an account carries it as `onlyConnectorWrites`
+  (`accounts.js` `toRecord`), so the accounts the bots are given (`integrations.reachableAccounts`) have it.
 - Lines show Connected, Needs more access, or Needs sign-in with Sign in again, Sign in, Reconnect or Try again.
 - Each app's tile is its own logo on its brand colour (D-33), else a generic icon for its kind of app; a maker's own
   icon sits on a white tile with a thin border (D-34, `MercbotPluginLogo.vue`).
@@ -753,6 +781,8 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 - `tests/client/credentialsTest.vitest.js`
 - `tests/server/connectorLimits.test.js`
 - `tests/server/accountRefusals.integration.test.js`
+- `tests/server/onlyConnectorWrites.integration.test.js`
+- `tests/client/appsModalOnlyConnector.vitest.js`
 - `tests/client/connectFromCard.vitest.js`
 - `tests/client/connectAppsStyles.vitest.js`
 - `tests/server/accountConstraints.integration.test.js`

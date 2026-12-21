@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { buildAccountTools } from "./accountTools.js";
-import { ACTIONS } from "./botActions.js";
-import { ConnectedAppError, appBusy, personWords, turnPerson } from "./connectedApps.js";
+import { ACTIONS, changesAccount } from "./botActions.js";
+import { ConnectedAppError, appBusy, connectedAccounts, personWords, turnPerson } from "./connectedApps.js";
 import { buildConnectorTools } from "./connectorTools.js";
 import { inTime } from "./botTools.js";
 import { ATTACH_MAX } from "./mailTools.js";
@@ -167,14 +167,20 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
    * @param {Record<string, object>} [extra] what a change of an action id takes besides the tool's own input: an app's
    *   mail draft's files of its records (`attach`, D-140), which a bot's tool doesn't offer
    * @param {((actionId: string, args: object) => Promise<object>) | null} [asks] a bot's app_call's turn asking (run)
+   * @param {string} [writer] who a change is for when that isn't the call's person (run's `writer`)
    */
-  async function toolsFor(call, appId, mode, outcome, known = null, extra = {}, asks = null) {
+  async function toolsFor(call, appId, mode, outcome, known = null, extra = {}, asks = null, writer = undefined) {
     const switches = known || (await integrations.toolSwitches(call));
     const oneApp = oneAppOf(appId);
+    const writing = writer === undefined ? {} : { writer: String(writer ?? "") };
     // `script`: no mailbox is the person's own to a script (connectedApps.js `connectedAccounts`), so its reads never
     // show a sign-in code or link: what it reads, the home's code can keep in a shared table or its run's log.
     // `hooksAt`: this copy's own origin, the only one a script's calendar watch may name.
-    const appFor = (toolId) => ({ integrations: oneApp, call, skip: switches.skip[toolId] || [], script: true, hooksAt });
+    // `changes`: a send or change never uses an account its connector keeps for themselves, unless the person it's for
+    // (`writer`: a layer's write-through names who made the change; else the call's person) is them.
+    const appFor = (toolId) => ({
+      integrations: oneApp, call, skip: switches.skip[toolId] || [], script: true, hooksAt, changes: changesAccount(toolId), ...writing
+    });
     // The tools' own record of what they tried (reads among them, as a bot's reply checks it), and the changes asked for.
     const attempted = [];
     const asked = [];
@@ -264,9 +270,11 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
 
   /**
    * One action of a connected app, as the call's person: `{ app, action, input, account }`. Answers the tool's answer;
-   * refusals throw AppConnectedError.
+   * refusals throw AppConnectedError. A send or change through an account its connector keeps for themselves is refused
+   * unless the person it is for connected it (connectedApps.js connectedAccounts): the call's person, or `writer`, who
+   * made a change a linked calendar's layer passes on as the person who linked it (layerWrites.js).
    * @param {object} call the person's call options (a member's, or the job's person's)
-   * @param {{ app: string, action: string, input?: object, account?: string }} request
+   * @param {{ app: string, action: string, input?: object, account?: string, writer?: string }} request
    * @param {"button" | "read"} mode
    * @param {{ made: string[], waiting: Array<{ actionId: string, args: object, question: string }> }} [outcome] gets the
    *   bots' action id of each change made, for the app's activity, and each change waiting for the person to confirm
@@ -275,12 +283,12 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
    *   card in the chat for the person the turn works for, and never as the person's own request in work another bot
    *   asked for or a routine's run (D-46, D-94); nothing is made until they say yes
    */
-  async function run(call, { app, action, input = {}, account = "" }, mode, outcome = { made: [], waiting: [] }, asks = null) {
+  async function run(call, { app, action, input = {}, account = "", writer }, mode, outcome = { made: [], waiting: [] }, asks = null) {
     const entry = appEntry(app);
     const { attach, ...rest } = input || {};
     input = rest;
     const extra = attachOf(entry.id, String(action), attach);
-    const { tools, asked, connected } = await toolsFor(call, entry.id, mode, outcome, null, extra, asks);
+    const { tools, asked, connected } = await toolsFor(call, entry.id, mode, outcome, null, extra, asks, writer);
     if (!connected.includes(entry.id)) {
       throw new AppConnectedError(`No ${entry.name} account is connected yet: one is added in Connect apps.`, "apps_connected_not_connected");
     }
@@ -298,7 +306,11 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
       }
       tool = byId(toolId);
       const sub = String(action).includes(".") ? String(action).slice(toolId.length + 1) : null;
-      args = { ...input, ...(sub ? { action: sub } : {}), ...(account ? { account } : {}) };
+      // A pressed button is the person asking (D-136): its change is theirs unless the script or a layer says it isn't
+      // (`personAsked: false`), as the tools take a missing one for false. A bot's app_call (`asks`) is the bot's doing,
+      // and counts only as its turn says (botTools.js asTurnSays).
+      const pressed = asks ? {} : { personAsked: input.personAsked ?? true };
+      args = { ...input, ...(sub ? { action: sub } : {}), ...(account ? { account } : {}), ...pressed };
     }
     if (!tool) {
       throw new AppConnectedError(
@@ -395,6 +407,23 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
   }
 
   /**
+   * Whether the call's person may send or change things with an account of an app (`{ app, account }`, the account by
+   * its address or title): refused, in the one sentence that names its connector, when the connector keeps it for
+   * themselves and the person isn't them. Asks the app nothing: for linking a calendar to an app's layer, which changes
+   * it from then on (homeLayers.js, scriptCalendars.js). Any other refusal (an account not connected) is the link's own
+   * to give, as before.
+   */
+  async function mayChange(call, { app, account = "" }) {
+    const entry = appEntry(app);
+    try {
+      await connectedAccounts({ integrations: oneAppOf(entry.id), call, script: true, changes: true }, entry.id, entry.name, String(account || ""));
+    } catch (error) {
+      if (error instanceof ConnectedAppError && error.kept) throw new AppConnectedError(personWords(error), "apps_connected_refused");
+      if (!(error instanceof ConnectedAppError)) throw error;
+    }
+  }
+
+  /**
    * A change that waited (run's `outcome.waiting`), once the person confirmed it: made as them, in that app's account.
    * The waiting change is the server's own, kept for them; it must still be one of that app's.
    * @returns {Promise<string>} what was done, in words for them
@@ -426,6 +455,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     actions,
     guide,
     run,
-    runConfirmed
+    runConfirmed,
+    mayChange
   });
 }

@@ -80,6 +80,8 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZ
         const chosen = first || {};
         if (!LINKED.includes(chosen.provider)) throw new Error(`a calendar is linked from ${LINKED.join(" or ")}`);
         if (!chosen.account || !chosen.id) throw new Error("a calendar to link names its account and its id, as calendars.available() gives them");
+        // A calendar whose connector keeps its account for themselves is linked by them alone (scriptConnected.js mayChange).
+        await connectedCall("mayChange", [CALENDAR_PROVIDERS[chosen.provider], String(chosen.account)]);
         const me = await personOfRun(ctx, row);
         const { calendar, read } = await layer.link({
           provider: chosen.provider,

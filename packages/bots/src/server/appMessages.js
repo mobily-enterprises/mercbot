@@ -1,6 +1,6 @@
 import { resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { MAIL } from "./mailTools.js";
-import { sendOrSimulate } from "./connectedApps.js";
+import { keptByConnector, keptFrom, sendOrSimulate } from "./connectedApps.js";
 import { AppConnectedError } from "./appConnected.js";
 
 // What apps send without a button press (D-137): a notice to the home's members, as a message from the home's main bot
@@ -69,12 +69,20 @@ export function createAppMessages({ records, integrations, env, systemContext, n
     return String(chat.id);
   }
 
-  /** An email from the mailbox `account` (one of mailboxes'), to `to`: sent in a live copy, logged in a test copy. */
-  async function sendEmail(call, { account, to, subject, text }) {
+  /**
+   * An email from the mailbox `account` (one of mailboxes'), to `to`: sent in a live copy, logged in a test copy. `writer`
+   * is the person it goes out for: a job's own person (who saved it or switched it on), a member submitting a form, none
+   * for a public form's visitor. A mailbox its connector keeps for themselves sends only for them (connectedApps.js
+   * keptFrom): anyone else's is refused in the sentence naming the connector, before anything is sent.
+   */
+  async function sendEmail(call, { account, to, subject, text, writer = "" }) {
     const accounts = await integrations.reachableAccounts(call, { pluginIds: Object.keys(MAIL) });
     const entry = accounts.find((each) => String(each.id) === String(account));
     if (!entry || entry.status !== "connected") {
       throw new AppConnectedError("The mailbox chosen for this app isn't connected any more: an owner or admin chooses another in the app's Logic tab.", "apps_email_mailbox_gone");
+    }
+    if (keptFrom(entry, String(writer || ""))) {
+      throw new AppConnectedError((await keptByConnector({ integrations, call }, entry)).message, "apps_email_mailbox_kept");
     }
     // The mailbox by its address, as mailboxes() names it: its label, or the name it was given when it has none.
     const from = entry.label || entry.name;

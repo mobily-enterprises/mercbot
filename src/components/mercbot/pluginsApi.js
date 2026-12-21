@@ -67,6 +67,9 @@ export const pluginsApi = {
   renameAccount: (accountId, name) => listing(`/plugin-accounts/${accountId}`, { method: "PATCH", body: { name } }),
   // An account's Request pace (D-96): "gentle", "normal" or "fast".
   choosePace: (accountId, pace) => listing(`/plugin-accounts/${accountId}/pace`, { method: "PUT", body: { pace } }),
+  // "Only I can send or change things with this account" (D-319): its connector's alone.
+  chooseOnlyConnectorWrites: (accountId, onlyConnectorWrites) =>
+    listing(`/plugin-accounts/${accountId}/only-connector-writes`, { method: "PUT", body: { onlyConnectorWrites } }),
   // An action's switch on an app's page.
   setAction: (pluginId, actionId, enabled) => listing(`/plugins/${pluginId}/actions/${actionId}`, { method: "PUT", body: { enabled } }),
   removeAccount: (accountId) => listing(`/plugin-accounts/${accountId}`, { method: "DELETE" }),

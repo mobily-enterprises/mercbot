@@ -59,11 +59,11 @@ const refused = (what) => (url) => {
 };
 
 /**
- * The integrations service as IntegrationsFeature builds it, on the test's Knex: `{ integrations }`. By default its
- * connections are the real ones (createConnections), as IntegrationsFeature passes them: a home's members and people
- * from the test's memberships and profiles, no one running the copy, the apps' Activity trail in the test database,
- * the server's settings `env`, and every request to an app, a sign-in server or a hub refused, naming it. A test
- * standing in for the sign-ins passes `connections`.
+ * The integrations service as IntegrationsFeature builds it, on the test's Knex, and its accounts: `{ integrations,
+ * accounts }`. By default its connections are the real ones (createConnections), as IntegrationsFeature passes them: a
+ * home's members and people from the test's memberships and profiles, no one running the copy, the apps' Activity
+ * trail in the test database, the server's settings `env`, and every request to an app, a sign-in server or a hub
+ * refused, naming it. A test standing in for the sign-ins passes `connections`.
  * @param {import("knex").Knex} knex
  * @param {{ after: (work: () => unknown) => void }} context
  * @param {{ catalogue: ReadonlyArray<object>, connections?: object, env?: Record<string, unknown> }} options `env`, by
@@ -91,7 +91,7 @@ export async function startIntegrations(knex, context, { catalogue, connections 
     ...homeDirectory({ memberships, profiles })
   });
   const integrations = createIntegrationsService({ resources, accounts, catalogue, connections: connections ?? real(), profiles, systemContext });
-  return { integrations };
+  return { integrations, accounts };
 }
 
 /** A meter for commands that opens every block and records nothing. */

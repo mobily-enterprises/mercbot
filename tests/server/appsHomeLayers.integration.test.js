@@ -21,6 +21,8 @@ function google() {
     asked,
     swim: { etag: "1", title: "Swim" },
     usable: () => true,
+    // Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
+    mayChange: async () => {},
     choices: async () => [],
     actions: async () => [],
     async run(_call, request) {

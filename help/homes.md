@@ -99,6 +99,7 @@ Every home has a chat for everyone in it from the start, named after the home, w
 Every account connected in **Connect apps** belongs to the home it was connected in. Everyone in the home, and every bot there, can use it in any chat, Public or Private. Each account's line says so, such as **Everyone in** *home*, **and their bots, can read and send from** *address*, and who added it.
 
 - **Anyone in the home can add an account.** Connect one only if you're happy for everyone in the home to use it. A private account belongs in a home of your own, one only you are in; inviting someone to a home shares everything in it, its accounts included.
+- **Only I can send or change things with this account:** the person who added an account can turn this on, on its line in **Connect apps** (the app's page, **Accounts**). Others then see "Only *name* can send or change things with it." Everyone in the home can still read it, but only that person, and their own bots and app buttons, can send or change anything with it. Nobody else can turn it on or off, owners and admins included.
 - **Who changes it:** the person who added it, and the home's owners and admins, rename it, sign it in again, choose its pace and remove it. Removing asks "Remove it for everyone in *home*?" first.
 - **Emails still say whose they are.** A draft card shows which mailbox it's sent from, and nothing goes until someone answers it, as with any card.
 - **Sign-in codes stay with their owner.** A bot that reads a mailbox someone else connected doesn't see the sign-in codes or sign-in links in it.

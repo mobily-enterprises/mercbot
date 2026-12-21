@@ -377,7 +377,17 @@ when the person asked for exactly that, otherwise they ask first. A vague reques
 that, and an invitation counts as asked for only when the person's latest message names each address. A calendar or
 mailbox someone else in the home connected follows these same rules, as one the person connected (D-111; the owner,
 21 Dec 2026, amending D-311); the person's rules read it as "<account>, a calendar someone else connected" (`botActions.js`
-`calendarFor`). A calendar's card, and the event line after the change
+`calendarFor`). An account its connector keeps for themselves (`onlyConnectorWrites`, the owner, 21 Dec 2026) is only
+theirs to send or change things with: another person's bot sending, forwarding, sorting, drafting, putting it on a draft
+card (`show_draft`, and the card's Send, 409 `bots_draft_mailbox_kept`), changing an event, a contact, a Drive file or a
+connector app's data through it is refused before any rule, card or write, the step's result the one sentence "Sam keeps
+Gmail sam@example.com for themselves: only they can send or change things with it. Reading it is fine." It is decided
+where each tool picks its account: `appFor` marks a send or change (`botActions.js` `changesAccount`: every action, and
+`show_draft`, `create_drive_document`, `bin_drive_file` and `save_to_drive`, which write without one), and
+`connectedApps.js` `connectedAccounts` leaves such an account out for anyone else when another fits, else refuses
+(`keptByConnector`); a connector app learns only after picking its account that an action changes something, so its
+`use_connected_app` checks then (`mustBeConnector`). Searching and reading it stay everyone's, and its calendars list
+with `keptFor`, so a bot never links one to the home (`calendars_link`). A calendar's card, and the event line after the change
 (`botActions.js` `calendarLine`), name the calendar in words (2026-12-20): "your calendar, which the home
 shares" (bug 106), or "the home's Google Calendar Sam connected", with what tells it apart ("(work)",
 `connectedApps.js` `tellApart`: its label, else the shortest part of its address that differs) only when Sam connected
@@ -573,6 +583,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 
 ## Proved by
 
+- `tests/server/onlyConnectorWrites.test.js` (an account its connector keeps: another member's bot refused a send, a draft card, an event and a link, no card; the connector's own bot sends; reading stays shared)
 - `tests/server/turnToolCount.test.js` (each kind of turn's tools counted at their most against the model's 128, D-42: another bot's, and the Builder making apps with its role's alone)
 - `tests/server/builderOwnChatTools.test.js` (only a person's own turn in the own chat of a Builder that isn't the main bot makes apps, without mail or the computer's tools)
 - `tests/server/builderGoalRounds.integration.test.js` (a round of a goal there has the same building tools)

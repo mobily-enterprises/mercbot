@@ -530,6 +530,18 @@ export const ACTIONS = {
   }
 };
 
+// The tools that send or change something with a connected account without an action of their own: a draft card's
+// mailbox (its Send sends from it) and the person's own drive's new document, bin and copy.
+const CHANGES_WITHOUT_ACTION = new Set(["show_draft", "create_drive_document", "bin_drive_file", "save_to_drive"]);
+
+/**
+ * Whether a tool or action id (`tool` or `tool.action`, as the tools' `appFor` takes it) sends or changes something
+ * with the account it uses: every action (ACTIONS, each a write) and the tools above; every other is a read. An
+ * account its connector keeps for themselves is only theirs for these (connectedApps.js `connectedAccounts`).
+ * @param {string} id
+ */
+export const changesAccount = (id) => Object.hasOwn(ACTIONS, id) || CHANGES_WITHOUT_ACTION.has(id);
+
 /** What update_routine changes of a routine besides whether it runs. */
 const ROUTINE_FIELDS = Object.freeze(["name", "schedule", "instructions", "cron", "timezone"]);
 

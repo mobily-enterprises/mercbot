@@ -2,6 +2,7 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
 import { appBotOf } from "./appBots.js";
+import { personOf } from "./scriptConnected.js";
 
 // Sending without a button press (D-137): an app's jobs and public forms may notify the home's members (a message from
 // the home's main bot in each one's chat with it) and send email from one of the home's connected mailboxes, each only
@@ -171,7 +172,14 @@ export function createAppSending({ resources, connected, directory, homeZone }) 
     const passed = await counted(app.id, [...toEach, { what: "email", cap: settings.daily, by: 1 }], call);
     if (passed?.address) throw limited(`This form has emailed ${passed.address} ${VISITOR_DAILY} times today.`);
     if (passed) throw limited(`This app has sent its ${counting(settings.daily, "email")} for today.`);
-    const sent = await connected().sendEmail(call, { account: settings.account, to: addresses, subject: title, text: body });
+    // The person it goes out for: a job's own (who saved it or switched it on), a member's who submitted a form; none for
+    // a visitor. A mailbox its connector keeps for themselves sends only for them (appMessages.js), refused like a switch.
+    const writer = visitor || ctx.visitor ? "" : String(Object.hasOwn(ctx, "person") ? ctx.person ?? "" : personOf(ctx.options));
+    const email = { account: settings.account, to: addresses, subject: title, text: body, ...(writer ? { writer } : {}) };
+    const sent = await connected().sendEmail(call, email).catch((error) => {
+      if (error?.code === "apps_email_mailbox_kept") throw refused(error.message, error.code);
+      throw error;
+    });
     await recorded(ctx, app, { kind: "email", to: addresses.length, subject: title.slice(0, 120), ...(sent?.simulated ? { logged: true } : {}) });
     return { sent: addresses.length, ...(sent?.simulated ? { logged: true } : {}) };
   }

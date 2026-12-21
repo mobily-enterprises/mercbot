@@ -834,11 +834,10 @@ export function createCalendarSync({
   }
 
   /**
-   * The calendars of the home's connected Google, Outlook and CalDAV accounts and calendar feeds the app may use, each
-   * with its colour and, when it is linked here, the home's calendar for it; every provider the app can't reach is named
-   * with why, one it may not use yet as such (D-258, amended 2026-12-06), never left out quietly, and a linked calendar
-   * none of them listed is still listed (listUnlisted). `keeperOf(calendar)` adds to a linked one's
-   * status who keeps it, for the person asking (scriptCalendars.js, layerLocks.js keeperStatus).
+   * The calendars of the home's connected Google, Outlook and CalDAV accounts and calendar feeds the app may use, each with its colour,
+   * when linked here the home's calendar for it, and `keptFor` when its connector keeps it (only they link it, calendarTools.js); every
+   * provider the app can't reach is named with why, one it may not use yet as such (D-258, amended 2026-12-06), never left out quietly,
+   * and a linked calendar none listed is still listed (listUnlisted). `keeperOf(calendar)` adds who keeps a linked one (layerLocks.js).
    */
   async function available({ keeperOf = () => ({}) } = {}) {
     const linked = await everyRow(rec, "calendars", LINKED_CALENDARS);
@@ -851,9 +850,10 @@ export function createCalendarSync({
         problems.push(providerProblem(provider, answer));
         continue;
       }
-      for (const { account, calendars: found = [] } of answer.accounts || []) {
+      for (const { account, calendars: found = [], keptFor } of answer.accounts || []) {
         for (const entry of found) {
           calendars.push({
+            ...(keptFor ? { keptFor: String(keptFor) } : {}),
             provider,
             account,
             id: entry.id,

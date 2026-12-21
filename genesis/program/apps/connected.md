@@ -49,6 +49,19 @@ admins allowed it, and never in a public app.
   ("Shall I move "Dentist" to 2030-03-05 10:00 in the home's Google Calendar Sam connected?"); only the presser can
   confirm it. The same holds for every path through `connected.run`: the mail and calendar interfaces, and an app's
   writing function a bot calls (`app_call`).
+- A pressed button is the person asking (D-136, the owner, 21 Dec 2026): `run` gives a pressed change `personAsked: true`
+  unless the script or a layer passes `false`, so under Auto-review a pressed send or forward goes without a question,
+  and only one of the presser's Always ask rules (or an action that always asks) stops it. A bot's `app_call` keeps what
+  its turn says (`asTurnSays`): never the person asking in work another bot asked for or a routine's run.
+- An account its connector keeps for themselves (`onlyConnectorWrites`, the owner, 21 Dec 2026) takes a send or change
+  only for them. A press of anyone else, a bot's `app_call` for anyone else, a job whose person isn't them and a layer's
+  write-through of anyone else's change are refused before anything is sent, changed or asked, as
+  `apps_connected_refused` in one sentence: "Sam keeps Gmail sam@example.com for themselves: only they can send or
+  change things with it. Reading it is fine." Reads are everyone's. It is decided where the action's account is picked
+  (the bots' `connectedApps.js` `connectedAccounts` with `changes`, set by `appFor` from `botActions.js`
+  `changesAccount`, every action and the tools that write without one), so a press, a bot and an app share one check.
+  An app's job or public form email (D-137) goes from such a mailbox only when the job runs as its connector; a public
+  form's visitor is no one, so it's refused (`apps_email_mailbox_kept`, 409, `appMessages.js` `sendEmail`).
 - A bot's `app_call` of an action asks as a press does, but in its chat: `runTool` hands the script's connected calls
   the turn's own `attempt` (`asks`, through `scripts.js`' run context and `scriptConnected.js` to `appConnected.js`
   `run`), which takes each change instead of the button's confirm. The person's rules decide, and one they'd ask about
@@ -81,6 +94,8 @@ admins allowed it, and never in a public app.
 
 ## Proved by
 
+- `tests/server/appConnected.test.js` (a press under Auto-review sends without asking; an Always ask rule still stops it)
+- `tests/server/onlyConnectorWrites.test.js`
 - `tests/server/appsConnected.integration.test.js`
 - `tests/server/appsScriptMail.integration.test.js`
 - `tests/server/scriptMailRecipients.test.js`

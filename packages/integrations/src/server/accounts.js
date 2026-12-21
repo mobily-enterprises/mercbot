@@ -8,10 +8,12 @@ import { SEALED_COLUMN_SEARCH } from "@local/account/vault-crypto";
 // in any chat. The person and the home come from the call's context: a request's signed-in person in the home its
 // address names, or the person a job acts for (`forWorkspace(home, { actorId })`). The person who added an account and
 // the home's owners and admins (`workspace.settings.update`) change it: rename it, sign it in again, choose its pace and
-// remove it.
+// remove it. Its "Only I can send or change things with this account" (D-319) is the person's who added it alone.
 
 /** What a read answers; tokens only when this package's own sign-ins ask for them. */
-const ACCOUNT_FIELDS = Object.freeze(["pluginId", "name", "label", "status", "signInState", "bridgeRef", "pace", "userId", "address"]);
+const ACCOUNT_FIELDS = Object.freeze([
+  "pluginId", "name", "label", "status", "signInState", "bridgeRef", "pace", "userId", "address", "onlyConnectorWrites"
+]);
 // The account's home, for the reads across homes that answer it. A hidden field (tableResources.js) costs its read a
 // statement of its own, so a read scoped to the call's home, whose home that is, never names it.
 const ACROSS_HOMES = Object.freeze([...ACCOUNT_FIELDS, "workspaceId"]);
@@ -96,7 +98,8 @@ export const ACCOUNT_FILTERS = Object.freeze({
 });
 
 /**
- * One plugin_accounts record as integrations' callers see it; `userId` is who added it.
+ * One plugin_accounts record as integrations' callers see it; `userId` is who added it, and `onlyConnectorWrites` whether
+ * they alone send or change things through it (D-319), which the bots' tools and apps' buttons hold everyone else to.
  * @param {Record<string, any>} record
  * @param {boolean} withTokens
  */
@@ -112,6 +115,7 @@ function toRecord(record, withTokens) {
     pace: record.pace ?? null,
     userId: String(record.userId),
     address: record.address ?? null,
+    onlyConnectorWrites: record.onlyConnectorWrites === true,
     ...(withTokens ? { tokens: record.tokens ?? null } : {})
   };
 }
@@ -172,6 +176,27 @@ export function createAccounts({ pluginAccounts, systemContext }) {
       });
     }
     return account;
+  }
+
+  /**
+   * Sets an account's "Only I can send or change things with this account" (D-319): on, everyone else in the home, and
+   * their bots, only read it. Only the person who added it may, never the home's owners and admins for them (403
+   * integrations_account_connector_only), decided before what was sent is read; `on` is true or false, else 400.
+   * @param {string} accountId
+   * @param {unknown} on
+   * @param {object} options
+   */
+  async function chooseOnlyConnectorWrites(accountId, on, options) {
+    const account = await reachableAccount(accountId, options);
+    if (account.userId !== String(personOf(options) ?? "")) {
+      throw new IntegrationsError(403, "Only the person who connected this account can turn this on or off.", {
+        code: "integrations_account_connector_only"
+      });
+    }
+    if (typeof on !== "boolean") {
+      throw new IntegrationsError(400, "Choose on or off.", { code: "integrations_account_connector_only_invalid" });
+    }
+    await patchAccount(account, { onlyConnectorWrites: on }, options);
   }
 
   /**
@@ -528,6 +553,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     reachable,
     reachableAccount,
     manageableAccount,
+    chooseOnlyConnectorWrites,
     patchAccount,
     withLockedAccount,
     deleteAccount,

@@ -236,6 +236,18 @@
   margin-top: 1px;
 }
 
+/* The switch of the person who connected the account (D-319), under who uses it, its words beside it. */
+.mb-detail__only-me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgb(var(--v-theme-on-surface-variant));
+  overflow-wrap: anywhere;
+}
+
 .mb-detail__account-input {
   flex: 1;
 }

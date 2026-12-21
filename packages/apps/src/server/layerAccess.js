@@ -62,17 +62,21 @@ export function layerRecords(gate, ctx, tables) {
  * A provider's call for a calendar or an address book (`owner`: its provider and account), as the person `actorOf(owner)`
  * of the home, through the bots' connected apps; a refusal comes as `{ error, code }`, its code when it has one, as a
  * script's calendars and address books answer it (scriptCalendars.js). `personAsked`: the change is that person's own;
- * otherwise it waits for the yes their approval rules ask for.
+ * otherwise it waits for the yes their approval rules ask for. `writer`: who made the change, when that isn't the person
+ * acted as (a write-through, as the person who linked it): an account its connector keeps for themselves takes a send or
+ * change only for them (the bots' connectedApps.js), so anyone else's is refused in words naming the connector.
  * @param {{ connected: () => { run: Function }, systemContext: Function }} parts
  * @param {{ workspaceId: string, actorOf: (owner: object) => string, providers: Record<string, string>, personAsked?: boolean,
- *   missing: string }} how `missing`: the words when no one is kept to act as
+ *   missing: string, writer?: string }} how `missing`: the words when no one is kept to act as
  */
-export function layerAsk({ connected, systemContext }, { workspaceId, actorOf, providers, personAsked = false, missing }) {
+export function layerAsk({ connected, systemContext }, { workspaceId, actorOf, providers, personAsked = false, missing, writer }) {
   return async (owner, action, input) => {
     const actorId = String(actorOf(owner) || "");
     if (!actorId) return { error: missing };
     const call = { context: systemContext("a layer keeps a linked calendar or address book as the person who linked it").forWorkspace(workspaceId, { actorId }) };
-    const request = { app: providers[owner.provider], action, input: { ...input, personAsked }, account: owner.account || "" };
+    const request = {
+      app: providers[owner.provider], action, input: { ...input, personAsked }, account: owner.account || "", ...(writer === undefined ? {} : { writer })
+    };
     try {
       return await connected().run(call, request, "button", { made: [], waiting: [] });
     } catch (error) {

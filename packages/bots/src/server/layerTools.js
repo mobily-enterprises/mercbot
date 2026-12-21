@@ -66,6 +66,8 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
       const chosen = calendars.find((entry) => entry.provider === provider && entry.account === account && entry.id === id);
       if (!chosen) return { error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers." };
       if (chosen.linked) return { status: "already linked", name: chosen.name };
+      // Its connector keeps the account for themselves: only they link it, so no card asks anyone (calendar_info).
+      if (chosen.keptFor) return { error: chosen.keptFor };
       // The card names the calendar as listed: the person says yes to the calendar that is linked, never to a bot's name.
       const { colour } = chosen;
       return await attempt("calendars_link", { provider, account, id, name: chosen.name, colour, as: await actor() });

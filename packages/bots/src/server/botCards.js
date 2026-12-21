@@ -474,8 +474,10 @@ export function createBotCards({
         // two mail apps sends from the draft's own (2026-12-06); disconnected since the bot wrote it, said by its address.
         const mailbox = message.body.via ? `${message.body.via} ${message.body.from}` : message.body.from;
         const [entry, switches] = await Promise.all([
-          connectedKey({ integrations, call: options }, Object.keys(MAIL), "email", mailbox).catch((error) => {
+          // A send: a mailbox its connector keeps for themselves sends only for them (connectedApps.js), said in its words.
+          connectedKey({ integrations, call: options, changes: true }, Object.keys(MAIL), "email", mailbox).catch((error) => {
             if (!(error instanceof ConnectedAppError)) throw error;
+            if (error.kept) throw new BotsError(409, error.message, { code: "bots_draft_mailbox_kept" });
             throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send.`, {
               code: "bots_draft_mailbox_gone",
               params: { from: message.body.from }

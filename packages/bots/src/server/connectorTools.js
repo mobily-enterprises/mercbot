@@ -1,6 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { ConnectedAppError, appBusy, appContent, busyAnswer, connectedAccounts, personWords, sendOrSimulate } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, appContent, busyAnswer, connectedAccounts, mustBeConnector, personWords, sendOrSimulate } from "./connectedApps.js";
 
 // Apps that host their own connection point (D-34: Calendly, Notion, Todoist…), through the general
 // connector in integrations. Their actions come from each app, so a bot first reads what an app can
@@ -227,6 +227,8 @@ export function buildConnectorTools({ integrations, call, attempt, postLead, sho
         );
       }
       if (changes(tool)) {
+        // An account its connector keeps for themselves takes no one else's change, asked on no card (connectedApps.js).
+        await mustBeConnector(access, entry);
         return await attempt(
           "connected_app_change",
           {

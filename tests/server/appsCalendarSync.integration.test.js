@@ -89,7 +89,7 @@ function heldGoogle(runs, knex) {
 test("syncs of one calendar at the same moment make each Google event once", async (context) => {
   const cleanup = cleanupStack(context);
   let google = null;
-  const home = await appsHome(cleanup, { slug: "apps-calendar-sync", extras: { inputs: { "mercbot.app-connected": { usable: () => true, choices: async () => [], actions: async () => [], run: (...args) => google.run(...args) } } } });
+  const home = await appsHome(cleanup, { slug: "apps-calendar-sync", extras: { inputs: { "mercbot.app-connected": { usable: () => true, choices: async () => [], actions: async () => [], mayChange: async () => {}, run: (...args) => google.run(...args) } } } });
   // Its own connection to look at locks with, apart from the pool the runs hold.
   const watcher = await connectTestDatabase();
   cleanup.after(() => watcher.destroy());

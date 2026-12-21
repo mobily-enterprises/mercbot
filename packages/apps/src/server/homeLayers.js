@@ -93,6 +93,9 @@ export function createHomeLayers({ gate, registry, catalog, connected, systemCon
    */
   async function linkCalendar(ctx, userId, chosen) {
     if (!LINKED.includes(chosen.provider)) throw new Error(`a calendar is linked from ${LINKED.join(" or ")}`);
+    // A calendar whose connector keeps its account for themselves is linked by them alone: its layer changes it from now on.
+    const asPerson = { context: systemContext("a calendar is linked as the person who said yes").forWorkspace(homeIdOf(ctx.options), { actorId: String(userId) }) };
+    await connected().mayChange(asPerson, { app: CALENDAR_PROVIDERS[chosen.provider], account: String(chosen.account) });
     await catalog.ensureTable(ctx, "calendar_events");
     const tables = await registry.loadTables(ctx.options);
     const { calendar, read } = await calendarLayer(ctx, userId, tables).link({

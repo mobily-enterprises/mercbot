@@ -333,7 +333,7 @@ const IntegrationsFeature = defineFeature({
     fastify.addHook("preClose", () => {
       clearInterval(revocationsTimer);
     });
-    registerRoutes(http, { integrations, catalogue, env });
+    registerRoutes(http, { integrations, accounts, catalogue, env });
     return { integrations };
   }
 });

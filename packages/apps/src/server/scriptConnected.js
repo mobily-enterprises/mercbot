@@ -75,6 +75,13 @@ export function createScriptConnected({ resources, systemContext, connected }) {
     return async (name, args) => {
       if ((calls += 1) > limits.connected) throw refused(`at most ${limits.connected} connected-app calls per run`);
       const call = personCall();
+      // Whether the run's person may change things with an account (linking a calendar to the layer), asking it nothing:
+      // refused, naming its connector, when they keep it for themselves (the bots' appConnected.js mayChange).
+      if (name === "mayChange") {
+        return connected().mayChange(call, { app: String(args[0]), account: String(args[1] || "") }).catch((error) => {
+          throw error.code?.startsWith("apps_connected") ? Object.assign(refused(error.message), { code: error.code }) : error;
+        });
+      }
       const apps = await allowedApps();
       if (name === "actions") return connected().actions(call, apps);
       const [app, action, input = {}, account = ""] = args;

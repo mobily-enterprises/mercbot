@@ -72,6 +72,8 @@ async function toAccount(account, { lacksAccess, github, keyKindOf }, names, opt
     canChange: accounts.mayChange(account, options),
     // Its Request pace (D-96): the one chosen in Connect apps, or Normal.
     pace: paceOf(account),
+    // Whether only the person who added it sends or changes things through it (D-319); only they may switch it.
+    onlyConnectorWrites: account.onlyConnectorWrites === true,
     // The account's own address, for an app each person reaches at theirs (D-265).
     ...(account.address ? { address: account.address } : {}),
     ...(githubApp ? { github: githubApp } : {}),
