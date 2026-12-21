@@ -17,6 +17,7 @@
     "./shared/onScreen": "./src/shared/onScreen.js",
     "./shared/awake": "./src/shared/awake.js",
     "./shared/calling": "./src/shared/calling.js",
+    "./shared/routineState": "./src/shared/routineState.js",
     "./server/notesMove": "./src/server/notesMove.js",
     "./server/notesWording": "./src/server/notesWording.js"
   },

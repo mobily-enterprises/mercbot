@@ -179,7 +179,7 @@ export const snackbarBottom = ({ bar, fab }) => `${(bar ? NAVIGATION_BAR : 0) + 
 
 /**
  * The platform's own entries in a phone's overflow menu (D-168), as AppMoreMenu's groups: the app's Settings page where
- * no rail has it, then Ask Builder, Point and ask and App details. Where the app is kept open is the bar's (D-202), never
+ * no rail has it, then Ask the Builder, Point and ask and App details. Where the app is kept open is the bar's (D-202), never
  * the app's own menu.
  * @param {{ settings: object | null, settingsCurrent?: boolean, pointing?: boolean, ask?: Function, point?: Function, details?: Function }} options
  */
@@ -187,7 +187,7 @@ export function platformEntries({ settings, settingsCurrent = false, pointing = 
   return [
     settings ? [{ key: "settings", title: "Settings", icon: "$settings", to: settings, active: settingsCurrent, testid: "app-settings" }] : [],
     [
-      { key: "ask", title: "Ask Builder", icon: "$smartToy", select: ask },
+      { key: "ask", title: "Ask the Builder", icon: "$smartToy", select: ask },
       { key: "point", title: "Point and ask", icon: "$adsClick", active: pointing, select: point },
       { key: "details", title: "App details", icon: "$info", select: details }
     ]

@@ -512,6 +512,9 @@ Amended by D-183 (2026-12-01): bots export, import and change many records at on
 Amended by D-185 (2026-12-01): apps stay open with the chats, in a bar of open apps (since D-202, each on its own
 screen).*
 
+*Amended by D-323 (2026-12-20): the clash is gone: outside services are Connect accounts and connected accounts, and
+"apps" means the home's own apps alone.*
+
 A feature designed here (D-18) on 2026-10-25 and 2026-10-27; the full design is in
 [`docs/apps-design.md`](apps-design.md). A home gets internal mini-apps, and apps with public
 screens, made entirely by bots, on one shared database (AnyAPI on PostgreSQL). One bot at a time
@@ -702,6 +705,8 @@ accounts are read, and asked for keys, however many are connected. Proof: `tests
 *Amended by D-98 (2026-11-20): a bot no longer copies its template: it points to one, with additions of its own. Amended
 by D-203 (2026-12-02): there is no setup interview: a bot's greeting asks nothing, and a fact it must know is asked just
 before the task that needs it.*
+
+*Amended by D-323 (2026-12-20): the gallery is Mercbot's templates, and a home's own are your home's templates.*
 
 - **The gallery is curated.** Only the Mercbot team adds entries, credited to the team or to
   creators the team invites. There's no "submit to the gallery" and no listing by users, because
@@ -2240,6 +2245,8 @@ warning on Mercbot's own bots (`TemplateTested.vue`).*
 *Amended by D-91 (2026-11-18): nothing mounts: a home's Drive is reached through rclone's remote control, with no FUSE.*
 *Amended by D-317 (2026-12-20): a save waiting while the account is signed out goes up once it's signed in again only within 24 hours of the sign-out; after that the server's copy, with the save, is removed.*
 
+*Amended by D-323 (2026-12-20): Settings → Files is Settings → File storage, for the home's owners and admins alone.*
+
 Built on D-26 and D-42. Settings → Files offers a third place, **In Google Drive**, beside
 Mercbot's storage and the home's own WebDAV storage. As with those, the home's owners and admins choose (D-66).
 - **Whose Drive.** One of the Google Drive accounts connected in Connect apps that the person choosing reaches: their
@@ -3161,6 +3168,9 @@ Prices are a hand-set list a copy keeps, and Mercbot keeps none (D-272); the own
 (for example the fast AI at $0.36 / $0.0072 / $1.44 per million tokens in, cached and out), and the code never knows a
 markup. The table's figures, at twice the list prices, stay as they were estimated.*
 
+*Amended by D-323 (2026-12-20): Mercbot's library is Mercbot's templates and the gallery your home's templates;
+"Library" is only a bot card's tab.*
+
 *Accepted by the owner on 20 November ("yes to all"). It supersedes D-43's copy of a template into a
 bot (the gallery itself, its curation, its preview before adding and its Tested badge stay), D-95's single
 instructions text (its rules for who changes them and for the card stay, for the additions), and the free bot label
@@ -3943,6 +3953,9 @@ steps, a plan card in chat and a `propose_bots` tool on every bot.
 
 ## D-110 — One account workflow for every app, and one control that signs in (2026-11-21)
 
+*Amended by D-323 (2026-12-20): Connect apps is Connect accounts, its manage page Your accounts and skills, and the
+sidebar's one entry for them and skills.*
+
 The owner's report, after adding accounts in a home of four: the new-account experience is "TERRIBLE … It needs to be
 rethought completely. I really hope that there is ONE workflow and that fixing one will fix them all." Who can use an
 account couldn't be changed once it was signed in; Disconnect left a line with its old name, no address and no way to
@@ -4717,6 +4730,9 @@ by D-125 (2026-11-23): opening a faded public room joins it, and Leave room is i
 *Amends D-112's "Public by default" (chats with a bot are Private) and its Team page, which goes; D-105 and D-109's
 "A ready-made team" is "A ready-made set".*
 
+*Amended by D-323 (2026-12-20): a direct chat is a private chat, everywhere people read it; a Public or Private chat as
+a kind is a room.*
+
 The sidebar mixed chats, a Team page and a "New chat or bots" menu. The owner's decisions of 22 November:
 - **Three sections: Rooms, People and Bots**, in that order, under the pinned tiles. Each has a **+** in its header
   (New room; inviting people, where a copy built on Mercbot gives it; Add bots) and a "+ …" row at its foot while it's
@@ -5445,6 +5461,10 @@ so that work was answered, not done, and its start listed every key as missing t
 
 ## D-132 — Recurring tasks: every routine, watch and app job in one list, with what each costs (2026-11-24)
 
+*Amended by D-323 (2026-12-20): a chat's details and a bot's card show their recurring tasks with Settings' own row and
+actions (Undo after a pause included), each linking to the list filtered to them; the list takes a chat filter
+(`&taskChat=<id>`) beside the bot's.*
+
 A home's recurring work was spread out: routines in each chat's details and on each bot's card, watches on the bot that
 runs them, apps' jobs in each app's Logic tab and the Apps home's Scripts tab, and nothing said what any of them cost.
 The owner asked for one place to see it all, how often each runs and what it costs, made nice and fitting the rest of
@@ -5511,6 +5531,8 @@ the apps tour waits for the question (D-278). Proved by `notifyNudge.vitest.js` 
 D-262 (2026-12-04): web push (`push.js`, its routes and its two tables) moved onto JSKIT's push-core and push-web.
 Amended by D-287 (2026-12-07): the install guide says Install app, never Create shortcut, and the splash shows from the
 first paint.*
+
+*Amended by D-323 (2026-12-20): the installed app's **Files** shortcut is **Home files** (still `/?go=files`).*
 
 Mercbot is an installable web app on every phone, tablet and computer, from its own address: no app store, nothing
 separate to build or publish. Installed, it opens from its icon in its own window, shows notifications when a bot has
@@ -10013,6 +10035,8 @@ back either. Settled by the person's standing rule's recommended answer: do it, 
 
 ## D-237 — The shell's places have addresses, what can be put back offers Undo, and things are found and said once (2026-12-03)
 
+*Amended by D-323 (2026-12-20): Recurring tasks' address also reads `&taskChat=<id>`, once, as it reads `&bot=`.*
+
 The User experience pass's follow-ups (group FB). Each settled by the person's standing rule's recommended answer; the
 path changes, never the product: no new permission, rule, limit or stored data.
 
@@ -13332,6 +13356,9 @@ and `noHinting.test.js`.
 
 *Amends D-133: notifications are no longer a section of Settings.*
 
+*Amended by D-323 (2026-12-20): a member's Settings lists only the sections they use; File storage, Website and Main
+bot and Builder are for the home's owners and admins.*
+
 Settings mixed the home's sections with the person's own: Notifications (this device, which news notifies the person,
 quiet hours, their devices) is the same in every home they're in, yet it sat among a home's sections, and the person's
 homes were listed only in the home switcher.
@@ -13994,3 +14021,84 @@ its connector must keep to themselves inside a shared home is rare, and gets no 
 Tests: `tests/server/onlyConnectorWrites.integration.test.js`, `tests/server/onlyConnectorWrites.test.js`,
 `tests/server/appConnected.test.js`, `tests/client/appsModalOnlyConnector.vitest.js`.
 
+## D-322 — Amazing mode: a second way to show Mercbot, built one step at a time (the owner, 2026-12-20)
+
+`docs/amazing-mode-design.md` (the specs and constraints) and `docs/amazing-mode-steps.md` (how it is built, and each
+step). Mercbot does a lot, and a new person meets about forty named things in their first hour; the engine stays and
+how it shows gets a second, much simpler form. The owner's decisions:
+
+- **Normal mode stays as it is** (as it is after D-323's cleanup, which came first). Amazing mode is a second shell on
+  the same server, data and cards, and a person switches between the two at any time, one tap each way.
+- **Mercbot, the home's main bot, is always there:** one main chat that is home, and Mercbot in every room it takes
+  the person to, listening to everything and there to help with anything, as a guide that speaks when called or when
+  it has something useful to add.
+- **Mercbot takes the person to rooms itself,** with a real animation, without asking when the room is Private with
+  the person as its only person; every other room, and bringing any bot into a room, keeps its card (D-122, D-291).
+- **Colleagues are called in by Mercbot** and show together with it.
+- **Talking with another person in amazing mode is always in a room with Mercbot,** visibly; a private chat between
+  two people never has a bot (D-117).
+- **Drawn in code only:** no images, animation files or new dependency, accepting "nice" over "cartoon studio".
+- **D-44 is amended for amazing mode only:** the cloud may travel, lean, bounce and squash and stretch; the eyes stay
+  as D-44 has them, never blinking, closing, squashing or narrowing, and nothing runs at rest.
+- **D-117 is amended narrowly:** Mercbot in the person's chat with it may read the titles and purposes of that
+  person's Private rooms where they are the only person, to take them back to one instead of making another.
+- **A simpler first run:** tappable choices and more questions from the bot, fewer menus; connecting an account
+  happens in the chat with one tap.
+- **Built one step at a time,** each step small, shown in Preview and accepted by the owner before the next starts.
+
+Each amendment takes effect with the step that builds it, which writes it into the decision it amends.
+
+## D-323 — Normal mode cleanup: one place and one name for each thing (the owner, 2026-12-20)
+
+Mercbot's normal screens grew one way to do things at a time, and nothing was taken away: the same recurring task could
+be paused in three places that each behaved a little differently, "apps" meant both the home's own apps and outside
+services, templates were a library, a gallery and templates, and one-to-one chats were private in some places and
+direct in others. A user experience pass: the path changes, the product doesn't. No feature, permission, route, price,
+limit or stored data changed. The owner agreed (2026-12-20) to "Connect accounts", to members seeing only the Settings
+sections they use, and to the Skills button joining the Connect accounts entry.
+
+- **Recurring tasks work the same everywhere** (amends D-132's places and D-237's address). One row (`MercbotRecurringTaskRow.vue`) and one
+  set of actions (`recurringTaskActions.js`: the switch, the ⋯ menu by `can`, one delete question, "Delete “X”?" with
+  "It stops for good. This can't be undone.", and Undo after a pause, D-237) in Settings → Recurring tasks, a chat's
+  details and a bot's card, each kind keeping its rules (anyone pauses a routine or watch, only its maker resumes it;
+  only owners and admins switch an app's jobs, which have no Delete). A chat's details list its **Recurring tasks**
+  (once Routines) with **See all, with what they cost →**; a bot's card shows its routines and watches together under
+  **Recurring tasks** (`useBotRecurringTasks.js`, which replaced `useBotRoutines.js` and the watches of
+  `MercbotAppsSection.vue`, both gone), with its link whenever it has any. Settings → Recurring tasks gains a chat
+  filter beside the bot's: `?settings=recurring-tasks&taskChat=<id>` (`chat` already names the open chat), read once
+  and dropped as `&bot=` is, with its "Only <chat>" chip; it narrows the list the person already has, as the bot's does.
+  Leaving Settings for a task's chat or app (`leaveSettings`, `useShellDialogs.js`) closes Settings and opens it, and
+  the address loses Settings; closing alone used to put Settings' address back while the chat was on its way, and the
+  chat didn't open.
+- **Connect accounts** (amends D-35's accepted clash and D-110's word). Outside services are **Connect accounts**,
+  **connected accounts** and **Your accounts and skills** in the screens, the bots' messages and the help; "apps" means
+  the home's own apps alone. Code names (`useConnectApps`, `?connect=`) stay.
+- **One footer entry.** The sidebar's square Skills button is gone (full sidebar and rail): the foot is the account
+  button and the one Connect accounts pill, whose window holds Your accounts and skills. Skills stays in the search
+  palette, its shortcut and the composer's "/". The window's **Bot templates** pill went too: Add bots offers every
+  template it did.
+- **Templates' names** (amends D-43's and D-98's "gallery" and "library"): **Mercbot's templates** and **your home's
+  templates**. "Library" is only a bot card's tab, what the bot made. An app in Get BotApps is a **ready-made app**
+  (found with **Search ready-made apps**); asking the Builder is **Ask the Builder**, never "Ask Builder".
+- **Files named one way** (amends D-80's section name and D-133's shortcut): the Files page is **Home files**, its sidebar row's name, on
+  the phone and installed-app shortcuts too; Settings → Files is **Settings → File storage** (its value stays `files`,
+  its help heading `settings#file-storage`).
+- **Private chats** (amends D-117's word): one person with one bot, or two people, is a **private chat**, never a direct
+  chat or direct message; a Public or Private chat as a kind is a **room**.
+- **A bot's card has no Computer tab.** It only pointed to the chat's computer: the card's tabs are Details, Files and
+  Library, and where the bot leads the open chat, Details opens that chat's computer. The chat details' Computer tab stays (D-197).
+- **Members see the Settings sections they use** (amends D-306's list). A section `forManagers` (`settingsSections.js`)
+  is listed to the home's owners and admins alone: File storage, Website, Main bot and Builder. Members keep General,
+  Computer (resetting the computers of chats only they are in), Permissions (their own approval rules), Templates,
+  Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account and About.
+  The search palette follows the same list, and a member's address or command naming a hidden section opens All
+  settings, as for a section Settings doesn't have. It is visibility only: every route refuses what it refused before.
+  A copy's own sections keep their own `visible`.
+- **Easier to find.** BotApp Center has a visible title, and the search palette finds **BotApp Center** and **Create
+  an app**. No internal name reaches a person: tool names in messages a person may see and table ids in Get BotApps are
+  plain words.
+- **Empty sections say so.** A sidebar section with nothing in it shows its one empty line ("No apps yet", "Nobody else
+  here yet"), never a bare heading.
+- **Two guards keep the names.** `tests/server/retiredScreenNames.test.js` reads every screen and server message for
+  the retired names and names the file, line and new name; `tests/server/helpPages.test.js` `RETIRED_NAMES` does the
+  same for the help. The words in use are listed in `help/WRITING.md`; the release notes keep the old ones as history.

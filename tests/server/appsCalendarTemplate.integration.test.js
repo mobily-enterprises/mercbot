@@ -97,7 +97,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     return answer.body;
   };
-  const notAllowed = (provider, plugin) => ({ provider, problem: `this app may not use ${plugin}: the home's owners and admins allow connected apps in the app's Logic tab`, notAllowed: true });
+  const notAllowed = (provider, plugin) => ({ provider, problem: `this app may not use ${plugin}: the home's owners and admins allow connected accounts in the app's Logic tab`, notAllowed: true });
 
   await context.test("a fresh Calendar app's Calendars part names every kind of calendar it may link, each not allowed yet: Google, Outlook, CalDAV and feeds", async () => {
     assert.deepEqual(await part("available"), {
@@ -653,7 +653,7 @@ test("an app on the old Calendar takes the new one: its calendars and its events
   await assert.rejects(gate.update(ctx, "events", swim.id, { title: "Swim at 9" }), {
     statusCode: 422,
     code: "apps_layer_refused",
-    message: "Google Calendar didn't take the change, so nothing changed: These apps tests have no connected apps."
+    message: "Google Calendar didn't take the change, so nothing changed: These apps tests have no connected accounts."
   }, "asked as the person changing it, the old Calendar having kept no one who linked it, and no Google here to take it");
   await gate.update(ctx, "events", lunch.id, { title: "Long lunch" });
   // A calendar is linked, so Month no longer asks to bring calendars in.

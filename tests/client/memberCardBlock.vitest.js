@@ -16,7 +16,7 @@ vi.mock("../../src/components/mercbot/useBlocks.js", () => ({
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { instructions: () => new Promise(() => {}), library: () => new Promise(() => {}) } }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesOf: async () => ({ routines: [] }), routinesIn: async () => ({ routines: [] }) } }));
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/MercbotAppsSection.vue", () => none);
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { watches: async () => ({ watches: [] }) } }));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => none);
 vi.mock("../../src/components/files/FileBrowser.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);

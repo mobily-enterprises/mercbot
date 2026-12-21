@@ -70,8 +70,8 @@ describe("an app draft's card shown again", () => {
 
   it("reads nothing for a template's card, which names no draft, and keeps Preview and Publish", async () => {
     calls.reads.length = 0;
-    const text = await shown({ body: { slug: "pantry", name: "Pantry", summary: "From the Pantry template" } });
-    expect([calls.reads, text]).toEqual([[], "App draft · Pantry From the Pantry template Try it in Preview on practice data, then press Publish to start using it. Preview Publish"]);
+    const text = await shown({ body: { slug: "pantry", name: "Pantry", summary: "From the ready-made app Pantry" } });
+    expect([calls.reads, text]).toEqual([[], "App draft · Pantry From the ready-made app Pantry Try it in Preview on practice data, then press Publish to start using it. Preview Publish"]);
   });
 });
 

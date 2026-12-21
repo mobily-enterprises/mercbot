@@ -21,9 +21,9 @@ for one person with no chat, and the runner that does the AI work scripts queue.
   switched-off actions, pacing, test copies logging changes). Chat-only actions and those that use a bot's files are not
   for apps (`apps_connected_no_action`). In `"button"` mode a change goes through the person's approval rules
   (`approvals.decide`, an AI call recorded for the home and the person who pressed, purpose `button_rules`, D-73):
-  made, or kept in `outcome.waiting` with its question, which `runConfirmed` makes under Connect apps' switches as they
+  made, or kept in `outcome.waiting` with its question, which `runConfirmed` makes under Connect accounts' switches as they
   are when the person confirms (one switched off for the app meanwhile is refused, `apps_connected_refused`, "This is
-  switched off for <app> in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there.",
+  switched off for <app> in this home's Connect accounts, so it wasn't done. An owner or admin can switch it on there.",
   2026-12-11); `"read"` refuses any change
   (`apps_connected_write_refused`). A script's input is parsed by the tool's input schema before the tool runs (400-like
   `apps_connected_input_invalid`, "<App>'s <action> doesn't take that input: <field>: <why>.", the app never asked), and

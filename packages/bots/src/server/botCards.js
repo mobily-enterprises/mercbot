@@ -63,7 +63,7 @@ function sendFailed(thrown, app) {
 
 /** A draft's Send refused because sending drafts is switched off for its app (`app`, by name) in Connect apps. */
 const draftSwitchedOff = (app) =>
-  new BotsError(403, `Sending drafts is switched off for ${app} in this home's Connect apps, so it wasn't sent. An owner or admin can switch it on there.`, {
+  new BotsError(403, `Sending drafts is switched off for ${app} in this home's Connect accounts, so it wasn't sent. An owner or admin can switch it on there.`, {
     code: "bots_draft_send_switched_off",
     params: { app }
   });
@@ -478,7 +478,7 @@ export function createBotCards({
           connectedKey({ integrations, call: options, changes: true }, Object.keys(MAIL), "email", mailbox).catch((error) => {
             if (!(error instanceof ConnectedAppError)) throw error;
             if (error.kept) throw new BotsError(409, error.message, { code: "bots_draft_mailbox_kept" });
-            throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send.`, {
+            throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect accounts, then press Send.`, {
               code: "bots_draft_mailbox_gone",
               params: { from: message.body.from }
             });

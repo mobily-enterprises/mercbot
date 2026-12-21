@@ -1,6 +1,6 @@
 import { changesOn, jobSchedule } from "@local/apps/shared";
 import { createCallerReaders } from "./records/recordRows.js";
-import { FAILURES_BEFORE_PAUSE } from "./runLease.js";
+import { routineState } from "../shared/routineState.js";
 
 // A home's recurring tasks in one place (D-132): every routine and watch in the chats the person can open, and every
 // scheduled app job, each with its bot, where it runs, when in words, its last and next run, its state and what it cost
@@ -89,28 +89,23 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
     };
 
     const tasks = [
-      ...shownRoutines.map((routine) => {
-        const failing = !routine.enabled && routine.failures >= FAILURES_BEFORE_PAUSE;
-        return {
-          kind: "routine",
-          id: routine.id,
-          name: routine.name,
-          bot: bot(routine.botId),
-          where: { chatId: routine.chatId, chatTitle: routine.chatTitle },
-          schedule: routine.once ? `Once: ${routine.schedule}` : routine.schedule,
-          nextRunAt: routine.enabled ? routine.nextRunAt : null,
-          lastRunAt: routine.lastRunAt,
-          state: routine.enabled ? "running" : failing ? "failing" : "paused",
-          // One waiting in a chat with no bot (D-197) can't be resumed until a bot joins: the list says so.
-          why: failing
-            ? `Paused after ${routine.failures} failed runs in a row`
-            : routine.waitingForBot ? `Waiting for a bot to join ${routine.chatTitle || "its chat"}: add one there and it takes this over` : null,
-          madeByYou: routine.madeBy === person,
-          cost: costOf(costs, "routine", routine.id, reader.manages || routine.madeBy === person),
-          // Edit and resume are its maker's, neither its chat nor its bot archived (canResume), as in its chat's details.
-          can: { pause: routine.enabled, resume: !routine.enabled && routine.canResume, edit: routine.canResume, delete: true }
-        };
-      }),
+      ...shownRoutines.map((routine) => ({
+        kind: "routine",
+        id: routine.id,
+        name: routine.name,
+        bot: bot(routine.botId),
+        where: { chatId: routine.chatId, chatTitle: routine.chatTitle },
+        schedule: routine.once ? `Once: ${routine.schedule}` : routine.schedule,
+        nextRunAt: routine.enabled ? routine.nextRunAt : null,
+        lastRunAt: routine.lastRunAt,
+        // Paused after its failed runs, or waiting in a chat with no bot (D-197), which can't be resumed until a bot
+        // joins: the list says so.
+        ...routineState(routine),
+        madeByYou: routine.madeBy === person,
+        cost: costOf(costs, "routine", routine.id, reader.manages || routine.madeBy === person),
+        // Edit and resume are its maker's, neither its chat nor its bot archived (canResume), as in its chat's details.
+        can: { pause: routine.enabled, resume: !routine.enabled && routine.canResume, edit: routine.canResume, delete: true }
+      })),
       ...watches.filter((watch) => watch.chatId && chatOf.has(watch.chatId)).map((watch) => ({
         kind: "watch",
         id: watch.id,

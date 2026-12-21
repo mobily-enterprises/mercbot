@@ -18,7 +18,7 @@ describe("a home's Google Drive", () => {
     expect(keys(drive())).toEqual([]);
     const [bin] = driveNotices(drive({ folderState: "bin" }), "settings");
     expect(bin.text).toBe("Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or choose again.");
-    expect(driveNotices(drive({ folderState: "bin" }), "files")[0].text).toBe("Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or an owner or admin can choose again in Settings → Files.");
+    expect(driveNotices(drive({ folderState: "bin" }), "files")[0].text).toBe("Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or an owner or admin can choose again in Settings → File storage.");
     expect(driveNotices(drive({ folderState: "missing" }), "settings")[0].text).toBe("Mercbot's folder “Mercbot – Home” was deleted from pat@example.com's Google Drive, with the files in it. To keep files there again, choose again: Mercbot makes a new folder.");
   });
 

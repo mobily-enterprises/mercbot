@@ -203,7 +203,7 @@ const mainBotIs = (homeBots, seat) => homeBots.some((bot) => bot.main && String(
 
 /** What the Builder making apps has only the tools for (buildingLine). */
 const MAKING_ONLY = "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
-  "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
+  "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected accounts, web " +
   "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. ";
 
 /** Where a main bot that is the Builder too sends such a job: its main chat with the person, never itself (message_bot). */
@@ -222,7 +222,7 @@ function buildingLine(homeBots, seat) {
   if (mainBotIs(homeBots, seat)) return `${MAKING_ONLY}${YOUR_MAIN_CHAT}`;
   const main = homeBots.find((bot) => bot.main && String(bot.id) !== String(seat.id));
   const name = main?.name || "the home's main bot";
-  return `${MAKING_ONLY}Pass a job with mail, calendars, contacts, Drive, GitHub or connected apps to ${name}, the home's main bot, with message_bot, giving every ` +
+  return `${MAKING_ONLY}Pass a job with mail, calendars, contacts, Drive, GitHub or connected accounts to ${name}, the home's main bot, with message_bot, giving every ` +
     `detail it needs, and say so in one line: ${name} answers in this chat, and a mail it drafts or a change it makes ` +
     `waits on a card for the person. ${name} can't open web pages, sign in, code or show a Vault item from here, so for ` +
     `those tell the person to ask ${name} in their own chat with it or in a room with it.`;
@@ -238,13 +238,13 @@ function buildingLine(homeBots, seat) {
 function buildersRoleLine(homeBots, seat) {
   if (mainBotIs(homeBots, seat)) {
     return "- What you do: you make the home's apps here, so you have no tools for mail, calendars, contacts, Drive, GitHub, " +
-      `the Vault or connected apps, whatever else your instructions say of them. ${YOUR_MAIN_CHAT}`;
+      `the Vault or connected accounts, whatever else your instructions say of them. ${YOUR_MAIN_CHAT}`;
   }
   const main = homeBots.find((bot) => bot.main && String(bot.id) !== String(seat.id));
   const name = main?.name || "the home's main bot";
   return "- What you do: you make the home's apps, so you have no tools for mail, calendars, contacts, Drive, GitHub, " +
-    "the Vault or connected apps, whatever else your instructions say of them. Pass a job with mail, calendars, contacts, " +
-    `Drive, GitHub or connected apps to ${name}, the home's main bot, with message_bot, giving every detail it needs, and ` +
+    "the Vault or connected accounts, whatever else your instructions say of them. Pass a job with mail, calendars, contacts, " +
+    `Drive, GitHub or connected accounts to ${name}, the home's main bot, with message_bot, giving every detail it needs, and ` +
     `say so in one line: ${name} answers in this chat, and a mail it drafts or a change it makes waits on a card for the ` +
     `person. ${name} can't show a Vault item from here, so for that tell the person to ask ${name} in their own chat with ` +
     "it or in a room with it.";
@@ -412,7 +412,7 @@ export function createBotTurns({
     // Accounts added but not signed in yet, so the bot can mention them.
     const waiting = reachable.filter((entry) => entry.status === "needs-auth");
     const waitingText = waiting.length
-      ? ` Added but waiting for sign-in in Connect apps: ${waiting
+      ? ` Added but waiting for sign-in in Connect accounts: ${waiting
         .map((entry) => `${integrations.appName(entry.pluginId)}${accountTitle(entry) ? ` (${accountTitle(entry)})` : ""}`)
         .join("; ")}.`
       : "";
@@ -449,7 +449,7 @@ export function createBotTurns({
     const bots = inChat.filter((bot) => !bot.archived_at);
     const asker = people.find((person) => String(person.user_id) === String(seat.user_id))?.name
       ?? (await records.chats.names([seat.user_id], call)).get(String(seat.user_id)) ?? "the person";
-    const name = chat.direct_bot_id ? `the direct chat between ${asker} and you` : `"${chat.title || "Untitled chat"}"`;
+    const name = chat.direct_bot_id ? `the private chat between ${asker} and you` : `"${chat.title || "Untitled chat"}"`;
     const kind = chat.kind === "public" ? "public: everyone in this home can open it" : "private: only the people in it can open it";
     const others = bots.filter((bot) => String(bot.bot_id) !== String(seat.id)).map((bot) => bot.name);
     return [
@@ -586,9 +586,9 @@ export function createBotTurns({
       ...(layered ? [`- ${layered}`] : []),
       ...(turnedOff.length
         ? [
-            `- Switched off in Connect apps, so never do these, not with the app's ` +
+            `- Switched off in Connect accounts, so never do these, not with the app's ` +
               `tools and not on its website in your browser either: ${turnedOff.join("; ")}. If ` +
-              `asked, say in a line that they're switched off in Connect apps and can be turned ` +
+              `asked, say in a line that they're switched off in Connect accounts and can be turned ` +
               `back on there; don't try another way.`
           ]
         : []),

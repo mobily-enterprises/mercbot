@@ -30,7 +30,7 @@ async function shown({ answer = new Promise(() => {}), refusal = null } = {}) {
 
 beforeEach(() => Object.assign(read, { people: [], more: 0, users: [], searches: [] }));
 
-describe("who you are in a connected app", () => {
+describe("who you are in a connected account", () => {
   it("holds the line's shape while it's read, saying nothing yet", async () => {
     Object.assign(read, { answer: new Promise(() => {}), refusal: null });
     const { html, text } = await rendered(MercbotAppPeople, PROPS);
@@ -39,8 +39,8 @@ describe("who you are in a connected app", () => {
   });
 
   it("says the server's refusal, with Try again, in place of the line", async () => {
-    const { text } = await shown({ refusal: Object.assign(new Error("Basecamp refused the home's credentials. Connect it again in Connect apps."), { status: 409, code: "integrations_credentials_refused" }) });
-    expect(text).toBe("Who you are in Basecamp Basecamp refused the home's credentials. Connect it again in Connect apps. Try again");
+    const { text } = await shown({ refusal: Object.assign(new Error("Basecamp refused the home's credentials. Connect it again in Connect accounts."), { status: 409, code: "integrations_credentials_refused" }) });
+    expect(text).toBe("Who you are in Basecamp Basecamp refused the home's credentials. Connect it again in Connect accounts. Try again");
   });
 
   it("says it couldn't read who you are, with Try again, when the request failed on the way", async () => {
@@ -67,7 +67,7 @@ async function peopleRows() {
   }));
 }
 
-describe("the People list of a connected app, for an owner or admin", () => {
+describe("the People list of a connected account, for an owner or admin", () => {
   it("says how each person is linked to the app's user, or why they aren't", async () => {
     expect((await peopleRows()).map((row) => row.line)).toEqual([
       "Anna Rossi, by email address",
@@ -106,7 +106,7 @@ async function own(me, { managesHome = false, drive = () => {} } = {}) {
   });
 }
 
-describe("the person's own line in a connected app", () => {
+describe("the person's own line in a connected account", () => {
   it("says the user they picked waits for an owner or admin, with Cancel", async () => {
     const { text } = await own({ person: null, asked: { name: "Anna Rossi" } });
     expect(text).toBe("Who you are in Basecamp You picked Anna Rossi . An owner or admin of the home confirms it before your bots read Basecamp. Cancel");

@@ -152,7 +152,7 @@ test("the Builder making apps in its own chat has its role's tools alone: none o
   assert.deepEqual(building.filter((id) => !leading.includes(id)), []);
 });
 
-test("a Builder that isn't the home's main bot has none of the home's accounts, the Vault or connected apps in any of its turns", () => {
+test("a Builder that isn't the home's main bot has none of the home's accounts, the Vault or connected accounts in any of its turns", () => {
   const offered = Object.keys(BUILDERS).map((kind) => [kind, toolsIn(builderTurn(kind), true).filter((id) => [...ACCOUNTS, ...SEDNA].includes(id))]);
   assert.deepEqual(offered.filter(([, ids]) => ids.length), []);
 });

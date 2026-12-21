@@ -25,11 +25,11 @@ const partsOf = (value, found = []) => {
   return found;
 };
 
-test("Bisect, Mile Marker, Sieve and Patchwork send the person to Connect apps when GitHub isn't connected", () => {
+test("Bisect, Mile Marker, Sieve and Patchwork send the person to Connect accounts when GitHub isn't connected", () => {
   for (const slug of ["failed-build-investigator", "release-notes-writer", "bug-triage-helper", "pull-request-digest"]) {
     const words = wordsOf(slug);
     assert.doesNotMatch(words, /explain how to connect it/u, `${slug}: names the place, not "explain how"`);
-    assert.equal(words.match(/say they can connect it in Connect apps/gu)?.length, 2, `${slug}: its job and its Getting started both say where`);
+    assert.equal(words.match(/say they can connect it in Connect accounts/gu)?.length, 2, `${slug}: its job and its Getting started both say where`);
   }
 });
 

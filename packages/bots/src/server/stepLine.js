@@ -178,7 +178,7 @@ function familyWords(tool) {
     [/^forget$/u, "Forgetting a note…"],
     [/^findContact$/u, "Looking up a contact…"],
     [/^suggestConnect$/u, "Suggesting an app to connect…"],
-    [/^(?:useConnectedApp|connectedAppActions)$/u, "Working in a connected app…"],
+    [/^(?:useConnectedApp|connectedAppActions)$/u, "Working in a connected account…"],
     [/^startRoom$/u, "Setting up a room…"],
     [/^changeAdditions$/u, "Suggesting a change to its additions…"],
     [/^sendVoiceMemo$/u, "Recording a voice memo…"],

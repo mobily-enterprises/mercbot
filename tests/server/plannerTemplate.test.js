@@ -56,10 +56,10 @@ test("a template another took over names it by its slug", () => {
 test("a template another took over names one in the gallery, never a missing one or one itself taken over", () => {
   const planner = LIBRARY.get("planner");
   const old = { ...planner, slug: "old-planner", tag: "oldplan" };
-  assert.throws(() => checkLibrary([planner, { ...old, replacedBy: "no-such-bot" }]), { message: "Bot template old-planner: replacedBy names no template in the gallery." });
+  assert.throws(() => checkLibrary([planner, { ...old, replacedBy: "no-such-bot" }]), { message: "Bot template old-planner: replacedBy names none of Mercbot's templates." });
   const older = { ...planner, slug: "older-planner", tag: "olderplan", replacedBy: "old-planner" };
-  assert.throws(() => checkLibrary([planner, { ...old, replacedBy: "planner" }, older]), { message: "Bot template older-planner: replacedBy names no template in the gallery." });
-  assert.throws(() => checkLibrary([{ ...old, replacedBy: "old-planner" }]), { message: "Bot template old-planner: replacedBy names no template in the gallery." }, "nor itself");
+  assert.throws(() => checkLibrary([planner, { ...old, replacedBy: "planner" }, older]), { message: "Bot template older-planner: replacedBy names none of Mercbot's templates." });
+  assert.throws(() => checkLibrary([{ ...old, replacedBy: "old-planner" }]), { message: "Bot template old-planner: replacedBy names none of Mercbot's templates." }, "nor itself");
 });
 
 test("every other bot that changed hands event changes to Planner with message_bot, offering Planner when the home has none", () => {

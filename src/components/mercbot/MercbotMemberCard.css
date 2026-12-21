@@ -107,7 +107,6 @@
 .mb-card__chat:focus-visible,
 .mb-card__more:focus-visible,
 .mb-card__message:focus-visible,
-.mb-routine__more:focus-visible,
 .mb-routines__all:focus-visible,
 .mb-library__open:focus-visible,
 .mb-library__more:focus-visible,
@@ -148,12 +147,6 @@
   background: rgb(var(--v-theme-surface-container-high));
 }
 
-.mb-card__chat--row,
-.mb-card__chat--row:hover {
-  background: transparent;
-  cursor: default;
-}
-
 .mb-card__chat-name {
   flex: 1;
   min-width: 0;
@@ -162,12 +155,8 @@
   white-space: nowrap;
 }
 
-.mb-card__kind,
 .mb-card__quiet {
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-card__quiet {
   margin: 0 8px;
   font-size: 13px;
   line-height: 19px;
@@ -334,9 +323,8 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-/* A row's "…": a Library entry's, a routine's. */
-.mb-library__more,
-.mb-routine__more {
+/* A Library entry's "…". */
+.mb-library__more {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -375,50 +363,22 @@
   cursor: pointer;
 }
 
-.mb-routines {
-  overflow: hidden;
-  padding: 4px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface));
+/* Its recurring tasks: the shared rows (MercbotRecurringTaskRow.vue) in one box, then the link to all of them. */
+.mb-card__tasks {
+  margin-bottom: 22px;
 }
 
-.mb-routine {
+.mb-card__task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The open chat's computer, which it uses as its leader, with Open. */
+.mb-card__computer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 8px;
-  border-radius: 8px;
-  cursor: default;
-}
-
-.mb-routine--highlighted {
-  background: rgb(var(--v-theme-surface-container-high));
-}
-
-.mb-routine__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.mb-routine__name,
-.mb-routine__schedule {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mb-routine__name {
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.mb-routine__schedule {
-  font-size: 12px;
-  line-height: 16px;
-  color: rgb(var(--v-theme-on-surface-variant));
+  justify-content: space-between;
+  gap: 12px;
 }
 

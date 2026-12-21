@@ -27,7 +27,7 @@ in a UI pass.
   `#A9C7FF` in dark.
 - **Content colours are content.** Bots', homes', apps', charts' and avatar art's colours come only from
   `src/theme/palettes.js`, used as they are in light and dark, and never for chrome (buttons, borders, backgrounds).
-- **Catalogue tiles are the makers' colours.** Connect apps' tiles (`plugins/*/plugin.json`, `plugins/coming-soon.json`,
+- **Catalogue tiles are the makers' colours.** Connect accounts' tiles (`plugins/*/plugin.json`, `plugins/coming-soon.json`,
   drawn by `MercbotPluginLogo.vue`) are the one content colour from outside `palettes.js`: a tile with its maker's mark
   keeps the maker's brand colour. A tile without one draws a white glyph, which reads at 4.9:1 or more on its colour,
   the bar `APP_COLOURS` keeps; a colour lighter than that takes the `APP_COLOURS` entry nearest it
@@ -109,7 +109,10 @@ in a UI pass.
 
 - **Header chip** (`MercbotChatPanel.vue` / `.css` `.mb-chip`): the open chat's avatar, name (15px) and a one-line
   subtitle (Public or Private and who's in it) in a 40px pill on `surface`, 1px `outline-variant` border,
-  `--mb-shadow-soft`, centred above the chat. Next to it, 40px circular surface icon buttons (Invite, details).
+  `--mb-shadow-soft`, centred above the chat; the whole chip opens the chat's details, and a 16px `$info` icon at its
+  end says so. Beside it a room's Invite pill (or, in a private chat, the 40px surface icon button Continue with
+  others…) and, in a room the person may leave, the outlined Leave room pill. On a phone the header's title opens the
+  details, and a 40px `$info` icon button, Chat details, does too.
 - **Pill button**: every filled button. One shared component, `MercbotPill.vue` (`tone`: `neutral`, `dark`, `danger`;
   its look is `.mb-set-pill` in `src/styles/mercbot.css`), 30px high, 0 14px padding, 15px corners, 13px/400 text,
   in three tones: `neutral` (`surface-container-high`), `dark` for the main action of a form or dialog
@@ -131,15 +134,16 @@ in a UI pass.
   `outline-variant` left rule, links in `on-surface` underlined in `outline-variant`.
 - **Switch** (`MercbotSwitch.vue`), everywhere a setting turns on and off: a 36 by 20px track, `link` when on and
   `surface-container-highest` off, a 16px knob; focus ring as in section 10. Never Vuetify's `v-switch`, and no copy of
-  its own: a routine's switch on a bot's card and an app's tools in Connect apps are this one. Disabled (for good, or
+  its own: a recurring task's switch (`MercbotRecurringTaskRow.vue`, the same in Settings, a chat's details and a bot's
+  card) and an app's tools in Connect accounts are this one. Disabled (for good, or
   while its change saves), its track is `on-surface` at 12% and its knob at 38% (section 1); it moves in 150ms, and
   flips at once with reduced motion.
 - **Tooltip** (`MercbotTooltip.vue`, `.mb-tooltip`): 24px minimum height, 4px 8px padding, 8px corners, `surface` with
   `--mb-shadow-popover`, 12px/16px text, 50ms transition. Controls repeated down a long list share one: the timeline
   names every message's React, Reply and More with a single tooltip that moves to the one hovered or focused
   (`MercbotTimeline.vue`, `actionTip`), never a tooltip made with each message.
-- **Filter chip** (`.mb-filter-chip`, `src/styles/mercbot.css`), Mercbot's own filters (the template gallery's job
-  areas, Connect apps' categories): a 32px pill (16px corners), 0 14px, 13px text, a 1px `outline-variant` border on
+- **Filter chip** (`.mb-filter-chip`, `src/styles/mercbot.css`), Mercbot's own filters (the templates' job
+  areas, Connect accounts' categories): a 32px pill (16px corners), 0 14px, 13px text, a 1px `outline-variant` border on
   nothing; chosen (`aria-pressed="true"`), `secondary-container` with `on-secondary-container` text. An app's filters are
   `AppChips.vue`'s `v-chip`s (below).
 - **Hover card** (`.mb-hover-card`): up to 260px, 10px 12px padding, 12px corners, `surface-container`, popover shadow,
@@ -321,20 +325,27 @@ this holds.
 
 ## 7. Shell and navigation
 
+- **Names:** one name for each thing, the same in every screen, message and help page (room, private chat, recurring
+  tasks, ready-made app, templates, Connect accounts, Home files, File storage, Spending and the rest); the list is in
+  `help/WRITING.md`, and `tests/server/retiredScreenNames.test.js` keeps the retired names out of the screens.
+
 - **Columns** (`src/components/mercbot/shellGeometry.js`): the sidebar 240 to 400px, resizable, folding to an 88px rail
   under 704px or when compact (each face's name under it, 12px/16px on one line with an ellipsis, as Material 3's rail
   labels a destination; BotApp Center, the pinned apps and Home files scroll with the faces under the home switcher,
   up and down only, with no scrollbar taking a face's width); the chat at least 424px, its content at most 960px wide; the details panel 280 to 336px,
   docked when there is room, otherwise sliding over the chat.
-- **Sidebar** (`MercbotSidebar.vue`, `MercbotChatList.vue`): the home switcher, Search, Files and Apps at the top;
-  then **Rooms**, **People** and **Bots**, each a 12px `on-surface-variant` title with a **+**, folding when its title
-  is clicked; the account button at the foot.
+- **Sidebar** (`MercbotSidebar.vue`, `MercbotChatList.vue`): the home switcher with Search at the top, then the
+  **BotApp Center** and **Home files** rows; then **Rooms**, **Apps** (the home's pinned and other apps), **People**
+  and **Bots**, each a 12px `on-surface-variant` title with a **+**, folding when its title is clicked. A section with
+  nothing in it says so in its one empty line (section 9): "No apps yet", "Nobody else here yet", never a bare
+  heading. The foot is the account button and one **Connect accounts** pill (its window holds the outside accounts and
+  Your accounts and skills); Skills has no button of its own (the search palette, its shortcut and the composer's "/").
 - **Phone, under 600px** (`PHONE_BELOW`): the chat fills the screen and the sidebar is a drawer from the left over a
   scrim (`scrim` at 18%), opened by the header's menu button and closed by a tap outside, a swipe toward the edge or
   choosing a chat (`MercbotDrawer.vue`, `drawerSwipe.js`).
 - **Breakpoints:** one phone breakpoint, written `@media (max-width: 599px)` everywhere in CSS. Any other width comes
   only from `shellGeometry.js`'s named sizes, never a number of its own.
-- **Pages outside the shell** (the help centre, the template gallery and a template's pages, the sign-in pages, the
+- **Pages outside the shell** (the help centre, Mercbot's templates and a template's pages, the sign-in pages, the
   Front page below) lay out columns of their own, so they may name widths of their own in their CSS: the help centre's
   page list (250px) and outline (210px) beside the page, the outline folding away under 1100px. The phone's 599px holds
   for them too.
@@ -416,7 +427,7 @@ current destination's 600).
 
 ## 11. Dark mode
 
-- Light, dark or system, system by default, in Settings → Preferences (`useShellTheme.js`); the same roles in both
+- Light, dark or system, system by default, in Settings → General → Appearance (`useShellTheme.js`); the same roles in both
   schemes. Content colours don't change; a black bot draws near-white (`accent.js` `resolveBotColor`). An app follows
   the same choice (its look's "system", the default), unless the home's look fixes light or dark.
 

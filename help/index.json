@@ -22,7 +22,7 @@
         { "slug": "bots", "title": "Bots: add, shape and archive", "words": 2200 },
         { "slug": "messaging", "title": "Messaging and working together", "words": 2700 },
         { "slug": "files", "title": "Files, documents and pictures", "words": 2400 },
-        { "slug": "computer-and-apps", "title": "The bots' computer and connected apps", "words": 3500 },
+        { "slug": "computer-and-apps", "title": "The bots' computer and connected accounts", "words": 3500 },
         { "slug": "vault", "title": "The vault: saved logins and secrets", "words": 1600 },
         { "slug": "skills-and-routines", "title": "Skills, routines and watches", "words": 2100 }
       ]
@@ -47,9 +47,9 @@
         { "slug": "views", "title": "Views: live figures from your home's data", "words": 700 },
         { "slug": "apps-data", "title": "Your data: tables, fields and records", "words": 1500 },
         { "slug": "apps-bots", "title": "Bots working with app data", "words": 1200 },
-        { "slug": "apps-logic", "title": "Logic: formulas, scripts and automations", "words": 1300 },
+        { "slug": "apps-logic", "title": "Logic: formulas, scripts and app jobs", "words": 1300 },
         { "slug": "apps-versions", "title": "Versions, activity and undoing changes", "words": 1200 },
-        { "slug": "apps-templates", "title": "App templates", "words": 900 },
+        { "slug": "apps-templates", "title": "Ready-made apps", "words": 900 },
         { "slug": "apps-calendars", "title": "Calendars in your apps", "words": 500 },
         { "slug": "apps-contacts", "title": "Contacts in your apps", "words": 550 }
       ]

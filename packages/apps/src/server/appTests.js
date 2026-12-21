@@ -284,7 +284,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
       };
     };
     if (!tests.length) return done([]);
-    if (!loaded.version?.draft) throw new GateError(409, "This app has no draft to test: save one with app_save_draft first.", { code: "apps_draft_missing" });
+    if (!loaded.version?.draft) throw new GateError(409, "This app has no draft to test: save a draft first.", { code: "apps_draft_missing" });
     // A test that doesn't hold to the save check (a screen it names has since gone) fails in words, never crashes the run.
     const shape = [];
     checkAppTests({ ...loaded.definition, tests }, { report: (path, message) => shape.push(`${path} ${message}`) });

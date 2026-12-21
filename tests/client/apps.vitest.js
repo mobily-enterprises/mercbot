@@ -66,7 +66,7 @@ describe("a preview's notices", () => {
     })).toBe("Practice data: nothing was sent. Once published, this would ask Otto and call https://hooks.example.test/won.");
   });
 
-  it("names connected apps, a bot's batch and a picture a draft's scripts only pretended (D-136)", () => {
+  it("names connected accounts, a bot's batch and a picture a draft's scripts only pretended (D-136)", () => {
     const simulated = [
       { connected: { app: "gmail", action: "mail_drafts.create" }, script: "draft" },
       { ai: { bot: "Otto", items: 3 }, script: "judge" },

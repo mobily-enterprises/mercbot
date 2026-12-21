@@ -85,7 +85,7 @@ When a website needs a login, a bot tries these in order:
 1. **A login you gave it for this task.** If your message includes a login for the site, such as a demo shop's published test login, the bot types it in.
 2. **The vault's login for that site.** Mercbot finds the vault login whose website matches the page (a login for `example.com` also works on its sub-sites, such as `shop.example.com`) and types the username and password into the page itself. The bot learns that the login was filled in and which username was used, but never sees the password. It then presses the site's sign-in button and checks that it worked.
 3. **A secure form.** If nothing is saved, the bot asks you through a secure form in the chat.
-4. **Handing over the screen.** If that's not possible either, or the site wants something only you can do (a passkey, a phone approval, a bank check), the bot posts a **Your turn** card so you can sign in on the chat's computer yourself. See [The bots' computer and connected apps](/help/computer-and-apps).
+4. **Handing over the screen.** If that's not possible either, or the site wants something only you can do (a passkey, a phone approval, a bank check), the bot posts a **Your turn** card so you can sign in on the chat's computer yourself. See [The bots' computer and connected accounts](/help/computer-and-apps).
 
 Bots never ask you to type a password, card number or code in the chat. If a bot ever reads one of the vault's passwords or secrets on a page, Mercbot blanks it out of the bot's reply, so it never appears in the chat.
 
@@ -156,7 +156,7 @@ Ask an owner or admin to select the pencil button on the login's row, type the n
 
 ### Can I connect a password manager instead?
 
-Bitwarden is listed in Connect apps, but it can't be connected yet. For now, export your password manager's logins as a CSV file and use **Import from a CSV file**, or save the logins you want bots to use one at a time.
+Bitwarden is listed in Connect accounts, but it can't be connected yet. For now, export your password manager's logins as a CSV file and use **Import from a CSV file**, or save the logins you want bots to use one at a time.
 
 ### Why can't I scan a card?
 
@@ -172,7 +172,7 @@ Check the number is complete and correct, and that the expiry is written as MM/Y
 
 ## Related pages
 
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)
 - [Settings and notifications](/help/settings)
 - [Rooms, people and bots](/help/chats)

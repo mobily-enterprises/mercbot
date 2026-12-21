@@ -101,7 +101,6 @@ export function useTeam({ homeSlug, reportFailure }) {
   const personById = (userId) => (people.value || []).find((person) => person.id === String(userId)) || null;
   // What's offered to add to a chat or @-mention: never an archived bot (D-108).
   const activeBots = computed(() => (bots.value || []).filter((bot) => !bot.archivedAt));
-  const mainBot = computed(() => (bots.value || []).find((bot) => bot.isMain) || null);
 
-  return { bots, people, failed, load, loadBots, loadPeople, updateBot, dropBot, botById, personById, activeBots, mainBot };
+  return { bots, people, failed, load, loadBots, loadPeople, updateBot, dropBot, botById, personById, activeBots };
 }

@@ -42,7 +42,7 @@ describe("the Files page's notices", () => {
     };
     expect(await shown(async () => storage)).toEqual([
       "Moving this home's files to Mercbot: they're read-only until that's done, usually in a few minutes.",
-      "Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or an owner or admin can choose again in Settings → Files."
+      "Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or an owner or admin can choose again in Settings → File storage."
     ]);
   });
 

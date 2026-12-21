@@ -153,7 +153,7 @@ export const ONBOARDING_STEPS = {
         heading: "A bit about how I work:",
         bullets: [
           "I keep going on my own computer while you're away.",
-          "I can link up with your apps, like email and calendar, and use them the way you would."
+          "I can link up with your accounts, like email and calendar, and use them the way you would."
         ]
       }),
       text({
@@ -169,7 +169,7 @@ export const ONBOARDING_STEPS = {
     const subtitle = "Let your bot read and draft email for you";
     const card = gmail
       ? connectCard(gmail, "look through your email for something to take off your plate")
-      : { kind: "connect", role: "bot", body: { app: "Gmail", footnote: "You can remove the account in Connect apps at any time." } };
+      : { kind: "connect", role: "bot", body: { app: "Gmail", footnote: "You can remove the account in Connect accounts at any time." } };
     return { next: "settle", messages: [{ ...card, body: { ...card.body, subtitle } }] };
   },
   settle: () => ({ next: "await-nudge", messages: [] }),

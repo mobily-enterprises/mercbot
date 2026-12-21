@@ -2,7 +2,7 @@ import { RegistryError } from "./registry.js";
 
 /** Refused both ways (D-136): an app whose scripts use connected apps or AI is internal only, never public. */
 export const internalOnly = (app) =>
-  new RegistryError(409, `“${app.name}” uses connected apps or AI, so it stays inside the home: a public app can't use them.`, {
+  new RegistryError(409, `“${app.name}” uses connected accounts or AI, so it stays inside the home: a public app can't use them.`, {
     code: "apps_connected_public",
     params: { app: app.name }
   });
@@ -25,7 +25,7 @@ export function createAppConnectedAccess({ resources, apps, connected }) {
     const wanted = [...new Set(Array.isArray(given) ? given.map(String) : [])].sort();
     const unknown = wanted.find((id) => id !== "ai" && !connected().usable(id));
     if (unknown !== undefined) {
-      throw new RegistryError(400, `"${unknown}" isn't a connected app scripts can use.`, {
+      throw new RegistryError(400, `"${unknown}" isn't a connected account scripts can use.`, {
         code: "apps_connected_unknown",
         params: { app: unknown }
       });

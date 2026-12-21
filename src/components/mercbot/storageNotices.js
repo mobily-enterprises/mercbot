@@ -1,6 +1,6 @@
 import { formatSize } from "./filesApi.js";
 
-// What Settings → Files and the Files page say of a home's Google Drive (D-80), from what Mercbot last saw of it
+// What Settings → File storage and the Home files page say of a home's Google Drive (D-80), from what Mercbot last saw of it
 // (storageApi.get): Mercbot's folder put in the bin or deleted, and the Drive's space; and of a move of the home's files
 // to other storage.
 
@@ -13,14 +13,14 @@ export function spaceLine(space) {
 /**
  * The home's Google Drive's problems everyone in the home should know of, each { key, text }: the folder in the bin
  * (key "bin") or deleted ("missing"), and the Drive full or nearly full ("space"). `where` is "settings" (Settings →
- * Files, whose owners and admins have Choose again beside it) or "files" (the Files page, which says where to go).
+ * File storage, whose owners and admins have Choose again beside it) or "files" (the Files page, which says where to go).
  * Nothing for a Drive that needs signing in again, which says so itself.
  * @param {object | null} storage storageApi.get's answer
  * @param {"settings" | "files"} where
  */
 export function driveNotices(storage, where) {
   if (storage?.kind !== "drive" || !storage.signedIn || storage.gone) return [];
-  const chooseAgain = where === "settings" ? "choose again" : "an owner or admin can choose again in Settings → Files";
+  const chooseAgain = where === "settings" ? "choose again" : "an owner or admin can choose again in Settings → File storage";
   const notices = [];
   if (storage.folderState === "bin") {
     notices.push({

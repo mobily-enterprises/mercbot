@@ -272,7 +272,7 @@ rules) and its template's text and skills; an app's chat's note (D-147, `chatKin
 the app; then the bot's own note, its name, additions and what it knows; then the chat. The Builder reasons as every bot does (D-274 amends D-191). A one-shot answer in the
 bot's voice (`answerAsBot`) sends the same instructions as its system text and Mercbot's notes as its first messages. The tools are the same on every server and in
 every home: the command line is offered wherever the copy offers it (`MERCBOT_COMMAND_LINE`, `commandLineOffered`) and
-a server without the toolbox refuses each command in words; an action a home switched off in Connect apps stays in its
+a server without the toolbox refuses each command in words; an action a home switched off in Connect accounts stays in its
 tool's words and is refused in words when called. Still not shared across homes: a home's own template.
 
 **Keeping the shared start warm** (D-274, `warmUp.js`). On a server that claims shared work, each provider the fast
@@ -388,9 +388,9 @@ marks it `discarded`. A Send that fails says so in the person's words, never the
 didn't answer in time) may have sent it all the same: the card waits again marked `unsure`, as the page that pressed
 Send marks it at once (`useChatActions.js` `settleDraft`), and says to check Sent in that app or address before pressing
 Send again, what was typed on it kept (2026-12-11); and 409 `bots_draft_mailbox_gone` when the mailbox it comes
-from was disconnected since ("<address> isn't connected any more, so it wasn't sent. Connect it again in Connect apps,
+from was disconnected since ("<address> isn't connected any more, so it wasn't sent. Connect it again in Connect accounts,
 then press Send."), and 403 `bots_draft_send_switched_off` when Send drafts (Sedna's drafts for a Sedna card) was switched off for its app
-in Connect apps since the bot wrote it ("Sending drafts is switched off for <app> in this home's Connect apps, so it wasn't sent. An
+in Connect accounts since the bot wrote it ("Sending drafts is switched off for <app> in this home's Connect accounts, so it wasn't sent. An
 owner or admin can switch it on there.", the card waiting again; 2026-12-11). A fill the computer refused (its page left the site or moved on) is 409 `bots_form_fill_failed`
 with the computer's words and to ask the bot to open its sign-in page again; any other fill failure is logged and said
 to have gone wrong on the bot's computer. A Connect card is claimed before its wait is kept, so two presses at once
@@ -416,7 +416,7 @@ Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule win
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
 are matched to the action by a model call that reads only the action and the asker's rules. Asking parks the action
 on a "Go ahead" / "Don't do it" card; approving claims the card in a short transaction, then runs exactly the stored
-action outside it and adds its event line, under Connect apps' per-app switches as they are at the yes: an action an
+action outside it and adds its event line, under Connect accounts' per-app switches as they are at the yes: an action an
 owner or admin switched off for the card's app since it was made isn't run there (2026-12-11); one that fails adds
 "That didn't work" with why for the bot to tell the person: an app's or Mercbot's own refusal as it said it (a switched-off
 action's, that it's switched off and an owner or admin can switch it on), anything else logged and said to be a failure
@@ -743,7 +743,7 @@ chat (`chatId`).
 - `tests/server/stopShort.integration.test.js`
 - `tests/server/cutReplies.test.js`
 - `tests/server/approvalAction.integration.test.js`
-- `tests/server/cardFailures.integration.test.js` (an approved action's and a draft's Send failures, and Connect apps' switches at the yes)
+- `tests/server/cardFailures.integration.test.js` (an approved action's and a draft's Send failures, and Connect accounts' switches at the yes)
 - `tests/server/approvals.test.js`
 - `tests/server/backgroundPerson.integration.test.js`
 - `tests/server/workKinds.integration.test.js`

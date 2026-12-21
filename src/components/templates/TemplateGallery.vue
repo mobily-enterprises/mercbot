@@ -15,7 +15,7 @@ const paths = usePaths();
       <router-link :to="paths.page('/', { surface: 'start' })" class="mb-gallery__brand"><img :src="iconUrl" alt="" width="28" height="28"> Mercbot</router-link>
     </header>
     <main class="mb-gallery__main">
-      <h1 class="mb-gallery__title">Bot templates</h1>
+      <h1 class="mb-gallery__title">Mercbot's templates</h1>
       <p class="mb-gallery__lead">Ready-made bots for one job each. Each one says what it does, starts on what you ask, and asks before it sends anything.</p>
 
       <TemplateBrowser />

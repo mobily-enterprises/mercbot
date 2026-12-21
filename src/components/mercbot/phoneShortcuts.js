@@ -1,6 +1,6 @@
 import { addSignOutStep } from "@jskit-ai/auth-web/client/runtime/useSignOut";
 
-// The phone app's shortcuts (a long press on its icon): the home open now, its Files and its Apps, kept to the home the
+// The phone app's shortcuts (a long press on its icon): the home open now, its Home files and its Apps, kept to the home the
 // person is in, and none once they sign out. Inside a phone app JSKIT's mobile capability gives them
 // (configurePhoneShortcuts, from the main client provider); on the web there are none and these do nothing.
 
@@ -21,12 +21,12 @@ async function forgetShortcuts() {
   await appShortcuts?.set([]).catch((error) => console.warn("The app's shortcuts couldn't be cleared at sign-out.", error));
 }
 
-/** The shortcuts for the home at `slug`: the home, its Files and its Apps. */
+/** The shortcuts for the home at `slug`: the home, its Home files and its Apps. */
 export function homeShortcuts(slug) {
   const home = `/w/${encodeURIComponent(slug)}`;
   return [
     { id: "home", title: "Home", description: "Your home's chats", path: home },
-    { id: "files", title: "Files", description: "Your home's files", path: `${home}/files` },
+    { id: "files", title: "Home files", description: "Your home's files", path: `${home}/files` },
     { id: "apps", title: "Apps", description: "Your home's apps", path: `${home}/apps` }
   ];
 }

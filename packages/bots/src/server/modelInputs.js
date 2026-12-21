@@ -137,8 +137,8 @@ export const MODEL_INPUTS = Object.freeze([
   {
     file: "packages/bots/src/server/handOverNotes.js",
     calls: { generateOnce: 1 },
-    path: "Continue with others…: the hand-over note a direct chat's bot writes for a new chat (D-114)",
-    reads: "the direct chat's newest page as people see it (text, a card's one line, attachments by name), never a " +
+    path: "Continue with others…: the hand-over note a private chat's bot writes for a new chat (D-114)",
+    reads: "the private chat's newest page as people see it (text, a card's one line, attachments by name), never a " +
       "tool result, a routine's prompt or the chat's summary",
     reach: "reader",
     start: { own: "hand-over-note" }

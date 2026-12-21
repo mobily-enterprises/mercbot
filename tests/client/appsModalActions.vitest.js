@@ -251,7 +251,7 @@ describe("the paste sign-in form on an app's page", () => {
   });
 });
 
-describe("each added app's status on Your apps and skills", () => {
+describe("each added app's status on Your accounts and skills", () => {
   it("says Connected, No account yet for an app people sign in to with no account, or Needs sign-in", async () => {
     server.listed = {
       plugins: [GMAIL, { ...GMAIL, id: "drive", name: "Google Drive", accounts: [] }, { ...GMAIL, id: "calendar", name: "Google Calendar", accounts: [{ id: "8", status: "needs-auth", label: "", canChange: true }] }],

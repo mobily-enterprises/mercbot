@@ -289,7 +289,7 @@ test("an app from a template knows when the template has improved, and is brough
   assert.equal(updated.previous.brief, "A brief of my own.", "the screens it had, the person's change included");
   const draft = await apps.get(app.slug, { version: "draft" }, options);
   assert.equal(draft.version.draft, true);
-  assert.equal(draft.version.summary, "Updated from the Contacts template");
+  assert.equal(draft.version.summary, "Updated from the ready-made app Contacts");
   assert.equal(draft.definition.home, "people", "the template's screens");
   assert.equal((await apps.get(app.slug, {}, options)).definition.brief, "A brief of my own.", "live unchanged until published");
   assert.equal((await stateOf(app.slug)).state, "up to date");
@@ -335,6 +335,15 @@ test("installing a template costs the same in a full home as in a nearly empty o
   const many = await installCost("apps-tpl-cost-many", 30);
   assert.equal(many, few);
 });
+
+// The repairs below (migrations of 7, 11 and 14 Dec) read the words installing wrote when they ran, "From the To-dos
+// template" and "Updated from the To-dos template"; a version now says "From the ready-made app To-dos". Each repair's
+// test puts its home's versions back in the words the repair met.
+const inWordsTheRepairsMet = (knex, workspaceId) => knex.raw(
+  "update app_versions v set summary = regexp_replace(v.summary, '^(From|Updated from) the ready-made app (.*)$', '\\1 the \\2 template') " +
+    "from apps a where a.id = v.app_id and a.workspace_id = ?",
+  [workspaceId]
+);
 
 // An app's template update is the person's choice (D-141, D-162; the owner, 29 Nov: "I don't want to automatically
 // spend people's tokens. And they might not want to update it"): an app made from a template and never changed says
@@ -411,6 +420,7 @@ test("an app takes its template's update only when asked, and a fork is compared
   // Apps made before this: unchanged since install they follow (habits); one with a version its template didn't make (a
   // screen's change, a script's) is a fork.
   await knex("apps").where({ workspace_id: workspaceId }).update({ forked_at: null });
+  await inWordsTheRepairsMet(knex, workspaceId);
   await forkChanged(knex);
   const forked = await knex("apps").where({ workspace_id: workspaceId }).whereNotNull("forked_at").orderBy("slug").pluck("slug");
   assert.deepEqual(forked, ["budget", "canary"]);
@@ -444,7 +454,7 @@ test("the repair unforks a template app with no change of its own, and keeps a c
   await capability.installTemplate(ctx, "orders");
   await scripts.remove(builder, "customer-orders", scriptOf("orders").key, options);
   const summaries = await knex("app_versions").whereIn("app_id", knex("apps").where({ workspace_id: workspaceId, slug: "quotes-and-invoices" }).select("id")).pluck("summary");
-  assert.deepEqual(summaries, ["From the Quotes and invoices template"], "a script's change made no version of its own");
+  assert.deepEqual(summaries, ["From the ready-made app Quotes and invoices"], "a script's change made no version of its own");
   // The Builder's script row is enough by itself: an older home's audit may not reach back to the change.
   const invoices = await knex("apps").where({ workspace_id: workspaceId, slug: "quotes-and-invoices" }).first("id");
   await knex("audit_events").where({ workspace_id: workspaceId, action: "script" }).whereRaw("via->>'appId' = ?", [invoices.id]).delete();
@@ -452,6 +462,7 @@ test("the repair unforks a template app with no change of its own, and keeps a c
   const forked = () => knex("apps").where({ workspace_id: workspaceId }).whereNotNull("forked_at").orderBy("slug").pluck("slug");
   assert.deepEqual(await forked(), ["budget", "customer-orders", "habit-tracker", "quotes-and-invoices"]);
 
+  await inWordsTheRepairsMet(knex, workspaceId);
   await unforkUnchanged(knex);
   assert.deepEqual(await forked(), ["budget", "customer-orders", "quotes-and-invoices"]);
 });
@@ -481,6 +492,7 @@ test("the repair links apps made from a template before links, so they offer its
   changed.screens[Object.keys(changed.screens)[0]].content.unshift({ type: "text", value: "My own note" });
   assert.deepEqual((await apps.saveDraft(builder, "crm", changed, "My own change", options)).errors, []);
 
+  await inWordsTheRepairsMet(knex, workspaceId);
   await linkTemplateApps(knex);
   const rows = await knex("apps").where({ workspace_id: workspaceId }).orderBy("slug").select("slug", "template_key", "template_version", "forked_at");
   assert.deepEqual(rows.map((row) => [row.slug, row.template_key, row.template_version, Boolean(row.forked_at)]), [

@@ -291,7 +291,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   that person let this bot use it (`records.githubRepos.allows`, always or for this seat's task). If they haven't,
   nothing runs and a card goes under the reply (`purpose: "github-repo"`). The person's GitHub not connected, or
   needing signing in again, reaches the bot as the person's, telling it to ask them to connect or sign in again in
-  Connect apps. If they have, the app makes a key for that
+  Connect accounts. If they have, the app makes a key for that
   repository alone (`github.commandKey`). `shell.start({ secret })` runs the command in a fresh sandbox, never the
   computer's session, with `secret.env` (`githubEnv`: `GH_TOKEN`, `GH_PROMPT_DISABLED`, `GIT_TERMINAL_PROMPT=0`, git's
   credential helper for `https://github.com` through `GIT_CONFIG_COUNT`, and the bot's name as author and committer at

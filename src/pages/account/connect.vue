@@ -59,7 +59,7 @@ onMounted(async () => {
   }
   // The home the sign-in was started in (D-37): its accounts are reached through it, so a link without one can't start.
   if (!route.query.home) {
-    refuse("This sign-in link isn't complete. Close this and start again from Connect apps.");
+    refuse("This sign-in link isn't complete. Close this and start again from Connect accounts.");
     return;
   }
   setCurrentHome(route.query.home);
@@ -69,18 +69,18 @@ onMounted(async () => {
     const account = route.query.account || plugin.value?.accounts.find((entry) => entry.status !== "connected")?.id;
     // An app this copy doesn't have (a Try again kept from before it was removed): said, never a blank page.
     if (!plugin.value) {
-      refuse("That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps.");
+      refuse("That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect accounts.");
       return;
     }
     if (!account) {
-      refuse(`Add an account of ${plugin.value.name} in Connect apps first, then sign in from there.`);
+      refuse(`Add an account of ${plugin.value.name} in Connect accounts first, then sign in from there.`);
       return;
     }
     const { url } = await pluginsApi.connect(account);
     // A hand-off page: the provider takes its place, so Back from there doesn't start the sign-in again.
     leaveApp(url, { replace: true });
   } catch (error) {
-    refuse(saidByServer(error, "Signing in from Connect apps didn't start."));
+    refuse(saidByServer(error, "Signing in from Connect accounts didn't start."));
   }
 });
 </script>

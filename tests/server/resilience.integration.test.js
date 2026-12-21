@@ -878,7 +878,7 @@ test("Send on an email draft whose mailbox isn't connected any more says so in t
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as(userId)), {
     statusCode: 409,
     code: "bots_draft_mailbox_gone",
-    message: "pat@example.com isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send."
+    message: "pat@example.com isn't connected any more, so it wasn't sent. Connect it again in Connect accounts, then press Send."
   });
   assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
 });

@@ -65,7 +65,7 @@ function pills(html) {
   });
 }
 
-describe("Connect apps' pills", () => {
+describe("Connect accounts' pills", () => {
   const NOTION = { id: "notion", name: "Notion", category: "Productivity", badge: "b", installed: false, skills: [], accounts: [], actions: [], info: {} };
   const SOON = { ...NOTION, id: "linear", name: "Linear", soon: true, wanted: false };
   const GMAIL = {
@@ -88,14 +88,13 @@ describe("Connect apps' pills", () => {
     return pills(html);
   }
 
-  it("draws Bot templates and each app's Add, Added and Ask for it on the catalogue", async () => {
+  it("draws each app's Add, Added and Ask for it on the catalogue, and no Bot templates pill (Add bots offers them)", async () => {
     const add = 'class="mb-app-row__action mb-set-pill" title type="button" | Add';
     const ask = 'class="mb-app-row__action mb-app-row__action--soon mb-set-pill" title="Coming soon: Ask for it tells Mercbot\'s team this home wants it" type="button" | Ask for it';
     const added = 'class="mb-app-row__action mb-app-row__action--added mb-set-pill" disabled title type="button" | ◆ Added';
     // Recommended for you (Notion, Linear, Gmail, Stripe), then the catalogue's categories that hold one: Productivity
     // (Notion, Linear) and Finance (Stripe); Email isn't one of them.
     expect(await modal({})).toEqual([
-      'class="mb-apps-modal__templates mb-set-pill" type="button" | Bot templates ◆',
       add, ask, added, added,
       add, ask, added
     ]);

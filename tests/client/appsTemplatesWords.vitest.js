@@ -66,9 +66,9 @@ describe("Get BotApps' words", () => {
     expect([text.match(/In (this|your) home/gu)]).toEqual([["In this home", "In this home"]]);
   });
 
-  it("offers Clear filters when a search finds no template", async () => {
+  it("offers Clear filters when a search finds no ready-made app", async () => {
     const text = await render({ q: "submarine" });
-    expect(text).toContain("No templates match. Clear filters");
+    expect(text).toContain("No ready-made apps match. Clear filters");
   });
 });
 

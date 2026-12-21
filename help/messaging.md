@@ -37,7 +37,7 @@ Skills are written-down ways of doing a task, such as booking a restaurant or ma
 4. The skill appears as a token in the bot's colour. Backspace removes it in one go.
 5. Write the rest of your request and send.
 
-The sent message shows the skill with a book icon, and the bot uses it for that request. A bot uses your own skills only in a Private chat where you're the only person, because only you can open them. To manage skills or teach a bot a new one, see [Skills, routines and watches](/help/skills-and-routines).
+The sent message shows the skill with a book icon, and the bot uses it for that request. A bot uses your own skills only in a chat where you're the only person, because only you can open them. To manage skills or teach a bot a new one, see [Skills, routines and watches](/help/skills-and-routines).
 
 ## While the bot works
 
@@ -96,7 +96,7 @@ Once it's settled, the card folds away with its outcome; select it to see what w
 
 ### Other cards
 
-Bots also use cards to ask you to connect an app, to sign in to a site securely, or to hand you their screen for a step only you can do. See [The bots' computer and connected apps](/help/computer-and-apps) and [The vault: saved logins and secrets](/help/vault).
+Bots also use cards to ask you to connect an app, to sign in to a site securely, or to hand you their screen for a step only you can do. See [The bots' computer and connected accounts](/help/computer-and-apps) and [The vault: saved logins and secrets](/help/vault).
 
 ## Chats with several bots or people
 
@@ -110,7 +110,7 @@ A room can have several bots and several people in it, so they can work on somet
 - **Bots talk to each other here, where you can see it.** When a bot mentions another bot in the chat with **@**, that bot answers it in the chat, and they can carry on back and forth. A bot stays quiet when it has nothing new to add.
 - **After 5 replies between bots in a row, they wait for you.** The bot that would have answered says plainly what's needed, once, for example "We need you to go on: should the table keep vet visits?". Anything anyone writes in the chat lets them carry on, even a message to another person.
 
-The @ list offers **everyone**, the chat's bots and your connected apps, showing whether each app still needs signing in.
+The @ list offers **everyone**, the chat's bots and your connected accounts, showing whether each app still needs signing in.
 
 A status line shows which bots are working, and each bot's name appears above its messages. A chat with people only has no bot answering at all.
 
@@ -171,7 +171,7 @@ Press **Ctrl+F** to search the open chat. Matches are highlighted as you type.
 
 Press **Ctrl+K** (or **Ctrl+Shift+F**, or the search button at the top of the sidebar) to open the search palette.
 
-- With nothing typed, it lists your chats (unread first, then pinned, then by latest activity), followed by commands such as **New room**, **Add bots**, **Help centre**, **Keyboard shortcuts**, **Your account**, Settings sections, **Connect apps**, **Skills**, your homes (**Home:** *name*, which opens it) and the theme. Settings sections are found by what's in them too, such as "passwords" or "budget", and **Your account** by "notifications".
+- With nothing typed, it lists your chats (unread first, then pinned, then by latest activity), followed by commands such as **New room**, **Add bots**, **BotApp Center**, **Create an app**, **Help centre**, **Keyboard shortcuts**, **Your account**, Settings sections, **Connect accounts**, **Skills**, your homes (**Home:** *name*, which opens it) and the theme. Settings sections are found by what's in them too, such as "passwords" or "budget", and **Your account** by "notifications".
 - As you type, it finds chats by their name or who's in them, bots (by name or tag) and people, your home's apps (BotApps, which open as they do from **BotApp Center**) and the apps it connects, hidden and archived chats, the home's Public rooms you aren't in yet (opening one joins it), commands, routines, files your bots made, and up to five messages from your chats. A bot opens your chat with it.
 - A name that starts with what you type comes first, then one with a word that does, then one that has it inside. When nothing matches, it says so and offers to search the help centre for the same words, **Add bots** and **New room**.
 - Use the arrow keys and Enter to open a result. A message opens its chat with that message at the top, ringed so you can spot it.
@@ -201,12 +201,12 @@ Press **Ctrl+/** to see this list in Mercbot. On a Mac, Cmd works in place of Ct
 | Switch chats | Ctrl+Alt+Tab (keep Ctrl+Alt held, press Tab to move, release to open) |
 | Details (Chat details, or a bot's card in your chat with it) | Ctrl+Alt+B |
 | Skills | Ctrl+Alt+W |
-| Connect apps | Ctrl+Shift+M |
+| Connect accounts | Ctrl+Shift+M |
 | Zoom in, out or reset | Ctrl+=, Ctrl+−, Ctrl+0 (your browser's own) |
 | Full screen | F11 (your browser's own) |
 | Back or forward | Alt+← or Alt+→ (your browser's own) |
 
-**Ctrl+B** narrows the sidebar to a rail: the home switcher, BotApp Center and Home files, then each chat's picture with its name under it (pinned ones first, then rooms, people and bots), and **Skills**, **Connect apps** and your account at the bottom, without the sections' headings or the **Search** button (Ctrl+K still searches). Press it again to widen the sidebar, or select **Show the full sidebar** at the rail's foot; this browser remembers which you chose. Dragging the sidebar's edge almost to the window's left side makes it a rail too, and dragging the rail's edge back out widens it again. In a narrow window the sidebar is always a rail, and on a phone, where the chats slide in from the side, Ctrl+B changes nothing.
+**Ctrl+B** narrows the sidebar to a rail: the home switcher, BotApp Center and Home files, then each chat's picture with its name under it (pinned ones first, then rooms, people and bots), and **Connect accounts** and your account at the bottom, without the sections' headings or the **Search** button (Ctrl+K still searches). Press it again to widen the sidebar, or select **Show the full sidebar** at the rail's foot; this browser remembers which you chose. Dragging the sidebar's edge almost to the window's left side makes it a rail too, and dragging the rail's edge back out widens it again. In a narrow window the sidebar is always a rail, and on a phone, where the chats slide in from the side, Ctrl+B changes nothing.
 
 Escape closes the details beside the chat when nothing else is open.
 
@@ -246,4 +246,4 @@ Everyone in the home can open a Public room. Only the members of a Private room 
 - [Files, documents and pictures](/help/files)
 - [Skills, routines and watches](/help/skills-and-routines)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)

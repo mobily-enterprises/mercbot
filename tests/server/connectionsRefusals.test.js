@@ -112,7 +112,7 @@ test("a Google sign-in the person cancelled is told as cancelled, not as needing
   await assert.rejects(connections.callback({ state, error: "access_denied" }, cookies, {}), {
     statusCode: 400,
     code: "integrations_sign_in_cancelled",
-    message: "The Google sign-in was cancelled, so nothing was connected. You can try again from Connect apps.",
+    message: "The Google sign-in was cancelled, so nothing was connected. You can try again from Connect accounts.",
     approval: ""
   });
 });

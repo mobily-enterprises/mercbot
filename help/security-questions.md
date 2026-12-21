@@ -10,7 +10,7 @@ No. Chats, bots, files, computers, Apps and usage all belong to a home, and a re
 
 ### Can owners and admins read members' chats?
 
-They can read Public rooms, as everyone in the home can: every new room is Public unless its maker chooses Private. A Private room is opened only by its members, owners and admins included only if they're in it, and a member's chat with a bot or with another person only by those two. A bot in a chat uses only what everyone who can open that chat can also open, so nothing in a Private chat reaches a chat someone else can open.
+They can read Public rooms, as everyone in the home can: every new room is Public unless its maker chooses Private. A Private room is opened only by its members, owners and admins included only if they're in it, and a member's chat with a bot or with another person only by those two. A bot in a chat uses only what everyone who can open that chat can also open, so nothing in a Private room or a private chat reaches a chat someone else can open.
 
 ### Does a bot ever work on my own computer?
 
@@ -18,7 +18,7 @@ Only inside a chat's computer. Each chat has one, used by the bot that leads the
 
 ### What can a bot's browser reach?
 
-The web, its own profile and the chat's file folders: the chat's own and the home's, the home's only to read in a Private chat, never one bot's own folder. It runs in a sandbox that sees none of Mercbot's own folders and only the parts of the system a browser needs. Each chat has its own computer and browser, so a sign-in stays in the chat it happened in. Everyone who can open that chat can use it, and the bot says so in one line when it signs in. Its only way out is Mercbot's gateway, which connects only to public internet addresses, never to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email.
+The web, its own profile and the chat's file folders: the chat's own and the home's, the home's only to read in a Private room or a private chat, never one bot's own folder. It runs in a sandbox that sees none of Mercbot's own folders and only the parts of the system a browser needs. Each chat has its own computer and browser, so a sign-in stays in the chat it happened in. Everyone who can open that chat can use it, and the bot says so in one line when it signs in. Its only way out is Mercbot's gateway, which connects only to public internet addresses, never to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email.
 
 ## Network and outside services
 
@@ -85,7 +85,7 @@ Yes. It's a standard Node application on PostgreSQL that runs on your own Linux 
 
 ### Will people have to sign in to their apps again?
 
-Only when a provider stops accepting Mercbot's key, or a sign-in is cancelled or refused. The account then shows as needing sign-in in **Connect apps**. Google Drive accounts connected before Mercbot asked for full Drive access need to be signed in again to change files Mercbot didn't make.
+Only when a provider stops accepting Mercbot's key, or a sign-in is cancelled or refused. The account then shows as needing sign-in in **Connect accounts**. Google Drive accounts connected before Mercbot asked for full Drive access need to be signed in again to change files Mercbot didn't make.
 
 ### What happens to a chat's computer when it shuts down?
 

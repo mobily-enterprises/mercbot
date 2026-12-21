@@ -58,10 +58,10 @@ describe("the installed app's Files quick action", () => {
     await renderToString(app);
   }
 
-  // Files is the person's files (the Files page), not where the home keeps them (Settings → Files) (UX pass).
+  // Home files is the home's files (the Home files page), not where the home keeps them (Settings → File storage) (UX pass).
   it("goes to the last home's Files page, carrying the rest of the address on", async () => {
     const manifest = JSON.parse(await readFile(new URL("../../src/public/manifest.webmanifest", import.meta.url), "utf8"));
-    const files = manifest.shortcuts.find((shortcut) => shortcut.name === "Files");
+    const files = manifest.shortcuts.find((shortcut) => shortcut.name === "Home files");
     const url = new URL(files.url, "http://mercbot.test");
     Object.assign(stand, { query: { ...Object.fromEntries(url.searchParams), template: "pantry" }, homes: [{ slug: "rossi" }], replaced: [] });
     try {
@@ -85,12 +85,12 @@ describe("the installed app's Files quick action", () => {
 
 describe("the installed app's quick actions", () => {
   // Each is named as what it opens: New room opens New room (D15), not a "chat" (UX pass, H-1).
-  it("are New room, Recurring tasks and Files", async () => {
+  it("are New room, Recurring tasks and Home files", async () => {
     const manifest = JSON.parse(await readFile(new URL("../../src/public/manifest.webmanifest", import.meta.url), "utf8"));
     expect(manifest.shortcuts.map((shortcut) => [shortcut.name, shortcut.url])).toEqual([
       ["New room", "/?go=new-chat"],
       ["Recurring tasks", "/?settings=recurring-tasks"],
-      ["Files", "/?go=files"]
+      ["Home files", "/?go=files"]
     ]);
   });
 });

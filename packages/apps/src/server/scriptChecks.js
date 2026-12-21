@@ -369,7 +369,7 @@ export function createScriptChecks({ pool, ready }) {
     } else if (input.code.length > MAX_CODE) {
       fail("code", `at most ${MAX_CODE} characters.`);
     } else if (input.kind === "source" && CONNECTED_USE.test(input.code)) {
-      fail("code", "a screen's data can't use connected apps: it runs as whoever opens the screen. Read them in a button's script or a job instead.");
+      fail("code", "a screen's data can't use connected accounts: it runs as whoever opens the screen. Read them in a button's script or a job instead.");
     } else if (totalsUnsaid(input.code)) {
       fail("code", TOTALS_UNSAID);
     }

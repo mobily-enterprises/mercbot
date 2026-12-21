@@ -147,7 +147,7 @@ test("a CardDAV server that turns the password down or has a problem says so; a 
   server.put("/cal/pat/contacts/kim.vcf", KIM);
   server.state.fail = { status: 401 };
   const turnedDown = "The CardDAV server turned down this account's password, so nothing was done: it may have been changed or withdrawn. " +
-    "Its details are entered again in Connect apps.";
+    "Its details are entered again in Connect accounts.";
   await assert.rejects(carddav.addressBooks(key), { message: turnedDown });
   await assert.rejects(carddav.updateContact(key, { contactId: `${BOOK}kim.vcf`, changes: { role: "Director" } }), { message: turnedDown });
   const trouble = { message: "The CardDAV server had a problem just now. Try again in a few minutes.", status: 500 };

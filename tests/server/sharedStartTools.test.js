@@ -71,7 +71,7 @@ test("a home with an action switched off offers the same tools as one without, a
   const [all, narrowed] = [turnTools(), turnTools({ toolSwitches: off })];
   assert.deepEqual(shown(narrowed), shown(all), "byte for byte");
   assert.deepEqual(await narrowed.contactChange.execute({ action: "remove", acknowledgement: "Removing Ana.", id: "1" }, { toolCallId: "1", messages: [] }), {
-    error: "contact_change remove is switched off for this home in Connect apps, so it wasn't done. Say so, and that an owner or admin can switch it back on there."
+    error: "contact_change remove is switched off for this home in Connect accounts, so it wasn't done. Say so, and that an owner or admin can switch it back on there."
   });
 });
 

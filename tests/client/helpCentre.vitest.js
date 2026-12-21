@@ -42,7 +42,7 @@ describe("the help centre's search", () => {
     const page = await opened();
     page.setup.query = "files";
     await vi.waitFor(() => expect(page.setup.results.length).toBeGreaterThan(2));
-    expect(page.setup.results.slice(0, 2).map((entry) => entry.slug)).toEqual(["files", "settings"]);
+    expect(page.setup.results.slice(0, 2).map((entry) => entry.slug)).toEqual(["files", "troubleshooting"]);
     expect(page.setup.active).toBe(0);
     page.setup.searchKey(key("ArrowDown"));
     expect(page.setup.active).toBe(1);
@@ -52,7 +52,7 @@ describe("the help centre's search", () => {
     page.setup.searchKey(key("ArrowDown"));
     pushed.length = 0;
     page.setup.searchKey(key("Enter"));
-    expect(pushed).toEqual(["/help/settings"]);
+    expect(pushed).toEqual(["/help/troubleshooting"]);
     expect(page.setup.query).toBe("");
     page.unmount();
   });

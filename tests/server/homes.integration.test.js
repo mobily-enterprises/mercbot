@@ -221,10 +221,10 @@ test("an action switched off for an app", async (context) => {
     assert.deepEqual(switches.removed, [], "Outlook still sends");
   });
 
-  await context.test("is dropped once no connected app offers it, and the bot is told what was switched off", async () => {
+  await context.test("is dropped once no connected account offers it, and the bot is told what was switched off", async () => {
     await integrations.switchAction("outlook", "send_draft", false, as);
     const switches = await integrations.toolSwitches(as);
-    assert.deepEqual(switches.removed, ["send_draft"], "no connected app sends any more, so the bot isn't offered it");
+    assert.deepEqual(switches.removed, ["send_draft"], "no connected account sends any more, so the bot isn't offered it");
     assert.deepEqual(switches.turnedOff, ["Send email (Gmail)", "Send email (Outlook)"], "the bot is told what was switched off");
   });
 

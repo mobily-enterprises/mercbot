@@ -72,7 +72,7 @@ An app shares it. Ask your Builder to change it, or ask your bot for a new view.
 
 Not yet. Views are only for people in your home.
 
-### Can a view show data from a connected app?
+### Can a view show data from a connected account?
 
 Only once that data is in one of your home's tables.
 

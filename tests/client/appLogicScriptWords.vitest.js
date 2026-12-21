@@ -4,7 +4,7 @@ import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // What an app's Logic tab (AppLogic.vue) says of each script: its kind, key, when it runs in words and its version; a
 // chip for a script removed or changed in the draft, switched off, or failing; how the work it queued for bots and
-// pictures is going; and Ask Builder to fix, which asks about the script on a line naming it and its last failure. The
+// pictures is going; and Ask the Builder to fix, which asks about the script on a line naming it and its last failure. The
 // app routes are stand-ins.
 const api = vi.hoisted(() => ({ scripts: [], aiWork: [] }));
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { name: "SelectField", render: () => null } }));
@@ -112,7 +112,7 @@ describe("asking the Builder to fix an app's script", () => {
     const { drawn, emitted } = await open([failing], { drive: (setup) => {
       setup.open = "check";
     } });
-    pressOf(drawn, "MercbotPill", "Ask Builder to fix")();
+    pressOf(drawn, "MercbotPill", "Ask the Builder to fix")();
     expect(emitted).toEqual(["script \"check\" (Checks totals), which failed with \"x is undefined\": "]);
   });
 
@@ -120,7 +120,7 @@ describe("asking the Builder to fix an app's script", () => {
     const { drawn, emitted } = await open([script({ key: "check", summary: "Checks totals", runs: [{ ok: true }] })], { drive: (setup) => {
       setup.open = "check";
     } });
-    pressOf(drawn, "MercbotPill", "Ask Builder to fix")();
+    pressOf(drawn, "MercbotPill", "Ask the Builder to fix")();
     expect(emitted).toEqual(["script \"check\" (Checks totals): "]);
   });
 });

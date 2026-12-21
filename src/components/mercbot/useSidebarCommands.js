@@ -183,8 +183,9 @@ export function useSidebarCommands({
     openAbout: () => {
       open.about.value = true;
     },
-    // Settings, at a section when one is named (a bot card's link to the home's common knowledge), else All settings.
-    openSettings: ({ section, bot } = {}) => open.settings(section || "", { bot }),
+    // Settings, at a section when one is named (a bot card's link to the home's common knowledge), else All settings;
+    // Recurring tasks filtered to the bot or chat named (a bot's card's link, a chat's details').
+    openSettings: ({ section, bot, chat } = {}) => open.settings(section || "", { bot, chat }),
     openUsage: () => open.settings("usage")
   };
 

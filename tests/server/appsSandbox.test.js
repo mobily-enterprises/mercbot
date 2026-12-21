@@ -328,7 +328,7 @@ test("a script's saved tests sort a list as a live run does, a sort given as a l
 
 // A saved test's answer from a connected app is the real call's (appConnected.js run): an answer with an error is the
 // app's refusal, which the script sees thrown, its reason the error's message, as a live run does (D-136).
-test("a script's saved test of a connected app's refusal throws it, as a live run does", async (context) => {
+test("a script's saved test of a connected account's refusal throws it, as a live run does", async (context) => {
   const pool = createScriptPool({ warm: 1, size: 1 });
   context.after(() => pool.close());
   const { runTests } = createScriptChecks({ pool, ready: null });

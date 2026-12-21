@@ -47,7 +47,7 @@
           "googlemail.com"
         ],
         "steps": [
-          "To work with your own Google calendars, add Google Calendar in Connect apps instead: it can change them too.",
+          "To work with your own Google calendars, add Google Calendar in Connect accounts instead: it can change them too.",
           "For a read-only copy, open Google Calendar's Settings, pick the calendar, and under Integrate calendar copy the Secret address in iCal format. Paste it here."
         ]
       },
@@ -61,7 +61,7 @@
           "msn.com"
         ],
         "steps": [
-          "To work with your own Outlook calendars, add Outlook in Connect apps instead: it can change them too.",
+          "To work with your own Outlook calendars, add Outlook in Connect accounts instead: it can change them too.",
           "For a read-only copy, in Outlook on the web open Settings, Calendar, Shared calendars, publish a calendar, and copy its ICS link. Paste it here."
         ]
       },
@@ -75,7 +75,7 @@
         ],
         "steps": [
           "In the Calendar app, share the calendar as a public calendar and copy its link (it starts with webcal://). Paste it here.",
-          "To change your iCloud calendars too, use CalDAV calendar in Connect apps instead."
+          "To change your iCloud calendars too, use CalDAV calendar in Connect accounts instead."
         ]
       }
     ]

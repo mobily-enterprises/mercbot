@@ -133,7 +133,7 @@ test("a bot's command uses the asker's own GitHub, never another person's in the
   // Carla signed in before the app: her account reads as before, shows as needing more access, and pushing asks her
   // to sign in again.
   await assert.rejects(github.repository(f.as(f.carla), "ann/site"), { code: "integrations_github_sign_in_again" });
-  assert.equal(await connections.lacksAccess(carlasRow), true, "Connect apps shows Sign in again");
+  assert.equal(await connections.lacksAccess(carlasRow), true, "Connect accounts shows Sign in again");
   assert.equal(await connections.lacksAccess(annsRow), false);
   assert.equal(await f.connectionsOf({ ...APP_ENV, GITHUB_APP_PRIVATE_KEY: "" }).lacksAccess(carlasRow), false, "without the app, nothing changes for her");
 
@@ -150,21 +150,21 @@ test("a person whose GitHub can't be used on a bot's card reads why, in words fo
   await assert.rejects(github.repositories(f.as(f.ben), {}), {
     statusCode: 409,
     code: "integrations_github_not_connected",
-    message: "Your own GitHub isn't connected in this home: connect it in Connect apps, then try again."
+    message: "Your own GitHub isn't connected in this home: connect it in Connect accounts, then try again."
   });
   // Carla's was connected before bots could push.
   await f.account(f.carla, "gho_carla");
   await assert.rejects(github.repositories(f.as(f.carla), {}), {
     statusCode: 409,
     code: "integrations_github_sign_in_again",
-    message: "Your GitHub was connected before bots could push to it: sign in to GitHub again in Connect apps, then try again."
+    message: "Your GitHub was connected before bots could push to it: sign in to GitHub again in Connect accounts, then try again."
   });
   // Ann took Mercbot's access back on GitHub: her key is turned down.
   await f.account(f.ann, "ghu_ann_taken_back");
   await assert.rejects(github.repositories(f.as(f.ann), {}), {
     statusCode: 409,
     code: "integrations_github_sign_in_again",
-    message: "GitHub turned down your sign-in: sign in to GitHub again in Connect apps, then try again."
+    message: "GitHub turned down your sign-in: sign in to GitHub again in Connect accounts, then try again."
   });
 });
 
@@ -177,16 +177,16 @@ test("a bot's command on a person's GitHub that can't be used tells the bot it's
   const keyFor = (userId) => githubCommandKey({ integrations, githubRepos: {}, bot, call: f.as(userId) }, "ann/site");
   assert.deepEqual(await keyFor(f.ben), {
     error: "The person's own GitHub isn't connected in this home, so your command can't sign in to GitHub. Tell them to connect " +
-      "GitHub in Connect apps, then ask again."
+      "GitHub in Connect accounts, then ask again."
   });
   await f.account(f.carla, "gho_carla");
   assert.deepEqual(await keyFor(f.carla), {
     error: "The person's GitHub needs signing in again before your commands can use it. Tell them to sign in to GitHub again in " +
-      "Connect apps, then ask again."
+      "Connect accounts, then ask again."
   });
 });
 
-test("a search reads the person's repositories where the app is installed, and keeps where that is for Connect apps", async (context) => {
+test("a search reads the person's repositories where the app is installed, and keeps where that is for Connect accounts", async (context) => {
   const f = await githubHome(context);
   const { github } = f.connectionsOf(APP_ENV);
   const row = await f.account(f.ann, "ghu_ann");

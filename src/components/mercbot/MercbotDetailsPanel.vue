@@ -56,7 +56,6 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
       :manages="manages"
       :mood="mood"
       :all-bots="teamBots"
-      :computer-news="computerNews"
       @message="emit('message', $event)"
       @open-chat="emit('open-chat', $event)"
       @open-page="emit('open-page', $event)"
@@ -84,7 +83,10 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
         @command="emit('command', $event)"
         @open-computer="emit('open-computer', $event)"
         @edit-routine="emit('edit-routine', $event)"
+        @open-chat="emit('open-chat', $event)"
         @failure="emit('failure', $event)"
+        @notify="(message, action) => emit('notify', message, action)"
+        @open-settings="emit('command', { name: 'openSettings', args: $event })"
       />
     </div>
 

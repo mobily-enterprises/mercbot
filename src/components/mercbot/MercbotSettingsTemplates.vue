@@ -148,7 +148,7 @@ async function remove() {
     <p v-else class="mb-stemp__note">None yet. Add bots writes one when you describe a bot nothing fits, and a bot's Change template has Make a new template.</p>
     <p class="mb-stemp__note">
       {{ canManage ? "Changes to a template reach every bot that uses it from its next reply." : "Only the home's owners and admins can change or delete them." }}
-      Mercbot's own templates are in the gallery.
+      Mercbot's templates are in Add bots, under One bot.
     </p>
 
     <v-dialog :model-value="Boolean(editing)" width="auto" :fullscreen="phone" persistent :aria-label="editing ? `Edit ${editing.tag}` : undefined">

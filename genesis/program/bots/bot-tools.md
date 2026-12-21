@@ -371,7 +371,7 @@ named) with a key from `connections.accessToken`. The calendar tools read and bo
 account at their sign-in's address, or one they connected), else of the home's first connected Google calendar, each
 only when it isn't UTC, else the zone the bot gives from the state note; another person's calendar further down never
 sets it, and only those two accounts' calendars, and keys, are read for it, however many are connected. A grouped tool's `action` picks one of several, each its own switch
-in Connect apps; a tool offers only the actions still on. Sorting mail, saved drafts and drive changes are
+in Connect accounts; a tool offers only the actions still on. Sorting mail, saved drafts and drive changes are
 reversible; sending, forwarding, deleting a draft or label, sharing, comments and every GitHub change go ahead only
 when the person asked for exactly that, otherwise they ask first. A vague request ("sort out", "get … sorted") is never
 that, and an invitation counts as asked for only when the person's latest message names each address. A calendar or
@@ -447,7 +447,7 @@ people), and matches Outlook's events itself, by title, place or calendar. A cal
 calendars names it (`unreadCalendars`, with `incomplete`), so no time is called free for a calendar unseen, and an
 all-day Outlook event is its dates, as Google's is, never moved a day by a time zone. An account that didn't allow an
 action when it was signed in is said to the bot as such, and to a person pressing a card in their own words (sign it
-in again in Connect apps, allowing everything). A message Gmail gives no snippet reads as empty text. A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
+in again in Connect accounts, allowing everything). A message Gmail gives no snippet reads as empty text. A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
 as an id only when it has a "!" (a personal drive's) or is 20 or more capitals and digits (a work drive's), so a
 folder named "2026" is found by its name. `github_read` gives an issue's or pull request's newest 15 comments: GitHub
 answers them oldest first, 30 a page, so past the first page, asked with the issue, they come from its last page (and the
@@ -470,7 +470,7 @@ is only shown, never written back: the draft keeps its own subject unless the ch
 50 comments, each saying when there are more, and an Email account's conversation its newest 20 messages, `incomplete`
 when it has more (2026-12-11). A reply to an email whose sender
 has no address, and no address given, makes no draft: the bot is told to say so and ask who it goes to. An action
-switched off for an app in the home's Connect apps isn't run, and the bot says so and that an owner or admin can switch
+switched off for an app in the home's Connect accounts isn't run, and the bot says so and that an owner or admin can switch
 it on there, never blaming the account.
 
 **GitHub in the bot's commands** (D-128, `githubCommands.js`; the command line is `genesis/program/files/shell.md`,
@@ -493,12 +493,12 @@ standing yeses for a bot on its card's Details (`MercbotGithubReposSection.vue`)
 removes one of theirs, an archived bot's too: another person's or a missing one is 404 `bots_github_repo_not_found`.
 The answer is the list left, and the bot asks again next time. Work another bot asked for (D-46) has no `github` and
 is refused one ("Commands can't sign in to GitHub here."). When the person's own GitHub isn't connected, or needs
-signing in again, the bot is told it's the person's GitHub and what they do in Connect apps, never the person's own
+signing in again, the bot is told it's the person's GitHub and what they do in Connect accounts, never the person's own
 words as if they were the bot's.
 
 **Sedna** (D-93, D-94, `sednaTools.js`, `sednaApi.js`, `sednaChanges.js`, `sednaActions.js`): in any chat once the
 home connected Sedna, as the asking person's own Sedna user (a person who is no one in Sedna is told why, and on a
-card they pressed reads it in their own words, with what to do in Connect apps). Reads:
+card they pressed reads it in their own words, with what to do in Connect accounts). Reads:
 `sedna_messages`, `sedna_lists` and `sedna_attachments` (saved into `/files/chat/Sedna/<subject>/`, at most 10 files
 or 60 MB a call; a subject or name of only dots and spaces is the folder's or file's fallback, `message <id>` or
 `attachment <id>`, so none leaves the folder), each kept to the person's teams before anything is shown; Sedna's reads

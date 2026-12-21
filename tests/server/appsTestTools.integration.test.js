@@ -53,7 +53,7 @@ test("the Builder's test tools", async (context) => {
   assert.equal((await run(builder.tableCreate, { key: "items", fields: [{ key: "name", type: "text", required: true }] })).status, "created");
   assert.equal((await run(builder.appCreate, { name: "Pantry" })).slug, "pantry");
   await context.test("app_test_save needs a draft first", async () => {
-    assert.match((await run(builder.appTestSave, { slug: "pantry", name: "Typing milk adds it", steps: ADD.steps, expect: ADD.expect })).error, /no draft yet: save one with app_save_draft first/u);
+    assert.match((await run(builder.appTestSave, { slug: "pantry", name: "Typing milk adds it", steps: ADD.steps, expect: ADD.expect })).error, /no draft yet: save a draft first, then keep a tryout as a test\./u);
   });
   await context.test("a draft with no tests says nothing of them, and app_test_run says there are none", async () => {
     const first = await run(builder.appSaveDraft, { slug: "pantry", definition: PANTRY, summary: "First list" });

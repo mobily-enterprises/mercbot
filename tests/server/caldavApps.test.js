@@ -289,7 +289,7 @@ test("a calendar's first page asks the server as often for 40 events as for 2", 
 // What a CalDAV server's failures say (quality pass, 2026-12-06): in words a bot passes on and a person acts on (the
 // calendar layer shows them as the calendar's problem), never tsdav's or fetch's own ("Calendar discovery failed: 401").
 const TURNED_DOWN = "The CalDAV server turned down this account's password, so nothing was done: it may have been changed or withdrawn. " +
-  "Its details are entered again in Connect apps.";
+  "Its details are entered again in Connect accounts.";
 const TROUBLE = "The CalDAV server had a problem just now. Try again in a few minutes.";
 const refusedConnection = () => Object.assign(new Error("connect ECONNREFUSED 203.0.113.9:443"), { code: "ECONNREFUSED" });
 const timedOut = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");

@@ -15,7 +15,7 @@ const ruleFor = (css, selector) => [...css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}
 const RING = "outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;";
 const RING_INSIDE = "outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: -2px;";
 
-describe("keyboard focus in Connect apps and its neighbours", () => {
+describe("keyboard focus in Connect accounts and its neighbours", () => {
   const RINGED = [
     ["MercbotAppsModalDetail.css", ".mb-detail__bin:focus-visible", RING],
     ["MercbotCredentials.css", ".mb-credentials__pill:focus-visible", RING],
@@ -39,7 +39,7 @@ describe("an app's tool switch for someone who asked for less motion", () => {
   });
 });
 
-describe("Connect apps' long words", () => {
+describe("Connect accounts' long words", () => {
   it("wraps a long confirmation in its toast, which grows to hold it", () => {
     const css = stylesOf("MercbotAppsModalDetail.css");
     expect(ruleFor(css, ".mb-apps-toast")).toContain("min-height: 32px;");
@@ -60,10 +60,9 @@ describe("Connect apps' long words", () => {
     expect(ruleFor(stylesOf("MercbotSettingsVault.vue"), ".mb-vault__row .mb-set-row__text")).toContain("overflow-wrap: anywhere;");
   });
 
-  it("gives the search its own full-width row on a phone, Bot templates under it, and its results the field's width", () => {
+  it("gives the search its own full-width row on a phone, and its results the field's width", () => {
     // On a phone (usePhone, under 600px: the modal's --phone class) the row wraps and the search takes all of it; its
-    // results hang from the field's left to its right edge. On a computer the row is as before: the search grows beside
-    // Bot templates.
+    // results hang from the field's left to its right edge. On a computer the search grows to fill the row.
     const css = stylesOf("MercbotAppsModal.css");
     expect([ruleFor(css, ".mb-apps-modal--phone .mb-apps-modal__search-row"), ruleFor(css, ".mb-apps-modal--phone .mb-apps-modal__search")]).toEqual([
       expect.stringContaining("flex-wrap: wrap;"),

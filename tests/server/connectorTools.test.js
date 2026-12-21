@@ -75,13 +75,13 @@ test("a bot reads an app's actions and guidance, or one action's whole descripti
   const switched = standIns({ off: ["delete-task"] });
   const read = await switched.tools.connectedAppActions.execute({ app: "Tasks" });
   assert.equal(read.actions.some((action) => action.action === "delete-task"), false);
-  assert.equal(read.switchedOff, "The person switched these off in Connect apps, so don't do them, nor on the website: delete-task.");
+  assert.equal(read.switchedOff, "The person switched these off in Connect accounts, so don't do them, nor on the website: delete-task.");
 
   // Not one of these apps, or not connected.
   assert.equal((await tools.connectedAppActions.execute({ app: "Gmail" })).error, "Gmail isn't used through these tools: use its own tools, or its website in your browser.");
   assert.equal((await tools.connectedAppActions.execute({ app: "Trello" })).error, "There's no app called Trello among the apps these tools use (Tasks).");
   const none = standIns({ accounts: [] });
-  assert.equal((await none.tools.connectedAppActions.execute({ app: "Tasks" })).error, "Tasks isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead.");
+  assert.equal((await none.tools.connectedAppActions.execute({ app: "Tasks" })).error, "Tasks isn't connected. Offer to connect it in Connect accounts, or use the website in your browser instead.");
 });
 
 test("reading an app runs at once, and its answer is guarded as information", async () => {
@@ -133,7 +133,7 @@ test("an app's own error answer reaches the bot as an error, in the app's words"
 });
 
 test("an app whose sign-in was withdrawn tells the bot so, in integrations' words", async () => {
-  const signedOut = Object.assign(new Error("Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect apps."), {
+  const signedOut = Object.assign(new Error("Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect accounts."), {
     code: "integrations_connector_signed_out"
   });
   const withdrawn = standIns({ answer: signedOut });
@@ -186,7 +186,7 @@ test("the connect card offers to sign in to such an app, not to ask for it", asy
   assert.equal((await suggestConnect.execute({ app: "Tasks", task: "add Buy a card" })).status, "card shown");
   assert.deepEqual([after[0].body.button, after[0].body.soon], ["Connect", undefined]);
   assert.equal(after[0].body.footnote,
-    "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+    "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect accounts at any time.",
     "what the card promises is what approvals do: a change that can be undone, or one a rule allows, isn't asked about");
   const connected = buildCardTools({ integrations: { ...integrations, hasConnected: async () => true }, reach: {}, notebook: null, after: [], call: {} });
   assert.equal((await connected.suggestConnect.execute({ app: "Tasks", task: "x" })).error, "Tasks is already connected; use it with use_connected_app.");
@@ -313,7 +313,7 @@ test("a person's own app (plugin.json personal, D-288) is used only as the perso
   // Someone who hasn't connected their own: told to connect their own, not to use another's.
   const other = turnOf("9");
   assert.deepEqual(await other.tools.connectedAppActions.execute({ app: "Projects" }), {
-    error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's."
+    error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect accounts. Never use someone else's."
   });
 });
 
@@ -358,7 +358,7 @@ test("a person's own key wins over the home's key, which acts for everyone else;
   // No home key and none of their own: told to connect their own, never given Pat's.
   const alone = turnOf("8", accounts.slice(1));
   assert.deepEqual(await alone.tools.connectedAppActions.execute({ app: "Projects" }), {
-    error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's."
+    error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect accounts. Never use someone else's."
   });
   assert.deepEqual(alone.used, []);
 });

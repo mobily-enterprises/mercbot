@@ -10,7 +10,7 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 const MAX_BYTES = 1024 * 1024;
 
-test("a connected app's answer over 1 MB is refused, telling the script to ask for less", async (context) => {
+test("a connected account's answer over 1 MB is refused, telling the script to ask for less", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-connected-size" });
   const { knex, options, userId } = home;

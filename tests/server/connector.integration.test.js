@@ -248,7 +248,7 @@ test("each listing page and action waits its turn in the account's Request pace"
   assert.equal((await turn()).next_at.toISOString(), new Date(now + 4 * 50).toISOString(), "two listing pages and two actions, 50 ms apart");
 });
 
-test("an action switched off in Connect apps isn't offered, and isn't run", async (context) => {
+test("an action switched off in Connect accounts isn't offered, and isn't run", async (context) => {
   const { fake, pluginId, accountId, serve, as } = await setup(context);
   const integrations = serve();
   await signIn(integrations, fake, accountId, as);
@@ -260,7 +260,7 @@ test("an action switched off in Connect apps isn't offered, and isn't run", asyn
   await assert.rejects(integrations.connectors.use(accountId, "delete-task", { content: "Buy milk" }, as), {
     statusCode: 403,
     code: "integrations_connector_action_off",
-    message: "The action \"Delete a task\" of Tasks is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there."
+    message: "The action \"Delete a task\" of Tasks is switched off for this home in Connect accounts, so it wasn't run. An owner or admin of the home can switch it on there."
   });
   assert.deepEqual(fake.state.tasks, ["Buy milk", "Call the vet"], "nothing was deleted");
 });
@@ -319,7 +319,7 @@ test("a key is renewed before it runs out and when the app refuses it; a withdra
   fake.withdrawAll();
   await assert.rejects(integrations.connectors.use(accountId, "list-tasks", {}, as), (error) => {
     assert.equal(error.code, "integrations_connector_signed_out");
-    assert.equal(error.message, "Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect apps.");
+    assert.equal(error.message, "Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect accounts.");
     return true;
   });
   const signedOut = await row();

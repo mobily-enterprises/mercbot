@@ -485,7 +485,7 @@ export function createTrial({ apps, runtime, scripts }) {
   async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, list = null, values = {}, row = null, typed = "" }, { prepared = null, phone = false } = {}) {
     const loaded = prepared ?? (await prepare(ctx, await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options)));
     if (!loaded.version?.draft) {
-      throw new GateError(409, "This app has no draft to try: save one with app_save_draft first.", { code: "apps_draft_missing" });
+      throw new GateError(409, "This app has no draft to try: save a draft first.", { code: "apps_draft_missing" });
     }
     const screens = loaded.definition?.screens || {};
     let key = screenKey || loaded.definition?.home;

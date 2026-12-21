@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useBotInstructions } from "../../src/components/mercbot/useBotInstructions.js";
 import { useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
-import { useBotRoutines } from "../../src/components/mercbot/useBotRoutines.js";
+import { useBotRecurringTasks } from "../../src/components/mercbot/useBotRecurringTasks.js";
 import { useNewBot } from "../../src/components/mercbot/useNewBot.js";
 import { nextTurn } from "./settle.js";
 
@@ -47,15 +47,17 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     const chefs = held({ routines: [{ id: "1", name: "Chef's", botId: "7", enabled: true }] });
     answers.byUrl.set("GET /api/w/casa/bots/7/routines", chefs.answer);
     answers.byUrl.set("GET /api/w/casa/bots/8/routines", { routines: [{ id: "2", name: "Shopper's", botId: "8", enabled: true }] });
+    answers.byUrl.set("GET /api/w/casa/apps/watches?bot=7", { watches: [] });
+    answers.byUrl.set("GET /api/w/casa/apps/watches?bot=8", { watches: [] });
     const shown = ref(chef);
-    const card = useBotRoutines({ bot: () => shown.value, chat: () => null, tab: computed(() => "details"), onEdit: () => {}, onFailure: () => {}, onNotify: () => {} });
+    const card = useBotRecurringTasks({ bot: () => shown.value, chat: () => null, chatTitleOf: () => null, tab: computed(() => "details"), news: () => null });
     await nextTurn();
     shown.value = shopper;
     await nextTurn();
     chefs.release();
     await nextTurn();
-    expect(card.routines.value.map((routine) => routine.name)).toEqual(["Shopper's"]);
-    expect(card.routinesLoaded.value).toBe(true);
+    expect(card.tasks.value.map((task) => task.name)).toEqual(["Shopper's"]);
+    expect(card.tasksLoaded.value).toBe(true);
   });
 
   it("keeps the instructions of the bot it is now on when additions saved for the bot before answer late", async () => {

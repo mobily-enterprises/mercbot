@@ -91,7 +91,7 @@ each onboarding step's delay, then asks the server to advance; a reload resumes 
 The chat shows rich bot replies (markdown with raw HTML disabled), accent
 user bubbles, timestamps after 20-minute gaps, a "new" divider above unread
 messages, routine event lines, a "Learn from the recording" chip on the
-taught-task message, skill links that open the skill in Connect apps, a link into a connected app as a chip with
+taught-task message, skill links that open the skill in Connect accounts, a link into a connected app as a chip with
 its logo (served by Mercbot) and any other link as its words alone (no site icon is fetched, so opening a chat
 contacts no linked site); an event line's or a Drive file's link from outside opens only when it is http or https,
 anything else showing its words with no link (`MercbotTimeline.vue` `webLink`, the server keeping the same check), and in
@@ -160,9 +160,8 @@ Try again.") and a cancelled one attaches nothing. The home's Builder alone wear
 favicon, Mercbot's logo, is its own orange cloud.
 
 Add bots (D-109, which was New bot) opens from the sidebar's Bots + ("Add bots"), Ctrl+Alt+N or the search
-palette, or from a template's link (`?template=`, with that template chosen): Describe what you need (Suggested bots,
-Bot templates), or choose yourself, One bot or A ready-made set. One bot asks "What will it do?" (the General
-helper, the home's templates, Mercbot's library with an Area menu, and Describe the bot you need when nothing fits;
+palette, or from a template's link (`?template=`, with that template chosen): Describe what you need (Suggested bots), or choose yourself, One bot or A ready-made set. One bot asks "What will it do?" (the General
+helper, your home's templates, Mercbot's templates with an Area menu, and Describe the bot you need when nothing fits;
 D-98), a chosen template shown whole, then a live preview, a name, 28 clouds plus Mercbot's own
 fixed-orange cloud and the 11-colour palette (random on open, preferring a
 colour and cloud no bot in the home has; a library template's own to start). One bot joins the home and opens the

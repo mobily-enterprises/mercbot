@@ -67,7 +67,7 @@ test("Describe what you need suggests library and new bots, checked before Add m
   expect((await planned).request().postDataJSON()).toEqual({ describe: REQUEST });
   await expect(dialog.getByRole("heading", { name: "Suggested bots" })).toBeVisible();
   await expect(dialog.getByText(`For: “${REQUEST}”`)).toBeVisible();
-  const library = dialog.getByRole("region", { name: "From Mercbot's library" });
+  const library = dialog.getByRole("region", { name: "From Mercbot's templates" });
   const fresh = dialog.getByRole("region", { name: "New, written for this home" });
   for (const name of ["Kindly", "Restock"]) await expect(library.getByRole("checkbox", { name: `Add ${name}` })).toBeChecked();
   await expect(library.getByText("Why: You mentioned stock.")).toBeVisible();

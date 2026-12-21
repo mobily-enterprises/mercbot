@@ -99,7 +99,7 @@ export async function createDocument(key, { name, html }) {
 // With full Drive access (D-42) any of the person's files can be binned; a drive signed in before
 // that only lets Mercbot change files it made, until it's signed in again.
 const OLD_ACCESS =
-  "This Drive was connected before Mercbot asked for full Drive access, so it can only change files Mercbot made. Ask the person to sign Google Drive in again in Connect apps.";
+  "This Drive was connected before Mercbot asked for full Drive access, so it can only change files Mercbot made. Ask the person to sign Google Drive in again in Connect accounts.";
 // A file Drive doesn't find was deleted or binned, or its id is wrong: signing in again wouldn't bring it back. (The old
 // access, drive.readonly with drive.file, saw every file, so it never answered "not found" for one it couldn't change.)
 const MISSING =

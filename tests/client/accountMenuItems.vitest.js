@@ -220,7 +220,7 @@ const accountButton = (html) => {
 };
 
 describe("the account button in the sidebar's footer", () => {
-  it("stays its initials alone while the menu is open, so Skills and Connect apps keep their places", async () => {
+  it("stays its initials alone while the menu is open, so Connect accounts keeps its place", async () => {
     const { html } = await opened({ collapsed: true });
     expect(accountButton(html)).toEqual({ classes: "mb-account", name: null });
   });

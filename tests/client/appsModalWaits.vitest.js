@@ -29,7 +29,7 @@ const { default: MercbotAppsModal } = await import("../../src/components/mercbot
 
 afterEach(() => vi.useRealTimers());
 
-describe("Connect apps' Add and Remove", () => {
+describe("Connect accounts' Add and Remove", () => {
   it("are done as the server answers, with no pause of their own", async () => {
     vi.useFakeTimers();
     const page = bareMount(MercbotAppsModal, { modelValue: true, onFailure: () => {} });

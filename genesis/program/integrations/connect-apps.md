@@ -1,4 +1,4 @@
-# Connect apps and skills
+# Connect accounts and skills
 
 Lists the integrations Mercbot offers, lets the people of a home add or remove them and
 the home's accounts, and keeps the private skills their bots have made.
@@ -96,14 +96,14 @@ the home's accounts, and keeps the private skills their bots have made.
 
 The catalogue is read at startup (`catalogue.js` `loadCatalogue`) from `plugins/<id>/plugin.json`, one folder per app
 built, and `plugins/coming-soon.json`, the rest of the owner's list (`docs/apps.md`, D-33) in its order: each line an
-app's `id`, `name`, one or two `categories` (the groups Connect apps shows), `description`, tile `color`, `icon` (one of
+app's `id`, `name`, one or two `categories` (the groups Connect accounts shows), `description`, tile `color`, `icon` (one of
 `appsCatalogue.js`'s `TILE_GLYPHS`, the glyph `MercbotPluginLogo.vue` draws), `logo` (a Simple Icons mark, or null), the list's `tier` (read by nothing else)
 and `rank`. Such a line is an app that's coming (`soon`, availability "Coming
 soon", "Not connected yet: the connection is being prepared"), and so is a folder whose app has no sign-in yet (`soon`,
 availability "Coming soon"); a folder of the same id takes its line's place
 (`tests/server/comingSoonList.test.js`; each tile's glyph, mark colour and rank: `tests/server/catalogueTiles.test.js`).
 
-**Connect apps belongs to the current home** (D-111). Its routes are under `/api/w/:workspaceSlug`
+**Connect accounts belongs to the current home** (D-111). Its routes are under `/api/w/:workspaceSlug`
 (written `…` below), and JSKIT supplies the person's rights in that home.
 
 **Every account is its home's** (D-111). `plugin_accounts.workspace_id` is required, and every read is scoped to the
@@ -123,7 +123,7 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   (`homePart`: the apps with something of the home's) and the catalogue's version, `catalogue`; the page reads the
   catalogue itself once, from `GET /api/plugins/catalogue?v=<catalogue>` (public, kept by the browser until a release
   names another), and puts the two together (`pluginsApi.js`): every other app is as the catalogue has it, not
-  installed, with no accounts, every action on and not wanted. Connect apps, the Apps modal and the connect page read
+  installed, with no accounts, every action on and not wanted. Connect accounts, the Apps modal and the connect page read
   it so: about 2 KB an open and a change instead of the whole list's 281 KB. Only this read carries the person's
   private skills: every change below answers the list as it then stands without them, reading none
   (`integrations.changed`), and the page keeps the skills from its own read.
@@ -176,7 +176,7 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   can change it."). There is no route that moves an account between a person and a home (D-110's `PUT
   …/plugin-accounts/:accountId/home` is gone: 404).
 
-**Signing in** (D-110). In Connect apps one control starts a sign-in: the Add account step's **Sign in with <Google,
+**Signing in** (D-110). In Connect accounts one control starts a sign-in: the Add account step's **Sign in with <Google,
 Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the step is open). Nothing else does.
 - Sign-in opens `/account/connect?plugin=<id>&home=<slug>&account=<id>`: on a computer in a popup window
   (`noopener`); on a phone's width (`signInInThisTab`, under 600 px) in the same tab, through the router (so the
@@ -195,14 +195,16 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
 - There is no disconnecting that keeps an account: the bin removes it. Whoever runs the copy still disconnects any
   account (`acrossHomes.disconnect`, below).
 - The shell answers sign-in windows on the `BroadcastChannel` "mercbot-sign-in" (`listenForSignIns`), so a window that
-  connected closes itself, and Connect apps reads the account at once; it also checks it every few seconds
+  connected closes itself, and Connect accounts reads the account at once; it also checks it every few seconds
   (`GET …/plugin-accounts/:accountId`) until it shows as connected; for an app that lists its own actions (D-34) it then
-  reads the whole list once, which brings its **Tools**. Back in the same tab, `?connect=<id>` opens Connect apps on the
+  reads the whole list once, which brings its **Tools**. Back in the same tab, `?connect=<id>` opens Connect accounts on the
   app.
 
-**The modal** is a dialog named by its page's heading (Connect apps, Your apps and skills, or the app or skill open).
+**The modal** is a dialog named by its page's heading (Connect accounts, Your accounts and skills, or the app or skill open),
+opened from the sidebar's one Connect accounts entry, Skills (the search palette, Ctrl+Alt+W, the composer's "/") and
+`?connect=`; it offers no templates of its own (Add bots does, D-323), and its search's results are headed Accounts.
 While its list loads it shows placeholder rows in their shape; a list that didn't load says so in place (the server's
-refusal, else "Your apps and skills didn't load.") with Try again, never an empty list or a count. Each app's badge
+refusal, else "Your accounts and skills didn't load.") with Try again, never an empty list or a count. Each app's badge
 (D-33) reads its word, Beta, Tested or Works well, with what it means on hover and as its name: on a built app's page
 always, on a catalogue row only Tested and Works well (`rowBadge`, UX pass). An app that's coming has no badge (Beta
 means built), and offers "Ask for it", then "Asked for". Add, Finish, Save
@@ -317,7 +319,7 @@ such as Preview or a home server):
 - A connected app's page shows "N of N enabled". It opens to a switch per action (`PUT …/plugins/:pluginId/actions/:actionId {enabled}`, stored in `plugin_actions_off` per home, app and action; the home's owners and admins change them, since they hold
 for everyone's bots in every chat: 403 otherwise).
 - An action switched off is refused when a bot calls it (403, "The <action> action of <app> is switched off for this
-  home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there.").
+  home in Connect accounts, so it wasn't run. An owner or admin of the home can switch it on there.").
 - `integrations.toolSwitches(options)` gives each reply the apps to skip per tool, the tools to drop when every connected app has them off, and the switched-off actions in words. The bot is told not to do those on the app's website either.
 
 **Account states:**
@@ -352,9 +354,9 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   `/api/connections/sign-in-page.js`, for a Content Security Policy without inline scripts.
 - `/account/connect` says "Getting the sign-in ready…" (under "Signing in") while it reads the apps, never a blank page.
 - `/account/connect` for an app this copy doesn't connect (a Try again kept from before it was removed) says so ("That
-  app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps."), never a blank page.
+  app isn't one this copy of Mercbot connects. Close this and choose it again in Connect accounts."), never a blank page.
 - `/account/connect` without a `home` (a sign-in link cut short) asks nothing of the server and says "This sign-in
-  link isn't complete. Close this and start again from Connect apps.", never the server's own words.
+  link isn't complete. Close this and start again from Connect accounts.", never the server's own words.
 - `/account/connect`'s problem page has Close: it closes the sign-in's window, or, in a tab the sign-in took (a
   phone), replaces the page with where the sign-in began (`takeWayBack`), through the router.
 
@@ -409,7 +411,7 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   unless it's the kind it was added as (400 `integrations_key_not_yours`, `integrations_key_person_unmatched`,
   `integrations_key_acts_for_anyone`, `integrations_key_acts_as_maker`); only owners and admins add or replace the
   home's key (403 `integrations_home_key_forbidden`). The kind is sealed with the key (`{ key, keyKind }`) and read
-  out as `keyKind` on `reachableAccounts` and Connect apps' account lines. CompAS (`plugins/compas`) is the first:
+  out as `keyKind` on `reachableAccounts` and Connect accounts' account lines. CompAS (`plugins/compas`) is the first:
   reached at the address each person gives, `/api/mcp` added.
 - **A person's own app** (`"personal": true`, D-288, D-290): its own accounts act as the person who added them, so bots
   use one only on that person's turns: a call for anyone else is refused before anything is sent (403
@@ -431,7 +433,7 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   (`accounts.withLockedAccount`): of two servers renewing at once, the second takes the first's new key, as
   Notion and Todoist take each refresh key once (D-15). Removing an account withdraws the sign-in at the app too, where
   it offers revocation.
-- Connect apps' **Tools** read the stored actions in one statement however many registrations there are
+- Connect accounts' **Tools** read the stored actions in one statement however many registrations there are
   (`connectorAppsRepository.js` `storedRegistrations(connectorApps, { plainKeys, homeKeys })`: every other app's one
   registration, found by its key (`plainKeys`, the catalogue's apps reached at one address), and for an address app the
   first that listed its actions among the registrations at the addresses of the home's own accounts, none for a home with
@@ -492,7 +494,7 @@ the general connector's actions and listings, a credentials kind's reads and the
   the app's own hold-off is in force (`held_until`, below), "Sedna is busy: try again in 24 seconds. Nothing was done.";
   else `pace`, the account's own Request pace, never said as the app being busy: "Keeping to your Request pace for
   Sedna: next request in 24 seconds. Nothing was done." A tool gives the bot that (`busyAnswer`), and for the pace that
-  the app refused nothing and that whoever may change the account can choose a faster pace in Connect apps.
+  the app refused nothing and that whoever may change the account can choose a faster pace in Connect accounts.
 - A busy answer (429 or 529; 503 with Retry-After; 403 with Retry-After, or with no requests left until the window's
   reset; Google's 403 rate-limit reasons) moves the account's next turn past the wait it names (5 s when it names none,
   an hour at most), and `plugin_account_turns.held_until` to the end of that wait. A wait of 10 s or less is waited out
@@ -625,7 +627,7 @@ Each bot still asks you before it uses one." with **Install on GitHub** (`signIn
 open). The App's Setup URL, public `GET /api/connections/github/installed`, answers a static page ("Mercbot's GitHub App is
 installed on GitHub", or "The repositories Mercbot's GitHub App reaches are changed" for `setup_action=update`). It never uses its
 `installation_id`, which anyone could send. A single-user copy lets it through without the key's cookie, which
-SameSite=Strict keeps from a redirect off github.com (`gate.js`). Connect apps shows an App-signed account's
+SameSite=Strict keeps from a redirect off github.com (`gate.js`). Connect accounts shows an App-signed account's
 `github: { reaches: [{ account, all }], chooseUrl }` ("Mercbot's GitHub App is on …" with **Choose repositories**, or "isn't
 installed on GitHub yet" with **Install on GitHub**). An account signed in before the App (a `gho_` key) reads as
 before: `lacksAccess` is true for it, so it shows **Sign in again**, and signing in again goes through the App.
@@ -634,7 +636,7 @@ before: `lacksAccess` is true for it, so it shows **Sign in again**, and signing
   account is everyone's for reading, D-111, but a key that pushes acts as its person). Refusals: 409
   `integrations_github_app_unset` (no App), `integrations_github_sign_in_again` (only accounts from before the App, or
   GitHub turned the key down) and `integrations_github_not_connected`, each said to the person themselves ("Your own
-  GitHub isn't connected in this home: connect it in Connect apps, then try again."). `repository(options, owner/name)` answers `{
+  GitHub isn't connected in this home: connect it in Connect accounts, then try again."). `repository(options, owner/name)` answers `{
   repository: { id, fullName, private, write, defaultBranch }, accountId }` as their own key sees it (`write` from
   their push, maintain or admin), or null. `repositories(options, { words, after })`, behind `GET
   /api/w/:workspaceSlug/github/repositories?q=&after=`, answers a page of 20 of their repositories in the App's
@@ -680,7 +682,7 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   time, each in the account's Request pace). It then seals `{ values, access, expiresAt }` in `plugin_accounts.tokens`, marks the account connected
   (`accounts.connectedHere`, which tells `whenConnected` listeners), and answers `{ credentials: { app, label, matched,
   unmatched, more }, plugins, skills }` (`more`: how many people past the first 50 weren't looked up, Sedna's a number,
-  every other kind's false), which Connect apps says once saved: "<App> is connected as <label>. N people found by email
+  every other kind's false), which Connect accounts says once saved: "<App> is connected as <label>. N people found by email
   address.", then how many weren't found and how many more weren't checked yet (`appsCatalogue.js`
   `credentialsSavedWords`, 2026-12-11).
 - **Personal credentials kinds** (`home: false`): Email (any provider, `emailCredentials.js`, D-257: address, app

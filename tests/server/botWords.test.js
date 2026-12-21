@@ -47,7 +47,7 @@ test("no template, team or skill speaks of the chat model chats replaced", () =>
     filesIn(path.join(APP, "packages/bots/skills"), (name) => name.endsWith(".md")).map((name) => `packages/bots/skills/${name}`),
     "and Mercbot's skills"
   );
-  assert.ok(said.some(({ file }) => file === "plugins/sedna/skill.md"), "and the connected apps' skills");
+  assert.ok(said.some(({ file }) => file === "plugins/sedna/skill.md"), "and the connected accounts' skills");
   for (const { file, text } of said) {
     for (const [pattern, what] of OLD_MODEL) assert.doesNotMatch(text, pattern, `${file}: ${what}`);
   }
@@ -81,10 +81,10 @@ test("no template sends a person to install an app from a Templates tab under Ap
 
 // Apps are connected in Connect apps, for the whole home (help/computer-and-apps.md): "the bot's apps" is no screen, and
 // "Apps" is BotApp Center's built apps, so a bot that sends a person there leaves them looking for it.
-test("every template that says a person can connect an app names Connect apps, never the bot's apps", () => {
+test("every template that says a person can connect an app names Connect accounts, never the bot's apps", () => {
   for (const { file, template } of templates) {
     const words = wordsOf(template);
-    assert.doesNotMatch(words, /\bthe bot's apps\b|\bunder Apps\b/u, `${file}: an app is connected in Connect apps`);
-    for (const [said] of words.matchAll(/\bcan connect\b[^.\n]*/gu)) assert.match(said, /\bin Connect apps\b/u, `${file}: "${said}"`);
+    assert.doesNotMatch(words, /\bthe bot's apps\b|\bunder Apps\b/u, `${file}: an app is connected in Connect accounts`);
+    for (const [said] of words.matchAll(/\bcan connect\b[^.\n]*/gu)) assert.match(said, /\bin Connect accounts\b/u, `${file}: "${said}"`);
   }
 });

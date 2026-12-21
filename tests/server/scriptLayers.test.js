@@ -9,7 +9,7 @@ import { createScriptLayers } from "../../packages/apps/src/server/scriptLayers.
 /** The run's parts the layers take, standing in: no connected app is ever called, and each nudge of the schedule kept. */
 function layersFor() {
   const nudged = [];
-  const connectedApps = { forRun: () => async () => assert.fail("no connected app is called") };
+  const connectedApps = { forRun: () => async () => assert.fail("no connected account is called") };
   const schedule = { forHome: () => ({}), address: () => "", nudge: async (...args) => { nudged.push(args); } };
   const layers = createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } });
   const run = (reach = {}) => layers.forRun({

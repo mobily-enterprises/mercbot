@@ -117,7 +117,7 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
     ["Outlook", "pat@work.example", "cal-1", "#e74856", null]
   ]);
   // CalDAV and calendar feeds are offered too, each named as not allowed until an owner allows it.
-  const allow = "the home's owners and admins allow connected apps in the app's Logic tab";
+  const allow = "the home's owners and admins allow connected accounts in the app's Logic tab";
   assert.deepEqual(listed.problems, [
     { provider: "CalDAV", problem: `this app may not use caldav: ${allow}`, notAllowed: true },
     { provider: "Calendar feed", problem: `this app may not use ics-feed: ${allow}`, notAllowed: true }

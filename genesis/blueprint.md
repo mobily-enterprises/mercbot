@@ -31,7 +31,7 @@ slides, then a short transition, then their first bot (named Mercbot, black) run
 onboarding conversation: a greeting by first name, a choice of the bot's name,
 a rename that shows everywhere at once, the home's general tone (its owner's choice of
 five, Neutral by default), an explanation of how it works and a
-suggestion to connect an app, with a single later reminder. Onboarding runs once
+suggestion to connect an account, with a single later reminder. Onboarding runs once
 and its messages stay as ordinary history. Once it has said all it says, the apps
 tour walks the person over their real screens, once: what an app is, BotApp
 Center and the Builder, opening Calendar and the bar of open apps, asking Planner
@@ -47,7 +47,7 @@ computers. The person makes a first home the first time they open Mercbot, can c
 more (each asks its address, which never changes, and its name), and switches between them from the top of the sidebar. A home has one person, its
 owner; nobody is invited in. A copy built on Mercbot that serves many people can
 add invitations, roles and removals, and the rest of Mercbot already works for a
-home with several people. A home's bots are its members exactly as its people are,
+home with several people; there Settings lists to a member only the sections a member uses. A home's bots are its members exactly as its people are,
 listed in the sidebar beside them; a bot differs in what it knows, and it is not a
 sign-in account and holds no permission: approvals, settings and membership stay with
 people, and a card is answered only by the person whose message started the work.
@@ -101,7 +101,7 @@ actions for a new chat, recurring tasks and files, and says so when there's no
 connection. On a phone it is offered once; on an iPhone or iPad it shows how to
 add it to the Home Screen. It can tell the person on each device they allow, while
 Mercbot is closed, when a routine or watch has results, when a bot is waiting for
-them, and about their direct messages and mentions: only if they haven't read the
+them, and about their private chats and mentions: only if they haven't read the
 chat a few seconds later, never about a muted chat, as kinds, quiet hours and
 showing a message's text are set in Your account. While notifications are off on a device,
 Mercbot asks for that permission as soon as it opens (once a visit), then a bar reminds
@@ -139,11 +139,12 @@ a plan, a guide) that open in place of the chat; the person can publish a
 page to their own website, a folder a web server already serves or
 S3-compatible storage, set up once in Settings → Website, which shows the page without its scripts. What a bot saves in a chat is in that
 chat's folder; the bot's own folder and the home's folder hold what is meant to reach further. Each bot has its own expressive avatar. People add more bots with Add bots: they describe what they need and check the bots Mercbot suggests, or choose one bot, with a name, shape and colour, or a ready-made set; new
-bots appear under Bots, and each greets the person in their chat with it and asks what to help with first. Connect apps lists the integrations Mercbot offers by category, with search;
+bots appear under Bots, and each greets the person in their chat with it and asks what to help with first. Connect accounts, the sidebar's one entry for outside services and skills, lists the accounts Mercbot
+can connect by category, with search;
 people can add or remove them and see which still need signing in, and manage
 their own skills. A bot's card (the details of a person's chat with it)
 lets people rename a
-bot, read the template it follows (from Mercbot's library or the home's own, shown as a tag beside its
+bot, read the template it follows (one of Mercbot's templates or the home's own, shown as a tag beside its
 name everywhere) and change it, write its additions, the rules for that bot alone on top of its template
 (its maker and the home's owners and admins; a bot also changes its additions when asked, on a card the
 person approves), and give it Knowledge. A bot keeps what it learns that lasts (a preference, a setup answer, a
@@ -152,7 +153,8 @@ chat and in other private chats whose people were all in it, never in a public r
 in other chats is known only where each of those chats could be read too, so taking someone out of a room hides from them
 the notes made from it; a bot never hints that something is kept from anyone in a chat. Its card shows the notes of the
 chats the person can open, and its maker and the home's owners and admins remove one. A chat's details list its members, its files
-and its routines, which people pause, resume, edit or delete there.
+and its recurring tasks, which people pause, resume, edit or delete there, the same way as on a bot's card and in
+Settings, with a link to the full list.
 People ask a bot in plain words to do something on a schedule; it sets up a
 routine, says when it will run with the time zone, and then runs it on its own
 while they are away, posting the result in the chat and marking it unread. A routine runs as the person
@@ -240,7 +242,7 @@ owners or admins keep a table to some people (D-138), and public apps, where the
 light or dark, font, corners, spacing, logo), and each app can change its colour
 and spacing. Beyond that, the Builder can give any app a completely different
 look of its own, with its own style sheet, without ever touching Mercbot around
-it. Ready-made templates (CRM, Stock, Leave requests, Hiring pipeline,
+it. Ready-made apps (CRM, Stock, Leave requests, Hiring pipeline,
 Contact form, Bookings) install published and ready to use, and offer to be pinned.
 Owners and admins can propose one of their apps, new or an improved ready-made one, to
 Mercbot's ready-made apps, with what it is or what changed; only its design is sent, never

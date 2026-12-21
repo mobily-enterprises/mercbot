@@ -56,6 +56,15 @@ test("the planning call's message is the home, its bots and templates, past 60 b
   assert.match(hundred, /^The bots suggested before: library habit-tracker$/mu);
 });
 
+// The rules and the answer's example call Mercbot's templates "library bots" (the answer's key is "library"), so the
+// catalogue's header names them both ways: one name the prompt never introduced leaves the model guessing.
+test("the planning call's catalogue header names Mercbot's templates as the library bots its rules mean", () => {
+  const system = planSystem();
+  assert.match(system, /^Mercbot's templates \(library bots\), one per line \(slug \| tag \| name \| area \| what it does \| skills \| routines \| apps it can use\):$/mu);
+  assert.match(system, /^- Prefer a library bot, even when it fits only roughly/mu);
+  assert.match(system, /"why":"No library bot plans shifts\."/u);
+});
+
 // The sizes the cost per call is worked from (docs/decisions.md): the system prompt about 4,500 tokens, cached; a home's
 // message far less, a home of 100 bots at its longest included. A budget, so a bound.
 test("the planning call's sizes stay within the cost per call's budget", (context) => {

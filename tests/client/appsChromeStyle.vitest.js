@@ -16,8 +16,7 @@ const VUE = readdirSync(DIR).filter((name) => name.endsWith(".vue"));
 // Drawn in Mercbot's look: the apps area around an app (BotApp Center and its tabs, My data's table, App details and the
 // dialogs these open) and the chat's cards about apps. An app's own screens are Material 3 in its own theme (section 6).
 const CHROME = ["AppsHome.vue", "AppsTable.vue", "AppsTemplates.vue", "AppsLook.vue", "AppsScripts.vue", "AppsActivity.vue", "AppDetailsPanel.vue",
-  "AppLogic.vue", "AppRenameDialog.vue", "AppUpdateDialog.vue", "AppIconPicker.vue", "RecordDialog.vue", "FieldRemoval.vue", "ViewActions.vue",
-  "MercbotAppsSection.vue"];
+  "AppLogic.vue", "AppRenameDialog.vue", "AppUpdateDialog.vue", "AppIconPicker.vue", "RecordDialog.vue", "FieldRemoval.vue", "ViewActions.vue"];
 /** A template less what it draws in an app's own look: Look's preview of an app, in AppTheme. */
 const chrome = (file) => template(file).replace(/<AppTheme\b[\s\S]*?<\/AppTheme>/gu, "");
 

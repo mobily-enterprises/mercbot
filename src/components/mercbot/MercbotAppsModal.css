@@ -19,13 +19,9 @@
 }
 
 /* On a phone the search has the row to itself, so it and its results are the page's width ("Google Calendar" on one
-   line), and Bot templates goes under it, at its start. */
+   line). */
 .mb-apps-modal--phone .mb-apps-modal__search {
   flex-basis: 100%;
-}
-
-.mb-apps-modal--phone .mb-apps-modal__templates {
-  align-self: flex-start;
 }
 
 /* An app's page on a phone: its name next to the logo, the buttons below; account rows wrap. */
@@ -159,11 +155,6 @@
   margin: 6px 8px;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-/* Bot templates: the pill (.mb-set-pill, section 6), level with the search. */
-.mb-apps-modal__templates {
-  align-self: center;
 }
 
 .mb-apps-modal__chips {

@@ -27,7 +27,6 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `src/components/apps/appDataPlace.js`
 - `src/components/apps/FieldRemoval.vue`
 - `src/components/apps/MercbotAppsEntry.vue`
-- `src/components/apps/MercbotAppsSection.vue`
 - `src/components/mercbot/MercbotSettingsMainBot.vue`
 - `packages/apps/src/server/appRemoval.js`
 - `src/components/apps/appRemoval.js`
@@ -71,14 +70,15 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   carries `tests`), and `publishDraft`, the one path of the draft card's and the preview's Publish, is refused while one
   fails (409 `apps_tests_failing`, naming it). A template update runs the new version's tests in its own transaction, and
   a failure hands the app to the Builder as an update that doesn't fit does (templates.md, practice.md).
-- App Center (`AppsHome.vue`, the sidebar's App Center row, D-158) has no New app button: apps are made by talking to
-  the Builder. Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
+- BotApp Center (`AppsHome.vue`, the sidebar's BotApp Center row, D-158, D-207) has its name as the page's visible
+  title (its one `h1`, above the tabs, D-323) and no New app button: apps are made by talking to
+  the Builder. The search palette finds it, and its Create an app, by "apps" (`paletteEntries.js`). Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
   examples, and Talk to <Builder> opens the person's chat with the Builder for making apps: their Making apps chat with
   it when it's the home's main bot too (D-313: `builder.main`, which App Center's list and `GET …/apps/builder` answer
   through `apps.builderShown`; `chatsApi.makingApps`, `POST …/bots/:botId/making-apps`, made on first use), else their
   direct chat with it. Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
   the home has no apps, where it is the way in; then a compact Create an app button above the tiles (`showsCreateEntry`,
-  D-235) opens the same chat straight away. Either opens it with "I'd like an app for " in its box (`askInChat`
+  D-235), and the palette's Create an app, open the same chat straight away (`appsIntro.js` `startApp`). Each opens it with "I'd like an app for " in its box (`askInChat`
   with `keep`: a message already begun there stays, `startDraft`; `makingApps` for the Making apps chat). When the apps or the tables can't be read, App Center says so ("The
   apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home; an action there that fails
   reads the server's refusal or App Center's own sentence (`errorText`, screens.md).
@@ -95,7 +95,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   makes it: the Team list reads the Builder before the bots, so a home's first Team list has it, as the Builder.
   The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119),
   which loads in its shape and says a failed read of the home's bots with Try again, never "None";
-  a bot's card shows a Builder chip, and its Apps section lists only its watches, one Mercbot paused saying why under
+  a bot's card shows a Builder chip, and its watches are among its Recurring tasks, one Mercbot paused saying why under
   its name until it's resumed (automation.md).
 - Every bot knows what apps and their tables are and that only the Builder makes them (D-122): its instructions say,
   after its template and additions, that a request for a database, a table, an app or a tracker that should stay up to

@@ -8,13 +8,16 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 import { nextTurn } from "./settle.js";
 import { rendered, textOf } from "./ssrRendered.js";
 import { stylesOf } from "./componentStyles.js";
+import { menusIn } from "./menuPattern.js";
 
 // Chat details (plan 4.4): the chat's name, whether it's Public or Private and what that means, its people (you among
 // them, marked) and its bots; who may take whom out (its maker and the home's owners and admins, never themselves, and
 // no person out of the everyone chat); the bot that leads it (D-197) first, and Make leader on its other bots; Leave,
-// Archive, Unarchive and Delete chat as each is theirs; and its tabs, Chat, Files and Computer; its routines, each with Delete for anyone in the chat, and Resume and Edit for its maker. The
+// Archive, Unarchive and Delete chat as each is theirs; and its tabs, Chat, Files and Computer; its recurring tasks (its
+// routines, each the shared row), each with Delete for anyone in the chat, and Resume and Edit for its maker. The
 // routines are a stand-in that answers what the server would; the parts other screens own (the chat's files and its
-// computer) are stand-ins that show the chat row they were given, or that they were given something else.
+// computer) are stand-ins that show the chat row they were given, or that they were given something else. Menus are
+// drawn in place, open.
 // The chat's routines, as the server lists them.
 const routines = vi.hoisted(() => ({ listed: [] }));
 // `listed` an Error: the list fails with it.
@@ -35,6 +38,7 @@ const stub = vi.hoisted(() => (vue, name) => ({
     })
   })
 }));
+vi.mock("vuetify/components/VMenu", async (original) => (await import("./menuPattern.js")).drawnOpen(await original()));
 vi.mock("../../src/components/files/FileBrowser.vue", async () => stub(await import("vue"), "FileBrowser"));
 vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", async () => stub(await import("vue"), "MercbotChatComputers"));
 
@@ -69,13 +73,13 @@ const switchIn = (html, label = "[^\"]*") => {
   const element = new RegExp(`<button[^>]*role="switch"[^>]*aria-label="${label}"[^>]*>`, "u").exec(html)?.[0] ?? "";
   return { label: /aria-label="([^"]*)"/u.exec(element)?.[1], on: /aria-checked="true"/u.test(element), held: /aria-disabled="true"/u.test(element) };
 };
-/** Each routine's row: its words, its switch (its label, and ", held" while it can't be switched) and its buttons. */
-const routineRows = (html) => [...section(html, "Routines").matchAll(/<li class="mb-chat-details__routine">([\s\S]*?)<\/li>/gu)].map(([, row]) => {
+/** Each recurring task's row: its words, its switch (its label, and ", held" while it can't be switched) and its menu's items. */
+const routineRows = (html) => [...section(html, "Recurring tasks").matchAll(/<li class="mb-set-row mb-tasks__row"[^>]*>([\s\S]*?)<\/li>/gu)].map(([, row]) => {
   const toggle = switchIn(row);
   return {
-    words: textOf(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""),
+    words: textOf(/^([\s\S]*?)<span class="mb-tasks__side"/u.exec(row)?.[1] ?? ""),
     toggle: `${toggle.label}${toggle.held ? ", held" : ""}`,
-    buttons: buttons(row).filter((entry) => entry.role !== "switch").map((entry) => entry.label)
+    menu: menusIn(row)[0]?.items.map(([, words]) => words)
   };
 });
 /** What can be done to the chat itself: Leave room, Archive, Unarchive, Delete room (Delete chat for a direct chat). */
@@ -206,7 +210,7 @@ describe("Chat details", () => {
     expect(actions(await details({ chat: archived, me: "2" }))).toEqual(["Leave room"]);
   });
 
-  it("lists the routines that run in it, each with Delete for anyone in the chat, and Resume and Edit only for its maker", async () => {
+  it("lists the recurring tasks that run in it, each with Delete for anyone in the chat, and Resume and Edit only for its maker", async () => {
     const routine = (id, name, extra) => ({ id, name, botId: "7", schedule: "Every Monday at 09:00", enabled: true, madeBy: "1", canResume: false, ...extra });
     routines.listed = [
       routine("r1", "Weekly shop", {}),
@@ -214,36 +218,35 @@ describe("Chat details", () => {
       routine("r3", "Bin day", { enabled: false, madeBy: "2", canResume: true })
     ];
     expect(routineRows(await details({ chat: KITCHEN, me: "2" }, { afterReads: true }))).toEqual([
-      { words: "Weekly shop Every Monday at 09:00 · Chef", toggle: "Pause Weekly shop", buttons: ["Delete Weekly shop"] },
-      { words: "Meal plan Paused · Chef", toggle: "Resume Meal plan, held", buttons: ["Delete Meal plan"] },
-      { words: "Bin day Paused · Chef", toggle: "Resume Bin day", buttons: ["Edit Bin day", "Delete Bin day"] }
+      { words: "Weekly shop Routine Chef Every Monday at 09:00", toggle: "Pause “Weekly shop”", menu: ["Pause", "Delete"] },
+      { words: "Meal plan Routine Paused Chef Every Monday at 09:00", toggle: "Resume “Meal plan”, held", menu: ["Delete"] },
+      { words: "Bin day Routine Paused Chef Every Monday at 09:00", toggle: "Resume “Bin day”", menu: ["Resume", "Edit", "Delete"] }
     ]);
   });
 
   it("shows a routine waiting with no bot as waiting for one, held paused, and says who runs routines here (D-197)", async () => {
-    routines.listed = [{ id: "r4", name: "Bin day", botId: null, waitingForBot: true, schedule: "Every Monday", enabled: false, madeBy: "2", canResume: false }];
+    routines.listed = [{ id: "r4", name: "Bin day", botId: null, chatTitle: "Kitchen reno", waitingForBot: true, schedule: "Every Monday", enabled: false, madeBy: "2", canResume: false }];
     expect(routineRows(await details({ chat: chatOf({ bots: [] }), me: "2" }, { afterReads: true }))).toEqual([
-      { words: "Bin day Paused · Waiting for a bot to join", toggle: "Resume Bin day, held", buttons: ["Delete Bin day"] }
+      { words: "Bin day Routine Paused Every Monday Waiting for a bot to join Kitchen reno: add one there and it takes this over", toggle: "Resume “Bin day”, held", menu: ["Delete"] }
     ]);
     routines.listed = [];
     const empty = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").replaceAll("&#39;", "'");
-    expect(empty(await details({ chat: chatOf({ leaderBotId: "7" }), me: "2" }, { afterReads: true }))).toContain(
-      "No routines run in this chat. Ask Chef to do something on a schedule: it runs this chat's routines."
-    );
+    const led = textOf(section(await details({ chat: chatOf({ leaderBotId: "7" }), me: "2" }, { afterReads: true }), "Recurring tasks"));
+    expect(led).toBe("Recurring tasks No routines run in this chat. Ask Chef to do something on a schedule: it runs this chat's routines.");
     expect(empty(await details({ chat: chatOf({ bots: [] }), me: "2" }, { afterReads: true }))).toContain("No routines run in this chat. A bot that joins it can run some.");
   });
 
   it("holds its routines' place with a skeleton of their rows while they load, never a bare word", async () => {
-    const routinesPart = section(await details({ chat: KITCHEN, me: "2" }), "Routines");
+    const routinesPart = section(await details({ chat: KITCHEN, me: "2" }), "Recurring tasks");
     expect(routinesPart).toContain("v-skeleton-loader");
-    expect(textOf(routinesPart)).toBe("Routines");
+    expect(textOf(routinesPart)).toBe("Recurring tasks");
   });
 
   it("says its routines didn't load in an alert in their place, with Try again, never that none run", async () => {
     routines.listed = Object.assign(new Error("down"), { status: 503 });
-    const routinesPart = section(await details({ chat: chatOf({ leaderBotId: "7" }), me: "2", onFailure: () => {} }, { afterReads: true }), "Routines");
+    const routinesPart = section(await details({ chat: chatOf({ leaderBotId: "7" }), me: "2", onFailure: () => {} }, { afterReads: true }), "Recurring tasks");
     expect(routinesPart).toMatch(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"/u);
-    expect(textOf(routinesPart)).toBe("Routines Routines didn't load. Try again");
+    expect(textOf(routinesPart)).toBe("Recurring tasks Recurring tasks didn't load. Try again");
   });
 
   it("shows the routines of the chat open now when an earlier chat's answer comes after it", async () => {
@@ -260,7 +263,7 @@ describe("Chat details", () => {
       await nextTurn();
     });
     expect(routineRows(html)).toEqual([
-      { words: "Water the beds Every day at 07:00 · Chef", toggle: "Pause Water the beds", buttons: ["Delete Water the beds"] }
+      { words: "Water the beds Routine Chef Every day at 07:00", toggle: "Pause “Water the beds”", menu: ["Pause", "Delete"] }
     ]);
   });
 
@@ -284,7 +287,7 @@ describe("Chat details", () => {
       const bots = section(html, "Bots");
       const row = bots.includes('class="mb-chat-details__setting"') ? bots.slice(bots.indexOf('class="mb-chat-details__setting"')) : "";
       const { on, held } = switchIn(row, "Bots join in when useful");
-      return row ? { words: textOf(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on, held } : null;
+      return row ? { words: textOf(/mb-chat-details__setting-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on, held } : null;
     };
     expect(joinIn(await details({ chat: KITCHEN, me: "1" }))).toEqual({
       words: "Bots join in when useful On: a bot may reply without being called. Off: only when called, then it listens for 30 minutes.",

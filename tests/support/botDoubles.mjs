@@ -85,7 +85,7 @@ const neutral = {
     // No GitHub App here (D-128): commands never sign in to GitHub.
     connections: { accessToken: missing("connected account"), whenConnected: () => () => {}, github: { ready: () => false } },
     // No app that hosts its own connection point (D-34) is in the catalogue.
-    connectors: { apps: () => [], actions: missing("connected app"), use: missing("connected app") },
+    connectors: { apps: () => [], actions: missing("connected account"), use: missing("connected account") },
     createSkill: missing("skill store"),
     updateSkill: missing("skill store"),
     deleteSkill: missing("skill store")

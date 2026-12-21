@@ -40,10 +40,10 @@ export const NO_CONNECTED_APPS = Object.freeze({
   actions: async () => [],
   guide: async () => "",
   runConfirmed: async () => {
-    throw new Error("These apps tests have no connected apps.");
+    throw new Error("These apps tests have no connected accounts.");
   },
   run: async () => {
-    throw new Error("These apps tests have no connected apps.");
+    throw new Error("These apps tests have no connected accounts.");
   },
   mayChange: async () => {
     throw new Error("These apps tests have no connected apps.");

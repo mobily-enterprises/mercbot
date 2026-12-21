@@ -94,7 +94,7 @@ describe("the page an app's sign-in starts on", () => {
     server.plugins = [{ id: "gmail", name: "Gmail", accounts: [] }];
     const { text, html } = await shown({ plugin: "dropbox", home: "you" }, "/w/you?from=2");
     expect([text, buttonNamed(html, "Close")?.type]).toEqual([
-      "Signing in That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps. Close",
+      "Signing in That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect accounts. Close",
       "button"
     ]);
   });
@@ -102,13 +102,13 @@ describe("the page an app's sign-in starts on", () => {
   it("says a link with no home in it is incomplete, never the server's own words, with Close, and asks for nothing", async () => {
     server.plugins = [{ id: "gmail", name: "Gmail", accounts: [{ id: "8", status: "signed_out" }] }];
     const { text } = await shown({ plugin: "gmail" }, "/w/you?from=1");
-    expect([text, server.listed]).toEqual(["Signing in This sign-in link isn't complete. Close this and start again from Connect apps. Close", 0]);
+    expect([text, server.listed]).toEqual(["Signing in This sign-in link isn't complete. Close this and start again from Connect accounts. Close", 0]);
   });
 
-  it("says an app with no account needs one added in Connect apps first, with Close", async () => {
+  it("says an app with no account needs one added in Connect accounts first, with Close", async () => {
     server.plugins = [{ id: "gmail", name: "Gmail", accounts: [] }];
     const { text } = await shown({ plugin: "gmail", home: "you" }, "/w/you?from=3");
-    expect(text).toBe("Signing in to Gmail Add an account of Gmail in Connect apps first, then sign in from there. Close");
+    expect(text).toBe("Signing in to Gmail Add an account of Gmail in Connect accounts first, then sign in from there. Close");
   });
 
   it("says signing in didn't start in Mercbot's words when the connection dropped, and keeps a refusal's own, with Close", async () => {
@@ -122,7 +122,7 @@ describe("the page an app's sign-in starts on", () => {
       said.push((await shown({ plugin: "gmail", home: "you" }, "/w/you?from=4")).text);
     }
     expect(said).toEqual([
-      "Signing in Signing in from Connect apps didn't start. Couldn't reach Mercbot. Check your connection and try again. Close",
+      "Signing in Signing in from Connect accounts didn't start. Couldn't reach Mercbot. Check your connection and try again. Close",
       "Signing in Only the home's owners and admins can connect apps. Close"
     ]);
   });
@@ -187,13 +187,13 @@ describe("Close, in the sign-in's own window", () => {
 
   it("keeps Close for the moment the browser takes to close the window", async () => {
     const { text } = await closedAfter(299);
-    expect(text).toBe("Signing in to Gmail Add an account of Gmail in Connect apps first, then sign in from there. Close");
+    expect(text).toBe("Signing in to Gmail Add an account of Gmail in Connect accounts first, then sign in from there. Close");
   });
 
   it("says You can close this tab now in place of Close when the browser keeps the window open", async () => {
     const { text, html } = await closedAfter(300);
     expect([text, buttonNamed(html, "Close")]).toEqual([
-      "Signing in to Gmail Add an account of Gmail in Connect apps first, then sign in from there. You can close this tab now.",
+      "Signing in to Gmail Add an account of Gmail in Connect accounts first, then sign in from there. You can close this tab now.",
       null
     ]);
   });

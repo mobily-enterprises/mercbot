@@ -43,7 +43,7 @@ Each file you attach is kept in the chat's **Uploads** folder, whoever else is i
 
 Paste a link into your message and the bot that leads the chat can open it in the browser on the chat's computer and read the page. When a reply used the web, it ends with a screenshot of each page the bot worked on; select one to see it large or download it.
 
-If a page needs you to sign in, the bot uses a login you've saved in the vault, asks you through a secure form, or hands you its screen for that step. It never asks for passwords in the chat. See [The bots' computer and connected apps](/help/computer-and-apps) and [The vault: saved logins and secrets](/help/vault).
+If a page needs you to sign in, the bot uses a login you've saved in the vault, asks you through a secure form, or hands you its screen for that step. It never asks for passwords in the chat. See [The bots' computer and connected accounts](/help/computer-and-apps) and [The vault: saved logins and secrets](/help/vault).
 
 ## Where a bot's files live
 
@@ -69,11 +69,11 @@ There's one file browser, wherever you open it:
 
 - **The home's files:** choose **Home files**, the row under **BotApp Center** at the top of the sidebar.
 - **A room's files:** select **Chat details** at the top of the room and choose **Files**. It opens at **This room**.
-- **A bot's files:** open its card and choose **Files**. It opens at the bot's own files. In your direct chat with a bot, Chat details shows the bot's card.
+- **A bot's files:** open its card and choose **Files**. It opens at the bot's own files. In your private chat with a bot, Chat details shows the bot's card.
 
 On the left the browser lists every place you can open: **This room** (or **This chat**) when you opened it from one, **Home files**, **Database files**, each bot's files under **Bots**, and your rooms and chats under **Rooms and chats**. Select a place to see its files. On a phone, or in the narrow details panel, the places are a list at the top instead.
 
-On the home's Files page the place and folder you're in are in the page's address, so reloading it, going back to it or sharing its link opens the same folder, in an older room or chat too.
+On the Home files page the place and folder you're in are in the page's address, so reloading it, going back to it or sharing its link opens the same folder, in an older room or chat too.
 
 Each folder shows its newest 300 files and says how many older ones it leaves out. A folder with more than 5,000 files shows the newest 300 of the first 5,000 it finds, and says so.
 
@@ -99,22 +99,22 @@ Bots can read and copy them too, and put a file on a record when you ask, but th
 
 ### The home's own storage
 
-By default, Mercbot keeps the bots' files. A home's owners and admins can choose to keep them elsewhere, in **Settings** → **Files**:
+By default, Mercbot keeps the bots' files. A home's owners and admins can choose to keep them elsewhere, in **Settings** → **File storage**:
 
-- **In Google Drive:** a Google Drive account connected in the home in **Connect apps**. Mercbot makes one folder there, named after the home, and keeps the bots' files in it. You can open that folder in Google Drive like any other.
+- **In Google Drive:** a Google Drive account connected in the home in **Connect accounts**. Mercbot makes one folder there, named after the home, and keeps the bots' files in it. You can open that folder in Google Drive like any other.
 - **In the home's own storage:** Nextcloud or any storage with a WebDAV address, a NAS at home included. The bots' files live there, in a Mercbot folder. Services built on Mercbot that many people use take only an address on the internet, not one on your own network. Some services built on Mercbot don't offer this at all: then it isn't in the list, and a home that already kept its files there sees "This copy of Mercbot no longer offers it": the files stay there, and the bots keep using them, until you choose another place.
 
-Changing where the files are kept moves all of them to the new place, every time, and the new place becomes an exact copy: whatever was there before is replaced. It usually takes a few minutes, and **Settings** → **Files** shows how far it's got, with **Cancel** for owners and admins. Meanwhile the files can be read but not changed: the bots and the Files page say "Moving this home's files…", and changes work again once it's done. Once it's done, a Google Drive folder left behind goes to that Drive's bin (Google keeps it for 30 days), and Mercbot's own copy is deleted. A move that's cancelled or fails leaves the files where they were.
+Changing where the files are kept moves all of them to the new place, every time, and the new place becomes an exact copy: whatever was there before is replaced. It usually takes a few minutes, and **Settings** → **File storage** shows how far it's got, with **Cancel** for owners and admins. Meanwhile the files can be read but not changed: the bots and the Home files page say "Moving this home's files…", and changes work again once it's done. Once it's done, a Google Drive folder left behind goes to that Drive's bin (Google keeps it for 30 days), and Mercbot's own copy is deleted. A move that's cancelled or fails leaves the files where they were.
 
 Deleting a file kept in Google Drive puts it in Drive's bin, where you can still restore it.
 
-If the Google Drive account needs signing in again (for example after you removed Mercbot's access in your Google account, which Mercbot notices within seconds), the Files page and **Settings** → **Files** say so. The files stay safe in Drive; the bots can't use them until it's signed in again. Changes the bots made just before, which hadn't reached Drive yet, wait on Mercbot's server and go up once it's signed in again, if that's within 24 hours of it signing out; after that they're deleted from the server, and those changes are lost. Only the person who connected the account and the home's owners and admins can sign it in again: they see **Sign in again**, and everyone else is told to ask whoever connected it.
+If the Google Drive account needs signing in again (for example after you removed Mercbot's access in your Google account, which Mercbot notices within seconds), the Home files page and **Settings** → **File storage** say so. The files stay safe in Drive; the bots can't use them until it's signed in again. Changes the bots made just before, which hadn't reached Drive yet, wait on Mercbot's server and go up once it's signed in again, if that's within 24 hours of it signing out; after that they're deleted from the server, and those changes are lost. Only the person who connected the account and the home's owners and admins can sign it in again: they see **Sign in again**, and everyone else is told to ask whoever connected it.
 
 Choosing the same Google Drive account again, even after keeping the files somewhere else for a while, uses the same folder, as long as it's still there and not in Drive's bin.
 
-**Settings** → **Files** shows how much space is free in that Google Drive. When less than 1 GB is free, it warns that the Drive is nearly full, and the Files page says so too: once it's full, the bots can't save files there until you free some space in Google Drive or get more from Google.
+**Settings** → **File storage** shows how much space is free in that Google Drive. When less than 1 GB is free, it warns that the Drive is nearly full, and the Home files page says so too: once it's full, the bots can't save files there until you free some space in Google Drive or get more from Google.
 
-If Mercbot's folder is put in Drive's bin, what the bots save goes to the bin with it, and Google deletes what's in the bin after 30 days. **Settings** → **Files** and the Files page say so. Take the folder out of the bin in Google Drive, or, as an owner or admin, select **Choose again** in **Settings** → **Files**: Mercbot makes a new folder in the same Drive and moves the files into it. A folder deleted for good is shown the same way; choosing again then starts an empty folder.
+If Mercbot's folder is put in Drive's bin, what the bots save goes to the bin with it, and Google deletes what's in the bin after 30 days. **Settings** → **File storage** and the Home files page say so. Take the folder out of the bin in Google Drive, or, as an owner or admin, select **Choose again** in **Settings** → **File storage**: Mercbot makes a new folder in the same Drive and moves the files into it. A folder deleted for good is shown the same way; choosing again then starts an empty folder.
 
 ## Documents, spreadsheets, presentations and PDFs
 
@@ -200,7 +200,7 @@ Ask the bot: "add the café's opening hours to the page". It changes the same pa
 
 Pages are kept in the bot's folder, so everyone in the home can open them. Select **Share** at the top of a page to see who can open it: everyone in your home, by its name.
 
-In a Private chat, a bot can't make a page by itself, because the page would reach more people than the chat's members. It keeps what it wrote as a file in the chat's folder and asks on a card whether to make it a page in the bot's files, with **Share it** and **Keep it in this chat**. **Share it** makes it a page in the bot's folder and posts its page card in the chat, which opens it; **Keep it in this chat** leaves it a file only the chat's members can open. When the bot changes a page that's already there, the card asks whether to update it instead, and **Share it** updates that page, keeping its ticks.
+In a Private room or a private chat, a bot can't make a page by itself, because the page would reach more people than the chat's members. It keeps what it wrote as a file in the chat's folder and asks on a card whether to make it a page in the bot's files, with **Share it** and **Keep it in this chat**. **Share it** makes it a page in the bot's folder and posts its page card in the chat, which opens it; **Keep it in this chat** leaves it a file only the chat's members can open. When the bot changes a page that's already there, the card asks whether to update it instead, and **Share it** updates that page, keeping its ticks.
 
 To show a page to someone outside the home, publish it to your website (below), or keep a copy and send them that.
 
@@ -230,7 +230,7 @@ You can also ask a bot for files it made earlier, or any file in its folders, su
 - **Pictures** show as they are.
 - **Text files** show their text.
 - **Download** (the arrow at the top) saves the file to your device.
-- **Edit on computer** opens a document, spreadsheet, presentation or PDF in its app on the computer of the file's chat, where you can change it yourself. It isn't offered for files in a bot's own folder, which the chat's computer can't see. See [The bots' computer and connected apps](/help/computer-and-apps).
+- **Edit on computer** opens a document, spreadsheet, presentation or PDF in its app on the computer of the file's chat, where you can change it yourself. It isn't offered for files in a bot's own folder, which the chat's computer can't see. See [The bots' computer and connected accounts](/help/computer-and-apps).
 
 If a file can't be previewed, the viewer offers to download it instead.
 
@@ -253,7 +253,7 @@ You can also find files by name with the search palette (**Ctrl+K**). Matching f
 
 ## Google Drive and OneDrive
 
-A Google Drive or OneDrive account connected in **Connect apps** is the home's, like every connected account: bots can copy files between Mercbot and that drive in any of the home's chats.
+A Google Drive or OneDrive account connected in **Connect accounts** is the home's, like every connected account: bots can copy files between Mercbot and that drive in any of the home's chats.
 
 ### Save a copy to a drive
 
@@ -269,7 +269,7 @@ A Google Drive or OneDrive account connected in **Connect apps** is the home's, 
 
 Bots can also make folders and documents in the drive, move, rename and copy files, and put files in the bin (they can be restored from there, usually for about 30 days). Sharing a file with someone, or commenting on a Google file under the account's name, only happens when you've asked for exactly that; otherwise the bot asks first. Each change leaves a line in the chat.
 
-For connecting drives and switching individual actions on or off, see [The bots' computer and connected apps](/help/computer-and-apps).
+For connecting drives and switching individual actions on or off, see [The bots' computer and connected accounts](/help/computer-and-apps).
 
 ## Keep a copy of your work
 
@@ -307,7 +307,7 @@ Yes. Open it from its file card and select Edit on computer. It opens in its app
 ## Related pages
 
 - [Messaging and working together](/help/messaging)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [Rooms, people and bots](/help/chats)
 - [Bots: add, shape and archive](/help/bots)
 - [Apps: what they are and when to use them](/help/apps)

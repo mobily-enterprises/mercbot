@@ -3,7 +3,7 @@ import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
 
 // BotApp Center's tabs when what they show couldn't be read or nothing matches: Get BotApps and Look say they couldn't
-// load, in place, with Try again, never "No templates match" or the default look shown as the home's; Activity with
+// load, in place, with Try again, never "No ready-made apps match" or the default look shown as the home's; Activity with
 // filters on that finds nothing says nothing matches them and offers to clear them, which a first look's "No changes
 // yet." doesn't. The apps routes are stand-ins that fail while the test says.
 const server = vi.hoisted(() => ({ failing: true, events: [] }));
@@ -36,7 +36,7 @@ describe("Get BotApps when the templates couldn't be read", () => {
     server.failing = true;
     const tab = bareMount(AppsTemplates);
     await nextTurn();
-    expect([tab.setup.problem, tab.setup.loading]).toEqual(["The templates couldn't load.", false]);
+    expect([tab.setup.problem, tab.setup.loading]).toEqual(["The ready-made apps couldn't load.", false]);
     server.failing = false;
     await tab.setup.load();
     expect([tab.setup.problem, tab.setup.templates.map((template) => template.key)]).toEqual(["", ["shop"]]);

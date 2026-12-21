@@ -28,6 +28,9 @@ export function paletteCommands({ settingsSections, theme: currentTheme, homes =
     // Add bots (D-109), which was New bot: found by either.
     { id: "newBot", title: "Add bots", icon: "$editSquare", keywords: "new bot set" },
     { id: "newChat", title: "New room", icon: "$chat", keywords: "new chat start public private" },
+    // BotApp Center, and its Create an app (D-235), everyone's as they are there: found by "apps" (normal-mode cleanup).
+    { id: "botAppCenter", title: "BotApp Center", icon: "$gridView", keywords: "apps botapps my botapps get botapps ready-made apps" },
+    { id: "createApp", title: "Create an app", icon: "$add", keywords: "apps make app new app build app builder" },
     { id: "help", title: "Help centre", category: "Help", icon: "$help", keywords: "help support how to questions guide manual" },
     { id: "shortcuts", title: "Keyboard shortcuts", category: "Help", icon: "$keyboard" },
     // Your account, the person's own page: found by what's on it, notifications above all, which were Settings'.
@@ -39,7 +42,8 @@ export function paletteCommands({ settingsSections, theme: currentTheme, homes =
       icon: "$settings",
       keywords: section.value === "general" ? GENERAL_KEYWORDS : SECTION_KEYWORDS[section.value] || ""
     })),
-    { id: "connectApps", title: "Connect apps", category: "Search across apps and skills", icon: "$extension" },
+    // Connect accounts, once Connect apps: found by its old name and by what it holds.
+    { id: "connectApps", title: "Connect accounts", category: "Search accounts and skills", icon: "$extension", keywords: "apps connect apps integrations services" },
     { id: "skills", title: "Skills", category: "Your private skills", icon: "$menuBook" },
     ...homes.map((home) => ({ id: `home:${home.slug}`, title: `Home: ${home.name}`, category: "Your homes", icon: "$home", keywords: "home homes switch" })),
     ...["system", "light", "dark"].map((theme) => ({

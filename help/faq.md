@@ -16,7 +16,7 @@ Families, small businesses and companies. Everyone gets their own home, and can 
 
 ## Where do my bots run?
 
-Where Mercbot runs, not in your browser. A bot works on a small computer of the chat's own: a desktop with a browser and office apps. Each chat has one, "This chat's computer", which belongs to that chat and is used by the bot that leads it, and everyone who can open the chat can watch it and take over. See [The bots' computer and connected apps](/help/computer-and-apps).
+Where Mercbot runs, not in your browser. A bot works on a small computer of the chat's own: a desktop with a browser and office apps. Each chat has one, "This chat's computer", which belongs to that chat and is used by the bot that leads it, and everyone who can open the chat can watch it and take over. See [The bots' computer and connected accounts](/help/computer-and-apps).
 
 ## Do bots keep working when I close Mercbot?
 
@@ -24,7 +24,7 @@ Yes. A job you've started carries on in the background, and routines run at thei
 
 ## What do bots remember?
 
-Within a chat, a bot keeps the thread however long it gets: it summarises the older part in the background and reads the recent part word for word. Across chats, each bot remembers the Public rooms it's in (its Rooms memory), and reads the home's common knowledge, which people asked a bot to tell every bot; a Private chat reaches only chats whose people are all in it. See [What bots remember](/help/memory). Each bot notes what it learns about your job, such as your opening hours or how you like things done: its notes are listed as **<Bot>'s notes** on its card's Details tab, each with the chat it learned it in. Its maker and the home's owners and admins can remove one, and anyone can tell the bot what's wrong. What a bot should always do goes in its additions, on its card. See [Bots](/help/bots).
+Within a chat, a bot keeps the thread however long it gets: it summarises the older part in the background and reads the recent part word for word. Across chats, each bot remembers the Public rooms it's in (its Rooms memory), and reads the home's common knowledge, which people asked a bot to tell every bot; a Private room or a private chat reaches only chats whose people are all in it. See [What bots remember](/help/memory). Each bot notes what it learns about your job, such as your opening hours or how you like things done: its notes are listed as **<Bot>'s notes** on its card's Details tab, each with the chat it learned it in. Its maker and the home's owners and admins can remove one, and anyone can tell the bot what's wrong. What a bot should always do goes in its additions, on its card. See [Bots](/help/bots).
 
 ## How do bots use websites?
 
@@ -104,13 +104,13 @@ A skill is *how* to do a task: saved steps a bot follows when asked. A routine i
 
 ## How do I make a skill or a routine?
 
-For a skill, ask the bot to save what it just did as a skill, or teach it by recording yourself doing the task on the chat's computer: in a chat with one bot, select **+**, then **Teach** and the bot's name, such as **Teach Ledger a task**. Type "/" in the message box of a chat with one bot to pick a skill: Mercbot's anywhere, and your own only in a Private chat where you're the only person. For a routine, just ask the bot that leads the chat it should run in: "Every weekday at 8, check my calendar and list my meetings." The chat's **Chat details** lists its routines under **Routines**, where you can pause, edit or delete them; only the person who set a routine up can turn it back on.
+For a skill, ask the bot to save what it just did as a skill, or teach it by recording yourself doing the task on the chat's computer: in a chat with one bot, select **+**, then **Teach** and the bot's name, such as **Teach Ledger a task**. Type "/" in the message box of a chat with one bot to pick a skill: Mercbot's anywhere, and your own only in a chat where you're the only person. For a routine, just ask the bot that leads the chat it should run in: "Every weekday at 8, check my calendar and list my meetings." The chat's **Chat details** lists its routines under **Recurring tasks**, where you can pause, edit or delete them; only the person who set a routine up can turn it back on. **See all, with what they cost →** there opens **Settings** → **Recurring tasks** with just that chat's.
 
 ## Can I share a bot with someone?
 
 Inside a home, every bot is already everyone's: it's a member of the home, under **Bots** in the sidebar, and anyone can start a chat with it or invite it into a room. See [Rooms, people and bots](/help/chats).
 
-Outside your home, you can share one of the ready-made bots in the [template gallery](/templates). Send someone the link to its page: its **Add to Mercbot** shows them everything the bot would be given before they add it to their own home. The gallery is curated by the Mercbot team, who alone add templates to it, so a bot you've made yourself can't go there, and Mercbot has no way to send your own bot to someone outside your home.
+Outside your home, you can share one of the ready-made bots among [Mercbot's templates](/templates). Send someone the link to its page: its **Add to Mercbot** shows them everything the bot would be given before they add it to their own home. Mercbot's templates are curated by the Mercbot team, who alone add to them, so a bot you've made yourself can't go there, and Mercbot has no way to send your own bot to someone outside your home.
 
 ## Can I take a bot off my team?
 
@@ -118,7 +118,7 @@ Yes: archive it. Open its card and, on its **Details** tab, select **Archive** a
 
 ## How do I delete a chat?
 
-Right-click the chat in the sidebar, or open its **Chat details**, and choose **Delete** (in Chat details, **Delete room**, or **Delete chat** for a chat with a person or a bot). It goes for everyone in it, with its whole history, its files and its computer; its bots stay in the home. This can't be undone. The chat's maker and the home's owners and admins can delete it. To keep a Public room readable for everyone instead, choose **Archive**. To take any chat out of your own list, a Private chat included, choose **Hide from sidebar**.
+Right-click the chat in the sidebar, or open its **Chat details**, and choose **Delete** (in Chat details, **Delete room**, or **Delete chat** for a chat with a person or a bot). It goes for everyone in it, with its whole history, its files and its computer; its bots stay in the home. This can't be undone. The chat's maker and the home's owners and admins can delete it. To keep a Public room readable for everyone instead, choose **Archive**. To take any chat out of your own list, a Private room included, choose **Hide from sidebar**.
 
 ## How do I delete my account?
 

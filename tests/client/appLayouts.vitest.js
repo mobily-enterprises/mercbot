@@ -376,7 +376,7 @@ describe("a record's bar on a phone", () => {
     expect(/<h1[^>]*data-testid="app-screen-title"[^>]*>([^<]*)</u.exec(bar)?.[1]).toBe("Item");
     // Its buttons: the first action and the menu's; the menu's entries are its items, never buttons in the bar.
     expect(buttons(bar)).toEqual(["Edit", "More"]);
-    expect(bar.match(/Ask Builder/gu)).toHaveLength(1);
+    expect(bar.match(/Ask the Builder/gu)).toHaveLength(1);
     expect(bar.match(/Point and ask/gu)).toHaveLength(1);
     expect(bar.match(/class="v-menu"/gu)).toHaveLength(1);
   });
@@ -384,7 +384,7 @@ describe("a record's bar on a phone", () => {
   it("holds the other actions, the destructive one last, then the platform's entries, in one menu", async () => {
     const menu = menuOf(barOf(await frame(["item", "7"], 390)));
     // Where the app is kept open is the bar's (D-202), never the app's own menu: no Keep open with chats.
-    expect(entries(menu)).toEqual(["Share", "Star", "Remove this item", "Settings", "Ask Builder", "Point and ask", "App details"]);
+    expect(entries(menu)).toEqual(["Share", "Star", "Remove this item", "Settings", "Ask the Builder", "Point and ask", "App details"]);
     expect(menu).toMatch(/app-bar-actions__item--destructive[^>]*>[\s\S]*?Remove this item/u);
     expect(menu).toContain('role="menu"');
     expect(menu.match(/role="menuitem"/gu)).toHaveLength(7);
@@ -395,7 +395,7 @@ describe("a record's bar on a phone", () => {
     const bar = barOf(await frame(["item", "7"], 800));
     expect(buttons(bar)).toEqual(["Edit", "Share", "More"]);
     // No Open beside chats or Open in new window (D-202): an app opens one way.
-    expect(entries(menuOf(bar))).toEqual(["Star", "Remove this item", "Ask Builder", "Point and ask", "App details"]);
+    expect(entries(menuOf(bar))).toEqual(["Star", "Remove this item", "Ask the Builder", "Point and ask", "App details"]);
   });
 });
 

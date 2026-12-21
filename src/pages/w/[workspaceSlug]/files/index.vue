@@ -3,7 +3,7 @@
   "meta": {
     "jskit": {
       "parent": "/",
-      "title": "Files"
+      "title": "Home files"
     }
   }
 }

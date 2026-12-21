@@ -68,6 +68,6 @@ test("an approved action that fails puts why on its line, for the bot to tell th
   const result = await bots.chat.answerChoice(bot.conversation_id, String(card.id), ["Go ahead"], memberOptions({ userId, homeId: bot.workspace_id }));
   assert.deepEqual([result.messages[1].body.text, result.messages[1].body.detail], [
     "That didn't work",
-    "That didn't work: calendar isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead."
+    "That didn't work: calendar isn't connected. Offer to connect it in Connect accounts, or use the website in your browser instead."
   ]);
 });

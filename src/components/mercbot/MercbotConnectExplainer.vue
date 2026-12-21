@@ -29,7 +29,7 @@ const add = (choice) => emit("continue", { plugin: props.plugin, ...choice });
       <ul class="mb-explainer__points">
         <li><v-icon icon="$check" size="16" />Changes you can undo go ahead; anything that reaches other people or can't be undone waits for a yes on its card, unless you asked for exactly that.</li>
         <li><v-icon icon="$check" size="16" />{{ plugin.name }} handles the login on its own page, so {{ botName }} only gets a key, not your password.</li>
-        <li><v-icon icon="$check" size="16" />Changed your mind? Remove the account in Connect apps, with the bin on its line.</li>
+        <li><v-icon icon="$check" size="16" />Changed your mind? Remove the account in Connect accounts, with the bin on its line.</li>
       </ul>
       <MercbotAddAccount
         :key="plugin.id"

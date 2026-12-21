@@ -17,7 +17,7 @@ describe("Connect an app, from a bot's card", () => {
     expect(wordsIn(html, /^<ul class="mb-explainer__points"/u)[0]).toBe([
       "Changes you can undo go ahead; anything that reaches other people or can't be undone waits for a yes on its card, unless you asked for exactly that.",
       "Gmail handles the login on its own page, so Chef only gets a key, not your password.",
-      "Changed your mind? Remove the account in Connect apps, with the bin on its line."
+      "Changed your mind? Remove the account in Connect accounts, with the bin on its line."
     ].join(" "));
   });
 });

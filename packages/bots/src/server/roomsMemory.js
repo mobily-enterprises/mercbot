@@ -143,10 +143,10 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     return (await workspaces.findById(String(homeId), passedOn(options)))?.name || "the home";
   }
 
-  /** What a chat is called where the memory names it: its title, or whose direct chat it is. */
+  /** What a chat is called where the memory names it: its title, or whose private chat it is. */
   function chatName(chat, people, bots) {
     if (chat.title) return chat.title;
-    if (chat.directUserId) return `${people.get(chat.directUserId) || "Someone"}'s direct chat with ${bots.get(chat.directBotId) || "a bot"}`;
+    if (chat.directUserId) return `${people.get(chat.directUserId) || "Someone"}'s private chat with ${bots.get(chat.directBotId) || "a bot"}`;
     return "Untitled chat";
   }
 

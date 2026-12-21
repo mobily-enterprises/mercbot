@@ -99,8 +99,8 @@ test("a bot's tool asks only for the connected accounts of its own apps", async 
   // Switched off for Gmail, its account is still told apart from an app that isn't connected.
   read.length = 0;
   const switchedOff = {
-    message: "This action is switched off for Gmail in this home's Connect apps, so it wasn't run; don't do it there, nor on its " +
-      "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps (the app's " +
+    message: "This action is switched off for Gmail in this home's Connect accounts, so it wasn't run; don't do it there, nor on its " +
+      "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect accounts (the app's " +
       "Tools). Don't blame the account and don't ask which account."
   };
   await assert.rejects(connectedKeys({ integrations, skip: ["gmail"], call: as }, ["gmail"], "mail"), switchedOff);
@@ -184,7 +184,7 @@ async function patsBot(context) {
   return { ...shared, bot, bots, as, turn, replyTo, integrations };
 }
 
-test("a turn names the home's connected apps and who connected each, without reading the Connect apps list", async (context) => {
+test("a turn names the home's connected accounts and who connected each, without reading the Connect accounts list", async (context) => {
   const { knex, pat, lee, leeName, homeId, turn, replyTo } = await patsBot(context);
   await addAccounts(knex, homeId, pat, [
     { plugin_id: "gmail", status: "connected", label: "reads-inbox@example.com" },
@@ -193,10 +193,10 @@ test("a turn names the home's connected apps and who connected each, without rea
   await addAccounts(knex, homeId, lee, [{ plugin_id: "gmail", status: "connected", label: "lee@example.com" }]);
 
   await replyTo("What can you do?");
-  assert.equal(turn.listed, 0, "a turn never reads the whole Connect apps list");
+  assert.equal(turn.listed, 0, "a turn never reads the whole Connect accounts list");
   // Pat's turn: Pat's mailbox is theirs, Lee's is the home's too, named by who connected it (D-111).
   assert.match(turn.state, new RegExp(`connected accounts, which you use for the person you're working for: Gmail: 2 accounts, reads-inbox@example\\.com \\(connected by them\\); lee@example\\.com \\(the home's, connected by ${leeName}\\)`, "u"));
-  assert.match(turn.state, /waiting for sign-in in Connect apps: [^\n]*Google Calendar/u);
+  assert.match(turn.state, /waiting for sign-in in Connect accounts: [^\n]*Google Calendar/u);
 });
 
 test("a turn and the \"/\" picker list the person's skills without their instructions", async (context) => {

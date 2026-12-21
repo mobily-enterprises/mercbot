@@ -72,7 +72,7 @@ test("Mercbot's own tools say what they do in the person's words, never the tool
   assert.equal(doing("forget"), "Forgetting a note…");
   assert.equal(doing("findContact"), "Looking up a contact…");
   assert.equal(doing("suggestConnect"), "Suggesting an app to connect…");
-  assert.deepEqual(["useConnectedApp", "connectedAppActions"].map(doing), Array(2).fill("Working in a connected app…"));
+  assert.deepEqual(["useConnectedApp", "connectedAppActions"].map(doing), Array(2).fill("Working in a connected account…"));
   assert.equal(doing("startRoom"), "Setting up a room…");
   assert.equal(doing("changeAdditions"), "Suggesting a change to its additions…");
   assert.equal(doing("sendVoiceMemo"), "Recording a voice memo…");
@@ -273,7 +273,7 @@ const heldBy = (why, ms) => ({
 });
 
 // The owner, bug 68: when the delay is outside Mercbot the line says so, naming the app, so the person knows it isn't stuck.
-test("a step held up by a connected app says so, naming it: the app asking to wait, or the account's Request pace", async (context) => {
+test("a step held up by a connected account says so, naming it: the app asking to wait, or the account's Request pace", async (context) => {
   const { said, line } = recorded(context);
   const tools = line.wrap({ organiseEmail: heldBy("busy", 5000), mailLabels: heldBy("pace", 4000), searchEmail: heldBy("pace", 300) });
   await tools.organiseEmail.execute({ action: "archive", ids: ids(1) });

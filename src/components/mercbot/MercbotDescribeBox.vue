@@ -47,7 +47,7 @@ defineExpose({ focus: () => box.value?.focus() });
       auto-grow variant="outlined" density="comfortable" hide-details="auto"
     />
     <div class="mb-describe__foot">
-      <span class="mb-describe__hint">Mercbot picks bots from its library and writes new ones where nothing fits. You check them before any is added.</span>
+      <span class="mb-describe__hint">Mercbot picks bots from its templates and writes new ones where nothing fits. You check them before any is added.</span>
       <MercbotPill v-pending="busy" type="submit" tone="dark" class="mb-describe__suggest" :disabled="!worded">{{ busy ? "Suggesting…" : "Suggest bots" }}</MercbotPill>
     </div>
     <p v-if="failure" class="mb-describe__failure" role="alert">{{ failure }}</p>

@@ -111,7 +111,7 @@ test("a sign-in that didn't connect ends on a page saying why, in the sign-in's 
     title: "Couldn&#39;t connect",
     result: "failed",
     heading: "Couldn&#39;t connect",
-    text: "The sign-in didn&#39;t go through. Try again from Connect apps."
+    text: "The sign-in didn&#39;t go through. Try again from Connect accounts."
   });
   assert.deepEqual(logged.mock.calls.map((entry) => entry.arguments), [["Sign-in callback failed: the database went away"]]);
 });

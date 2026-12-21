@@ -17,7 +17,7 @@ import { separateHome } from "../support/homes.mjs";
 // home's accounts names only the fields it uses: a hidden one (their home's id, which the read is scoped to anyway)
 // would cost JSKIT a second statement on every accounts read, the bots' calls to their apps included.
 
-test("Connect apps' list of a busy home sends one statement for each of its 7 reads", async (context) => {
+test("Connect accounts' list of a busy home sends one statement for each of its 7 reads", async (context) => {
   const knex = await connectTestDatabase();
   const pat = String((await knex("users").first()).id);
   const homeId = await separateHome(knex, pat);

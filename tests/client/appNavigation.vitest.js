@@ -191,7 +191,7 @@ describe("the phone's More menu", () => {
   it("has one Settings entry, opening the Settings page, and none for each Settings screen", async () => {
     const html = await render(AppMoreMenu, { groups: platformEntries({ settings: locationOf(SETTINGS), pointing: false }) }, { width: 390 });
     const entries = [...html.matchAll(/<(?:a|div)\b[^>]*class="[^"]*v-list-item(?:\s|")[^>]*>[\s\S]*?v-list-item-title[^>]*>([^<]*)</gu)].map(([, label]) => label.trim());
-    expect(entries).toEqual(["Settings", "Ask Builder", "Point and ask", "App details"]);
+    expect(entries).toEqual(["Settings", "Ask the Builder", "Point and ask", "App details"]);
     expect(html).toContain('href="/apps/shop/settings"');
   });
 });

@@ -26,12 +26,16 @@ Brief for the writers of `help/*.md`. The page set, order and target lengths are
   tables for limits and states.
 - Most pages end with `## Questions` (each question a `### ` heading with a short answer), then
   `## Related pages`, a bullet list of links like `[Bots](/help/bots)` using slugs from `help/index.json`.
-- Name things the way the app does (Rooms, People and Bots, a bot's card, Chat details, Public and Private rooms, Connect
-  apps, Settings, the vault, BotApp Center with its tabs My BotApps and Get BotApps, the sidebar's Apps section, Home
-  files, the Builder, homes). Bold a button or menu item the first time it's mentioned, and quote its words exactly as
-  the app has them.
-- A way through the menus is each item bold, joined by arrows: **Settings** → **Files** (written
-  `**Settings** → **Files**`), never `>`, a comma, or the arrow inside one bold run (`**Settings → Files**`).
+- Name things the way the app does (Rooms, People and Bots, a bot's card, Chat details, the sidebar's Apps section,
+  Settings, homes), one name for each thing: **room** (Public room, Private room); **private chat** (one person with one
+  bot, or two people); **People**; **Recurring tasks** (the umbrella), **routine**, **watch**, **app job**; **BotApp
+  Center**, **My BotApps**, **Get BotApps**, **ready-made app** (an app in Get BotApps); **template**, **Mercbot's
+  templates**, **your home's templates**; **Connect accounts**, **connected account** (an outside service such as Gmail
+  or GitHub); **Home files**, **File storage** (Settings); **Spending**; **the Builder**; **the vault**. Bold a button or
+  menu item the first time it's mentioned, and quote its words exactly as the app has them. `tests/server/helpPages.test.js`
+  refuses the names these replaced (outside the release notes).
+- A way through the menus is each item bold, joined by arrows: **Settings** → **File storage** (written
+  `**Settings** → **File storage**`), never `>`, a comma, or the arrow inside one bold run (`**Settings → File storage**`).
 - An example address (`ana@example.com`, `shop.example.com`, `https://www.example.com/login`) is code, in backticks,
   even inside a quoted sentence: the help centre turns a bare address into a live link.
 - The list of other pages a page ends with is headed `## Related pages`.
@@ -51,6 +55,6 @@ The help centre (`src/components/help/HelpCentre.vue`) shows every page listed i
 that has a file. `tests/server/helpPages.test.js` checks that each listed page is in `help/` under its exact `# `
 title and every page in `help/` is listed, every link between pages, and the Format rules above that can be read off
 a page (heading levels, menu paths, example addresses, `## Related pages`, retired names and claims), with the apps'
-action counts on `help/computer-and-apps.md`; `tests/server/helpTemplateCounts.test.js` checks the templates page's counts
+action counts on `help/computer-and-apps.md`; `tests/server/helpTemplateCounts.test.js` checks the ready-made apps page's counts
 against the catalogue. Run both after changing a page (on Vibe64 through the host's check runner, README's "Check
 changes"): `npm test -- tests/server/helpPages.test.js tests/server/helpTemplateCounts.test.js`

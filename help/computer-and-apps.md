@@ -1,6 +1,6 @@
-# The bots' computer and connected apps
+# The bots' computer and connected accounts
 
-Bots do much of their work in two places. The first is the chat's computer: each chat has one, a small desktop with a web browser and office apps, where the bot that leads the chat can open websites, fill in forms and work on documents. You can watch it live, and take over when a step needs you. The second is your connected apps: Gmail, Outlook, Google Calendar, Google Drive, OneDrive, Google Contacts and GitHub, which bots reach directly once you've signed in to them in **Connect apps**. This page explains both: how the computer works, which bot uses it, when it sleeps, what to do when a bot hands you the screen, and how to connect, check and limit your apps.
+Bots do much of their work in two places. The first is the chat's computer: each chat has one, a small desktop with a web browser and office apps, where the bot that leads the chat can open websites, fill in forms and work on documents. You can watch it live, and take over when a step needs you. The second is your connected accounts: Gmail, Outlook, Google Calendar, Google Drive, OneDrive, Google Contacts and GitHub, which bots reach directly once you've signed in to them in **Connect accounts**. This page explains both: how the computer works, which bot uses it, when it sleeps, what to do when a bot hands you the screen, and how to connect, check and limit your apps.
 
 ## The computer your bots use
 
@@ -10,7 +10,7 @@ Each chat has one computer, "This chat's computer", used by the bot that leads t
 - a dock in the middle with **Browser** and the office apps for documents, spreadsheets, slides and PDFs (right-click the desktop for the same list);
 - windows that open full size, with red, yellow and green buttons on the left.
 
-The computer belongs to the chat. Everyone who can open the chat can watch it, take it over and use what's signed in on it, and the computer says so: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it.", or in a Private chat "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it." Another chat's computer is a separate machine, with sign-ins of its own.
+The computer belongs to the chat. Everyone who can open the chat can watch it, take it over and use what's signed in on it, and the computer says so: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it.", or in a Private room or a private chat "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it." Another chat's computer is a separate machine, with sign-ins of its own.
 
 The computer can see the chat's folder and your home's, never one bot's own folder (see [Files, documents and pictures](/help/files)). Anything downloaded in its browser goes into the chat's folder. When a bot makes a document, you can open it from the file viewer with **Edit on computer**. The file opens in its app on the chat's computer, and you're put in control. **Edit on computer** isn't offered for files in a bot's own folder, which the computer can't see.
 
@@ -52,7 +52,7 @@ Every bot also has its own Linux command line, for work on files. Bots use it by
 
 ## Coding with your own coding account
 
-For coding work on a project in the chat's files, such as a website or an app in a folder, the bot that leads the chat can hand the job to a coding tool on the chat's computer: **Claude Code** or **Codex**. The tool works with your own account, never one Mercbot shares or sells, so what it uses is billed to that account by its maker, not by Mercbot. A bot hands work to it only when you ask, in any chat, never in a routine, a task from an app or work another bot asked for. The tool is signed in on the chat's computer, so everyone who can open the chat can use it: sign in from a Private chat with just you and the bot to keep it yours alone.
+For coding work on a project in the chat's files, such as a website or an app in a folder, the bot that leads the chat can hand the job to a coding tool on the chat's computer: **Claude Code** or **Codex**. The tool works with your own account, never one Mercbot shares or sells, so what it uses is billed to that account by its maker, not by Mercbot. A bot hands work to it only when you ask, in any chat, never in a routine, a task from an app or work another bot asked for. The tool is signed in on the chat's computer, so everyone who can open the chat can use it: sign in from your private chat with the bot to keep it yours alone.
 
 1. **Connect your own coding account, once.** Ask the bot, or it offers when a coding job comes up. It opens the tool's sign-in in a window on the chat's computer and posts a **Your turn** card. Select **Take over** and sign in with your own Claude (or ChatGPT) account. Codex also shows a code you can enter on your own phone or computer instead. Select **I'm done** when you've finished. The sign-in stays on this chat's computer, kept with its browser's sign-ins, where only the coding tool reads it, and it's listed under **Signed in on it** as the tool's name followed by "(coding)".
 2. **Ask for the work.** The bot writes a brief (the problem, the outcome you want and anything not to change) and starts the tool in the project's folder. A **Claude Code started working** (or **Codex started working**) line opens to show the brief.
@@ -67,7 +67,7 @@ One coding job runs at a time on each chat's computer, for up to two hours, and 
 
 You can see a bot's screen at any time, even while it's working.
 
-1. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open its details, then the **Computer** tab. In your chat with one bot, it's the **Computer** tab of the bot's card.
+1. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open its details, then the **Computer** tab. In your chat with one bot, the **ⓘ** button opens the bot's card instead: its **Details** tab says "Uses this chat's computer", and **Open** there goes straight to the live view (step 3).
 2. It shows one entry, "This chat's computer", with "Run by" and the bot that leads the chat, whether it's **Asleep** or **Awake**, who has control, if anyone, and what's **Signed in on it**. A chat with no bots says "No bots in this chat, so its computer isn't used."
 3. Select **Watch** for the live view. An asleep computer wakes for it: you'll see what it's doing, then the screen (see "While the computer starts" below).
 
@@ -170,17 +170,16 @@ Reset is useful when a website is stuck in a strange state, or when you want you
 
 A single chat's computer has its own **Reset**, under **Computer** in **Chat details**, with a line beside it saying what it does: it signs the computer out of everything and closes its pages, and the chat and its files stay. The person who started the chat and the home's owners and admins can reset it, and in your chat with one bot, you can.
 
-## Connect apps
+## Connect accounts
 
-**Connect apps** is where you choose which outside apps your home's bots can use. Apps and accounts you add belong to the home you're in: everyone in it, and their bots, can use them. Apps the Builder makes can use them too, once a home's owner or admin allows it for that app (see [Logic: formulas, scripts and automations](/help/apps-logic)). Open it from the sidebar, or type "Connect apps" in the search palette (**Ctrl+K**). On a phone it fills the screen. **Skills**, the book beside it in the sidebar, opens it straight on your private skills.
+**Connect accounts** is where you choose which outside apps your home's bots can use. Apps and accounts you add belong to the home you're in: everyone in it, and their bots, can use them. Apps the Builder makes can use them too, once a home's owner or admin allows it for that app (see [Logic: formulas, scripts and app jobs](/help/apps-logic)). Open it from the sidebar, or type "Connect accounts" in the search palette (**Ctrl+K**). On a phone it fills the screen. **Skills** in the search palette, or **Ctrl+Alt+W**, opens it straight on your private skills.
 
 The catalogue shows:
 
 - **Recommended for you** at the top, then a section for each category.
 - Category chips: **All**, **Password Managers**, **Productivity**, **Communication**, **Design** and **Code**, with **More** for Data, Sales, Marketing, Finance, Research and Support. **View all** opens a whole category.
-- A search box, **Search apps and skills**, which finds apps by name or description. It lists the first eight; when more match, it says how many, so type more of the name to narrow them.
-- A summary at the top right, such as "3 connected", which opens **Your apps and skills**: the apps added to the home with their state, and your private skills.
-- **Bot templates**, which opens the template gallery in a new tab.
+- A search box, **Search accounts and skills**, which finds apps by name or description. It lists the first eight; when more match, it says how many, so type more of the name to narrow them.
+- A summary at the top right, such as "3 connected", which opens **Your accounts and skills**: the apps added to the home with their state, and your private skills.
 
 Each app that's connected to Mercbot has a small badge: **Beta** means built but not yet tested by hand, **Tested** means tested, and **Works well** means it has worked well in everyday use. The list shows **Tested** and **Works well**; **Beta**, which most of them have, shows on the app's own page. An app that's coming soon has no badge yet. Hover over the badge to see what it means.
 
@@ -190,19 +189,19 @@ Select an app to open its page. It shows a description, the home's accounts, the
 
 Only one button signs you in: **Sign in with Google** (or Microsoft, GitHub, or the app's name), and it says what happens next. Every other button just takes you there.
 
-1. In Connect apps, select **Add** next to the app, or open its page and select **Add to this home**. The app is added and the **Add account** step opens.
+1. In Connect accounts, select **Add** next to the app, or open its page and select **Add to this home**. The app is added and the **Add account** step opens.
 2. Type a **Label** if you like, such as "Work". It's optional: without one, the account shows its address.
 3. Read who will use it: for example **Everyone in Smith family, and their bots, can read and send from the account you connect.** Connect an account only if you're happy to share it in this home (see below).
 4. Select **Sign in with Google** (or the app's own). On a computer, a small window opens with the app's own sign-in page; on a phone, the sign-in takes the page and brings you back. Pick the account, sign in and agree to what Mercbot asks for.
-5. The window says **Connected to Google** (or Microsoft, GitHub, Calendly, Notion or Todoist) and closes by itself. Back in Connect apps, the account shows **Connected** and a note confirms it.
+5. The window says **Connected to Google** (or Microsoft, GitHub, Calendly, Notion or Todoist) and closes by itself. Back in Connect accounts, the account shows **Connected** and a note confirms it.
 
 If the window stays open, for example because you closed Mercbot meanwhile, select **Close**. If your browser won't let the page close its own window, it says **You can close this tab now**. The small **Back to Mercbot** link under it opens Mercbot.
 
 To add another account of the same app later, open the app's page and select **+ Add account**.
 
-The app's maker handles your login on its own page, so Mercbot gets a key to act for you, never your password. Connect apps keeps checking for a few minutes while you sign in, so there's nothing to refresh.
+The app's maker handles your login on its own page, so Mercbot gets a key to act for you, never your password. Connect accounts keeps checking for a few minutes while you sign in, so there's nothing to refresh.
 
-Finish the sign-in in the browser you started it in, within 15 minutes. A sign-in belongs to that browser: if the app's page sends another browser back to Mercbot, such as one you copied the sign-in page's address into or someone you sent it to, the page says **This sign-in was started in another browser, so nothing was connected**, and nothing is. Start again from Connect apps in the browser you sign in with.
+Finish the sign-in in the browser you started it in, within 15 minutes. A sign-in belongs to that browser: if the app's page sends another browser back to Mercbot, such as one you copied the sign-in page's address into or someone you sent it to, the page says **This sign-in was started in another browser, so nothing was connected**, and nothing is. Start again from Connect accounts in the browser you sign in with.
 
 A bot can also suggest an app. If you ask for something that needs an app you haven't connected, the bot posts a card for it in the chat. Its **Connect** button explains what connecting means (changes you can undo go ahead, anything that reaches other people or can't be undone waits for a yes on its card unless you asked for exactly that, and the account can be removed at any time) and shows the same **Add account** step, whose **Sign in with Google** (or the app's own) signs you in. As soon as you've signed in, the card shows **Connected** and the bot finishes the job it was waiting to do, by itself: there's no need to ask again. If the bot is busy with another of your messages, it finishes that first. On a phone, where the sign-in takes the whole page, it brings you back to the card's chat. It waits up to 30 minutes for you to finish signing in; if you cancel the sign-in, the card stays as it was, so you can select its button again.
 
@@ -215,7 +214,7 @@ Some apps have no sign-in for other apps. Sedna, the shared email for shipping t
 1. In Sedna, an admin opens **Settings**, then **API Credential Management**, and makes a credential. Note its client ID and secret. Give it these permissions to read: COMPANY_READ, USER_READ, TEAM_READ, MESSAGE_READ, EVENT_READ, CATEGORYTAG_READ, JOBREFERENCE_READ, COMMENT_READ, DOCUMENT_READ, TEMPLATE_READ and CONTACT_READ; and to change things: MESSAGE_WRITE, MESSAGE_DELETE, JOBREFERENCE_WRITE and CONTACT_WRITE. For reading only, the first ones are enough. If that page isn't there, your Sedna plan may not include the API: ask Sedna's support.
 
    If another program of yours already uses Sedna's API with a **username and password** (Sedna calls that Basic auth), that pair is one of these credentials: paste its username as the **Client ID** and its password as the **Client secret**. Mercbot first asks Sedna for a key with them; if Sedna gives none, it uses them as a username and password, as your other program does.
-2. In Connect apps, open **Sedna** and select **Add to this home**. A form opens on the page instead of a sign-in window.
+2. In Connect accounts, open **Sedna** and select **Add to this home**. A form opens on the page instead of a sign-in window.
 3. Type your **Sedna address** (the first part of the address you open Sedna at, the *acme* of acme.sednanetwork.com), the **Client ID** and the **Client secret**, and select **Save credentials**. Once you've typed the address, the form also links to your Sedna's API Credential Management page.
 
 Mercbot checks the credentials with Sedna before keeping them: a wrong ID or secret is refused in the form, and nothing is saved. Once they're accepted, the account shows your company's name and **Connected**, and a note says how many of the home's people Sedna knows by their email address. **Change credentials** enters new ones; the bin on its line (after **Remove it for everyone in** your home?) deletes them from Mercbot, with who each person is in Sedna.
@@ -226,7 +225,7 @@ Mercbot checks the credentials with Sedna before keeping them: a wrong ID or sec
 
 **Email (any provider)** connects a mailbox that isn't a Gmail or Outlook sign-in: iCloud, Fastmail, Yahoo, Zoho, your own domain's, or Gmail itself with an app password. Your bots read, search, sort, draft and send with it as they do with Gmail, and apps use it for new mail. It sends through your own provider's mail server, as your mail app does, so what it sends comes from you and lands where your own mail does.
 
-1. In Connect apps, open **Email (any provider)**, select **Add to this home**, then **+ Add account** and **Add**.
+1. In Connect accounts, open **Email (any provider)**, select **Add to this home**, then **+ Add account** and **Add**.
 2. Select **Enter your email details** and type your email address and an **app password**: a password your provider makes for one program, which you can take back at any time. **How to set it up** shows your provider's steps (it opens on your provider once you've typed your address). For Gmail: turn on 2-Step Verification, then make an app password at myaccount.google.com/apppasswords.
 3. For Gmail, iCloud, Fastmail, Yahoo and Zoho, the servers are filled in for you. For any other provider, type the incoming (IMAP) and outgoing (SMTP) servers its help lists, under **More options**. There too: **Your name**, shown beside your address on the mail you send, and a **Username** for a server whose sign-in isn't your email address.
 4. Select **Test**. Mercbot signs in to read and to send, sends a test message to your own address and looks for it in your inbox, and says how each step went. Then select **Save credentials**.
@@ -235,13 +234,13 @@ Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Micro
 
 ### Calendars on iCloud, Fastmail or Nextcloud: CalDAV
 
-**CalDAV calendar** connects calendars on any server that speaks CalDAV, the open standard most calendars use: iCloud, Fastmail, Nextcloud and many more. In Connect apps, open **CalDAV calendar**, add an account and select **Enter your calendar details**: the calendar server (caldav.icloud.com, caldav.fastmail.com, or your Nextcloud's address followed by /remote.php/dav), your username and an app password. **How to set it up** has each provider's steps. Mercbot checks them with the server before saving. Your bots then read your calendars, find free time and add, change or remove events, asking you first as with Google. Invitations are sent and answered from your calendar app.
+**CalDAV calendar** connects calendars on any server that speaks CalDAV, the open standard most calendars use: iCloud, Fastmail, Nextcloud and many more. In Connect accounts, open **CalDAV calendar**, add an account and select **Enter your calendar details**: the calendar server (caldav.icloud.com, caldav.fastmail.com, or your Nextcloud's address followed by /remote.php/dav), your username and an app password. **How to set it up** has each provider's steps. Mercbot checks them with the server before saving. Your bots then read your calendars, find free time and add, change or remove events, asking you first as with Google. Invitations are sent and answered from your calendar app.
 
 ### Your Vibe64 work: Vibe64
 
-**Vibe64** lets you follow and steer your Vibe64 sessions from Mercbot, in a chat or by voice: ask what your sessions are doing, read a chat, answer a session's question, send it a message or stop it. In Connect apps, open **Vibe64**, select **Add to this home**, give your Vibe64 workspace's address in the **Add account** step, and sign in to your workspace in the window that opens, as you sign in to its editor, then approve Mercbot there. If Mercbot can't reach your workspace, it says which address it tried: if that isn't your workspace's, remove the account and add it again with the right one. Ask your bot to keep an eye on something, such as "tell me when the vault session asks me something" or "tell me when the shop's release is out", and it usually does so by itself after sending a session a message. When it happens, Vibe64 tells Mercbot at once, and the home's main bot says so in your direct chat with it, with a button that opens the project in Vibe64. Ask your bot what it's watching, or to stop watching something, at any time.
+**Vibe64** lets you follow and steer your Vibe64 sessions from Mercbot, in a chat or by voice: ask what your sessions are doing, read a chat, answer a session's question, send it a message or stop it. In Connect accounts, open **Vibe64**, select **Add to this home**, give your Vibe64 workspace's address in the **Add account** step, and sign in to your workspace in the window that opens, as you sign in to its editor, then approve Mercbot there. If Mercbot can't reach your workspace, it says which address it tried: if that isn't your workspace's, remove the account and add it again with the right one. Ask your bot to keep an eye on something, such as "tell me when the vault session asks me something" or "tell me when the shop's release is out", and it usually does so by itself after sending a session a message. When it happens, Vibe64 tells Mercbot at once, and the home's main bot says so in your private chat with it, with a button that opens the project in Vibe64. Ask your bot what it's watching, or to stop watching something, at any time.
 
-A secret Vibe64 needs, such as a client secret, never goes through Mercbot or its AI: the chat shows a button such as **Open Vibe64** with "Vibe64 needs your Google client secret", and you type the value on Vibe64's own page. Confirmations, such as saving a session, work the same way. Never paste a secret into a chat; your bot will send you to Vibe64's page instead. Removing the account in Connect apps withdraws Mercbot's access in your workspace too.
+A secret Vibe64 needs, such as a client secret, never goes through Mercbot or its AI: the chat shows a button such as **Open Vibe64** with "Vibe64 needs your Google client secret", and you type the value on Vibe64's own page. Confirmations, such as saving a session, work the same way. Never paste a secret into a chat; your bot will send you to Vibe64's page instead. Removing the account in Connect accounts withdraws Mercbot's access in your workspace too.
 
 ### CompAS
 
@@ -252,7 +251,7 @@ Your bots work in **CompAS** as you, doing whatever you can do there, and never 
 
 If you have your own key, it's always the one used, even when the home has a key too.
 
-To add a key, open **CompAS** in Connect apps, select **Add to this home**, give the CompAS address in the **Add account** step, then select **Enter your CompAS key**. Choose **My own key** or, if you're an owner or admin, **The home's key**, and paste the key. Mercbot tries the key with CompAS before keeping it, and nothing is saved if:
+To add a key, open **CompAS** in Connect accounts, select **Add to this home**, give the CompAS address in the **Add account** step, then select **Enter your CompAS key**. Choose **My own key** or, if you're an owner or admin, **The home's key**, and paste the key. Mercbot tries the key with CompAS before keeping it, and nothing is saved if:
 
 - the key is wrong;
 - your own key is really someone else's;
@@ -264,7 +263,7 @@ Your bots read at once and ask before changing anything. If CompAS later turns a
 
 ### Calendar feeds
 
-**Calendar feed** reads a calendar someone publishes, from its iCal (ICS) link: a school's term dates, a club's fixtures, a team's rota, or a read-only copy of your own. In Connect apps, open **Calendar feed**, add an account and paste the link (it starts with https:// or webcal://). Mercbot reads it every 15 minutes and never changes it: your bots can read its events and find free time around them, and an app's Calendars links it into the home's events, where its events can't be changed. A calendar bigger than 8 MB can't be connected: link one of its calendars rather than all of them. A private link is like a password: anyone who has it can read that calendar.
+**Calendar feed** reads a calendar someone publishes, from its iCal (ICS) link: a school's term dates, a club's fixtures, a team's rota, or a read-only copy of your own. In Connect accounts, open **Calendar feed**, add an account and paste the link (it starts with https:// or webcal://). Mercbot reads it every 15 minutes and never changes it: your bots can read its events and find free time around them, and an app's Calendars links it into the home's events, where its events can't be changed. A calendar bigger than 8 MB can't be connected: link one of its calendars rather than all of them. A private link is like a password: anyone who has it can read that calendar.
 
 ### Contacts on iCloud, Fastmail or Nextcloud: CardDAV
 
@@ -316,7 +315,7 @@ Each account on an app's page shows where it stands:
 | **Needs sign-in**, with **Try again** | The sign-in was cancelled or refused. | Select **Try again**. |
 | **Needs more access**, with **Sign in again** | The account was connected before the app asked for more access. It still works with what it has. | Select **Sign in again** when convenient. |
 
-**Your apps and skills** shows each app with its worst state, such as **Needs sign-in** or **No account yet**, so an app that needs you stands out. Select it to open its page, where the account's button is. Six apps show at first; **Show all** lists the rest.
+**Your accounts and skills** shows each app with its worst state, such as **Needs sign-in** or **No account yet**, so an app that needs you stands out. Select it to open its page, where the account's button is. Six apps show at first; **Show all** lists the rest.
 
 Signing an account in again keeps it the same account. The app's sign-in page suggests the account's own address and lets you pick. If you sign in as a different address, nothing changes, and the page says so: to connect that one, use **+ Add account**.
 
@@ -341,11 +340,11 @@ To stop bots doing just one thing with an app, switch that action off under **To
 
 Once an app has a connected account, its page shows **Tools**, with a count such as "25 of 25 enabled". Open it to see every action bots can take with that app, each with its own switch. Gmail has 25 actions, Google Drive 19, OneDrive 16, Outlook 43 (mail, calendar and contacts) and GitHub 52. Calendly, Notion and Todoist list the actions the app itself offers, as it last described them, once someone has connected it.
 
-Switch off anything you never want bots to do. For example, switch off **Send email** and **Forward email** in Gmail and keep **Write emails for you to send**, so your bots can prepare emails but never send them. A switched-off action is gone from your bots completely: they won't do it through the app, and they're told not to do it on the app's website either. If you ask for it, the bot tells you it's switched off in Connect apps.
+Switch off anything you never want bots to do. For example, switch off **Send email** and **Forward email** in Gmail and keep **Write emails for you to send**, so your bots can prepare emails but never send them. A switched-off action is gone from your bots completely: they won't do it through the app, and they're told not to do it on the app's website either. If you ask for it, the bot tells you it's switched off in Connect accounts.
 
 Tool switches are the home's: they apply to every bot in the home, in every chat. Only the home's owners and admins can switch an action off or on; everyone else sees the switches.
 
-## What connected apps let bots do
+## What connected accounts let bots do
 
 Bots read freely. Changes that are easy to undo, such as sorting mail or saving a draft, go ahead. Anything that sends, shares, deletes or invites people goes ahead only when you asked for exactly that; otherwise the bot asks first, with **Go ahead** and **Don't do it**. Your own rules in **Settings** can change when bots ask. Each change leaves a line in the chat saying what was done.
 
@@ -395,12 +394,12 @@ GitHub changes go ahead only when you asked for exactly that change; otherwise t
 
 Where your Mercbot has its GitHub App, a bot can also work on your repositories from its command line: clone a private one, push a branch and open a pull request with `gh pr create`.
 
-1. **Connect GitHub** in **Connect apps**. You sign in through Mercbot's GitHub App. If it isn't on your GitHub yet, the window that says **Connected to GitHub** has an **Install on GitHub** button. On GitHub, choose the account and the repositories Mercbot's GitHub App may reach: all of them, or only some.
+1. **Connect GitHub** in **Connect accounts**. You sign in through Mercbot's GitHub App. If it isn't on your GitHub yet, the window that says **Connected to GitHub** has an **Install on GitHub** button. On GitHub, choose the account and the repositories Mercbot's GitHub App may reach: all of them, or only some.
 2. **Ask the bot**, for example "fix the typo on the About page of my website repo". The first time it needs a repository, the bot posts a card: **Let Ada use ann/site?** The card says whether its commands could push there or only read it.
 3. **Choose on the card.** **Just this task** lets that bot use the repository in this chat for the next 4 hours. **Always for this bot** lets it use the repository in every chat until you remove it. **No** lets it use nothing. If the bot picked the wrong one, **Choose another repository** searches yours as you type. Only the person who asked can answer the card.
 4. **The bot carries on.** Each command that works on the repository gets its own key from GitHub, for that one repository only. The key lasts at most an hour and is withdrawn when the command ends. The bot works on a branch of its own and opens a pull request. It pushes to the default branch only when you ask it to.
 
-To change which repositories Mercbot's GitHub App can reach, open your GitHub account in **Connect apps** and choose **Choose repositories**, or go to your GitHub settings under **Applications**. To take back a bot's permission, open the bot's card: **Details** lists **GitHub repositories**, each with a remove button. The bot asks you again next time.
+To change which repositories Mercbot's GitHub App can reach, open your GitHub account in **Connect accounts** and choose **Choose repositories**, or go to your GitHub settings under **Applications**. To take back a bot's permission, open the bot's card: **Details** lists **GitHub repositories**, each with a remove button. The bot asks you again next time.
 
 A few things to know:
 

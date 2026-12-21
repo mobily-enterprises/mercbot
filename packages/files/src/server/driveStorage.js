@@ -147,7 +147,7 @@ export function createDriveStorage({ integrations, systemContext, env }) {
   async function ready(homeId, settings) {
     const found = await account(homeId, settings);
     if (!found) {
-      throw new FilesError(409, "The Google Drive account this home's files are kept in was removed. An owner or admin can choose again in Settings → Files.", {
+      throw new FilesError(409, "The Google Drive account this home's files are kept in was removed. An owner or admin can choose again in Settings → File storage.", {
         code: "files_storage_drive_gone"
       });
     }

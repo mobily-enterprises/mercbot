@@ -100,7 +100,7 @@
           "googlemail.com"
         ],
         "steps": [
-          "Google Contacts connects with Google's own sign-in: add Google Contacts in Connect apps instead."
+          "Google Contacts connects with Google's own sign-in: add Google Contacts in Connect accounts instead."
         ]
       },
       {
@@ -113,7 +113,7 @@
           "msn.com"
         ],
         "steps": [
-          "Outlook's contacts don't speak CardDAV: add Outlook in Connect apps instead."
+          "Outlook's contacts don't speak CardDAV: add Outlook in Connect accounts instead."
         ]
       },
       {

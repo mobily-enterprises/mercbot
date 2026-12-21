@@ -39,7 +39,7 @@ onMounted(load);
     </v-alert>
     <p v-else-if="failed" class="mb-share__note">
       {{ failed }}
-      <router-link :to="paths.page('/', { surface: 'templates' })">Browse bot templates</router-link>
+      <router-link :to="paths.page('/', { surface: 'templates' })">Browse Mercbot's templates</router-link>
     </p>
     <!-- While it's read: the card's shape (its cover, name, words and Add), so nothing jumps when it comes. -->
     <v-skeleton-loader v-else-if="!template" class="mb-share__card" type="image, heading, paragraph, button" loading-text="Loading the bot" />

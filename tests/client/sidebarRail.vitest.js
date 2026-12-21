@@ -64,18 +64,18 @@ describe("the compact rail", () => {
     expect(handle).toBeGreaterThan(appLayer);
   });
 
-  it("keeps the sidebar's places and buttons in the order the full sidebar has them: BotApp Center, Home files; Skills, Connect apps", async () => {
+  it("keeps the sidebar's places and buttons in the order the full sidebar has them: BotApp Center, Home files; Connect accounts alone", async () => {
     const order = async (compact) => {
       const html = await sidebar({ compact });
       return {
         places: [...html.matchAll(/data-stub="(MercbotAppsEntry|MercbotFilesEntry)"/gu)].map(([, name]) => name),
-        buttons: [...html.matchAll(/aria-label="(Skills|Connect apps)"/gu)].map(([, label]) => label)
+        buttons: [...html.matchAll(/aria-label="(Skills|Connect accounts)"/gu)].map(([, label]) => label)
       };
     };
     const full = await order(false);
     // Connect apps says its name at rest, not only on a hover a touch screen never has (UX pass).
-    expect(await sidebar({ compact: false })).toMatch(/<span class="mb-apps__label"[^>]*>Connect apps<\/span>/u);
-    expect(full).toEqual({ places: ["MercbotAppsEntry", "MercbotFilesEntry"], buttons: ["Skills", "Connect apps"] });
+    expect(await sidebar({ compact: false })).toMatch(/<span class="mb-apps__label"[^>]*>Connect accounts<\/span>/u);
+    expect(full).toEqual({ places: ["MercbotAppsEntry", "MercbotFilesEntry"], buttons: ["Connect accounts"] });
     expect(await order(true), "the rail as the full sidebar").toEqual(full);
   });
   // The rail at a short window (the owner's report, 7 Dec: a 627 by 610px window): faces without names in a box a few

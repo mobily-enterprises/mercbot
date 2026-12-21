@@ -49,6 +49,12 @@ test("an installed template whose draft has errors says the draft needs fixing, 
   assert.deepEqual(after, []);
 });
 
+test("an installed template whose draft is ready says so, with its draft card from the ready-made app", async () => {
+  const { tools, after } = templateTools({ installTemplate: async () => ({ app: { slug: "crm", name: "CRM" }, errors: [] }) });
+  assert.deepEqual(await tools.templateInstall.execute({ key: "crm" }), { status: "draft saved", slug: "crm", errors: [] });
+  assert.deepEqual(after, [{ kind: "app_draft", role: "bot", body: { slug: "crm", name: "CRM", summary: "From the ready-made app CRM" } }]);
+});
+
 test("an update whose draft has errors says the draft needs fixing, with no draft card", async () => {
   const errors = [{ message: "Screen home: the list's table isn't there." }];
   const { tools, after } = templateTools({
@@ -74,7 +80,7 @@ test("an update whose tests fail says so, with the tests' line and the first fai
     "updated; its tests fail",
     { line: "1 of 2 tests passed", failure: "Adding a contact: the list shows 0 records, not 1." }
   ]);
-  assert.deepEqual(after, [{ kind: "app_draft", role: "bot", body: { slug: "crm", name: "CRM", summary: "Updated from the CRM template" } }]);
+  assert.deepEqual(after, [{ kind: "app_draft", role: "bot", body: { slug: "crm", name: "CRM", summary: "Updated from the ready-made app CRM" } }]);
 });
 
 test("an update whose tests pass says the draft is saved, with the tests' line and no failure", async () => {

@@ -92,7 +92,7 @@ test("the home's key on the turn of a person with no sign-in address is refused,
   await assert.rejects(integrations.connectors.use(patsAccount, "projects.list", {}, asKim), {
     statusCode: 409,
     code: "integrations_key_person_unknown",
-    message: "The home's Projects key acts as the person whose turn it is, by their sign-in address, and this turn's person has none. Connect your own Projects: enter your own key in Connect apps."
+    message: "The home's Projects key acts as the person whose turn it is, by their sign-in address, and this turn's person has none. Connect your own Projects: enter your own key in Connect accounts."
   });
   assert.deepEqual(fake.state.requests, [], "nothing reached the app");
   assert.equal((await row(patsAccount)).status, "connected");

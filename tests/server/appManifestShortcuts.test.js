@@ -5,18 +5,18 @@ import test from "node:test";
 import Fastify from "fastify";
 import { serveBuild } from "../../server.js";
 
-// What the installed app offers besides opening Mercbot (D-133): its shortcuts (New room, Recurring tasks, Files), the
+// What the installed app offers besides opening Mercbot (D-133): its shortcuts (New room, Recurring tasks, Home files), the
 // share target that takes what another app shares into a chat, and the screenshots an install shows, a phone's and a
 // computer's. The pictures it names are served as PNGs: by the server's built files (serveBuild), over src/public, the
 // folder Vite copies to the build's root as it is.
 const PUBLIC = fileURLToPath(new URL("../../src/public", import.meta.url));
 const manifest = JSON.parse(await readFile(`${PUBLIC}/manifest.webmanifest`, "utf8"));
 
-test("its shortcuts are New room, Recurring tasks and Files, each opening its place with Mercbot's icon", () => {
+test("its shortcuts are New room, Recurring tasks and Home files, each opening its place with Mercbot's icon", () => {
   assert.deepEqual(manifest.shortcuts, [
     { name: "New room", url: "/?go=new-chat", icons: [{ src: "/app-icons/icon-192.png", sizes: "192x192" }] },
     { name: "Recurring tasks", url: "/?settings=recurring-tasks", icons: [{ src: "/app-icons/icon-192.png", sizes: "192x192" }] },
-    { name: "Files", url: "/?go=files", icons: [{ src: "/app-icons/icon-192.png", sizes: "192x192" }] }
+    { name: "Home files", url: "/?go=files", icons: [{ src: "/app-icons/icon-192.png", sizes: "192x192" }] }
   ]);
 });
 

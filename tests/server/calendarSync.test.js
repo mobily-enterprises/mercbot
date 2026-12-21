@@ -392,14 +392,14 @@ test("a picker names a refusal on Mercbot's side as such, apart from a missing a
   const refusals = {
     Google: { error: "Google Calendar has no action \"calendar_info\" that apps can use.", code: "apps_connected_no_action" },
     Outlook: { error: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later.", code: "apps_connected_failed" },
-    CalDAV: { error: "No CalDAV calendar account is connected yet: one is added in Connect apps.", code: "apps_connected_not_connected" },
+    CalDAV: { error: "No CalDAV calendar account is connected yet: one is added in Connect accounts.", code: "apps_connected_not_connected" },
     "Calendar feed": { error: "this app may not use Calendar feed.", code: "apps_connected_not_allowed" }
   };
   const ask = async (calendar) => refusals[calendar.provider];
   assert.deepEqual((await createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE }).available()).problems, [
     { provider: "Google", problem: "Google Calendar has no action \"calendar_info\" that apps can use", notAllowed: false, mercbotSide: true },
     { provider: "Outlook", problem: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later", notAllowed: false, mercbotSide: true },
-    { provider: "CalDAV", problem: "No CalDAV calendar account is connected yet: one is added in Connect apps", notAllowed: false },
+    { provider: "CalDAV", problem: "No CalDAV calendar account is connected yet: one is added in Connect accounts", notAllowed: false },
     { provider: "Calendar feed", problem: "this app may not use Calendar feed", notAllowed: true }
   ]);
 });
@@ -648,7 +648,7 @@ test("new events go only to a calendar still linked: one unlinked meanwhile is r
 // Tutorial bug 62: Link calendars said "Connect" for a home whose Google Calendar was connected, because the layer asked
 // the connected apps for an action none of them offers. Here through the real runner (appConnected.js), as homeLayers.js
 // wires it, with Google's API standing in and only Google Calendar connected.
-test("the picker lists a connected Google Calendar's calendars through the connected apps, and names the others not connected", async (context) => {
+test("the picker lists a connected Google Calendar's calendars through the connected accounts, and names the others not connected", async (context) => {
   const catalogue = [googleCalendar, outlook, caldav, icsFeed];
   const connected = createAppConnected({
     integrations: {
@@ -677,7 +677,7 @@ test("the picker lists a connected Google Calendar's calendars through the conne
     missing: "no one is named to link it as"
   });
   const { rec, schedule } = home();
-  const notConnected = (provider, name) => ({ provider, problem: `No ${name} account is connected yet: one is added in Connect apps`, notAllowed: false });
+  const notConnected = (provider, name) => ({ provider, problem: `No ${name} account is connected yet: one is added in Connect accounts`, notAllowed: false });
   assert.deepEqual(await createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE }).available(), {
     // The account as the calendar tools name it among every kind of calendar, which a sync later names again.
     calendars: [{ provider: "Google", account: "Google Calendar: pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: null, status: null }],

@@ -332,7 +332,7 @@ test("the welcome's Gmail card waits to be connected, for the task the welcome o
     app: "Gmail",
     plugin: { id: "gmail", color: "#EA4335", icon: "email" },
     subtitle: "Let your bot read and draft email for you",
-    footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+    footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect accounts at any time.",
     button: "Connect",
     status: "waiting",
     task: "look through your email for something to take off your plate"

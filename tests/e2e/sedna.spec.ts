@@ -2,7 +2,7 @@ import type { Knex } from "knex";
 import { HOME, cleanupAfterEach, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type Page } from "./harness";
 
 // Sedna connected with the home's API credentials (D-93), on the Test Preview target, whose Sedna is a local stand-in
-// (tests/support/fakeSedna.mjs, the `acme` organisation): the owner enters the credentials in Connect apps, a wrong
+// (tests/support/fakeSedna.mjs, the `acme` organisation): the owner enters the credentials in Connect accounts, a wrong
 // secret is refused in the form, the right ones connect it, and the owner, whom no Sedna user knows by this copy's
 // address, picks their own Sedna user; its Request pace (D-96), its bin (D-110) and Add account again are tests of their
 // own. Bots reading Sedna, and members' picks waiting for an owner or admin, are proven
@@ -19,12 +19,12 @@ async function clearSedna(knex: Knex) {
   await knex("home_plugins").where({ plugin_id: "sedna" }).del();
 }
 
-/** Connect apps (Ctrl+Shift+M), on Sedna's page, found by its search: the dialog, named by the page it shows. */
+/** Connect accounts (Ctrl+Shift+M), on Sedna's page, found by its search: the dialog, named by the page it shows. */
 async function sednaPage(page: Page) {
   await openShell(page);
   await page.keyboard.press("Control+Shift+m");
-  const modal = page.getByRole("dialog", { name: /^(Connect apps|Sedna)$/u });
-  await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("Sedna");
+  const modal = page.getByRole("dialog", { name: /^(Connect accounts|Sedna)$/u });
+  await modal.getByRole("textbox", { name: "Search accounts and skills" }).fill("Sedna");
   await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Sedna", exact: true }).click();
   await expect(modal.getByRole("heading", { level: 2 })).toContainText("Sedna");
   return modal;
@@ -39,7 +39,7 @@ async function connectedSedna(page: Page, knex: Knex) {
   return accountId;
 }
 
-test("the owner enters Sedna's API credentials in Connect apps, a wrong secret refused, then picks who they are in Sedna", async ({ page }) => {
+test("the owner enters Sedna's API credentials in Connect accounts, a wrong secret refused, then picks who they are in Sedna", async ({ page }) => {
   const knex = connectTestDb();
   cleanup.after(async () => {
     await clearSedna(knex);
@@ -59,7 +59,7 @@ test("the owner enters Sedna's API credentials in Connect apps, a wrong secret r
   await form.getByRole("textbox", { name: "Client ID" }).fill("acme-client");
   await form.getByLabel("Client secret").fill("not-the-secret");
   const accountId = String((await knex("plugin_accounts").where({ plugin_id: "sedna" }).first()).id);
-  // Asked as Connect apps asks every change that answers its list: with the home's state (pluginsApi.js).
+  // Asked as Connect accounts asks every change that answers its list: with the home's state (pluginsApi.js).
   expectRefusal(`400 POST /api${HOME}/plugin-accounts/${accountId}/credentials?state=1`);
   await form.getByRole("button", { name: "Save" }).click();
   // The form's own alert, by its words: its fields' message areas are alerts too.

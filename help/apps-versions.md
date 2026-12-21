@@ -9,7 +9,7 @@ Each time someone publishes an app, it gets a new numbered version: version 1, v
 Each version carries a short summary of what changed, in plain words, written when the change was made. For example:
 
 - the Builder's own description, such as "Added a city column to Contacts"
-- "From the CRM template", for an app installed from a template
+- "From the ready-made app CRM", for an app installed from Get BotApps
 - "Restored version 2", after a restore
 
 An app can also have one **draft**: changes the Builder has made that nobody has published yet. See [Build an app with the Builder](/help/apps-builder).
@@ -91,14 +91,14 @@ An app's details panel shows a warning when part of it can't work. The most comm
 
 This happens when an app version refers to a field that no longer exists, most often after restoring a version from before the field was removed. The app keeps working: it simply leaves those parts out, rather than showing errors.
 
-To fix it, press **Ask Builder** and ask it to tidy the app. The Builder removes or replaces the hidden parts in a draft, and the warning goes once you publish.
+To fix it, press **Ask the Builder** and ask it to tidy the app. The Builder removes or replaces the hidden parts in a draft, and the warning goes once you publish.
 
 ### Other signs that something needs attention
 
 - **A list says "This list needs attention".** It uses a field that has been removed, so Mercbot shows nothing rather than every record. Ask the Builder to tidy it.
 - **A value shows "—".** A formula refers to a missing field, or the record has no value.
 - **A link shows "(obsolete)".** The linked record has been marked obsolete.
-- **A script shows Failing in the Logic tab.** See [Logic: formulas, scripts and automations](/help/apps-logic).
+- **A script shows Failing in the Logic tab.** See [Logic: formulas, scripts and app jobs](/help/apps-logic).
 
 ## Undoing common changes
 
@@ -126,5 +126,5 @@ No. Mercbot doesn't trim it: every change stays on record, just as records are n
 
 - [Build an app with the Builder](/help/apps-builder)
 - [Your data: tables, fields and records](/help/apps-data)
-- [Logic: formulas, scripts and automations](/help/apps-logic)
+- [Logic: formulas, scripts and app jobs](/help/apps-logic)
 - [Bots working with app data](/help/apps-bots)

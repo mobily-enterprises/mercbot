@@ -37,7 +37,7 @@ export function davRefusal(status, service, { change = false } = {}) {
   if (status === 401) {
     return new ConnectedAppError(
       `${server} turned down this account's password, so nothing was done: it may have been changed or withdrawn. Its details ` +
-        "are entered again in Connect apps.",
+        "are entered again in Connect accounts.",
       { status }
     );
   }

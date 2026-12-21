@@ -52,7 +52,7 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
   async function appTestSave({ slug, name, today, steps, expect, given }) {
     try {
       const { definition, version } = await appStore.get(slug, { version: "draft" }, call);
-      if (!version?.draft) return { error: "This app has no draft yet: save one with app_save_draft first, then keep a tryout as a test." };
+      if (!version?.draft) return { error: "This app has no draft yet: save a draft first, then keep a tryout as a test." };
       const test = testOf({ name, today, given, steps, expect });
       const own = Array.isArray(definition.tests) ? definition.tests : [];
       const replaces = own.some((entry) => testKey(entry.name) === testKey(name));

@@ -1,12 +1,13 @@
 import { nextTick, reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 
 // A page's place on the home's own website, in its Share (D-84). The first publish to a new website is confirmed first,
 // as it puts the page on the internet; a page that doesn't answer at its address says so instead of "Published"; and a
 // person the server refuses no longer sees Publish. The website's routes are a stand-in that records each call.
-const site = vi.hoisted(() => ({ calls: [], reads: 0, answer: null, refusal: null, website: { baseUrl: "https://example.com/pages/" }, publication: null }));
+const site = vi.hoisted(() => ({ calls: [], reads: 0, answer: null, refusal: null, website: { baseUrl: "https://example.com/pages/" }, publication: null, canPublish: true }));
 // The page's address, which Settings' address joins while Settings is open (useShellDialogs.js), as the router keeps it.
 const shell = vi.hoisted(() => ({ route: null, replaced: [] }));
 vi.mock("vue-router", () => ({
@@ -17,7 +18,7 @@ vi.mock("../../src/components/mercbot/websitesApi.js", () => ({
   websitesApi: {
     page: async () => {
       site.reads += 1;
-      return { website: site.website, publication: site.publication, canPublish: true, confirmFirst: true };
+      return { website: site.website, publication: site.publication, canPublish: site.canPublish, confirmFirst: true };
     },
     publish: async (botId, path, confirmed) => {
       site.calls.push([botId, path, confirmed]);
@@ -33,7 +34,7 @@ const { default: MercbotPageWebsite } = await import("../../src/components/mercb
 beforeEach(() => {
   shell.replaced = [];
   shell.route.query = { chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7" };
-  Object.assign(site, { calls: [], reads: 0, answer: null, refusal: null, website: { baseUrl: "https://example.com/pages/" }, publication: null });
+  Object.assign(site, { calls: [], reads: 0, answer: null, refusal: null, website: { baseUrl: "https://example.com/pages/" }, publication: null, canPublish: true });
 });
 
 const PUBLISHED = { website: { baseUrl: "https://example.com/pages/" }, publication: { url: "https://example.com/pages/plan/", publishedAt: "2026-12-01T10:00:00Z" }, canPublish: true };
@@ -84,6 +85,19 @@ describe("a page's Share when the home has no website", () => {
     part.setup.openWebsiteSettings();
     expect(shell.replaced).toEqual([{ chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7", settings: "website" }]);
     part.unmount();
+  });
+
+  it("offers an owner or admin Settings → Website, where they set it up", async () => {
+    site.website = null;
+    const { html, text } = await rendered(MercbotPageWebsite, { botId: "7", path: "/files/bot/Pages/plan.html" }, (setup) => setup.read());
+    expect([html.includes(">Settings → Website</button>"), text.includes("Set one up in Settings → Website to publish pages there.")]).toEqual([true, true]);
+  });
+
+  // Settings → Website is listed to owners and admins alone (settingsSections.js), so a member is told who sets it up.
+  it("tells a member that an owner or admin sets it up, with no way into Settings", async () => {
+    Object.assign(site, { website: null, canPublish: false });
+    const { html, text } = await rendered(MercbotPageWebsite, { botId: "7", path: "/files/bot/Pages/plan.html" }, (setup) => setup.read());
+    expect([html.includes("Settings → Website"), text.includes("The home's owners and admins can set one up to publish pages there.")]).toEqual([false, true]);
   });
 });
 

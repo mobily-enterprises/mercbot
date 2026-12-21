@@ -76,14 +76,23 @@ export function summaryParts(list) {
 }
 
 /**
+ * The tasks of one bot (a bot's card's link) and of one chat (a chat's details' link), each when named: the list the
+ * person may see, narrowed here, never read again.
+ * @param {object[]} tasks
+ * @param {{ bot?: string, chat?: string }} only
+ */
+export const narrowed = (tasks, { bot = "", chat = "" } = {}) =>
+  tasks.filter((task) => (!bot || task.bot?.id === bot) && (!chat || String(task.where?.chatId ?? "") === chat));
+
+/**
  * The tasks a filter keeps, grouped by bot in the order the home lists its bots (by name), apps' jobs last, each
  * group's tasks by name; or, sorted by cost, one group of every task, the costliest first.
  * @param {object[]} tasks
- * @param {{ filter: string, bot: string, sort: "bot" | "cost" }} view
+ * @param {{ filter: string, bot: string, chat?: string, sort: "bot" | "cost" }} view
  * @returns {Array<{ key: string, bot: object | null, title: string, tasks: object[] }>}
  */
-export function groupsOf(tasks, { filter, bot, sort }) {
-  const shown = tasks.filter((task) => kept(task, filter) && (!bot || task.bot?.id === bot));
+export function groupsOf(tasks, { filter, bot, chat = "", sort }) {
+  const shown = narrowed(tasks, { bot, chat }).filter((task) => kept(task, filter));
   if (sort === "cost") {
     const costly = [...shown].sort((a, b) => (b.cost?.nano || 0) - (a.cost?.nano || 0) || a.name.localeCompare(b.name));
     return costly.length ? [{ key: "cost", bot: null, title: "By cost, last 30 days", tasks: costly }] : [];

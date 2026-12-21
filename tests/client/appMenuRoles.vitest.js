@@ -47,9 +47,9 @@ const barMore = () => renderedWithPresses(AppMoreMenu, { groups: platformEntries
 const list = () => renderedWithPresses(AppList, { node: LIST, path: "content/0" }, { provide: { [APP_SCREEN_KEY]: runtime() } });
 
 describe("an app's bar More", () => {
-  it("opens a menu named More of Ask Builder, Point and ask and App details, each a menu item", async () => {
+  it("opens a menu named More of Ask the Builder, Point and ask and App details, each a menu item", async () => {
     expect(menusIn((await barMore()).html)).toEqual([
-      { name: "More", opener: ["menu", "false"], items: [["menuitem", "Ask Builder"], ["menuitem", "Point and ask"], ["menuitem", "App details"]] }
+      { name: "More", opener: ["menu", "false"], items: [["menuitem", "Ask the Builder"], ["menuitem", "Point and ask"], ["menuitem", "App details"]] }
     ]);
   });
 

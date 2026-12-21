@@ -8,10 +8,10 @@ Bots work best when each one has one clear job. A bot called "Pantry" that plans
 
 Every bot follows one **template**, plus its own **additions**:
 
-- **Its template** is its job: what it's for, how it goes about it, and its skills. A template comes from Mercbot's library, the [template gallery](/templates), or is one of your home's own. The bot never changes its template itself; the people who look after the bot can choose another one.
+- **Its template** is its job: what it's for, how it goes about it, and its skills. A template is one of [Mercbot's templates](/templates) or one of your home's own. The bot never changes its template itself; the people who look after the bot can choose another one.
 - **Its additions** are rules for that bot alone, on top of its template. Where the two differ, the template wins.
 
-The template's tag shows beside the bot's name everywhere: on its card, in chats, pickers and search. A bot made as Mercbot's all-round **General helper** has no job to name, so its tag (**general**) shows only on its card until you give it additions (**Ctrl+K** finds a bot by its tag too). A small cloud marks a template from Mercbot's library, a **+** after the tag means the bot has additions of its own, and hovering over the tag shows the template's line and the first line of the additions.
+The template's tag shows beside the bot's name everywhere: on its card, in chats, pickers and search. A bot made as Mercbot's all-round **General helper** has no job to name, so its tag (**general**) shows only on its card until you give it additions (**Ctrl+K** finds a bot by its tag too). A small cloud marks one of Mercbot's templates, a **+** after the tag means the bot has additions of its own, and hovering over the tag shows the template's line and the first line of the additions.
 
 A bot you make as a **General helper** with **Add bots** starts as a **general** bot: Mercbot's all-round helper with no particular job. Write its job in its additions, on its card. The bot reads its template and additions before every reply, in every chat, for everyone who uses it. Say:
 
@@ -28,7 +28,7 @@ You can also tell a bot in a chat how you'd like things done. It carries that th
 
 Select **+** beside **Bots** in the sidebar (or **+ Add bots** while the home has none), or press **Ctrl+Alt+N**. You can also type "Add bots" or "New bot" in the search palette (**Ctrl+K**). It opens on three ways to add bots:
 
-- **Describe what you need**, at the top: say what you need help with, and Mercbot suggests bots for it, from its library and new ones written for your home. See [Describe what you need](#describe-what-you-need).
+- **Describe what you need**, at the top: say what you need help with, and Mercbot suggests bots for it, from its templates and new ones written for your home. See [Describe what you need](#describe-what-you-need).
 - **One bot**: choose one bot yourself. See [Create one bot](#create-one-bot).
 - **A ready-made set**: a few bots for one situation, made together. See [A ready-made set](#a-ready-made-set).
 
@@ -39,7 +39,7 @@ Anyone in a home can add bots. A new bot is a member of the home for everyone: i
 1. In **Add bots**, write a sentence or two under **Describe what you need**, for example "I run a dog-grooming salon with two staff". In a home that already has bots, the box asks what's missing, for example "help with payroll".
 2. Select **Suggest bots**, or press **Enter**. If what you wrote is too short to go on, Mercbot asks a question above the box instead: add to what you wrote and suggest again.
 3. **Suggested bots** shows what Mercbot would add, all ticked:
-   - **From Mercbot's library**: each with why it's suggested. **Read it all** shows everything it's told. If it works with an app in **BotApp Center** and you're an owner or admin of the home, a box under it also sets up that app, installed and ready to use; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
+   - **From Mercbot's templates**: each with why it's suggested. **Read it all** shows everything it's told. If it works with an app in **BotApp Center** and you're an owner or admin of the home, a box under it also sets up that app, installed and ready to use; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
    - **Your home's templates**, when one of yours does the job.
    - **New, written for this home**: a bot for a job nothing else does, with what it does, why, and the first questions it will ask you. Its template is written while you look (**Writing its template…**). **Read it all** shows the whole template, and **Edit** opens it on the draft screen, where you change any part or **Ask for changes**, then select **Use this**. Mercbot tries a second time by itself; if one still couldn't be written, it says why: select **Try again**, or **Remove** to leave it out.
    - A bot your home already has shows **Already in this home**, unticked (**Archived in this home** when it was archived: resume it instead), and **Already doing it in this home** lists your bots that already do a job you asked for.
@@ -90,15 +90,15 @@ Open the bot's card: select the bot under **Bots** in the sidebar, and in your c
 - **Write its additions.** Select the box under **Template Additions · only this bot**, write or change them, and select **Save additions**, or **Cancel** to leave them as they were. **Escape** closes the box too; if you've changed anything, it asks first: **Keep editing** or **Discard**.
 - **Change its template.** Select **Change template** under the template. See below.
 - **Teach it.** Add text and files it should know, for everyone it talks with, under **Knowledge**, below Instructions. See [What a bot knows](#what-a-bot-knows).
-- **Look after its routines.** Each routine has an on/off switch. Right-click one for **Pause** or **Resume**, **Edit** and **Delete**. Only the person who set a routine up can resume or edit it. See [Skills, routines and watches](/help/skills-and-routines).
-- **Browse its files** on the **Files** tab: the file browser, open at the bot's own files, with every other place you can open (this chat, **Home files**, the other bots' files, your rooms) beside them, so you can copy or move a file to any of them (see [Files, documents and pictures](/help/files)). See what it made in the chats you can open on the **Library** tab. Its **Computer** tab, in your chat with the bot, shows that chat's computer, which the bot uses as it leads the chat; opened beside another chat, it lists the chats you share with it and marks those it leads. Each chat has one computer, used by the bot that leads it.
+- **Look after its recurring tasks.** Its routines and watches are listed together under **Recurring tasks** on the **Details** tab, each with an on/off switch. Select **⋯**, or right-click one, for **Pause** or **Resume**, **Open chat**, **Edit** and **Delete**. Only the person who set one up can resume it, or edit a routine. **All of *bot*'s recurring tasks, with what they cost →** opens them in Settings. See [Skills, routines and watches](/help/skills-and-routines).
+- **Browse its files** on the **Files** tab: the file browser, open at the bot's own files, with every other place you can open (this chat, **Home files**, the other bots' files, your rooms) beside them, so you can copy or move a file to any of them (see [Files, documents and pictures](/help/files)). See what it made in the chats you can open on the **Library** tab. Its card has three tabs: **Details**, **Files** and **Library**. Each chat has one computer, used by the bot that leads it: when the bot leads the chat you opened its card beside, its **Details** tab says "Uses this chat's computer", with **Open**.
 
 Only the person who made the bot and the home's owners and admins can rename it or change its additions or its template; everyone else in the home can read them. A bot's name, template and additions are the same for everyone in your home, so renaming a bot renames it for everybody.
 
 ### Change a bot's template
 
 1. On the bot's card, under **Instructions**, select **Change template**.
-2. Pick a template: your home's own come first, then Mercbot's library. Type in **Search by bot, tag or creator** to narrow the list; the arrow keys move through it and Enter picks. When nothing fits, select **Make a new template** or **Start from this bot** at the bottom instead: see [Make your home's own template](#make-your-home-s-own-template).
+2. Pick a template: your home's own come first, then Mercbot's templates. Type in **Search by bot, tag or creator** to narrow the list; the arrow keys move through it and Enter picks. When nothing fits, select **Make a new template** or **Start from this bot** at the bottom instead: see [Make your home's own template](#make-your-home-s-own-template).
 3. Mercbot shows the template's instructions and skills in full, and the bot's additions, which stay. Select **Change template**, or **Back** (or Escape) to pick another.
 
 The bot keeps its name, look, chats, files and routines, and its additions now sit on top of the new template. Your chat with it shows a line such as "Now on the meals template", and the bot greets you with the new template's greeting, saying what it now does.
@@ -133,7 +133,7 @@ Every bot also knows your home's other bots and what each one does, so it can te
 
 A bot uses what it knows in every chat it's in. Only the person who made the bot and the home's owners and admins can add, change or remove its knowledge; everyone else in the home can read it.
 
-A bot also notes what it learns about your job as it works, such as your opening hours or how you like things done. Its notes are listed as **<Bot>'s notes** under **Knowledge**, each with the chat it learned it in, the ones from chats you can open. What it noted in a Private chat it knows only in private chats whose people were all in it, and a note it made from what was said in other chats shows only where those chats can be read too. The person who made the bot and the home's owners and admins can remove a note; anyone can tell the bot what's wrong.
+A bot also notes what it learns about your job as it works, such as your opening hours or how you like things done. Its notes are listed as **<Bot>'s notes** under **Knowledge**, each with the chat it learned it in, the ones from chats you can open. What it noted in a Private room or a private chat it knows only in chats whose people were all in it, and a note it made from what was said in other chats shows only where those chats can be read too. The person who made the bot and the home's owners and admins can remove a note; anyone can tell the bot what's wrong.
 
 ### Always in mind or searched first
 
@@ -162,7 +162,7 @@ When no template fits, the bot writes one for you, and you change it until it's 
 ### Draft it
 
 - **Make a new template**: describe in a sentence what bots with it will do, under **What will bots with this template do?**, then select **Draft it**.
-- **Start from this bot**: Mercbot drafts one at once from the bot's template, your chat with it (a summary of how you've used it) and the names and schedules of its routines there, so other bots can do the same job. A template is for the whole home, so it never reads a Private chat or a chat with other people. When the bot has additions, tick **Fold in** its additions to write them into the template; they stay the bot's own otherwise.
+- **Start from this bot**: Mercbot drafts one at once from the bot's template, your chat with it (a summary of how you've used it) and the names and schedules of its routines there, so other bots can do the same job. A template is for the whole home, so it never reads a Private room or a chat with other people. When the bot has additions, tick **Fold in** its additions to write them into the template; they stay the bot's own otherwise.
 
 The draft has every part of a template: its **Tag**, a one-line **Description**, the **Greeting** a new person sees first (**{firstName}** becomes their name), the **Instructions**, **Getting started** (what the bot needs to know and when it asks, since it never interviews anyone), and up to five other skills.
 
@@ -196,19 +196,19 @@ The main bot can't be archived, so you always have someone to talk to: its card 
 
 Instead of shaping a bot from scratch, you can start from a template: a ready-made bot with one clear job, its own instructions and its own skills, and a one-word tag such as **meals** or **invoices**.
 
-### The template gallery
+### Mercbot's templates
 
-The gallery at [/templates](/templates) is public, so you can browse it without signing in. It has:
+Mercbot's templates are at [/templates](/templates), a public page, so you can browse them without signing in. It has:
 
 - chips to show **All** templates or only those from the **Mercbot team**;
 - a search box to **Search by bot, tag or creator**;
 - a few featured templates, then a section for each job area: Home and family, Personal, Small business, Sales, Marketing, Hiring and people, Operations and finance, Engineering and product, and Design and writing. **View all** shows a whole area.
 
-The gallery is curated: only the Mercbot team adds templates to it. Every template there says what it does, starts on what you ask, and asks before it sends anything.
+The page is curated: only the Mercbot team adds templates to it. Every template there says what it does, starts on what you ask, and asks before it sends anything.
 
 ### Tested
 
-A template the Mercbot team has checked end to end carries a **Tested** badge with a date, in the gallery, on its page and in **Add bots**: on that day a new account added it and asked it for something its job covers, and the check made sure it introduced itself without asking anything, got to work on the request instead of asking questions first, asked only what it needed, made no routine without a yes and sent nothing without a yes.
+A template the Mercbot team has checked end to end carries a **Tested** badge with a date, among Mercbot's templates, on its page and in **Add bots**: on that day a new account added it and asked it for something its job covers, and the check made sure it introduced itself without asking anything, got to work on the request instead of asking questions first, asked only what it needed, made no routine without a yes and sent nothing without a yes.
 
 A template with no badge hasn't been checked that way, or has changed since. A badge never outlives a change: when a template is edited, or Mercbot changes the way bots behave (the rules every bot follows, the way it works through a task, what it learns as it works, its skills and routines, what needs your yes and how things are sent, or the AI that runs chats), its badge goes until the check passes again.
 
@@ -221,22 +221,22 @@ Select a template to open its page. It shows who made it, what it's for and, onc
 - **Instructions**: what it's told to do.
 - **Skills**: the playbooks it can run, with their full steps.
 - **Routines**: jobs it would run on its own, and when.
-- **Connected apps**: the apps it can use from outside Mercbot. These are all optional; it only uses them once you've connected them in Connect apps.
+- **Connected accounts**: the apps it can use from outside Mercbot. These are all optional; it only uses them once you've connected them in Connect accounts.
 
 ### Add the bot
 
-1. Select **Add to Mercbot** on the template's page (or **Add** in the gallery).
-2. Mercbot opens **Add bots** with that template chosen, showing the whole bot with its badge: its instructions, every skill's steps, its routines and the connected apps it can use, all laid out. Read it through.
+1. Select **Add to Mercbot** on the template's page (or **Add** in the list of Mercbot's templates).
+2. Mercbot opens **Add bots** with that template chosen, showing the whole bot with its badge: its instructions, every skill's steps, its routines and the connected accounts it can use, all laid out. Read it through.
 3. If the template is made to work with an app in BotApp Center and you're an owner or admin of the home, you can tick the box to also set up that app, installed and ready to use.
 4. Select **Next**, change the name, cloud or colour if you like, and select **Create bot**. **Back** or the close button leaves without adding anything.
 
 Nothing is added until you select **Create bot**. The new bot joins your current home, follows the template with no additions yet, and opens your chat with it, with its own greeting. It doesn't ask setup questions: tell it what you need and it gets to work, learning your details as it goes. It offers its routine once it has done a first piece of work you like, and makes it only when you say yes.
 
-A bot a person shared with a link, rather than a template from the gallery, is added with **Add bot** under its preview, with the name and look they gave it. Its template becomes one of your home's own, tagged from its name, and the new bot follows it. It must be as complete as one of your home's templates (a greeting, instructions of at most 8,000 characters, one to six skills including **Getting started**, and nothing telling it to keep notes in a file). If it isn't, **Add bot** says why, adds nothing, and asks you to have the person who shared it update it.
+A bot a person shared with a link, rather than one of Mercbot's templates, is added with **Add bot** under its preview, with the name and look they gave it. Its template becomes one of your home's own, tagged from its name, and the new bot follows it. It must be as complete as one of your home's templates (a greeting, instructions of at most 8,000 characters, one to six skills including **Getting started**, and nothing telling it to keep notes in a file). If it isn't, **Add bot** says why, adds nothing, and asks you to have the person who shared it update it.
 
 ### Which template a bot follows
 
-A bot's template is under **Instructions** on its card: its tag, whether it's from Mercbot's library or your home's own, and, for one of Mercbot's, the day it was last tested. When Mercbot changes one of its templates, the card says what changed and when, so if a bot ever behaves differently, you can see why.
+A bot's template is under **Instructions** on its card: its tag, whether it's one of Mercbot's templates or your home's own, and, for one of Mercbot's, the day it was last tested. When Mercbot changes one of its templates, the card says what changed and when, so if a bot ever behaves differently, you can see why.
 
 ## Archive a bot
 
@@ -297,7 +297,7 @@ Yes. Add it under **Knowledge** as a file, or paste its text, up to about 1,000 
 
 ### Do my bots read other chats?
 
-A bot in a chat uses only what everyone who can open that chat can also open. So in any chat it can use the home's Public rooms. It uses a Private room only from a Private chat whose members are all in that one too, and never from a Public room. Your private chats with a person or a bot are never read from another chat. A bot's notes (on its card) follow the same rule: what it noted in a private chat it knows only in private chats whose people were all in it, never in a Public room, and a note made from other chats shows only where all of them could be read. See [Rooms, people and bots](/help/chats).
+A bot in a chat uses only what everyone who can open that chat can also open. So in any chat it can use the home's Public rooms. It uses a Private room only from a Private room or private chat whose members are all in that one too, and never from a Public room. Your private chats with a person or a bot are never read from another chat. A bot's notes (on its card) follow the same rule: what it noted in a private chat it knows only in private chats whose people were all in it, never in a Public room, and a note made from other chats shows only where all of them could be read. See [Rooms, people and bots](/help/chats).
 
 ## Related pages
 

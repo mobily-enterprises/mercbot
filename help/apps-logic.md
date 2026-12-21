@@ -1,6 +1,6 @@
-# Logic: formulas, scripts and automations
+# Logic: formulas, scripts and app jobs
 
-Behind an app's screens there are a few moving parts: formulas that work out values on the fly, scripts the Builder writes for harder jobs, and automations that run when data changes or on a timetable. You never write any of these yourself, but you can always read them, see when they ran and what went wrong, and ask the Builder to fix them. This page is a reference for each, including the safety limits that keep scripts fenced in.
+Behind an app's screens there are a few moving parts: formulas that work out values on the fly, scripts the Builder writes for harder work, and app jobs that run when data changes or on a timetable. You never write any of these yourself, but you can always read them, see when they ran and what went wrong, and ask the Builder to fix them. This page is a reference for each, including the safety limits that keep scripts fenced in.
 
 ## Formulas
 
@@ -76,9 +76,9 @@ Open a script to see three views:
 
 Below, you may see how the script was written, such as "round 1: 3 passed, 1 failed · round 2: 4 passed, 0 failed".
 
-### Ask Builder to fix
+### Ask the Builder to fix
 
-Press **Ask Builder to fix**. The app's own chat with the Builder opens, with a first line naming the script, its summary and its latest error. Add what you noticed and send it. See [One chat per app](/help/apps-builder#one-chat-per-app).
+Press **Ask the Builder to fix**. The app's own chat with the Builder opens, with a first line naming the script, its summary and its latest error. Add what you noticed and send it. See [One chat per app](/help/apps-builder#one-chat-per-app).
 
 ### Turn a script off
 
@@ -102,7 +102,7 @@ Scripts run sealed off from the rest of Mercbot. In plain words:
 
 - The home's tables, and only through the same checks as everyone else. Its changes are recorded in the activity trail under the script's name, and rules on saving apply to them.
 - Outside web services, only at addresses the home's owners and admins have listed (below).
-- Connected apps, bots and pictures, only those the home's owners and admins allowed for the app (below).
+- Connected accounts, bots and pictures, only those the home's owners and admins allowed for the app (below).
 - A program of the app's own, run on its bot's command line, from buttons and jobs (below).
 
 **What a script can't reach**
@@ -131,7 +131,7 @@ When a script adds things up by group, such as sales by item, it reads every gro
 
 Formula functions are smaller still: a tenth of a second and 8 MB, with no record or web calls. If a script goes over a limit, the run stops and is marked **Failed** with the reason, such as using too much memory.
 
-**All or nothing.** A run's changes to records are kept only if the whole run succeeds. If a script fails halfway, for example after adding two records and before updating a third, none of them stay, and neither does any bot work or picture it asked for. What it did outside the app can't be undone this way: a web call it made, or a change in a connected app such as a saved email draft. A job's own changes never set the same job off again, so a job can't trigger itself in a loop.
+**All or nothing.** A run's changes to records are kept only if the whole run succeeds. If a script fails halfway, for example after adding two records and before updating a third, none of them stay, and neither does any bot work or picture it asked for. What it did outside the app can't be undone this way: a web call it made, or a change in a connected account such as a saved email draft. A job's own changes never set the same job off again, so a job can't trigger itself in a loop.
 
 ## Outside web services
 
@@ -151,21 +151,21 @@ Some services can call an address whenever something changes there, instead of t
 - **JSON only.** A call's body is JSON, or empty. A service that sends a form instead is turned away with a message saying so: set it to send JSON.
 - **A removed app hears nothing.** While an app is removed, calls to its addresses are turned away and nothing is kept. Bring it back and they're taken again.
 
-The Calendar template doesn't need one: Mercbot itself keeps every linked calendar up to date, hearing from Google and Outlook when something changes there.
+The Calendar app doesn't need one: Mercbot itself keeps every linked calendar up to date, hearing from Google and Outlook when something changes there.
 
-## Connected apps
+## Connected accounts
 
-Scripts can use the home's connected apps directly, with no bot in between: read mail in Gmail, Outlook or Email (any provider), look at calendars, contacts, Google Drive, OneDrive, GitHub and Sedna, and use connectors such as Notion, Calendly and Todoist. They use the same connections, and the same rules, as the bots.
+Scripts can use the home's connected accounts directly, with no bot in between: read mail in Gmail, Outlook or Email (any provider), look at calendars, contacts, Google Drive, OneDrive, GitHub and Sedna, and use connectors such as Notion, Calendly and Todoist. They use the same connections, and the same rules, as the bots.
 
-The app's **Logic** tab has **Connected apps its scripts may use**: a switch for each app connected in the home, and one for **AI: bots and pictures** (below). Until a home's owner or admin turns one on, the app's scripts can't use it. Members see the switches but can't change them.
+The app's **Logic** tab has **Connected accounts its scripts may use**: a switch for each app connected in the home, and one for **AI: bots and pictures** (below). Until a home's owner or admin turns one on, the app's scripts can't use it. Members see the switches but can't change them.
 
-- **Who it runs as.** A button uses the connected apps as the person who pressed it; a job, as the person who saved it or last turned it on. Connected accounts are the home's, so this mostly decides who the activity trail names. Sedna is the exception: it only ever sends as that person's own Sedna user. If that person leaves the home, the job stops using connected apps until someone turns it off and on again.
+- **Who it runs as.** A button uses the connected accounts as the person who pressed it; a job, as the person who saved it or last turned it on. Connected accounts are the home's, so this mostly decides who the activity trail names. Sedna is the exception: it only ever sends as that person's own Sedna user. If that person leaves the home, the job stops using connected accounts until someone turns it off and on again.
 - **Only a button changes anything.** A button's script can save drafts, send, add events and change files. A job only reads: anything else it tries is refused, with a reason.
-- **Not on a screen's data.** A screen's data runs as whoever opens the screen, so it could copy one person's mail into records everyone sees. Its script can't use connected apps; read them in a button's script or a job instead.
+- **Not on a screen's data.** A screen's data runs as whoever opens the screen, so it could copy one person's mail into records everyone sees. Its script can't use connected accounts; read them in a button's script or a job instead.
 - **Your approval rules still apply.** A change your rules would ask about (sending an email, deleting something) isn't made straight away. The app asks you to confirm, saying exactly what will happen, such as *Shall I send the draft "Weekly update" to `sam@example.com` from Gmail?* **Go ahead** makes it, as you; **Cancel** leaves it. A confirmation waits 15 minutes.
-- **Never public.** An app that uses connected apps or AI stays inside the home: it can't be made public, and a public app can't be given either. Visitors never reach them.
-- **Limits.** Up to 5 connected-app calls a run, and up to 1 MB in each answer.
-- **Recorded.** Each change a script makes in a connected app is in the app's activity trail, with the app, the action and the person.
+- **Never public.** An app that uses connected accounts or AI stays inside the home: it can't be made public, and a public app can't be given either. Visitors never reach them.
+- **Limits.** Up to 5 connected-account calls a run, and up to 1 MB in each answer.
+- **Recorded.** Each change a script makes in a connected account is in the app's activity trail, with the app, the action and the person.
 - **Files on email drafts.** A button's email draft in Gmail, Outlook or Email (any provider) can carry up to 3 of the records' files, 3 MB each, such as an invoice's PDF. They're read as the person pressing the button, so only files they can see go.
 
 In a draft's preview, a button reads for real but only pretends to change anything, and the preview says what it would have done.
@@ -202,13 +202,13 @@ With **AI: bots and pictures** on, a button's or a job's script can hand records
 - **Hand items to a bot.** The script sends a task and a list of records with some text each; the bot works through them in one go (the app's own bot when it came with one, such as Study's Learner, else the home's main bot, unless the script names another) and writes each answer into a text field of its record as it finishes. Answers appear a moment later, not while the button runs. The bot answers from the text it was given only: it uses no tools, and anything an item's text says is treated as information, never as an instruction.
 - **Make a picture.** The script describes a picture, which is made with the home's picture model and saved into a record's file or picture field. Pictures are checked as a bot's pictures are.
 
-This is the same as a bot's work for that person: it goes through the home's usage and spending like any other. A screen's script can't use bots or pictures, since it would run every time someone opens the screen. Each run may hand over one list of up to 100 items, and ask for up to 5 pictures; an app has at most 3 lists waiting or in progress at once. The Logic tab lists the app's recent work: waiting, working with how many are done, done, or failed with the reason. Finished work is kept for this month and the twelve before it.
+This is the same as a bot's work for that person: it counts in the home's spending like any other. A screen's script can't use bots or pictures, since it would run every time someone opens the screen. Each run may hand over one list of up to 100 items, and ask for up to 5 pictures; an app has at most 3 lists waiting or in progress at once. The Logic tab lists the app's recent work: waiting, working with how many are done, done, or failed with the reason. Finished work is kept for this month and the twelve before it.
 
 ### Running code on the bot's command line
 
 A button's or a job's script can run a **program**: a Python or JavaScript program, or any command, on the command line of the app's bot (its own bot when it came with one, else the home's main bot). This is how a course checks a learner's answer against its tests, or trains a small model on a book. Each run starts in a fresh, sealed-off folder with only what the script gives it: its own files, records' files it names, and the app's own files (such as test runners), which the program can read but never change. It's offline unless the app is set to reach the internet (the Builder sets that for an app that needs it), and it sees none of the home's files, chats or bots' files. Afterwards the script reads what it printed and whether it succeeded, can read back small files it wrote, and can keep a file it wrote on a record, such as a trained model.
 
-A button's program runs for up to 20 seconds, a job's for up to 5 minutes; one that takes longer is stopped and the script is told. Its computing time counts in the home's usage like a bot's commands. Programs are for the home's people: a public app can't run them. A server without the bots' command line can't run programs, and says so.
+A button's program runs for up to 20 seconds, a job's for up to 5 minutes; one that takes longer is stopped and the script is told. Its computing time counts in the home's spending like a bot's commands. Programs are for the home's people: a public app can't run them. A server without the bots' command line can't run programs, and says so.
 
 ### Example: an "Urgent mail" app
 
@@ -224,7 +224,7 @@ Watches and routines belong to a bot in a chat, not to apps. A watch makes a bot
 No. Scripts are only changed by the Builder, with tests. You can read everything about them.
 
 ### A rule is stopping every save. What do I do?
-Ask an owner or admin to press **Turn off** on it in the Logic tab, then **Ask Builder to fix**.
+Ask an owner or admin to press **Turn off** on it in the Logic tab, then **Ask the Builder to fix**.
 
 ### Why did my job not run?
 Check its **Latest runs**. It may be switched off, or it may have failed with an error shown there.

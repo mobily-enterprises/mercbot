@@ -65,7 +65,7 @@ export function createEmailCredentials({ connecting }) {
     const domain = ADDRESS.exec(address)?.[1];
     if (!domain) throw refused("Give your whole email address, such as pat@example.com.", "integrations_email_address_invalid");
     if (MICROSOFT.test(domain)) {
-      throw refused("Microsoft's mailboxes don't take passwords from mail programs any more: connect Outlook instead, in Connect apps.", "integrations_email_microsoft");
+      throw refused("Microsoft's mailboxes don't take passwords from mail programs any more: connect Outlook instead, in Connect accounts.", "integrations_email_microsoft");
     }
     const preset = emailPreset(address);
     const imap = server("imap", values.imapHost, values.imapPort, preset?.imap);

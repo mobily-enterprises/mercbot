@@ -257,13 +257,13 @@ test("a person who is no one in Sedna reads nothing, and is told what to do", as
   const calls = fakeSedna(context, MESSAGES);
   const plainly = "Say so plainly in a line; don't use Sedna another way.";
   const cases = [
-    [{ person: null, asked: null }, "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps " +
+    [{ person: null, asked: null }, "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect accounts " +
       `(Sedna, Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. ${plainly}`],
     [{ person: null, asked: { id: "203", name: "Sam Poe" } }, "The person picked Sam Poe as themselves in Sedna; an owner or admin of the home still has to " +
-      `confirm that in Connect apps (Sedna, People) before their bot uses Sedna. ${plainly}`],
+      `confirm that in Connect accounts (Sedna, People) before their bot uses Sedna. ${plainly}`],
     [{ person: null, taken: "Pat Doe" }, "Sedna's user with the person's email address, Pat Doe, is confirmed for someone else in this home. An owner or admin " +
-      `sorts it out in Connect apps (Sedna, People). ${plainly}`],
-    [{ person: null, gone: "Ann Old" }, `The Sedna user confirmed for the person, Ann Old, is archived or gone in Sedna. They pick themselves again in Connect apps (Sedna). ${plainly}`]
+      `sorts it out in Connect accounts (Sedna, People). ${plainly}`],
+    [{ person: null, gone: "Ann Old" }, `The Sedna user confirmed for the person, Ann Old, is archived or gone in Sedna. They pick themselves again in Connect accounts (Sedna). ${plainly}`]
   ];
   for (const [who, said] of cases) {
     const { sednaMessages, sednaLists } = tools({ who });
@@ -294,7 +294,7 @@ test("a busy Sedna is waited out once when it asks briefly, then reported; a ref
 
   const renewed = [];
   const refused = tools({ renewed });
-  assert.equal((await refused.sednaLists.execute({ action: "contacts" })).error, "Sedna refused this copy's API credentials. An owner or admin of the home enters them again in Connect apps.");
+  assert.equal((await refused.sednaLists.execute({ action: "contacts" })).error, "Sedna refused this copy's API credentials. An owner or admin of the home enters them again in Connect accounts.");
   assert.deepEqual(renewed, ["key-1"], "the refused key is made again once");
   assert.deepEqual(calls.filter((call) => call.url.pathname.endsWith("/contact")).map((call) => call.key), ["Bearer key-1", "Bearer key-2"]);
 });
@@ -316,7 +316,7 @@ test("the tenant is one DNS label, and the host is always <tenant>.sednanetwork.
   assert.equal(createSednaCredentials({ standIn: "http://127.0.0.1:9/" }).api({ tenant: "acme" }), "http://127.0.0.1:9/acme/platform/2019-01-01");
 });
 
-test("Sedna failing a read in Connect apps says Sedna had a problem and to try again in a few minutes, never its status code", async () => {
+test("Sedna failing a read in Connect accounts says Sedna had a problem and to try again in a few minutes, never its status code", async () => {
   const sedna = createSednaCredentials();
   const access = { token: "key", fetch: async () => new Response("down", { status: 500 }) };
   await assert.rejects(sedna.users({ values: { tenant: "acme" }, access, words: "Pat" }), {

@@ -241,9 +241,9 @@ test("a chat's menu offers its actions, and Pin pins it until Unpin", async ({ p
   expect(calls.filter((call) => call.includes("pinned"))).toEqual(["PATCH /chats/:id/place pinned", "PATCH /chats/:id/place pinned"]);
 });
 
-// In a direct chat, Details is its bot's card with this chat's computer (MercbotShell.vue details). The rename is the
-// team's: the chat's row and header, named after the bot, follow it.
-test("a direct chat's details are its bot's card: its tabs read each, and it renames the bot in place", async ({ page }) => {
+// In a direct chat, Details is its bot's card, whose Details opens this chat's computer (MercbotShell.vue details). The
+// rename is the team's: the chat's row and header, named after the bot, follow it.
+test("a direct chat's details are its bot's card: its tabs read each, it opens the chat's computer, and it renames the bot in place", async ({ page }) => {
   const calls = homeCalls(page);
   const { otto } = await ottoChat(page);
   await openShell(page, "", HOME_OF());
@@ -253,21 +253,30 @@ test("a direct chat's details are its bot's card: its tabs read each, and it ren
   // The card is named after its bot, so it follows the rename. A dot stands for the apostrophe: Playwright 1.61 misreads a
   // regular expression with one in a selector.
   const details = shell.details(page, /^Otto( Pinned)?.s card$/u);
-  await expect(details.getByRole("tab")).toHaveText(["Details", "Files", "Library", "Computer"]);
+  await expect(details.getByRole("tab")).toHaveText(["Details", "Files", "Library"]);
   await expect(details.getByRole("tab", { name: "Details" })).toHaveAttribute("aria-selected", "true");
-  // No routines yet: no Routines section (D-119), but its Archive.
+  // No recurring tasks yet: no Recurring tasks section (D-119), but its Archive.
   await expect(details.getByRole("region", { name: "Archive" })).toBeVisible();
   // The chat stays in the sidebar, Otto's row in Bots: nothing here hides it (fc5b8b2, help/chats.md).
   await expect(details.getByRole("button", { name: /Hide from sidebar/u })).toHaveCount(0);
   // Its instructions, and its routines in this chat.
   await expect.poll(() => calls.filter((call) => /\/(instructions|routines)$/u.test(call)).sort()).toEqual(["GET /bots/:id/instructions", "GET /chats/:id/routines"]);
   calls.length = 0;
-  for (const [tab, call] of [["Files", "GET /files"], ["Library", "GET /bots/:id/library"], ["Computer", "GET /chats/:id/computer"]]) {
+  for (const [tab, call] of [["Files", "GET /files"], ["Library", "GET /bots/:id/library"]]) {
     await details.getByRole("tab", { name: tab }).click();
     await expect(details.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => calls).toContain(call);
   }
   await details.getByRole("tab", { name: "Details" }).click();
+  // Otto leads its direct chat, so it uses this chat's computer, which its Details opens beside the chat.
+  const computerLine = details.locator("[data-chat-computer]");
+  await expect(computerLine).toContainText("Uses this chat's computer");
+  await computerLine.getByRole("button", { name: "Open this chat's computer" }).click();
+  const live = page.getByRole("dialog", { name: "This chat's computer" });
+  await expect(live).toBeVisible();
+  await live.getByRole("button", { name: "Close the live view" }).click();
+  await expect(live).toHaveCount(0);
+  if (!(await details.isVisible())) await shell.chatChip(page, "Otto").click();
   calls.length = 0;
   cleanup.after(async () => {
     // Otto keeps its name for the tests after, whatever failed here.
@@ -300,12 +309,12 @@ test("the search palette lists chats then commands, and runs what is chosen", as
   // Each command's title and second line.
   const settings = (section: string) => [`Settings: ${section}`, "Settings"];
   const commands = [
-    ["Add bots", ""], ["New room", ""], ["Help centre", "Help"], ["Keyboard shortcuts", "Help"], ["Your account", ""], settings("General"),
-    settings("Computer"), settings("Permissions"), settings("Files"), settings("Website"), settings("Templates"),
+    ["Add bots", ""], ["New room", ""], ["BotApp Center", ""], ["Create an app", ""], ["Help centre", "Help"], ["Keyboard shortcuts", "Help"], ["Your account", ""], settings("General"),
+    settings("Computer"), settings("Permissions"), settings("File storage"), settings("Website"), settings("Templates"),
     // The home's main bot and Builder and its common knowledge are Settings sections (D-119: dfc16f7, 4c94837), and so
     // are its recurring tasks (D-132).
     settings("Main bot and Builder"), settings("Bots' common knowledge"), settings("Recurring tasks"), settings("Vault"),
-    settings("Spending"), settings("Mercbot account"), settings("About"), ["Connect apps", "Search across apps and skills"],
+    settings("Spending"), settings("Mercbot account"), settings("About"), ["Connect accounts", "Search accounts and skills"],
     ["Skills", "Your private skills"], ["Theme: System", "Settings · Appearance"], ["Theme: Light", "Settings · Appearance"],
     ["Theme: Dark", "Settings · Appearance"]
   ];
@@ -382,45 +391,45 @@ test("the status bar's colour follows a theme chosen in the shell", async ({ pag
   }
 });
 
-test("Connect apps and skills searches its catalogue and opens an app's page", async ({ page }) => {
+test("Connect accounts and skills searches its catalogue and opens an app's page", async ({ page }) => {
   await openShell(page, "", HOME_OF());
   await page.keyboard.press("Control+Shift+m");
-  // The dialog is named by the page it shows: Connect apps, then the app's own.
-  const modal = page.getByRole("dialog", { name: /^(Connect apps|Gmail)$/u });
-  await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
-  await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("mail");
+  // The dialog is named by the page it shows: Connect accounts, then the app's own.
+  const modal = page.getByRole("dialog", { name: /^(Connect accounts|Gmail)$/u });
+  await expect(modal.getByRole("heading", { name: "Connect accounts", level: 2 })).toBeVisible();
+  await modal.getByRole("textbox", { name: "Search accounts and skills" }).fill("mail");
   const results = modal.getByRole("group", { name: "Search results" });
-  await expect(results).toContainText("Apps");
+  await expect(results).toContainText("Accounts");
   await expect(results.getByRole("button").first()).toHaveText("Gmail");
   // "mail" matches more apps than the search shows: it says how many, never the first eight as all there is. The release's
   // catalogue (plugins/) has 27 it matches, Gmail first; which ones match is searchApps', proven where it's written.
-  await expect(results.getByRole("status")).toHaveText("Showing 8 of 27 apps. Type more of a name to narrow them.");
+  await expect(results.getByRole("status")).toHaveText("Showing 8 of 27 accounts. Type more of a name to narrow them.");
   await results.getByRole("button", { name: "Gmail" }).click();
   await expect(modal.getByRole("heading", { name: /^Gmail/u, level: 2 })).toBeVisible();
   await expect(modal.getByRole("heading", { name: "Accounts", level: 3 })).toBeVisible();
-  await modal.getByRole("button", { name: "Connect apps", exact: true }).click();
-  await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
+  await modal.getByRole("button", { name: "Connect accounts", exact: true }).click();
+  await expect(modal.getByRole("heading", { name: "Connect accounts", level: 2 })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
 });
 
-test("Skills opens Your apps and skills at Private skills, from its shortcut, the sidebar and the search palette", async ({ page }) => {
+test("Skills opens Your accounts and skills at Private skills, from its shortcut and the search palette, and the sidebar has no Skills button", async ({ page }) => {
   await openShell(page, "", HOME_OF());
-  const modal = page.getByRole("dialog", { name: /^(Connect apps|Your apps and skills)$/u });
+  const modal = page.getByRole("dialog", { name: /^(Connect accounts|Your accounts and skills)$/u });
   // Closed with its button: Escape goes to the overlay on top, which may be a tooltip the pointer left behind.
   const close = async () => {
     await modal.getByRole("button", { name: "Close", exact: true }).click();
     await expect(modal).toBeHidden();
   };
   const atSkills = async () => {
-    await expect(modal.getByRole("heading", { name: "Your apps and skills", level: 2 })).toBeVisible();
+    await expect(modal.getByRole("heading", { name: "Your accounts and skills", level: 2 })).toBeVisible();
     await expect(modal.getByRole("heading", { name: "Private skills", level: 3 })).toBeInViewport();
     await expect(modal.getByText("Open a skill to change its name, description or instructions.")).toBeVisible();
     await expect(modal.getByRole("button", { name: /Weekly report/u })).toBeVisible();
     await close();
   };
   // One private skill, as a bot makes one, so Private skills lists it under its hint.
-  // Connect apps' read of its list (`?state=1`), not the installed apps alone the palette reads (`?installed=1`).
+  // Connect accounts' read of its list (`?state=1`), not the installed apps alone the palette reads (`?installed=1`).
   await page.route((url) => url.pathname === `/api${HOME_OF()}/plugins` && url.searchParams.get("installed") !== "1", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
@@ -430,15 +439,16 @@ test("Skills opens Your apps and skills at Private skills, from its shortcut, th
   });
   await page.keyboard.press("Control+Alt+w");
   await atSkills();
-  await shell.sidebar(page).getByRole("button", { name: "Skills", exact: true }).click();
-  await atSkills();
+  // The sidebar's footer has one entry for accounts and skills, Connect accounts, and no Skills button of its own.
+  await expect(shell.sidebar(page).getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
+  await expect(shell.sidebar(page).getByRole("button", { name: "Connect accounts", exact: true })).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await page.keyboard.type("Skills");
   await page.getByRole("dialog", { name: "Search" }).getByRole("option").filter({ hasText: "Your private skills" }).click();
   await atSkills();
-  // Connect apps itself still opens on its catalogue.
+  // Connect accounts itself still opens on its catalogue.
   await page.keyboard.press("Control+Shift+m");
-  await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "Connect accounts", level: 2 })).toBeVisible();
   await close();
 });
 
@@ -596,7 +606,7 @@ test("find in chat counts the whole chat and brings older pages down only to the
 });
 
 // Signing in from a bot's connect card: its button opens the explainer, which ends in the same Add account step as
-// Connect apps (D-110), saying a Google window opens and who will use the account (D-111); its button makes the account,
+// Connect accounts (D-110), saying a Google window opens and who will use the account (D-111); its button makes the account,
 // the home's, opens the app's sign-in for it, and tells the server, which marks the card so the bot finishes its task
 // once the app is connected; a card whose app was connected shows Connected instead of its button. The sign-in window
 // is the app's own page, so it's only recorded here. The cards are Otto's, in a chat made for the test.
@@ -637,7 +647,7 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
       app: "Google Drive",
       plugin: { id: "google-drive", logo: "googledrive", color: "#4285F4", icon: "folder" },
       subtitle: "Let your bot use Google Drive for you",
-      footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+      footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect accounts at any time.",
       button: "Authorize",
       status,
       task,

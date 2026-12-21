@@ -649,7 +649,7 @@ function rowsVisited(node) {
   return own + (node.Plans || []).reduce((sum, child) => sum + rowsVisited(child), 0);
 }
 
-test("a change in Connect apps answers the apps without the person's private skills, and reads none; the list's own read carries them", async (context) => {
+test("a change in Connect accounts answers the apps without the person's private skills, and reads none; the list's own read carries them", async (context) => {
   const { knex, userId, homeId, serve, as } = await setup(context);
   const integrations = serve();
   await knex("user_skills").insert({ workspace_id: homeId, user_id: userId, name: "Weekly report", description: "", instructions: "Sum it up." });

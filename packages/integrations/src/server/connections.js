@@ -52,7 +52,7 @@ const unanswered = (error) => error?.name === "TimeoutError" || UNREACHED.has(er
 function exchangeRefusal(provider, error) {
   if (unanswered(error)) {
     console.error(`${provider.name} sign-in got no answer: ${error?.cause?.code || error?.code || error?.message || error}`);
-    return new ConnectionError(502, `${provider.name} didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect apps in a few minutes.`, {
+    return new ConnectionError(502, `${provider.name} didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect accounts in a few minutes.`, {
       code: "integrations_sign_in_unanswered",
       params: { provider: provider.name }
     });
@@ -63,7 +63,7 @@ function exchangeRefusal(provider, error) {
     String(error);
   console.error(`${provider.name} sign-in failed: ${reason}`);
   if (/invalid_grant|expired|already (been )?(used|redeemed)/iu.test(reason)) {
-    return new ConnectionError(400, `${provider.name} didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps.`, {
+    return new ConnectionError(400, `${provider.name} didn't accept the sign-in; it may have taken too long. Sign in again from Connect accounts.`, {
       code: "integrations_sign_in_expired",
       params: { provider: provider.name, reason }
     });
@@ -98,14 +98,14 @@ const keyless = () => {
 
 /** A sign-in that is gone, ran out, or was finished already. */
 const linkExpired = () =>
-  new ConnectionError(400, "This sign-in link has expired. Start again from Connect apps.", { code: "integrations_sign_in_link_expired" });
+  new ConnectionError(400, "This sign-in link has expired. Start again from Connect accounts.", { code: "integrations_sign_in_link_expired" });
 
 /**
  * A pasted address on a copy the provider sends browsers back to (not isLocal): refused, since it would finish, from
  * anyone's browser, a sign-in whose consent link was sent to someone else (D-97, amended 2026-12-11).
  */
 const pasteUnavailable = () =>
-  new ConnectionError(409, "This copy of Mercbot gets sign-ins back by itself, so nothing is pasted here. Start the sign-in again from Connect apps, in this browser.", {
+  new ConnectionError(409, "This copy of Mercbot gets sign-ins back by itself, so nothing is pasted here. Start the sign-in again from Connect accounts, in this browser.", {
     code: "integrations_sign_in_paste_unavailable"
   });
 
@@ -609,7 +609,7 @@ export function createConnections({
     if (row && !sameBrowser(row, cookies)) {
       throw new ConnectionError(
         400,
-        "This sign-in was started in another browser, so nothing was connected. To connect an account, start from Connect apps in this browser.",
+        "This sign-in was started in another browser, so nothing was connected. To connect an account, start from Connect accounts in this browser.",
         { code: "integrations_sign_in_other_browser" }
       );
     }
@@ -678,7 +678,7 @@ export function createConnections({
       }
       throw new ConnectionError(
         400,
-        `The ${provider.name} sign-in was cancelled, so nothing was connected. You can try again from Connect apps.`,
+        `The ${provider.name} sign-in was cancelled, so nothing was connected. You can try again from Connect accounts.`,
         { code: "integrations_sign_in_cancelled", params: { provider: provider.name } }
       );
     }
@@ -755,7 +755,7 @@ export function createConnections({
     // A sign-in of an account of this home the person may change (accounts.mayChange).
     const [account] = signIn?.accountId ? await accounts.reachable(options, { filters: { id: String(signIn.accountId) } }) : [];
     if (!account || !accounts.mayChange(account, options)) {
-      throw new ConnectionError(400, "This sign-in has expired or was already finished. Sign in again from Connect apps.", {
+      throw new ConnectionError(400, "This sign-in has expired or was already finished. Sign in again from Connect accounts.", {
         code: "integrations_sign_in_state_unknown"
       });
     }

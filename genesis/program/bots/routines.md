@@ -23,7 +23,9 @@ runs, how people list, pause, resume and delete them, and the home's list of eve
 - `migrations/20261119180000_routine_feeds.cjs`
 - `migrations/20261127120000_usage_tasks_daily.cjs`
 - `migrations/20261128120000_usage_tasks_daily_checks.cjs`
-- `src/components/mercbot/useBotRoutines.js`
+- `src/components/mercbot/useBotRecurringTasks.js`
+- `src/components/mercbot/MercbotRecurringTaskRow.vue`
+- `src/components/mercbot/recurringTaskActions.js`
 - `src/components/mercbot/MercbotChatDetails.vue`
 - `src/components/mercbot/MercbotMemberCard.vue`
 - `src/components/mercbot/MercbotSettingsRecurringTasks.vue`
@@ -100,12 +102,24 @@ watches they made are paused first with a "Paused: its maker left" line (`workPa
 - `DELETE …/routines/:routineId`: by anyone who can open its chat. A routine the person can't reach answers 404
   `bots_routine_not_found`.
 
-**On the page** (`useBotRoutines.js`): Chat details → Routines lists the chat's routines, each with its name, schedule
-or "Paused" and its bot, a switch (anyone pauses; only its maker resumes; one press at a time, a second waiting for
-the answer; "Paused “<name>”" in the snackbar, with Undo for its maker, which resumes it, D-237), Edit and Delete ("It stops for good, in
-this chat and everywhere."); with none, "No routines run in this chat. Ask a bot here to do something on a
-schedule." While they load the list shows placeholders in its shape, and a read that failed says so with Try again;
-only the chat opened last shows its answer. A bot's card lists its routines, each naming its chat. Search finds, among the routines in the chats the person
+**On the page** (D-323): every place a recurring task shows uses one row, `MercbotRecurringTaskRow.vue`, and one set of
+actions, `recurringTaskActions.js` (`switchTask`, `deleteTask`, `menuOf`, and the words): its name, when in words, its
+state (running, Paused, or needs attention with why, "Waiting for a bot to join" included), optionally its bot or its
+chat, a switch named "Pause “<name>”" or "Resume “<name>”" (anyone pauses; only its maker resumes, the switch then
+disabled with "Only the person who set it up can resume it."; for a job, "Only the home's owners and admins can switch
+an app's jobs."; one press at a time, a second waiting for the answer), and a ⋯ or right-click menu (`MercbotMenu`):
+Pause or Resume, Open chat or Open app, Edit for the maker's routines, Delete, each only when `can` allows (a job has
+no Delete). Delete asks one question everywhere, "Delete “<name>”?" with "It stops for good. This can't be undone."; a
+pause says "Paused “<name>”" with Undo for whoever may resume it (D-237), a delete "Deleted “<name>”". Cost shows only
+where the parent passes it (Settings). Chat details → **Recurring tasks** lists the chat's routines this way, with
+their bot (`routinesIn`, mapped by `routineTask`), and under them "See all, with what they cost →", which opens
+Settings → Recurring tasks filtered to the chat; with none, "No recurring tasks run in this chat. Ask <leader> to do
+something on a schedule: it runs this chat's routines." (without a leader, "A bot that joins it can run some."). A
+bot's card shows its routines (each naming its chat) and its watches (`useBotRecurringTasks.js` `watchTask`) together
+under **Recurring tasks**, with "All of <Bot>'s recurring tasks, with what they cost →" whenever it has any. While they
+load the lists show placeholders in their shape, and a read that failed says so ("Recurring tasks didn't load.") with
+Try again; only the chat or bot opened last shows its answer. A deleted task leaves the other open places on their next
+read. Search finds, among the routines in the chats the person
 can open, up to 20 whose name has the typed letters in order (`genesis/program/bots/chats.md`).
 
 **Recurring tasks** (D-132; `recurringTasks.js`, `GET …/recurring-tasks`): every routine and watch in the chats the
@@ -141,12 +155,13 @@ release; earlier runs show none.
 **Settings → Recurring tasks** (`MercbotSettingsRecurringTasks.vue`): a top line ("3 running · 1 paused · 1 needs
 attention" and the last 30 days' cost the person sees), filter chips (All, Routines, Watches, App jobs, Paused, Needs
 attention; each shown when it has tasks), By bot or By cost, the tasks grouped under each bot's face (apps' jobs last),
-each row with its name, kind, where (a link that opens its chat or app), when, why, cost, a switch (disabled with a
-tooltip saying who may; pending while its change goes, a second press sending nothing; a pause said with Undo for
-whoever may resume it) and a menu (Open chat or Open app, Edit, Delete, confirmed); then the unseen and no-longer-listed
+each the shared row above, with its kind, where (a link that opens its chat or app) and cost; then the unseen and no-longer-listed
 lines and how costs are counted. Reads may overlap (the page opening, a change, the home's news): only the latest
 one's answer shows. With none: "No recurring tasks yet" and an example to ask for. A bot's card links to it
-under its routines, opening it at that bot ("Only Scout", closable); `?settings=recurring-tasks&bot=<id>` does the same.
+under its recurring tasks, opening it at that bot ("Only Scout", closable); `?settings=recurring-tasks&bot=<id>` does the
+same. A chat's details link to it filtered to that chat ("Only <chat>", closable), as
+`?settings=recurring-tasks&taskChat=<id>` does (`chat` already names the open chat; D-323); both are read once and left
+out of the address, and both narrow the list the person already has, never a new read.
 
 ## Proved by
 
@@ -161,3 +176,7 @@ under its routines, opening it at that bot ("Only Scout", closable); `?settings=
 - `tests/server/recurringTasks.integration.test.js`
 - `tests/server/usage.integration.test.js`
 - `tests/client/recurringTasks.vitest.js`
+- `tests/client/recurringTaskRow.vitest.js`
+- `tests/client/recurringTasksByChat.vitest.js`
+- `tests/client/chatDetailsRecurringTasks.vitest.js`
+- `tests/client/memberCardRecurringTasks.vitest.js`

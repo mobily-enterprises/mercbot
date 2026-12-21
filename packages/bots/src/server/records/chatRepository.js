@@ -920,7 +920,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     isPerson,
     create,
     direct,
-    directsWith: directsMaker(resources, (options) => homeWide(options, systemContext("each person's direct chat with a bot is made once"))),
+    directsWith: directsMaker(resources, (options) => homeWide(options, systemContext("each person's private chat with a bot is made once"))),
     directWith,
     makingApps: makingAppsOf(conversations, { create, firstOf, asRow, personOf }),
     personDirect,

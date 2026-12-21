@@ -414,9 +414,9 @@ test("a label's undo asks the server as often for 40 messages as for 2", async (
 // What a mail server's failures say (quality pass, 2026-12-06): in words a bot passes on and a person acts on, never
 // imapflow's or nodemailer's own ("Command failed", "Connection not available", "Socket timeout").
 const PASSWORD = (host) => `${host} turned down this email account's password, so nothing was done: it may have been changed, or its app ` +
-  "password withdrawn. Its details are entered again in Connect apps, with an app password made for Mercbot.";
+  "password withdrawn. Its details are entered again in Connect accounts, with an app password made for Mercbot.";
 const UNREACHED = (host) => `${host} couldn't be reached just now, so nothing was done. Try again in a few minutes; if it keeps ` +
-  "happening, check the account's server in Connect apps.";
+  "happening, check the account's server in Connect accounts.";
 const imapError = (message, fields) => Object.assign(new Error(message), fields);
 
 test("a mail server that turns the password down or can't be reached says so, never the library's words", async (context) => {
@@ -546,7 +546,7 @@ test("an email read on its own has its flowed text joined, as in its conversatio
 
 test("an email account whose settings can't be read says to enter them again", async () => {
   const broken = { token: "not json" };
-  const refused = { message: "This email account's settings can't be read: enter its details again in Connect apps." };
+  const refused = { message: "This email account's settings can't be read: enter its details again in Connect accounts." };
   await assert.rejects(email.readEmail(broken, "1@INBOX"), refused);
   await assert.rejects(email.mailAccount(broken), refused);
 });

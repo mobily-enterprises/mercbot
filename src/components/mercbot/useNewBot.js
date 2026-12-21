@@ -46,9 +46,9 @@ export function useNewBot({ team, openDirect, notify }) {
     for (const app of apps) {
       said.push(await appsApi.installTemplate(app.key, false)
         .then((installed) => installed?.published
-          ? `The ${app.name} app is installed and ready in BotApp Center.`
-          : `The ${app.name} app is set up as a draft in BotApp Center for you to review and publish.`)
-        .catch((error) => `${saidByServer(error, `The ${app.name} app couldn't be set up.`)} You can add it from BotApp Center → Get BotApps.`));
+          ? `The ready-made app ${app.name} is installed and ready in BotApp Center.`
+          : `The ready-made app ${app.name} is set up as a draft in BotApp Center for you to review and publish.`)
+        .catch((error) => `${saidByServer(error, `The ready-made app ${app.name} couldn't be set up.`)} You can add it from BotApp Center → Get BotApps.`));
     }
     return said;
   }

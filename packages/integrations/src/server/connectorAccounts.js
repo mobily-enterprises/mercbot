@@ -57,13 +57,13 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, options);
     return new ConnectionError(
       409,
-      `${plugin.name} isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect apps.`,
+      `${plugin.name} isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect accounts.`,
       { code: "integrations_connector_signed_out", params: { app: plugin.name, account: account.label || account.name } }
     );
   }
 
   const notConnected = (account, plugin) =>
-    new ConnectionError(409, `${plugin.name} isn't connected. Connect it in Connect apps.`, {
+    new ConnectionError(409, `${plugin.name} isn't connected. Connect it in Connect accounts.`, {
       code: "integrations_account_signed_out",
       params: { account: account.name, provider: plugin.name }
     });
@@ -148,7 +148,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     }
     const email = person ? await emailOf(person, options) : "";
     if (!email) {
-      throw new ConnectionError(409, `The home's ${plugin.name} key acts as the person whose turn it is, by their sign-in address, and this turn's person has none. Connect your own ${plugin.name}: enter your own key in Connect apps.`, {
+      throw new ConnectionError(409, `The home's ${plugin.name} key acts as the person whose turn it is, by their sign-in address, and this turn's person has none. Connect your own ${plugin.name}: enter your own key in Connect accounts.`, {
         code: "integrations_key_person_unknown",
         params: { app: plugin.name }
       });
@@ -169,7 +169,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
       return await work(plugin, access, account);
     } catch (error) {
       if (error instanceof ActAsRefusedError) {
-        throw new ConnectionError(409, `${plugin.name} has no user with your sign-in address (${actAs}), so the home's ${plugin.name} key can't act for you. Connect your own ${plugin.name}: enter your own key in Connect apps.`, {
+        throw new ConnectionError(409, `${plugin.name} has no user with your sign-in address (${actAs}), so the home's ${plugin.name} key can't act for you. Connect your own ${plugin.name}: enter your own key in Connect accounts.`, {
           code: "integrations_key_person_unmatched",
           params: { app: plugin.name }
         });
@@ -178,7 +178,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     }
     forgetLists(account.id);
     await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, options);
-    throw new ConnectionError(409, `${plugin.name} isn't connected any more: it turned down the key. Enter a new key in Connect apps.`, {
+    throw new ConnectionError(409, `${plugin.name} isn't connected any more: it turned down the key. Enter a new key in Connect accounts.`, {
       code: "integrations_connector_signed_out",
       params: { app: plugin.name, account: account.label || account.name }
     });

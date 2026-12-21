@@ -72,7 +72,7 @@ test("the servers are filled in for the common providers and checked when typed;
 
   const microsoft = {
     code: "integrations_email_microsoft",
-    message: "Microsoft's mailboxes don't take passwords from mail programs any more: connect Outlook instead, in Connect apps."
+    message: "Microsoft's mailboxes don't take passwords from mail programs any more: connect Outlook instead, in Connect accounts."
   };
   assert.throws(() => kind.normalize({ address: "pat@outlook.com", password: "x" }), microsoft);
   assert.throws(() => kind.normalize({ address: "pat@hotmail.co.uk", password: "x" }), microsoft);

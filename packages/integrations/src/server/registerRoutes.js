@@ -270,7 +270,7 @@ export function registerRoutes(http, { integrations, accounts, catalogue, env })
       if (!(error instanceof ConnectionError)) console.error(`Sign-in callback failed: ${error?.message || error}`);
       const didNotConnect = error instanceof ConnectionError
         ? error.message
-        : "The sign-in didn't go through. Try again from Connect apps.";
+        : "The sign-in didn't go through. Try again from Connect accounts.";
       page = error?.approval
         ? signInPage("Your organisation needs to approve Mercbot", error.message, { approval: error.approval })
         : signInPage("Couldn't connect", didNotConnect);

@@ -5,7 +5,6 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRouter } from "vue-router";
 import MercbotAddAccount from "./MercbotAddAccount.vue";
 import MercbotAppPeople from "./MercbotAppPeople.vue";
-import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotCredentialsForm from "./MercbotCredentialsForm.vue";
 import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPill from "./MercbotPill.vue";
@@ -47,18 +46,17 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useReturnFocus } from "./useReturnFocus.js";
 import { usePhone } from "./usePhone.js";
 
-// Connect apps and skills: catalogue, app detail, Manage and private skill pages in one modal.
+// Connect accounts: catalogue, app detail, Your accounts and skills and private skill pages in one modal.
 // On a phone it fills the screen (D-36 UX bar).
 const paths = usePaths();
 const router = useRouter();
 const phone = usePhone();
 const props = defineProps({
-  mainBot: { type: Object, default: null },
   // Opens straight on one private skill, as from a skill link in the chat,
   // or on one app's page, as from the search palette.
   skillId: { type: String, default: "" },
   appId: { type: String, default: "" },
-  // "manage" opens on Your apps and skills, at Private skills, as Skills does (Ctrl+Alt+W, the sidebar).
+  // "manage" opens on Your accounts and skills, at Private skills, as Skills does (Ctrl+Alt+W, the search palette).
   startPage: { type: String, default: "" }
 });
 const open = defineModel({ type: Boolean, default: false });
@@ -114,7 +112,7 @@ async function load() {
     loadProblem.value = "";
   } catch (error) {
     // Said in place, with Try again, rather than as a list with nothing in it.
-    loadProblem.value = saidByServer(error, "Your apps and skills didn't load.");
+    loadProblem.value = saidByServer(error, "Your accounts and skills didn't load.");
   }
   loaded.value = true;
 }
@@ -251,7 +249,10 @@ async function setAction(plugin, action) {
   }
 }
 
-/** An app people sign in to that has no account yet: adding it opens the Add account step, and Your apps says so. */
+/**
+ * An app people sign in to that has no account yet: adding it opens the Add account step, and Your accounts and skills
+ * says so.
+ */
 const needsAccount = (plugin) => Boolean((plugin.oauth || plugin.mcp) && !plugin.accounts.length);
 
 async function uninstall(plugin) {
@@ -288,25 +289,21 @@ const facts = computed(() => (current.value ? [
   ["Availability", availability(current.value)]
 ] : []));
 
-// The dialog's name, as its page's heading says it: the catalogue, Your apps and skills, or the app or skill open.
+// The dialog's name, as its page's heading says it: the catalogue, Your accounts and skills, or the app or skill open.
 const dialogName = computed(() => ({
-  catalogue: "Connect apps",
-  manage: "Your apps and skills",
+  catalogue: "Connect accounts",
+  manage: "Your accounts and skills",
   detail: current.value?.name,
   skill: skill.value?.name
-})[page.value] || "Connect apps");
+})[page.value] || "Connect accounts");
 
-// Where the head's way back goes from a page inside the window: the catalogue, or Your apps and skills. The catalogue
-// heads the window with its name instead.
+// Where the head's way back goes from a page inside the window: the catalogue, or Your accounts and skills. The
+// catalogue heads the window with its name instead.
 const back = computed(() => ({
-  detail: { page: "catalogue", name: "Connect apps" },
-  manage: { page: "catalogue", name: "Connect apps" },
-  skill: { page: "manage", name: "Your apps and skills" }
+  detail: { page: "catalogue", name: "Connect accounts" },
+  manage: { page: "catalogue", name: "Connect accounts" },
+  skill: { page: "manage", name: "Your accounts and skills" }
 })[page.value] || null);
-
-function openTemplates() {
-  window.open(paths.page("/", { surface: "templates" }), "_blank", "noopener");
-}
 </script>
 
 <template>
@@ -321,7 +318,7 @@ function openTemplates() {
         <button v-if="back" type="button" class="mb-ctemp__step-link mb-apps-modal__step" @click="page = back.page">
           <v-icon icon="$chevronLeft" size="16" /> {{ back.name }}
         </button>
-        <h2 v-else class="mb-ctemp__title">Connect apps</h2>
+        <h2 v-else class="mb-ctemp__title">Connect accounts</h2>
         <span v-if="back" class="mb-apps-modal__spacer" />
         <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" @click="open = false">
           <v-icon icon="$close" size="14" />
@@ -333,7 +330,7 @@ function openTemplates() {
         <div v-if="page === 'catalogue'" class="mb-apps-modal__page">
           <div class="mb-apps-modal__head">
             <!-- Named while the list loads too, when it shows no words; its count once it's in. -->
-            <button type="button" class="mb-apps-modal__summary" :aria-label="loaded && !loadProblem ? `Your apps and skills: ${installed.length} connected` : 'Your apps and skills'" @click="page = 'manage'">
+            <button type="button" class="mb-apps-modal__summary" :aria-label="loaded && !loadProblem ? `Your accounts and skills: ${installed.length} connected` : 'Your accounts and skills'" @click="page = 'manage'">
               <span class="mb-apps-modal__cluster">
                 <MercbotPluginLogo v-for="plugin in installed.slice(0, 3)" :key="plugin.id" :plugin="plugin" :size="20" />
               </span>
@@ -344,7 +341,7 @@ function openTemplates() {
 
           <div class="mb-apps-modal__search-row">
             <div class="mb-apps-modal__search">
-              <v-text-field v-model="query" class="mb-apps-modal__query" aria-label="Search apps and skills" placeholder="Search apps and skills" prepend-inner-icon="$search" variant="outlined" density="compact" hide-details>
+              <v-text-field v-model="query" class="mb-apps-modal__query" aria-label="Search accounts and skills" placeholder="Search accounts and skills" prepend-inner-icon="$search" variant="outlined" density="compact" hide-details>
                 <template v-if="query" #append-inner>
                   <button type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
                 </template>
@@ -353,7 +350,7 @@ function openTemplates() {
                    options a screen reader would look for and not find. -->
               <div v-if="query.trim()" class="mb-apps-modal__results" role="group" aria-label="Search results">
                 <template v-if="results.length || categoryResults.length">
-                  <p v-if="results.length" class="mb-apps-modal__results-label">Apps</p>
+                  <p v-if="results.length" class="mb-apps-modal__results-label">Accounts</p>
                   <button
                     v-for="plugin in results"
                     :key="plugin.id"
@@ -365,7 +362,7 @@ function openTemplates() {
                     <span class="mb-apps-modal__result-name">{{ plugin.name }}</span>
                     <v-icon icon="$chevronRight" size="16" />
                   </button>
-                  <p v-if="found.length > results.length" class="mb-apps-modal__no-results" role="status">{{ `Showing ${results.length} of ${found.length} apps. Type more of a name to narrow them.` }}</p>
+                  <p v-if="found.length > results.length" class="mb-apps-modal__no-results" role="status">{{ `Showing ${results.length} of ${found.length} accounts. Type more of a name to narrow them.` }}</p>
                   <p v-if="categoryResults.length" class="mb-apps-modal__results-label">Categories</p>
                   <button
                     v-for="name in categoryResults"
@@ -381,11 +378,6 @@ function openTemplates() {
                 <p v-else class="mb-apps-modal__no-results">Nothing matches “{{ query.trim() }}”.</p>
               </div>
             </div>
-            <MercbotPill class="mb-apps-modal__templates" @click="openTemplates">
-              <MercbotAvatar v-if="mainBot" :bot="mainBot" :size="18" still />
-              <span>Bot templates</span>
-              <v-icon icon="$openInNew" size="14" />
-            </MercbotPill>
           </div>
 
           <div class="mb-apps-modal__chips">
@@ -682,7 +674,7 @@ function openTemplates() {
 
         <!-- Manage -->
         <div v-else-if="page === 'manage'" class="mb-apps-modal__page mb-apps-modal__page--scroll">
-          <h2 class="mb-apps-modal__title">Your apps and skills</h2>
+          <h2 class="mb-apps-modal__title">Your accounts and skills</h2>
           <!-- Until the list answers, its loading state, not the sentences of an empty list. -->
           <v-skeleton-loader v-if="!loaded" type="list-item-avatar-two-line@4" class="mb-apps-modal__skeleton" aria-hidden="true" />
           <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-apps-modal__problem">
@@ -691,7 +683,7 @@ function openTemplates() {
           </v-alert>
           <section v-if="loaded && !loadProblem" class="mb-detail__group">
             <h3>Installed</h3>
-            <p v-if="!installed.length" class="mb-apps-modal__empty">No apps added yet.</p>
+            <p v-if="!installed.length" class="mb-apps-modal__empty">No accounts added yet.</p>
             <div class="mb-apps-modal__grid">
               <div v-for="plugin in shownInstalled" :key="plugin.id" class="mb-app-row">
                 <button type="button" class="mb-app-row__main" @click="openPlugin(plugin)">
@@ -707,7 +699,7 @@ function openTemplates() {
               </div>
             </div>
             <button v-if="installed.length > OVERVIEW_LIMIT && !showAllInstalled" type="button" class="mb-apps-modal__show-all" @click="showAllInstalled = true">
-              Show all {{ installed.length }} apps
+              Show all {{ installed.length }} accounts
             </button>
           </section>
           <section v-if="loaded && !loadProblem" class="mb-detail__group">

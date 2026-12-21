@@ -37,7 +37,7 @@ describe("rich bot replies", () => {
     );
   });
 
-  it("shows links into connected apps as chips with the app's logo", () => {
+  it("shows links into connected accounts as chips with the app's logo", () => {
     expect(renderRichText("See [octo/site](https://github.com/octo/site).")).toBe(
       '<p>See <a href="https://github.com/octo/site" target="_blank" rel="noopener noreferrer" class="mb-link mb-link--app">' +
         '<img class="mb-link__app" src="/api/plugins/github/logo.svg?tile=1" alt="" width="14" height="14">octo/site</a>.</p>\n'

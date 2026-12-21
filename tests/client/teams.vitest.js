@@ -98,7 +98,7 @@ describe("One bot", () => {
       ["POST", "/api/w/casa/apps-templates/meals/install", { sample: false, again: false, fresh: false }]
     ]);
     expect([done.updated, done.opened, made.newBotOpen.value, made.creating.value]).toEqual([["12"], ["12"], false, false]);
-    expect(done.notes).toEqual(["The Meals app is installed and ready in BotApp Center."]);
+    expect(done.notes).toEqual(["The ready-made app Meals is installed and ready in BotApp Center."]);
   });
 
   it("adds a bot a person shared from its link, and says when it couldn't be made, opening nothing", async () => {
@@ -134,7 +134,7 @@ describe("Add N bots", () => {
     // Said once, by name, with where they are and what came of the apps: a second note would take the first's place.
     expect(done.notes).toEqual([
       "Added Restock and Replies. They're under Bots in the sidebar. 1 already in this home was left out. " +
-        "The Stock app is set up as a draft in BotApp Center for you to review and publish."
+        "The ready-made app Stock is set up as a draft in BotApp Center for you to review and publish."
     ]);
   });
 

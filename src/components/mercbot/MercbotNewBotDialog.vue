@@ -304,7 +304,7 @@ function onKeydown(event) {
               <button type="button" class="mb-newbot__way" @click="toPicker">
                 <MercbotAvatar :bot="{ id: 'way-one', name: 'One bot', shape: shape, color: shownColor }" :size="40" still />
                 <strong>One bot</strong>
-                <span>Pick one from Mercbot's library, or an all-round helper</span>
+                <span>Pick one of Mercbot's templates, or an all-round helper</span>
               </button>
               <button type="button" class="mb-newbot__way" @click="toTeams">
                 <span class="mb-newbot__way-faces" aria-hidden="true">
@@ -382,7 +382,7 @@ function onKeydown(event) {
                   <div class="mb-ctemp__who-text">
                     <h3 class="mb-ctemp__name">{{ detail.name }} <MercbotTemplateTag v-if="detail.tag" :bot="chosenTag" size="medium" :tooltip="false" /></h3>
                     <p class="mb-ctemp__by">
-                      {{ library ? `Mercbot's library, by ${detail.creator}` : `Shared by ${detail.creator}, not by Mercbot` }}
+                      {{ library ? `One of Mercbot's templates, by ${detail.creator}` : `Shared by ${detail.creator}, not by Mercbot` }}
                       <TemplateTested v-if="library && detail.tested" :template="detail" />
                     </p>
                   </div>
@@ -406,7 +406,7 @@ function onKeydown(event) {
                   density="compact"
                   hide-details
                 />
-                <p v-else-if="appChoice" class="mb-ctemp__note">It works with a {{ appChoice.name }} app, which an owner or admin of this home can add from BotApp Center → Get BotApps.</p>
+                <p v-else-if="appChoice" class="mb-ctemp__note">It works with the ready-made app {{ appChoice.name }}, which an owner or admin of this home can add from BotApp Center → Get BotApps.</p>
               </template>
             </div>
             <p v-if="error && shared" class="mb-ctemp__error" role="alert">{{ error }}</p>
@@ -431,7 +431,7 @@ function onKeydown(event) {
             <div class="mb-ctemp__scroll mb-newbot__look">
               <p class="mb-newbot__chosen">
                 <template v-if="chosen?.general">A <strong>General helper</strong>: it asks what you need</template>
-                <template v-else>On <strong>{{ detail.tag }}</strong>{{ chosen?.home ? ", your home's template" : ", from Mercbot's library" }}</template>
+                <template v-else>On <strong>{{ detail.tag }}</strong>{{ chosen?.home ? ", your home's template" : ", one of Mercbot's templates" }}</template>
               </p>
               <div class="mb-newbot__preview"><MercbotAvatar :bot="preview" :size="100" /></div>
 

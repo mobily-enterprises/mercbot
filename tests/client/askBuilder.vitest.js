@@ -56,7 +56,7 @@ const routerOf = () => {
 const drafts = () => JSON.parse(stored.get("mercbot.chatDrafts") || "{}");
 
 describe("asking about an app or a view", () => {
-  it("Ask Builder opens the app's chat with the line drafted in it", async () => {
+  it("Ask the Builder opens the app's chat with the line drafted in it", async () => {
     const { pushed, router } = routerOf();
     await askBuilder(router, { chat: "/w/rossi", appSlug: "bookings", line: "About the app \"Bookings\" (bookings): " });
     expect(asked.calls).toEqual([["appChat", "bookings"]]);
@@ -72,7 +72,7 @@ describe("asking about an app or a view", () => {
     expect(pushed).toEqual([{ path: "/w/rossi", query: { chat: "12" } }]);
   });
 
-  it("Ask Builder from an app on show puts the app back in the bar, so the chat is in front", async () => {
+  it("Ask the Builder from an app on show puts the app back in the bar, so the chat is in front", async () => {
     setCurrentHome("rossi");
     const openApps = useOpenApps("rossi");
     openApps.open({ slug: "bookings", name: "Bookings" });
@@ -135,7 +135,7 @@ describe("starting an app with the Builder", () => {
 
 // Ask Builder's first line says where, in the person's words (UX pass): the app's and the screen's names and the part's
 // own, never the app's address, a screen's key or a part's place in the screen.
-describe("Ask Builder's first line", () => {
+describe("Ask the Builder's first line", () => {
   it("names the app and the screen as the person sees them", () => {
     expect(builderLine({ app: "Contacts", screen: "People" })).toBe('About the app "Contacts", its People screen: ');
   });

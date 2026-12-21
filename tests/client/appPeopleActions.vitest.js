@@ -50,7 +50,7 @@ async function pressed(label, props = {}) {
   return { calls: app.calls, problem: section.setup.problem, people: section.setup.people.map((person) => person.id) };
 }
 
-describe("an owner's buttons on a connected app's People list", () => {
+describe("an owner's buttons on a connected account's People list", () => {
   it("Confirm confirms the pick asked for, then reads the lines again", async () => {
     const { calls, problem } = await pressed("Confirm", { managesHome: true });
     expect(calls).toEqual([["confirmAppPerson", "acc", "p2"], ["appPerson", "acc"], ["appPeople", "acc"]]);
@@ -81,7 +81,7 @@ describe("an owner's buttons on a connected app's People list", () => {
   });
 });
 
-describe("the person's own buttons in a connected app", () => {
+describe("the person's own buttons in a connected account", () => {
   it("That's not me forgets the person's own pick, then reads their line again", async () => {
     app.me = PICKED;
     const { calls } = await pressed("That's not me");

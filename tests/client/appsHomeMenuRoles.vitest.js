@@ -96,7 +96,11 @@ describe("My BotApps' Show chips", () => {
 });
 
 describe("BotApp Center's main", () => {
+  // Named by its visible title, the page's heading (normal-mode cleanup).
   it("is named BotApp Center", async () => {
-    expect(elements(await myBotApps({ apps: [SHOP] }), /^<main[\s>]/u).map((main) => main["aria-label"])).toEqual(["BotApp Center"]);
+    const html = await myBotApps({ apps: [SHOP] });
+    const mains = elements(html, /^<main[\s>]/u);
+    const named = mains.map((main) => new RegExp(`<h1[^>]*id="${main["aria-labelledby"]}"[^>]*>([^<]*)</h1>`, "u").exec(html)?.[1]);
+    expect(named).toEqual(["BotApp Center"]);
   });
 });

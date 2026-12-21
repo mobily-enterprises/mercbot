@@ -107,13 +107,13 @@ In a chat with two or more bots, the bots can talk a question over together.
 
 What a bot makes in a chat belongs to that chat: the files it saves go in the chat's folder, and the routines and watches it sets up there run in that chat. Anyone who can open the chat can open them, and nobody else can.
 
-A bot never puts something where more people can open it by itself: it asks you on a card before it copies or moves a file to its own folder or **Home files**, and, from a Private chat, before it makes a page in its own folder. See [Files, documents and pictures](/help/files).
+A bot never puts something where more people can open it by itself: it asks you on a card before it copies or moves a file to its own folder or **Home files**, and, from a Private room or a private chat, before it makes a page in its own folder. See [Files, documents and pictures](/help/files).
 
 ## The chat's computer
 
 Each chat has one computer, and one of its bots leads the chat and uses it. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open **Chat details**, then its **Computer** tab: it shows "This chat's computer", with "Run by" and the bot that leads the chat. A chat with no bots says "No bots in this chat, so its computer isn't used."
 
-- **Who can use it.** It says it belongs to this chat. In a Public chat: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it." In a Private chat: "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it."
+- **Who can use it.** It says it belongs to this chat. In a Public room: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it." In a Private room or a private chat: "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it."
 - **Signed in on it** lists the sites and accounts signed in on that computer, or **Nothing yet**. When a bot signs in to a site there, the chat says so, naming the site: "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it."
 - **Watch** opens the computer's screen to follow what the bot does.
 - **Take over** gives you control. While you have it, no bot acts on that computer, and the screen says "You have control. Chef waits until you hand it back." Select **Hand back** when you're done (or press **Escape**).
@@ -123,7 +123,7 @@ Each chat has one computer, and one of its bots leads the chat and uses it. Sele
 
 **The chat's leader.** The leader is the first bot in the chat, or the one chosen in **Chat details**, where it's listed first among the bots, marked "· leads this chat". Only the leader uses the chat's computer, and only it runs routines in the chat; other bots in the chat ask it with an @mention when a step needs the computer. Anyone who may invite bots to the chat can make another bot the leader with the star beside it, **Make *Chef* leader**, and the chat says "Chef leads this chat now: it uses the chat's computer and runs its routines." If the leader is taken out, archived or deleted, the next bot leads. Either way, the other bots' routines in the chat move to the new leader, with a line in the chat. Bots joining or leaving never put the computer to sleep.
 
-In your chat with one bot, the bot's card has the same on its **Computer** tab: "Chef leads this chat and uses its computer." A bot's card opened from another chat says each chat has one computer, which the bot that leads it uses, and lists the chats you share with it, marking those it leads. See [The bots' computer and connected apps](/help/computer-and-apps).
+In your chat with one bot, the **ⓘ** button opens the bot's card instead, and its **Details** tab says "Uses this chat's computer" when the bot leads the chat, with **Open** to open it. See [The bots' computer and connected accounts](/help/computer-and-apps).
 
 ## Invite people and bots
 
@@ -177,11 +177,11 @@ When a bot is archived, it has left the home: it stays in its chats, greyed out,
 
 Everyone in the home can open a Public room. Only the members of a Private room can open it. Your chat with a bot, and your chat with another person, are opened only by the two of you.
 
-### Does a bot tell other chats what I said in a Private chat?
+### Does a bot tell other chats what I said in a Private room?
 
-No. Nothing in a Private chat reaches a chat that someone else can open.
+No. Nothing in a Private room, or in a private chat, reaches a chat that someone else can open.
 
-### Can I archive a Private chat?
+### Can I archive a Private room?
 
 No. A Private room is put away by each of its members for themselves, with **Hide from sidebar**, and your chat with a person or a bot stays in your sidebar, as their row under **People** or **Bots**. Only a Public room is archived, for everyone in it.
 
@@ -212,4 +212,4 @@ A bot invited into a room reads only its last 30 messages, or from its first han
 - [Bots: add, shape and archive](/help/bots)
 - [Homes: Mercbot for families and businesses](/help/homes)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)

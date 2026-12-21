@@ -36,7 +36,7 @@ const MANAGE = ["workspace.settings.update"];
 const NOT_IN_TEAMS = "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. Say so plainly; don't guess what it says.";
 const FIRST_ASK = "This is the first time this person asks, so watching Sedna's new mail starts now: only mail from about now on shows here, " +
   "and asking again later gives what came in meanwhile. Say so plainly. For older mail, use by_tag or by_job.";
-const NOT_MATCHED = "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps " +
+const NOT_MATCHED = "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect accounts " +
   "(Sedna, Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. Say so plainly in a line; " +
   "don't use Sedna another way.";
 
@@ -175,7 +175,7 @@ test("credentials Sedna drops sign the account out, for an owner or admin to ent
   await assert.rejects(connections.accessToken(account.id, as(sam), { refused }), {
     statusCode: 409,
     code: "integrations_credentials_missing",
-    message: "Sedna isn't connected: an owner or admin of the home enters its API credentials in Connect apps."
+    message: "Sedna isn't connected: an owner or admin of the home enters its API credentials in Connect accounts."
   });
   const signedOut = await knex("plugin_accounts").where({ id: account.id }).first();
   assert.deepEqual([signedOut.status, signedOut.tokens], ["needs-auth", null]);
@@ -346,7 +346,7 @@ test("credentials without COMPANY_READ are named as missing it, by a key and as 
   const noCompany = {
     statusCode: 400,
     code: "integrations_sedna_permission_missing",
-    message: "These API credentials may not read company in Sedna: give them COMPANY_READ (Connect apps lists every permission bots use)."
+    message: "These API credentials may not read company in Sedna: give them COMPANY_READ (Connect accounts lists every permission bots use)."
   };
   await assert.rejects(connections.saveCredentials(account.id, good, as(pat, true)), noCompany);
   // Sedna's token endpoint turns this credential down, as for one an organisation uses only as Basic auth elsewhere.

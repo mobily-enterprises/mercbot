@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { PLACE_ALERT, elements, rendered, textOf } from "./ssrRendered.js";
 
-// Connect apps while its list is on its way: the loading state shows, never the sentences of an empty list, which are
+// Connect accounts while its list is on its way: the loading state shows, never the sentences of an empty list, which are
 // only for a home whose answer really is empty.
 const list = vi.hoisted(() => ({ answer: null }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
@@ -20,7 +20,7 @@ vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 
 const { default: MercbotAppsModal } = await import("../../src/components/mercbot/MercbotAppsModal.vue");
 
-/** Connect apps open on the page `props` name, rendered once `drive` has done with its state; its HTML and words. */
+/** Connect accounts open on the page `props` name, rendered once `drive` has done with its state; its HTML and words. */
 const modal = (props, drive) => rendered(MercbotAppsModal, { modelValue: true, ...props }, drive);
 /** Waits until the list's read has answered (or failed). */
 const listRead = (setup) => vi.waitFor(() => expect(setup.loaded).toBe(true));
@@ -36,25 +36,25 @@ function alertWords(html) {
   return null;
 }
 
-const EMPTY_SENTENCES = ["No apps added yet.", "Skills your bots learn will show up here.", "Nothing here yet."];
+const EMPTY_SENTENCES = ["No accounts added yet.", "Skills your bots learn will show up here.", "Nothing here yet."];
 /** The sentences of an empty list `html` shows. */
 const emptySentences = (html) => EMPTY_SENTENCES.filter((sentence) => html.includes(sentence));
 
-describe("Connect apps while its list loads", () => {
-  it("shows the loading state on Your apps and skills, and none of the empty sentences", async () => {
+describe("Connect accounts while its list loads", () => {
+  it("shows the loading state on Your accounts and skills, and none of the empty sentences", async () => {
     list.answer = new Promise(() => {});
     const { html } = await modal({ startPage: "manage" });
-    expect(html).toContain("Your apps and skills");
+    expect(html).toContain("Your accounts and skills");
     expect(html).toContain("mb-apps-modal__skeleton");
     expect(emptySentences(html)).toEqual([]);
   });
 
-  it("names the way to Your apps and skills while the list loads, and with how many are connected once it's in", async () => {
+  it("names the way to Your accounts and skills while the list loads, and with how many are connected once it's in", async () => {
     const summary = (html) => / aria-label="([^"]*)"/u.exec(/<button[^>]*class="mb-apps-modal__summary"[^>]*>/u.exec(html)?.[0] || "")?.[1];
     list.answer = new Promise(() => {});
-    expect(summary((await modal({})).html)).toBe("Your apps and skills");
+    expect(summary((await modal({})).html)).toBe("Your accounts and skills");
     list.answer = Promise.resolve({ plugins: [], skills: [] });
-    expect(summary((await modal({}, listRead)).html)).toBe("Your apps and skills: 0 connected");
+    expect(summary((await modal({}, listRead)).html)).toBe("Your accounts and skills: 0 connected");
   });
 
   it("lists what a search finds as a group named Search results, of buttons, never a list box of options", async () => {
@@ -67,7 +67,7 @@ describe("Connect apps while its list loads", () => {
     const group = /<div[^>]*class="mb-apps-modal__results"[^>]*>([\s\S]*)/u.exec(html);
     expect([/ role="([^"]*)"/u.exec(group?.[0] || "")?.[1], / aria-label="([^"]*)"/u.exec(group?.[0] || "")?.[1]]).toEqual(["group", "Search results"]);
     // Its buttons, up to the field's end (the group closes inside the search field's box).
-    const inside = group[1].split("mb-apps-modal__templates")[0];
+    const inside = group[1].split("mb-apps-modal__chips")[0];
     expect([...inside.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, words]) => textOf(words))).toEqual(["Gmail"]);
     expect([html.includes('role="listbox"'), html.includes('role="option"')]).toEqual([false, false]);
   });
@@ -110,9 +110,9 @@ describe("An app's tools", () => {
   });
 });
 
-// Connect apps is a dialog named by the page it shows, and each app's badge (D-33) shows its word to everyone ("Beta",
+// Connect accounts is a dialog named by the page it shows, and each app's badge (D-33) shows its word to everyone ("Beta",
 // "Tested", "Works well", never a glyph such as "b") and says what it means to a screen reader.
-describe("Connect apps for a screen reader", () => {
+describe("Connect accounts for a screen reader", () => {
   const notion = { id: "notion", name: "Notion", category: "Productivity", badge: "b", installed: false, skills: [], accounts: [], actions: [], info: {} };
   // An app on the owner's list whose connection isn't built: the catalogue gives it the list's starting badge too.
   const trello = { ...notion, id: "trello", name: "Trello", soon: true, wanted: false, info: { availability: "Coming soon" } };
@@ -129,9 +129,9 @@ describe("Connect apps for a screen reader", () => {
     return [elements(html, /class="v-dialog"/u)[0]?.["aria-label"], elements(html, /role="dialog"/u).length];
   };
 
-  it("names the dialog by its page: Connect apps, Your apps and skills, or the app open", async () => {
-    expect(await named({})).toEqual(["Connect apps", 0]);
-    expect(await named({ startPage: "manage" })).toEqual(["Your apps and skills", 0]);
+  it("names the dialog by its page: Connect accounts, Your accounts and skills, or the app open", async () => {
+    expect(await named({})).toEqual(["Connect accounts", 0]);
+    expect(await named({ startPage: "manage" })).toEqual(["Your accounts and skills", 0]);
     expect(await named({ appId: "notion" })).toEqual(["Notion", 0]);
   });
 
@@ -149,9 +149,9 @@ describe("Connect apps for a screen reader", () => {
   });
 });
 
-// Connect apps whose list didn't load: it says so in place, in the server's words when it refused, with Try again,
+// Connect accounts whose list didn't load: it says so in place, in the server's words when it refused, with Try again,
 // never the sentences of an empty list, nor a skill "deleted" that was only not read.
-describe("Connect apps when its list didn't load", () => {
+describe("Connect accounts when its list didn't load", () => {
   /** The page `props` opens once the list's read has failed with `error`, and the failures handed to the shell. */
   async function failedWith(error, props = {}) {
     list.answer = Promise.reject(error);
@@ -161,12 +161,12 @@ describe("Connect apps when its list didn't load", () => {
     return { html, failures };
   }
 
-  it("says so on the catalogue and on Your apps and skills, with Try again, and none of the empty sentences", async () => {
+  it("says so on the catalogue and on Your accounts and skills, with Try again, and none of the empty sentences", async () => {
     const offline = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
     for (const props of [{}, { startPage: "manage" }]) {
       const { html, failures } = await failedWith(offline, props);
       expect(html).toMatch(PLACE_ALERT);
-      expect(alertWords(html)).toBe("Your apps and skills didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
+      expect(alertWords(html)).toBe("Your accounts and skills didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again");
       expect([emptySentences(html), html.includes("mb-apps-modal__skeleton"), failures]).toEqual([[], false, []]);
     }
   });
@@ -182,9 +182,9 @@ describe("Connect apps when its list didn't load", () => {
   });
 });
 
-// Connect apps calls what it lists apps, never by the code's word for them (User experience pass): its search's
-// heading, and Your apps and skills' Show all.
-describe("Connect apps' words for what it lists", () => {
+// Connect accounts calls what it lists apps, never by the code's word for them (User experience pass): its search's
+// heading, and Your accounts and skills' Show all.
+describe("Connect accounts' words for what it lists", () => {
   const app = (index) => ({ id: `app${index}`, name: `App ${index}`, category: "Productivity", badge: "b", installed: true, connectors: [], skills: [], accounts: [], actions: [], info: {} });
 
   /** The words of the page `props` open, once the list is read and `drive` has done with it. */
@@ -197,9 +197,9 @@ describe("Connect apps' words for what it lists", () => {
     return text;
   }
 
-  it("heads the apps its search finds Apps", async () => {
+  it("heads the apps its search finds Accounts", async () => {
     const words = await page({}, (setup) => { setup.query = "App"; });
-    expect(words).toContain(" Apps App 1 ");
+    expect(words).toContain(" Accounts App 1 ");
     expect(words).not.toContain("Plugins");
   });
 
@@ -211,11 +211,11 @@ describe("Connect apps' words for what it lists", () => {
       await listRead(setup);
       setup.query = "App";
     });
-    const inside = /<div[^>]*class="mb-apps-modal__results"[^>]*>([\s\S]*)/u.exec(html)[1].split("mb-apps-modal__templates")[0];
+    const inside = /<div[^>]*class="mb-apps-modal__results"[^>]*>([\s\S]*)/u.exec(html)[1].split("mb-apps-modal__chips")[0];
     expect([...inside.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, words]) => textOf(words))).toEqual(
       ["App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "App 7", "App 8"]
     );
-    expect(textOf(inside)).toContain("Showing 8 of 12 apps. Type more of a name to narrow them.");
+    expect(textOf(inside)).toContain("Showing 8 of 12 accounts. Type more of a name to narrow them.");
   });
 
   it("says nothing of more apps when a search shows all it found", async () => {
@@ -223,9 +223,9 @@ describe("Connect apps' words for what it lists", () => {
     expect(words).not.toContain("Showing");
   });
 
-  it("offers Show all 8 apps on Your apps and skills", async () => {
+  it("offers Show all 8 accounts on Your accounts and skills", async () => {
     const words = await page({ startPage: "manage" });
-    expect(words).toContain("Show all 8 apps");
+    expect(words).toContain("Show all 8 accounts");
     expect(words).not.toContain("plugins");
   });
 });

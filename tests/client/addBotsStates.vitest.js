@@ -162,7 +162,7 @@ describe("a template that works with an app, for a member", () => {
     server.template = async () => ({ tag: "meals", name: "Meal planner", description: "Plans the week.", appTemplate: "meals", skills: [] });
     server.apps = { templates: [{ key: "meals", name: "Meals" }], canManage: false };
     const { text } = await addBots({}, (setup) => setup.choose({ library: "meals" }));
-    expect(text).toContain("It works with a Meals app, which an owner or admin of this home can add from BotApp Center → Get BotApps.");
+    expect(text).toContain("It works with the ready-made app Meals, which an owner or admin of this home can add from BotApp Center → Get BotApps.");
   });
 });
 

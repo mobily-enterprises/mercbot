@@ -34,7 +34,7 @@ const hoverText = computed(() => {
 });
 const label = computed(() => {
   if (!template.value) return "Template: setting up";
-  return `Template ${template.value.tag}${library.value ? " from Mercbot's library" : ""}${plus.value ? ", with additions" : ""}`;
+  return `Template ${template.value.tag}${library.value ? ", one of Mercbot's templates" : ""}${plus.value ? ", with additions" : ""}`;
 });
 </script>
 

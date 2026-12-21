@@ -36,10 +36,10 @@ const { default: MercbotSettingsDialog } = await import("../../src/components/me
 const PHONE = 390;
 const COMPUTER = 1280;
 
-/** Settings open at `section` ("" for none) in a window `width` wide: its headings, its list's rows and which is chosen. */
+/** Settings open at `section` ("" for none) in a window `width` wide, for an owner of the home: its headings, its list's rows and which is chosen. */
 async function settingsAt(width, section, onClose = () => {}) {
   clicks.clear();
-  const props = { modelValue: true, "onUpdate:modelValue": onClose };
+  const props = { modelValue: true, manages: true, "onUpdate:modelValue": onClose };
   if (section !== undefined) props.section = section;
   const { html } = await rendered(MercbotSettingsDialog, props, () => {}, { clientWidth: width, clientHeight: 800 });
   const nav = html.match(/<nav[^>]*aria-label="Settings sections"[^>]*>([\s\S]*?)<\/nav>/u);

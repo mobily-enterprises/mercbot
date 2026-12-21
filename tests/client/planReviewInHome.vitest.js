@@ -62,12 +62,12 @@ describe("a suggested library bot the home already has", () => {
 describe("the home's bots that already do a job", () => {
   it("are listed under Already doing it in this home, each with why when the plan gives one", async () => {
     const { html } = await review({ bots: [BAKER], covered: [{ botId: "7", name: "Chef", why: "already plans meals" }, { botId: "8", name: "Otto" }] });
-    expect(wordsIn(html, /class="mb-plan__group-name"/u)).toEqual(["From Mercbot's library", "Already doing it in this home"]);
+    expect(wordsIn(html, /class="mb-plan__group-name"/u)).toEqual(["From Mercbot's templates", "Already doing it in this home"]);
     expect(doing(html)).toEqual(["Chef: already plans meals", "Otto"]);
   });
 
   it("aren't listed when none does", async () => {
     const { html } = await review({ bots: [BAKER], covered: [] });
-    expect([wordsIn(html, /class="mb-plan__group-name"/u), doing(html)]).toEqual([["From Mercbot's library"], []]);
+    expect([wordsIn(html, /class="mb-plan__group-name"/u), doing(html)]).toEqual([["From Mercbot's templates"], []]);
   });
 });

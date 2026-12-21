@@ -5,8 +5,12 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 ## 21 December 2026
 
 - **The home's accounts are everyone's in it:** a calendar or mailbox someone else in your home connected now asks first by the same rules as one you connected: your **Always ask** rules, **Auto-review**, and what you asked for in so many words. Connecting an account says who will use it, and that a private account belongs in a home of your own. See [When your own request counts](/help/approvals-and-privacy#when-your-own-request-counts).
-- **Only I can send or change things with this account:** the person who connected an account can turn this on in **Connect apps**; then everyone else can still read it, but only they can send or change anything with it.
+- **Only I can send or change things with this account:** the person who connected an account can turn this on in **Connect accounts**; then everyone else can still read it, but only they can send or change anything with it.
 - **A button you press is you asking:** sending an email with an app's button no longer shows an extra card under **Auto-review**; only one of your **Always ask** rules stops it.
+
+## 20 December 2026
+
+- **One name for each thing:** Public chats and Private chats are now **Public rooms** and **Private rooms** (a chat between one person and one bot, or two people, is a **private chat**, never a direct chat); **Connect apps** is **Connect accounts**, with **Your accounts and skills**; app templates are **ready-made apps**, found with **Search ready-made apps**; Mercbot's library and the gallery are **Mercbot's templates** and **your home's templates**; automations are **app jobs**, and routines, watches and app jobs together **Recurring tasks**; usage is **Spending**; **Settings** → **Files** is **Settings** → **File storage**, and the Files page is **Home files**. The **Skills** button left the sidebar: skills are in **Connect accounts**, the search palette and **/**. A bot's card has the tabs **Details**, **Files** and **Library**, with its routines and watches together under **Recurring tasks**, and a chat's details list its **Recurring tasks** with **See all, with what they cost →**. Members see the Settings sections they use. See [Settings](/help/settings#recurring-tasks).
 
 ## 18 December 2026
 
@@ -41,9 +45,9 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 - **Lists say when they show only part:** a bot's **Library** says when it leaves older things out, a page's **Versions** reaches every version with **Older versions**, **Add from files…** says when a folder's older files are hidden and finds them by name, and an app's totals and charts say when they show only the 100 largest groups. See [The Library](/help/files#the-library).
 - **Search finds Public rooms you aren't in:** type part of a room's name in the search palette and open it; opening it joins it. See [Search everything](/help/messaging#search-everything).
 - **Typing answers your own newest card:** a message you send instead of answering closes your newest waiting card, even when other cards came after it; other people's cards stay open for them. See [When nobody answers](/help/approvals-and-privacy#when-nobody-answers).
-- **Switches hold at the yes:** an action switched off in **Connect apps** after its card appeared isn't done when someone says **Go ahead**, and a draft card's **Send** says sending drafts is switched off. See [Switching actions off in Connect apps](/help/approvals-and-privacy#switching-actions-off-in-connect-apps).
+- **Switches hold at the yes:** an action switched off in **Connect apps** after its card appeared isn't done when someone says **Go ahead**, and a draft card's **Send** says sending drafts is switched off. See [Switching actions off in Connect apps](/help/approvals-and-privacy#switching-actions-off-in-connect-accounts).
 - **Imports go in whole:** a spreadsheet of up to 10,000 rows goes into a table whole, or, if any row fails, not at all. See [Import a spreadsheet](/help/apps-data#import-a-spreadsheet).
-- **Templates:** Event sign-ups' public page shows only the events you open for sign-ups, Canary carries on reading new mail from where it stopped, and the Contact form tells the home's owners of each new enquiry once its notices are switched on. See [What a template includes](/help/apps-templates#what-a-template-includes).
+- **Templates:** Event sign-ups' public page shows only the events you open for sign-ups, Canary carries on reading new mail from where it stopped, and the Contact form tells the home's owners of each new enquiry once its notices are switched on. See [What a template includes](/help/apps-templates#what-a-ready-made-app-includes).
 
 ## 7 December 2026
 
@@ -121,7 +125,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 - **Pinned apps in the sidebar:** the apps you pin are a list of their own above **People**, each with its picture and name, so your home's name has room again.
 - **Remove an app:** owners and admins can remove an app they no longer use, after a confirmation. Its records stay, and it comes back as it was from **Removed** in Apps.
 
-See [Apps](/help/apps#ask-the-app-s-bot), [App templates](/help/apps-templates) and [Logic: formulas, scripts and automations](/help/apps-logic#running-code-on-the-bot-s-command-line).
+See [Apps](/help/apps#ask-the-app-s-bot), [Ready-made apps](/help/apps-templates) and [Logic: formulas, scripts and automations](/help/apps-logic#running-code-on-the-bot-s-command-line).
 
 ## 25 November 2026
 

@@ -140,7 +140,7 @@ test("the Address books part reads a whole address book into the home's contacts
       books: [{ provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: BOOK_SIZE, primary: true, linked: null, status: null }],
       problems: [
         { provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false },
-        { provider: "CardDAV", problem: "this app may not use carddav: the home's owners and admins allow connected apps in the app's Logic tab", notAllowed: true }
+        { provider: "CardDAV", problem: "this app may not use carddav: the home's owners and admins allow connected accounts in the app's Logic tab", notAllowed: true }
       ]
     });
   });

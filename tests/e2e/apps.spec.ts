@@ -9,7 +9,7 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // (Ana Ruiz, Ben Okafor, Carla Mendes), a bot called Otto, a published Contacts app pinned in the
 // sidebar (list with "Ask Otto", edit, a Stages chart, a public contact form), and a draft that adds
 // a Notes column. The test target's AI is the stand-in model, so Otto's replies only say so. A button's task for a bot
-// runs in the presser's direct chat with it; Ask Builder opens the app's own chat with the home's Builder (D-41, D-112).
+// runs in the presser's direct chat with it; Ask the Builder opens the app's own chat with the home's Builder (D-41, D-112).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps.spec.ts
 // Each test changes that data (a record edited, the draft published, the Notes field removed, records imported, the
 // home's look and Builder chosen, a script run and its address added) on the fixtures' home as it was before the test,
@@ -501,7 +501,7 @@ test("the Scripts tab keeps the addresses scripts may call, and never shows a se
   await keepShot(page, testInfo.outputPath("scripts-tab.png"));
 });
 
-test("Ask Builder opens the app's own chat with the home's Builder, the same one every time", async ({ page }, testInfo) => {
+test("Ask the Builder opens the app's own chat with the home's Builder, the same one every time", async ({ page }, testInfo) => {
   const api = await homeApi(page);
   const otto = await botNamed(page, "Otto");
   await api.put("/apps/builder", { botId: otto.id });
@@ -509,7 +509,7 @@ test("Ask Builder opens the app's own chat with the home's Builder, the same one
   // The app's chat (D-41): Public, named after the app, with the Builder and the person who asked, and a first line
   // saying where they asked from in its composer.
   await page.goto(`${HOME}/apps/contacts`);
-  await page.getByRole("button", { name: "Ask Builder" }).click();
+  await page.getByRole("button", { name: "Ask the Builder" }).click();
   await expect(page).toHaveURL(/[?&]chat=\d+/u);
   const chatId = new URL(page.url()).searchParams.get("chat");
   const { chat } = await api.get(`/chats/${chatId}`);
@@ -522,7 +522,7 @@ test("Ask Builder opens the app's own chat with the home's Builder, the same one
 
   // The second time the same chat opens, and the home still has one chat for the app.
   await page.goto(`${HOME}/apps/contacts`);
-  await page.getByRole("button", { name: "Ask Builder" }).click();
+  await page.getByRole("button", { name: "Ask the Builder" }).click();
   await expect(page).toHaveURL(new RegExp(`[?&]chat=${chatId}(&|$)`, "u"));
   await expect(shell.chatChip(page, "Contacts")).toBeVisible();
   const { chats } = await api.get("/chats");

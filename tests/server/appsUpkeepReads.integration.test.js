@@ -121,7 +121,7 @@ test("the home whose look for linked calendars has come is claimed through ix_la
   assert.deepEqual([few, many], Array(2).fill({ left: [], read: [["ix_layer_homes_due"], 1] }), plans());
 });
 
-test("the connected apps' changes nobody confirmed in time are found by ix_app_connected_confirms_created, the 3 beside 40 waiting as beside 2,040", async (context) => {
+test("the connected accounts' changes nobody confirmed in time are found by ix_app_connected_confirms_created, the 3 beside 40 waiting as beside 2,040", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "confirms-reads" });
   const { knex, workspaceId, userId } = home;

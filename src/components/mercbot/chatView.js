@@ -235,7 +235,7 @@ export function libraryNews({ chat, messages, botId }) {
 }
 
 /**
- * What a bot card's routines and instructions follow in the chat it's shown for (useBotRoutines' `news`,
+ * What a bot card's routines and instructions follow in the chat it's shown for (useBotRecurringTasks' `news`,
  * useBotInstructions' `activity`): Mercbot's own lines there (a routine set up, changed, paused or moved to another
  * bot, a bot's additions changed, who leads) and a routine's runs (a bot's message naming its routine), so they are
  * read again when one comes, never for an ordinary message. Nothing beside another chat.

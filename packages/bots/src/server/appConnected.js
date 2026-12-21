@@ -55,7 +55,7 @@ const NOT_FOR_APPS = new Set([
 
 // What a job or a screen is told when what it ran asked a connected app for a change: the tool's own throw, or, where a
 // tool turns it into an answer, the check after it.
-const READS_ONLY = "Only a button someone presses can change anything in a connected app; a job or a screen only reads.";
+const READS_ONLY = "Only a button someone presses can change anything in a connected account; a job or a screen only reads.";
 
 /** The action ids an app of the catalogue offers, each `tool` or `tool.action`. */
 const actionIds = (entry) => (entry.actions || []).map((action) => action.id);
@@ -111,7 +111,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
 
   /** The catalogue entry of an app a script names, by id; refused when it isn't one apps can use. */
   function appEntry(appId) {
-    if (!usable(appId)) throw new AppConnectedError(`"${appId}" isn't one of the apps in Connect apps.`, "apps_connected_unknown");
+    if (!usable(appId)) throw new AppConnectedError(`"${appId}" isn't one of the apps in Connect accounts.`, "apps_connected_unknown");
     return integrations.app(String(appId));
   }
 
@@ -290,7 +290,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     const extra = attachOf(entry.id, String(action), attach);
     const { tools, asked, connected } = await toolsFor(call, entry.id, mode, outcome, null, extra, asks, writer);
     if (!connected.includes(entry.id)) {
-      throw new AppConnectedError(`No ${entry.name} account is connected yet: one is added in Connect apps.`, "apps_connected_not_connected");
+      throw new AppConnectedError(`No ${entry.name} account is connected yet: one is added in Connect accounts.`, "apps_connected_not_connected");
     }
     const byId = (id) => tools.find((tool) => tool.id === id);
     let tool;
@@ -314,7 +314,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     }
     if (!tool) {
       throw new AppConnectedError(
-        `${entry.name}'s ${action} is switched off for this person in Connect apps.`,
+        `${entry.name}'s ${action} is switched off for this person in Connect accounts.`,
         "apps_connected_switched_off"
       );
     }

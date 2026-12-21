@@ -89,7 +89,7 @@ export function createHandOverNotes({ records, meter, write }) {
     const me = signedInId(options);
     const chat = await records.chats.get(String(chatId), options);
     if (!chat.direct_bot_id) {
-      throw new BotsError(409, "Only a direct chat with a bot is continued with others. Add people to this chat instead.", {
+      throw new BotsError(409, "Only a private chat with a bot is continued with others. Add people to this chat instead.", {
         code: "bots_chat_not_direct"
       });
     }

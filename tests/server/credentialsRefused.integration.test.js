@@ -64,7 +64,7 @@ async function setup(context) {
   return { connections, as, row, davId: String(dav.id), made: () => minted };
 }
 
-test("a typed password the server now turns down signs its account out, so Connect apps asks for it again", async (context) => {
+test("a typed password the server now turns down signs its account out, so Connect accounts asks for it again", async (context) => {
   const { connections, as, row, davId } = await setup(context);
   await connections.saveCredentials(davId, { server: "https://dav.example", password: "x" }, as);
   const { accessToken } = await connections.accessToken(davId, as);

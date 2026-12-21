@@ -35,12 +35,12 @@ To give the role to another bot, pick it under **Builder** in **Settings** → *
 5. The Builder tries the draft itself: it opens each screen and uses every button and form that saves, with realistic example values, and checks the record turns up where it should. It fixes anything that fails before telling you.
 6. A card appears in the chat, headed **App draft** with the app's name and a one-line summary of the change. It has two buttons: **Preview** and **Publish**. The Builder tells you in a line or two what it tried, and reminds you to press **Publish** to start using the app.
 
-When your main bot is also your Builder, it's your main bot everywhere but your **Making apps** chat and an app's own chat. In your chat with it, rooms and everywhere else it does everything a main bot does, with your email, calendar, contacts, Drive, GitHub, connected apps, the Vault and the web, and it makes apps only in Making apps. Ask it for an app anywhere else and it starts the app in your Making apps chat, writing there what you asked for, and carries on building it there by itself; a line above its reply says **Started it in Making apps**, with **Open** to go there. If another bot asks it for an app for you, it goes the same way. In your Making apps chat it only makes apps, without your accounts, the Vault, web pages, signing in or coding: for those it asks you to ask it in your chat with it, or in a room with it. In an app's own chat it works on that app, and uses that chat's computer when it leads it, but not your accounts or the Vault.
+When your main bot is also your Builder, it's your main bot everywhere but your **Making apps** chat and an app's own chat. In your chat with it, rooms and everywhere else it does everything a main bot does, with your email, calendar, contacts, Drive, GitHub, connected accounts, the Vault and the web, and it makes apps only in Making apps. Ask it for an app anywhere else and it starts the app in your Making apps chat, writing there what you asked for, and carries on building it there by itself; a line above its reply says **Started it in Making apps**, with **Open** to go there. If another bot asks it for an app for you, it goes the same way. In your Making apps chat it only makes apps, without your accounts, the Vault, web pages, signing in or coding: for those it asks you to ask it in your chat with it, or in a room with it. In an app's own chat it works on that app, and uses that chat's computer when it leads it, but not your accounts or the Vault.
 
-When the Builder is a bot of its own, not your main bot, it makes apps and leaves your accounts to your main bot: in no chat does it read or send your email, use your calendar, contacts, Drive, GitHub, connected apps or the Vault. Your direct chat with it is for making apps, so what you ask it there it does without opening web pages, signing in or coding (its welcome there, and its routines, still use that chat's computer). In a room, an app's chat or another chat it leads, it uses that chat's computer as any bot that leads does: it opens web pages, signs in and codes.
+When the Builder is a bot of its own, not your main bot, it makes apps and leaves your accounts to your main bot: in no chat does it read or send your email, use your calendar, contacts, Drive, GitHub, connected accounts or the Vault. Your private chat with it is for making apps, so what you ask it there it does without opening web pages, signing in or coding (its welcome there, and its routines, still use that chat's computer). In a room, an app's chat or another chat it leads, it uses that chat's computer as any bot that leads does: it opens web pages, signs in and codes.
 
-- **Email, calendar, contacts, Drive, GitHub or a connected app:** the Builder passes the job to your main bot, which answers you in the same chat. An email it drafts waits on a card for you to send, and a change it makes waits on a card for your OK.
-- **A web page, signing in or coding in its own chat, or showing a Vault item anywhere:** your main bot can't do these for that chat either, so the Builder asks you to ask your main bot in your direct chat with it, or in a room with it.
+- **Email, calendar, contacts, Drive, GitHub or a connected account:** the Builder passes the job to your main bot, which answers you in the same chat. An email it drafts waits on a card for you to send, and a change it makes waits on a card for your OK.
+- **A web page, signing in or coding in its own chat, or showing a Vault item anywhere:** your main bot can't do these for that chat either, so the Builder asks you to ask your main bot in your private chat with it, or in a room with it.
 
 You can also ask any other bot for an app: "Get the Builder to make a plant watering tracker." That bot asks the Builder and waits. The Builder works from that request alone, its **App draft** card waits for you in the chat where you asked, and the first bot tells you when it's ready. See [Hand work from one bot to another](/help/messaging#hand-work-from-one-bot-to-another).
 
@@ -141,13 +141,13 @@ The Builder never publishes anything itself. Publishing, like restoring an older
 
 Inside any app, the bar at the top has three tools.
 
-### Ask Builder
+### Ask the Builder
 
-Press **Ask Builder** on any screen. The app's own chat with the Builder opens (see [One chat per app](/help/apps-builder#one-chat-per-app)) with a first line already written, naming the app and the screen you were on. Finish the sentence, for example "…add a column for the customer's city", and send it.
+Press **Ask the Builder** on any screen. The app's own chat with the Builder opens (see [One chat per app](/help/apps-builder#one-chat-per-app)) with a first line already written, naming the app and the screen you were on. Finish the sentence, for example "…add a column for the customer's city", and send it.
 
 ### Point and ask
 
-Press the pointer button next to **Ask Builder**. A note says **Click the part of the screen you want to ask the Builder about, or press Esc to stop.** As you move the mouse, the part under it is outlined. Click a table, a form, a chart or a button, and the app's chat opens with that exact part named in the first line. This is the quickest way to say "change this".
+Press the pointer button next to **Ask the Builder**. A note says **Click the part of the screen you want to ask the Builder about, or press Esc to stop.** As you move the mouse, the part under it is outlined. Click a table, a form, a chart or a button, and the app's chat opens with that exact part named in the first line. This is the quickest way to say "change this".
 
 ### The app's details
 
@@ -155,7 +155,7 @@ The **ⓘ** button opens the app's details panel. It has six tabs: **Overview**,
 
 ## One chat per app
 
-If several apps are being built at once, talking about all of them in one chat gets confusing. So each app has its own chat with the Builder: **Ask Builder** in an app opens it. It's made the first time anyone asks, named after the app, with the Builder and the person who asked in it. It's a Public room, so everyone in the home can read it. If someone else started it, **Ask Builder** opens it all the same, and opening it joins you.
+If several apps are being built at once, talking about all of them in one chat gets confusing. So each app has its own chat with the Builder: **Ask the Builder** in an app opens it. It's made the first time anyone asks, named after the app, with the Builder and the person who asked in it. It's a Public room, so everyone in the home can read it. If someone else started it, **Ask the Builder** opens it all the same, and opening it joins you.
 
 If the home picks another Builder later, the new one joins every app's chat by itself and leads it, using its computer and running its routines, and each chat shows a line saying so, for example "Chef is the Builder now, and leads this chat: it uses its computer and runs its routines." The old Builder stays in the chat until someone removes it. See [Rooms, people and bots](/help/chats).
 
@@ -174,7 +174,7 @@ Everyone in the home can do all of this in every app and table: apps and their d
 - choose the Builder
 - set an app's own colour and spacing in **Overview**, then **Save look**
 - set the look of every app in the home in **BotApp Center** → **Look**: colour, light or dark, font, corners, spacing and a logo. Colours that would make text hard to read are refused.
-- install templates, switch scripts off and on, and choose which web addresses scripts may call
+- install ready-made apps, switch scripts off and on, and choose which web addresses scripts may call
 - pin apps to the sidebar for the whole home: everyone sees the same pins
 
 ### An app's picture
@@ -189,10 +189,10 @@ For anything about structure or appearance beyond that, ask the Builder. It can 
 
 You can look at everything without changing anything:
 
-- **Overview** shows the app's name, whether it's pinned to the sidebar, its address, its live version, **Preview the draft** when there is a draft, how many screens it has and, for an app from a template, whether it's still as its template made it. Anyone can change its picture there; owners and admins also rename it, pin it, set its look and remove it. Whether an app is internal or public is the **Internal** or **Public** badge on its tile in **BotApp Center**.
+- **Overview** shows the app's name, whether it's pinned to the sidebar, its address, its live version, **Preview the draft** when there is a draft, how many screens it has and, for a ready-made app, whether it's still as it came. Anyone can change its picture there; owners and admins also rename it, pin it, set its look and remove it. Whether an app is internal or public is the **Internal** or **Public** badge on its tile in **BotApp Center**.
 - **Screens** lists each screen with its number of parts and queries. **View source** shows how the screen is described, in a read-only text form.
 - **Data** lists the tables the app uses, with record counts. Each one opens in the Data area.
-- **Logic** shows each script in plain words, with its code, tests and recent runs, and **Ask Builder to fix**. See [Logic: formulas, scripts and automations](/help/apps-logic).
+- **Logic** shows each script in plain words, with its code, tests and recent runs, and **Ask the Builder to fix**. See [Logic: formulas, scripts and app jobs](/help/apps-logic).
 
 ## Limits worth knowing
 
@@ -226,7 +226,7 @@ The Builder checks every draft before saving it. If something is wrong, such as 
 ## Questions
 
 ### Can I build an app without the Builder?
-No. Apps and tables are always made by the Builder. You can start from a template, which the Builder or an owner or admin can install.
+No. Apps and tables are always made by the Builder. You can start from a ready-made app, which the Builder or an owner or admin can install.
 
 ### Does the Builder change my records when it changes an app?
 No. Changing screens never changes records. Removing a field asks a person first and keeps its data. When the Builder tries a draft, it only adds or changes practice data.
@@ -243,6 +243,6 @@ Yes, but every change goes into the app's one draft, so check the preview before
 - [Apps: what they are and when to use them](/help/apps)
 - [Your data: tables, fields and records](/help/apps-data)
 - [Versions, activity and undoing changes](/help/apps-versions)
-- [App templates](/help/apps-templates)
+- [Ready-made apps](/help/apps-templates)
 - [Bots: add, shape and archive](/help/bots)
 - [Rooms, people and bots](/help/chats)

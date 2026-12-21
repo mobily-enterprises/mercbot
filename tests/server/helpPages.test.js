@@ -21,7 +21,7 @@ const headingIds = (text) => new Set([...text.matchAll(/^#{2,6} (.+)$/gmu)].map(
 /** Every Markdown link's target in a page. */
 const linksOf = (text) => [...text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/gu)].map(([, target]) => target);
 
-// Paths of Mercbot itself, outside the help centre, that a page may link to: the template gallery, and the apps tour
+// Paths of Mercbot itself, outside the help centre, that a page may link to: Mercbot's templates, and the apps tour
 // replayed in the person's home (D-278).
 const APP_PATHS = new Set(["/templates", "/?tour=apps"]);
 
@@ -94,7 +94,18 @@ const RETIRED_NAMES = [
   [/\bTake control\b/u, "Take control (now Take over)"],
   [/\bin the cloud\b/iu, "a computer in the cloud (a chat's computer is the copy's own)"],
   [/\bown AI service\b/iu, "Mercbot's own AI service (the AI runs on the copy's provider keys)"],
-  [/\bContent calendar\b/u, "Content calendar (now Publishing desk)"]
+  [/\bContent calendar\b/u, "Content calendar (now Publishing desk)"],
+  // The normal-mode cleanup's one name for each thing (help/WRITING.md lists them). A Public or Private chat as a kind
+  // is a room; "private chat", lower-case, stays the name of a chat between one person and one bot, or two people.
+  [/\bPublic chats?\b/u, "Public chat (now Public room)"],
+  [/\bPrivate chats?\b/u, "Private chat as a kind (now Private room; a one-to-one chat is a private chat)"],
+  [/\bdirect (?:chat|message)s?\b/iu, "direct chat (now private chat)"],
+  [/\bgallery\b/iu, "the template gallery (now Mercbot's templates, or your home's templates)"],
+  [/\bMercbot's library\b/u, "Mercbot's library (now Mercbot's templates)"],
+  [/\bConnect apps\b/u, "Connect apps (now Connect accounts)"],
+  [/\bApp templates\b/u, "App templates (now ready-made apps)"],
+  // GitHub's own tools keep the word: "List automation runs" and "Re-run automation" (plugins/github/plugin.json).
+  [/(?<!\bre-run )\bautomations?\b(?! runs?\b)/iu, "automations (now app jobs, or recurring tasks)"]
 ];
 
 test("no help page uses a name Mercbot retired, except the release notes that record the change", () => {

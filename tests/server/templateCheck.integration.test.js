@@ -186,7 +186,7 @@ test("the checked copy is a test copy whose files, uploads and computers stay in
   await access(path.join(dataDir, "files", ".mercbot-files"));
 });
 
-test("the check hears every send a test copy simulates, and knows which templates need a connected app", () => {
+test("the check hears every send a test copy simulates, and knows which templates need a connected account", () => {
   const sends = watchSends();
   try {
     for (const where of ["development", "test", "staging"]) logSideEffect(console, where, { kind: "email", summary: "an email to someone@example.com" });

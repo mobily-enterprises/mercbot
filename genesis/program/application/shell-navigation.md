@@ -37,7 +37,9 @@ render across compact, medium, and expanded layouts.
 - `src/components/mercbot/MercbotChatPanel.vue`
 - `src/components/mercbot/useBotLibrary.js`
 - `src/components/mercbot/MercbotPageShare.vue`
-- `src/components/mercbot/useBotRoutines.js`
+- `src/components/mercbot/useBotRecurringTasks.js`
+- `src/components/mercbot/MercbotRecurringTaskRow.vue`
+- `src/components/mercbot/recurringTaskActions.js`
 - `src/components/mercbot/useBotInstructions.js`
 - `src/components/mercbot/useChatEvents.js`
 - `src/components/mercbot/shellChat.js`
@@ -98,8 +100,8 @@ render across compact, medium, and expanded layouts.
   `swipeOpens`, D-207); choosing a chat closes it, and so does a swipe past a third of its width or a quick flick
   (`drawerSwipe.js`); anything less springs back.
 - Chat details, or a member's card, cover the chat.
-- Settings and Connect apps fill the screen. Settings shows its list of sections (All settings, under a bar with
-  Close settings first) or one section with **All settings** back to the list; Connect apps shows one column of apps.
+- Settings and Connect accounts fill the screen. Settings shows its list of sections (All settings, under a bar with
+  Close settings first) or one section with **All settings** back to the list; Connect accounts shows one column of accounts.
 - From 600 px up, the desktop layout applies (rail below 704 px). The rail names each face under it, as Material 3's
   rail labels a destination, and scrolls up and down only, with BotApp Center, the pinned apps and Home files at the
   top of the same scrolling list, so only the home switcher stays above it and the faces keep its height; no scrollbar
@@ -173,9 +175,10 @@ render across compact, medium, and expanded layouts.
 - The account menu offers Your account (the person's own account page, `/account`, `accounts/settings.md`), on the web
   and in the phone apps alike, then Settings (the home's); a copy built on Mercbot adds its own entries, such as Sign
   out (`extensions.js` `accountMenu`).
-- The sidebar footer shows the account's avatar (its name in its menu), a square Skills (a book) and a wide
-  Connect apps pill with its name and app icons, always, so a touch screen sees the name too (UX pass); the name always shows whole, the icons leaving when the pill is too narrow for both (a container query, D-242). The rail has both above the account button. Skills, also
-  Ctrl+Alt+W and the palette's Skills, opens Connect apps on Your apps and skills
+- The sidebar footer shows the account's avatar (its name in its menu) and one Connect accounts pill, the rest of the
+  row wide, with its name and app icons, always, so a touch screen sees the name too (UX pass); the name always shows whole, the icons leaving when the pill is too narrow for both (a container query, D-242). The rail has it above the account button. Skills has no
+  button of its own (D-323): the pill's window holds Your accounts and skills, and Skills, Ctrl+Alt+W, the palette's
+  Skills and the composer's "/", opens Connect accounts on Your accounts and skills
   (`startPage: "manage"`), scrolled to Private skills. The account button's avatar, there and in
   the rail, is the picture the person uploaded in account settings
   (`GET /api/settings/profile/avatar`), else their initials. It comes from the
@@ -193,11 +196,11 @@ render across compact, medium, and expanded layouts.
 - A close goes back one level (D-106, D-123, D-158). The apps area is `/w/<home>/apps` and everything under it (App
   Center, every app, live or `?version=draft`, every table). An app's navigation replaces the open history entry
   (`AppFrame.vue`); a button's `go` to another of its screens adds one, so the shell's Up and the browser's Back return
-  along them (D-167). The shell's button first in App Center's bar, and in an app's bar on its top-level screens, is a
+  along them (D-167). The shell's button first in BotApp Center's bar, and in an app's bar on its top-level screens, is a
   close (`useShellPageClose`, an X, with Ctrl+[), named for where it goes ("Back
-  to App Center", "Back to <room or bot>", "Back to Home files", "Back to Mercbot", `exitLabel`). It leaves through
-  JSKIT's `finish()` for the nearest trail step outside the app (`useAppExit(app)`), or, in App Center, outside the
-  area (`appExit.js` `openerOf` over `appsAreaOf`), else the home's chat: an app opened from App Center goes back
+  to BotApp Center", "Back to <room or bot>", "Back to Home files", "Back to Mercbot", `exitLabel`). It leaves through
+  JSKIT's `finish()` for the nearest trail step outside the app (`useAppExit(app)`), or, in BotApp Center, outside the
+  area (`appExit.js` `openerOf` over `appsAreaOf`), else the home's chat: an app opened from BotApp Center goes back
   there, whose close goes to the chat it was entered from. Below an app's top level the button is the shell's Up. Nothing in the area walks the history
   (`nav/history`); skipping Apps too waits for JSKIT's `leave()` (D-106, Later).
 - The Follow System / Light / Dark theme preference applies at startup and
@@ -220,7 +223,7 @@ render across compact, medium, and expanded layouts.
   Mercbot shows none of these screens itself (its sign-in pages answer 404); a copy built on Mercbot that adds them
   gets Mercbot's look without a kit of its own.
 - The sidebar (`MercbotSidebar.vue`) is dense (D-117). Its top row is the home switcher, which takes the room left, then
-  the Search icon button; under it, always in view, two full-width rows like a chat's, App Center and Home files
+  the Search icon button; under it, always in view, two full-width rows like a chat's, BotApp Center and Home files
   (`MercbotAppsEntry.vue` and `MercbotFilesEntry.vue` `row`, `MercbotSidebarRow`, each selected while its page is open,
   D-158). Below them (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats with people and bots the
   person pinned ("Pinned chats", `tiles`, D-135; their pinned rooms are in Rooms, D-207), at the top of the list as rows like any other
@@ -235,7 +238,8 @@ render across compact, medium, and expanded layouts.
     latest activity; then the home's Public rooms they aren't in (`chatsApi.publicRooms`, every page read), faded, with
     "You're not in it yet: opening it joins you." in their tooltip (D-125): shown when there are three or fewer, else under
     "N more public rooms" (and "Show fewer").
-  - **Apps** (D-151, between Rooms and People, only while there's something in it; `MercbotChatList.vue`'s slot, which
+  - **Apps** (D-151, between Rooms and People, while there's something in it or the person may install apps, when it
+    says "No apps yet" under its heading; `MercbotChatList.vue`'s slot, which
     the sidebar fills with `MercbotAppsEntry` `list`): for everyone in the home (D-35, amended 2026-12-07), the home's
     pins in their order, then its other live apps (never a view or an app not published yet) and the apps whose bot the
     person talks to, in BotApp Center's order (`usePinnedApps.js` `sidebarApps`, D-147); past seven rows the rest are
@@ -245,12 +249,13 @@ render across compact, medium, and expanded layouts.
     its `AppTile` and its full name, and at most its chat's unread dot (an app, not a chat: never the chat's last words
     or an "@", the owner, 2 Dec), selected while it's on show; a row opens the app the
     one way an app opens (D-202, below), with its chat (`?chat=1`) when it isn't open yet and its chat has news. The
-    compact rail's app buttons do the same. Its heading's + ("Get BotApps") goes to App Center's Get apps
+    compact rail's app buttons do the same. Its heading's + ("Get BotApps") goes to BotApp Center's Get apps
     (`/apps?tab=templates`), only for those who may install apps (the apps list's `canManage`). A removed app isn't
     listed (D-149).
   - **People** (+ only when a copy built on Mercbot gives one, `extensions.js` `peopleActions`): the home's other people
     by name, each opening the person's private chat with them (`chatsApi.personDirect`, made on first use). Shown while
-    the home has someone else, or while the copy's + lets the person invite. The shell asks the +'s `visible` once as
+    the home has someone else, or while the copy's + lets the person invite, when, with nobody else yet, it says
+    "Nobody else here yet" (D-323: an empty section says so, never a bare heading). The shell asks the +'s `visible` once as
     the sidebar opens; at most one is taken, and extensions that still name `teamActions` stop the shell at start-up
     ("extensions.teamActions is gone: use peopleActions, the People section's +.", `shellChat.js`).
   - **Bots** (+ "Add bots"; "+ Add bots" at its foot while there are none): the home's active bots, the main bot first,
@@ -317,8 +322,8 @@ render across compact, medium, and expanded layouts.
   room in <home>, or open a person or a bot in the sidebar to talk with them."; each with New room and Add bots.
 - The details panel shows Chat details for a room (`genesis/program/bots/chats.md`) or, for a direct chat's bot or
   other person and for a member opened beside the chat, the member's card (`genesis/program/bots/team.md`) with the bot's live avatar, an in-place editable name and its
-  template's tag (`MercbotTemplateTag.vue`, a button to its Instructions), and Details, Files, Library and Computer
-  tabs; the chosen tab is saved on the device. Ctrl+Alt+B opens it; Escape closes it when nothing else is open and it wasn't pressed in a field
+  template's tag (`MercbotTemplateTag.vue`, a button to its Instructions), and Details, Files and Library tabs (no
+  Computer tab since D-323: where the bot leads the open chat, Details opens that chat's computer, `open-computer`); the chosen tab is saved on the device. Ctrl+Alt+B opens it; Escape closes it when nothing else is open and it wasn't pressed in a field
   (the message box keeps it). Its
   top shows, for a bot, the actions a copy built on Mercbot adds there (`extensions.js` `botActions`), and for another
   person, never on their own card, the copy's `personActions` (D-226), before Close; Mercbot adds none. A message's
@@ -350,15 +355,17 @@ render across compact, medium, and expanded layouts.
   (`chatView.js` `detailsNews`: an approved change, a routine set up or moved), never for each message, so an
   approved change card shows there too; the bot's routines below are read again on the same lines and on a routine's run. An approval card that carries a
   `change` shows it as Before and After.
-- A bot's routines sit as rows in one bordered box on its card's Details tab, with an on/off switch. On a card opened
-  in a chat they are that bot's routines in that chat alone (`?bot=`), so no row names its chat; on one opened outside
-  a chat (the sidebar's Bots) they are its routines in every chat the person can open, each row naming its chat. A late
-  answer for the bot before a quick switch never shows on the bot now open, nor do its instructions or Library
-  (`genesis/program/bots/routines.md`). A click only highlights a row; a switch pressed again while its change is saved waits for the answer
-  (`useBotRoutines.js`); right-click, or the row's "…" ("More for <name>", under it), offers Pause
-  or Resume, Edit (puts `Edit your routine "<name>": ` in the composer and
-  focuses it) and Delete (after a confirmation). Right-click menus and delete
-  confirmations share one menu and one dialog component with the chat list.
+- A bot's **Recurring tasks** sit on its card's Details tab: its routines and its watches together
+  (`useBotRecurringTasks.js`), each the shared row of Settings → Recurring tasks (`MercbotRecurringTaskRow.vue`,
+  `recurringTaskActions.js`, D-323). On a card opened in a chat the routines are that bot's in that chat alone
+  (`?bot=`), so no row names its chat; on one opened outside a chat (the sidebar's Bots) they are its routines in every
+  chat the person can open, each row naming its chat. A watch keeps why Mercbot paused it (D-134). A late answer for
+  the bot before a quick switch never shows on the bot now open, nor do its instructions or Library
+  (`genesis/program/bots/routines.md`). Each row's switch, and its ⋯ or right-click menu (`MercbotMenu`): Pause or
+  Resume, Open chat, Edit for the maker's routines (puts `Edit your routine "<name>": ` in the composer and focuses
+  it) and Delete, each only when the task's `can` allows, Delete after the one question "Delete “<name>”?" ("It stops
+  for good. This can't be undone."), and a pause offers Undo (D-237). Whenever it has any, "All of <Bot>'s recurring
+  tasks, with what they cost →" opens Settings → Recurring tasks filtered to the bot.
 - The shell listens to `/api/w/:workspaceSlug/bot-events` (`useChatEvents.js`, through JSKIT's `openEventStream`,
   `eventStream.js`: a fresh sign-in ticket each connection; a dropped stream opens again on a new connection a second
   later, its handlers on that one only, and closes for good, releasing them, as the shell goes): a bot's work plays its avatar's
@@ -387,7 +394,8 @@ render across compact, medium, and expanded layouts.
   remembered. What is typed while it loads with its first opening is kept for its search (Backspace and Enter too),
   never sent to the chat's message box (`typeAhead.js`). It's a fixed 560×453 panel at 20% from the top over a 50% scrim.
   Empty, it lists the person's chats, then commands: Add bots, New room,
-  Keyboard shortcuts, Settings: <section>, Connect apps, Skills, and Theme: System, Light or Dark (ticked, applied
+  Keyboard shortcuts, Settings: <section> (the sections the person's Settings lists), BotApp Center, Create an app
+  (as BotApp Center's pill, found by "apps"), Connect accounts, Skills, and Theme: System, Light or Dark (ticked, applied
   at once and saved to the account). Typing matches a name that starts with what was typed first, then one with a word
   that does, then one that has it inside, then (three letters or more) its letters in order close together from a
   word's start ("mnn" for Morning news), never letters scattered across a name (`paletteEntries.js` `score`), keywords
@@ -412,10 +420,16 @@ render across compact, medium, and expanded layouts.
 Composer skill picker: in a chat with one bot, "/" at the start of the composer opens
 up to five skills (book icon, name, grey description; one- or two-letter queries match anywhere,
 longer ones the start of the name). Arrow keys, Enter or Tab choose; the chosen skill becomes a
-`/Name` token in the bot's colour that is deleted as one unit. The Settings dialog has a Files section (D-26).
+`/Name` token in the bot's colour that is deleted as one unit. The Settings dialog has a File storage section (D-26).
 
-Settings' sections, in order (`settingsSections.js`), are the home's, never the person's own: General, Computer, Permissions, Files, Website (when a copy has
-it), Templates, Main bot and Builder, Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account, About. The home's main
+Settings' sections, in order (`settingsSections.js`), are the home's, never the person's own: General, Computer, Permissions, File storage, Website (when a copy has
+it), Templates, Main bot and Builder, Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account, About.
+Those marked `forManagers` (File storage, Website, Main bot and Builder) are listed to the home's owners and admins
+alone (`listedSections(added, shown, manages)`, D-323); a member sees General, Computer (resetting the computers of
+chats only they are in), Permissions (their own approval rules), Templates, Bots' common knowledge, Recurring tasks,
+Vault, Spending, Mercbot account and About, and a member's address or command naming
+a hidden section opens All settings, as one Settings doesn't have, also when `manages` answers after the address was
+read. Visibility only: the routes refuse what they refused before. The home's main
 bot and Builder and its common knowledge are the home's, not a bot's (D-119), so they live in Settings, and each bot's
 card links there: its Details shows a "Main bot" or "Builder" chip when it is one and, for the home's owners and
 admins, "Change in Settings →" (or "Main bot and Builder in Settings →"); under its Rooms memory, "<Bot> also knows
@@ -426,9 +440,11 @@ with `section`, `useSidebarCommands.js`). Opened without a section (the account 
 settings; on a computer the list beside a pane titled All settings that says to choose a section, Material 3's
 list-detail with nothing chosen, so both widths land on the same list. Escape, Close settings or a click outside close
 it from any screen (`settingsLanding.vitest.js`, `settingsAddress.vitest.js`, `tests/e2e/settings-landing.spec.ts`).
+Leaving Settings for a place a section links to (a recurring task's chat or app, or a routine to edit) goes through
+`leaveSettings` (`useShellDialogs.js`): Settings closes, the place opens, and the address loses Settings.
 A main bot chosen there reads the home's bots again (`bots-changed`), so the
 sidebar's order and each card's chip follow at once. A bot's Files tab lists this chat's folder and the bot's own; the home's
-folder is a "Home files →" link to the Files page, and Move to… still offers it.
+folder is a "Home files →" link to the Home files page, and Move to… still offers it.
 - **Apps kept open** (D-185, D-202). The home's open apps on this device (`useOpenApps.js`, localStorage
   `mercbot.openApps.<home>`): in the order they were opened, at most 8 (the one used longest ago goes), the one on show
   on its own screen (`active`), on a computer the one kept beside the chats (`beside`), and each one's last screen; the
@@ -438,7 +454,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
   and comes back at its last screen. Each open app is in one place:
   on show, beside the chats, or only in the bar. Each runs as its own app page in a frame (`?in=panel`, `appEmbed.js`,
   `useAppFrames.js`), which tells the shell its screen and name and closes through it; a place outside the app it goes
-  to (Ask Builder's chat) opens in the chats, which come back on show (`useAppDock.js` `go`).
+  to (Ask the Builder's chat) opens in the chats, which come back on show (`useAppDock.js` `go`).
   - **A new version of an app kept open** (D-202, amended 2026-12-07): each frame says which live version it loaded
     (`version`, none for a draft's preview); the home's news that an app has a new one (`mercbot:app-updated`,
     `appsNotices.js`, from the home's bot events on any server) is passed to that app's frame (`useAppFrames.js`
@@ -449,7 +465,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     `useAppFrames.js` `letGo`) (`appUpdates.js`). A kept frame shown again reads the home's apps once (`readLive`), so news missed while the
     stream was down keeps it on the version before no longer than that tap; a read started before some news never undoes
     it (`newsHeard`).
-  - **One way to open an app** (`useOpenApps.js` `useOpenApp`): the sidebar's rows, App Center's tiles and a draft's
+  - **One way to open an app** (`useOpenApps.js` `useOpenApp`): the sidebar's rows, BotApp Center's tiles and a draft's
     Preview there, Get apps' Open and a template's install, a chat's draft card, a view's Open, a page's doorway and
     Settings' recurring task each open it on show at a screen (a draft's `?version=draft`, the doorway's screen) or its
     last one, and bring up the home's page when it isn't the page. A view's Open in the full-screen viewer closes the
@@ -469,7 +485,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     chat's message box (`MercbotShell.vue`); focus that was in an app leaving the screen (its Back to
     chats, Back to the bar) or in its menu comes back to its button. Escape drops a drag where it started. An app the
     home no longer has (removed, or a slug the device kept that it never had) leaves the bar when the sidebar reads the
-    home's apps (`usePinnedApps.js`, `knownOnly`); one opened while that read ran stays. An app put on show closes the drawer. An App Center tile is a link to
+    home's apps (`usePinnedApps.js`, `knownOnly`); one opened while that read ran stays. An app put on show closes the drawer. An BotApp Center tile is a link to
     the app's address: a plain click opens it the one way, its ⋮ menu doesn't, and a click asking for another tab or
     window is the browser's (`opensInPlace`).
   - **Beside the chats, a computer's** (`MercbotAppDock.vue`): dragging an app's icon from the bar (a mouse or pen,

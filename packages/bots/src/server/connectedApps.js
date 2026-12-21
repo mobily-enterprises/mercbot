@@ -100,7 +100,7 @@ export const busyAnswer = (error) => {
     error:
       `${message} Mercbot itself spaces its requests to ${app} by the account's Request pace: ${app} didn't refuse ` +
       "anything, so don't say it's busy. Say so plainly, and that the person who added the account, or an owner or admin " +
-      `of the home, can choose a faster Request pace for it in Connect apps. Don't ${again}`
+      `of the home, can choose a faster Request pace for it in Connect accounts. Don't ${again}`
   };
 };
 
@@ -430,10 +430,10 @@ function named(entry, wanted) {
  */
 const switchedOff = (apps) =>
   new ConnectedAppError(
-    `This action is switched off for ${apps.join(" and ")} in this home's Connect apps, so it wasn't run; don't do it there, ` +
-      `nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps ` +
+    `This action is switched off for ${apps.join(" and ")} in this home's Connect accounts, so it wasn't run; don't do it there, ` +
+      `nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect accounts ` +
       `(the app's Tools). Don't blame the account and don't ask which account.`,
-    { person: `This is switched off for ${apps.join(" and ")} in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there.` }
+    { person: `This is switched off for ${apps.join(" and ")} in this home's Connect accounts, so it wasn't done. An owner or admin can switch it on there.` }
   );
 
 /**
@@ -484,13 +484,13 @@ export async function connectedAccounts(
     if (offAccounts.length) throw switchedOff(offApps());
     if (personal) {
       throw new ConnectedAppError(
-        `This person's own ${name} isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's.`,
-        { person: `Your own ${name} isn't connected. Connect it in Connect apps, then try again.` }
+        `This person's own ${name} isn't connected: it acts as them, so they connect their own in Connect accounts. Never use someone else's.`,
+        { person: `Your own ${name} isn't connected. Connect it in Connect accounts, then try again.` }
       );
     }
     throw new ConnectedAppError(
-      `${name} isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead.`,
-      { person: `${name} isn't connected any more. Connect it again in Connect apps, then try again.` }
+      `${name} isn't connected. Offer to connect it in Connect accounts, or use the website in your browser instead.`,
+      { person: `${name} isn't connected any more. Connect it again in Connect accounts, then try again.` }
     );
   }
   const match = String(wanted || "").trim().toLowerCase();
@@ -505,7 +505,7 @@ export async function connectedAccounts(
       `There's no connected ${name} account called ${wanted}. Connected: ${accounts.map(titled).join("; ")}. Don't guess: ask ` +
         `which with ask_with_options (a card), listing these in words, by whose each is and its app, with an address only where two ` +
         `would otherwise read the same.`,
-      { person: `There's no connected ${name} account called ${wanted}. Connect apps lists the ones there are.` }
+      { person: `There's no connected ${name} account called ${wanted}. Connect accounts lists the ones there are.` }
     );
   }
   return chosen.map((account) => ({

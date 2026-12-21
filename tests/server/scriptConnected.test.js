@@ -8,7 +8,7 @@ import { providerProblem } from "../../packages/apps/src/server/calendarSync.js"
 test("a run's connected call keeps the refusal's code, so a part tells a Mercbot-side refusal from a missing account", async () => {
   const refusals = {
     "google-contacts": Object.assign(new Error("Google Contacts has no action \"contacts_info\" that apps can use."), { code: "apps_connected_no_action" }),
-    carddav: Object.assign(new Error("No CardDAV account is connected yet: one is added in Connect apps."), { code: "apps_connected_not_connected" })
+    carddav: Object.assign(new Error("No CardDAV account is connected yet: one is added in Connect accounts."), { code: "apps_connected_not_connected" })
   };
   const scriptConnected = createScriptConnected({
     resources: { apps: { get: async () => ({ connectedAccess: ["google-contacts", "carddav"] }) } },
@@ -22,13 +22,13 @@ test("a run's connected call keeps the refusal's code, so a part tells a Mercbot
     provider: "google-contacts", problem: "Google Contacts has no action \"contacts_info\" that apps can use", notAllowed: false, mercbotSide: true
   });
   assert.deepEqual(await asked("carddav"), {
-    provider: "carddav", problem: "No CardDAV account is connected yet: one is added in Connect apps", notAllowed: false
+    provider: "carddav", problem: "No CardDAV account is connected yet: one is added in Connect accounts", notAllowed: false
   });
 });
 
 // The other refusals connecting can't mend: an app that isn't in Connect apps on this copy, and an input the part's
 // own call got wrong.
-test("an unknown connected app and an invalid input are Mercbot's side too", () => {
+test("an unknown connected account and an invalid input are Mercbot's side too", () => {
   for (const code of ["apps_connected_unknown", "apps_connected_input_invalid"]) {
     assert.equal(providerProblem("Google", { error: "No.", code }).mercbotSide, true, code);
   }

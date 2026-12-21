@@ -480,7 +480,7 @@ function endDrag() {
         <p v-if="place.locked" class="mb-files__empty" data-testid="files-locked-note">{{ LOCKED_NOTE }}</p>
         <v-alert v-if="failure" class="mb-files__problem" type="error" variant="tonal" density="compact" role="alert">
           {{ failureText }}
-          <template v-if="signIn === 'ask'">Ask whoever connected it to sign in again in Connect apps.</template>
+          <template v-if="signIn === 'ask'">Ask whoever connected it to sign in again in Connect accounts.</template>
           <template v-if="signIn !== 'ask'" #append>
             <v-btn v-if="signIn === 'can'" size="small" variant="text" class="mb-files__sign-in" :to="signInLink">Sign in again</v-btn>
             <v-btn v-else size="small" variant="text" @click="reload">Try again</v-btn>

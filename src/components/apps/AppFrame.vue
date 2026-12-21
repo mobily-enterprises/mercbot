@@ -445,7 +445,7 @@ async function askBuilder(part = null, about = "") {
 
 // Point and ask (D-41): a click on a part asks the Builder about it.
 const { pointing, highlight, onPointMove, onPointClick, point } = usePointAndAsk(askBuilder);
-// A phone's overflow menu ends with the platform's entries: the Settings page where no rail has it, then Ask Builder,
+// A phone's overflow menu ends with the platform's entries: the Settings page where no rail has it, then Ask the Builder,
 // Point and ask and App details; on a record's page, after the screen's own actions (AppBarActions), so the bar has one.
 const platformMenu = computed(() => platformEntries({
   settings: navigation.value.settings.length && navKind.value !== "rail" ? screenLocation(SETTINGS) : null,
@@ -634,7 +634,7 @@ async function publish() {
                  where no rail has it (D-168), sit in one overflow menu. -->
             <AppMoreMenu v-else-if="smAndDown" :groups="platformMenu" />
             <template v-if="!smAndDown">
-              <v-btn prepend-icon="$smartToy" variant="text" @click="askBuilder()">Ask Builder</v-btn>
+              <v-btn prepend-icon="$smartToy" variant="text" @click="askBuilder()">Ask the Builder</v-btn>
               <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" aria-label="Point and ask" :aria-pressed="pointing" @click="point()" />
               <v-btn icon="$info" variant="text" aria-label="App details" @click="details = !details" />
             </template>

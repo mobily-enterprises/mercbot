@@ -51,7 +51,7 @@ Opening BotApp Center shows these tabs:
 - **Scripts**: every script in the home, grouped by its app, each app showing how many scripts it has; open an app to see what each script does, its kind and when it last ran. Below them, the web addresses scripts may call.
 - **Look**: the colours, font and logo your apps use.
 
-You make an app by talking to your Builder: there's nothing to set up in BotApp Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card, with "I'd like an app for" ready for you to finish. Once you've read it on a device, the tile goes; while your home has no apps, it stays. After that, a smaller **Create an app** button above your apps opens the same chat straight away.
+You make an app by talking to your Builder: there's nothing to set up in BotApp Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder for making apps, with "I'd like an app for" ready for you to finish: your **Making apps** chat with it when your main bot is also your Builder, otherwise your private chat with the Builder, the one **Message** opens on its card. Once you've read it on a device, the tile goes; while your home has no apps, it stays. After that, a smaller **Create an app** button above your apps opens the same chat straight away.
 
 ### Closing an app
 
@@ -65,7 +65,7 @@ An app's own address opened in a new tab or from a bookmark shows the app on its
 
 An app opens the same way wherever you open it from: the sidebar's **Apps** section, a BotApp Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
 
-**The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar on a touch screen, or right-click it on a computer, and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard (**Shift+F10** opens its menu). Your open apps are remembered on each device, up to eight; an app removed from your home leaves the bar. When someone publishes a new version of an app you have open, it updates by itself, on the screen you were on; if you were typing in it, it keeps what you typed and says **<App> was updated**, with **Reload** for when you've finished. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
+**The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar on a touch screen, or right-click it on a computer, and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard (**Shift+F10** opens its menu). Your open apps are remembered on each device, up to eight; an app removed from your home leaves the bar. When someone publishes a new version of an app you have open, it updates by itself, on the screen you were on; if you were typing in it, it keeps what you typed and says **<App> was updated**, with **Reload** for when you've finished. Links an app opens to Mercbot itself, such as **Ask the Builder**, open in your chats.
 
 **Beside your chats, on a computer.** Drag an app's icon from the bar towards the right of the window: a box appears saying **Drop here to keep it beside the chats**. Let go there, and the app sits to the right of your chats, so you can use both at once. One app at a time sits there: dragging another one there swaps them. Its icon in the bar shows a small panel mark while it's beside your chats. You can also right-click an app in the bar (or press **Shift+F10** on it) and choose **Keep beside the chats**. Press **Escape** while dragging to leave the app where it was.
 
@@ -95,14 +95,14 @@ Owners and admins can remove an app they no longer use: **Remove app** in its ti
 
 To bring it back, open **BotApp Center**, choose **Removed** and press **Bring back**. It comes back as it was: in BotApp Center and in the home's pins, its public page and chats back, and its jobs running again from then on, without catching up on what they missed. If another app has its name by then, it comes back as "Notes (2)". Retired views are listed under **Removed** too, and anyone in the home can bring a view back.
 
-## Apps and Connect apps
+## Apps and Connect accounts
 
 Mercbot uses the word "apps" for two different things:
 
 - **Apps** (this section) are the apps your Builder makes, on data that lives in Mercbot.
-- **Connect apps** is where you connect outside services, such as your email, calendar or file storage, so your bots can use them for you. See [The bots' computer and connected apps](/help/computer-and-apps).
+- **Connect accounts** is where you connect outside services, such as your email, calendar or file storage, so your bots can use them for you. See [The bots' computer and connected accounts](/help/computer-and-apps).
 
-A built app can use your home's connected apps too, once an owner or admin allows it in the app's **Logic** tab: its scripts read your mail, calendars and files, and its buttons can change them, with your approval rules applying as they do for bots. It can also hand records to a bot and make pictures. Such an app stays inside the home and is never public. A script can also call an outside web service, but only at addresses your home's owners and admins have listed. See [Logic: formulas, scripts and automations](/help/apps-logic).
+A built app can use your home's connected accounts too, once an owner or admin allows it in the app's **Logic** tab: its scripts read your mail, calendars and files, and its buttons can change them, with your approval rules applying as they do for bots. It can also hand records to a bot and make pictures. Such an app stays inside the home and is never public. A script can also call an outside web service, but only at addresses your home's owners and admins have listed. See [Logic: formulas, scripts and app jobs](/help/apps-logic).
 
 ## When an app is the right tool
 
@@ -136,7 +136,7 @@ For a one-off question, just ask a bot in chat. For a task that repeats on a tim
 - a hiring pipeline with candidates by stage
 - an internal requests or equipment list
 
-Several of these exist as [App templates](/help/apps-templates), so you can start from one and ask the Builder to adapt it.
+Several of these exist as [ready-made apps](/help/apps-templates), so you can start from one and ask the Builder to adapt it.
 
 ## Questions
 
@@ -155,5 +155,5 @@ No. Each home has its own apps and its own data. See [Homes: Mercbot for familie
 - [Views: live figures from your home's data](/help/views)
 - [Build an app with the Builder](/help/apps-builder)
 - [Your data: tables, fields and records](/help/apps-data)
-- [App templates](/help/apps-templates)
+- [Ready-made apps](/help/apps-templates)
 - [Homes: Mercbot for families and businesses](/help/homes)

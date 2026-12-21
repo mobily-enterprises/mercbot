@@ -67,7 +67,7 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 // The frame (the whole app runtime) loads with the file, not inside a test's timed body.
 const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
 
-describe("confirming a change in a connected app", () => {
+describe("confirming a change in a connected account", () => {
   it("says Go ahead on its button", async () => {
     caught.dialogs = [];
     const app = createSSRApp({ render: () => h(AppFrame) });

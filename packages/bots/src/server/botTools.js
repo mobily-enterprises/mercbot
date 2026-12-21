@@ -35,7 +35,7 @@ const STEP_MS = 2 * 60 * 1000;
 const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view", "vault_item"]);
 
 // What a bot is told when it calls an action its home switched off, or a command on a server without the command line.
-const SWITCHED_OFF = "is switched off for this home in Connect apps, so it wasn't done. Say so, and that an owner or admin can switch it back on there.";
+const SWITCHED_OFF = "is switched off for this home in Connect accounts, so it wasn't done. Say so, and that an owner or admin can switch it back on there.";
 const NO_COMMAND_LINE = "This server has no command line right now, so the command wasn't run. Say so in a line, and do the job another way if there is one.";
 
 /**

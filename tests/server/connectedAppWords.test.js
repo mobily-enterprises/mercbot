@@ -132,7 +132,7 @@ test("a bot is told in words when an account's sign-in ran out, never handed the
     throw ranOut({ name: "Google" });
   });
   assert.deepEqual(await tools.searchEmail.execute({ query: "from:air" }), {
-    error: "The Google sign-in has run out; sign in again from Connect apps."
+    error: "The Google sign-in has run out; sign in again from Connect accounts."
   });
 });
 
@@ -234,7 +234,7 @@ test("a change an app's script waited to have confirmed, refused by Google, give
   await assert.rejects(connected.runConfirmed({ context: { actor: { id: "7" } } }, "gmail", waiting), {
     code: "apps_connected_refused",
     message: "Google refused: this account didn't allow it when it was signed in (a box on Google's screen was left unticked). " +
-      "Sign it in again in Connect apps and allow everything it asks, then try again."
+      "Sign it in again in Connect accounts and allow everything it asks, then try again."
   });
 });
 
@@ -405,7 +405,7 @@ test("a Gmail bin batch that partly fails says how many were done, never only th
 
 // Q3: an Email or CalDAV/CardDAV account whose password the server now turns down is signed out, so Connect apps asks
 // for its details again, as a refused renewal signs an OAuth account out.
-test("a CalDAV server turning down an account's password has it asked for again in Connect apps, once", async (context) => {
+test("a CalDAV server turning down an account's password has it asked for again in Connect accounts, once", async (context) => {
   fakeApps(context, { "": [401, {}] });
   const marked = [];
   const access = {

@@ -105,7 +105,7 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   isn't an object asks with none. A layer's refusal is 422 in its words; a fault in the code or a database error is
   the server's (500, logged), never shown to the member (`layerParts.js`). The parts read
   on a calendar or book still being read (at most 50 pages a visit), keep only their latest read, say a failed read with
-  Try again, and Connect opens Connect apps on the provider; a provider's problem from `available` is `notAllowed` when
+  Try again, and Connect opens Connect accounts on the provider; a provider's problem from `available` is `notAllowed` when
   the app may not use it yet and `mercbotSide` when the refusal is Mercbot's own (an app this copy doesn't have, an
   action its app doesn't offer, an input the part got wrong, a failure on its side, `providerProblem`; a run's connected
   call keeps the refusal's code for it, `scriptConnected.js`), and neither offers Connect, which can't mend them (bug

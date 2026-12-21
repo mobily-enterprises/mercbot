@@ -23,7 +23,7 @@ const TEST_COPY = { ...testServerEnv(), APP_ENV: "test" };
 // What the tools answer, word for word.
 const NOT_THEIRS = "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. Say so plainly; " +
   "don't guess what it says.";
-const NOT_MATCHED = "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps " +
+const NOT_MATCHED = "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect accounts " +
   "(Sedna, Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. Say so plainly in a line; " +
   "don't use Sedna another way.";
 const NOT_THEIR_CONTACT = "That contact isn't one of the person's teams' contacts, so it isn't shown or changed.";

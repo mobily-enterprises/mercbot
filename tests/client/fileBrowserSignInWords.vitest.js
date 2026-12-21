@@ -45,10 +45,10 @@ describe("a home's Google Drive that needs signing in again", () => {
   it("tells whoever can't sign it in again to ask whoever connected it, with no button", async () => {
     const { html } = await refused("ask");
     expect([alertWords(html), wordsIn(html, /class="[^"]*mb-files__sign-in/u), buttonNamed(html, "Try again")])
-      .toEqual([`${SIGN_IN} Ask whoever connected it to sign in again in Connect apps.`, [], null]);
+      .toEqual([`${SIGN_IN} Ask whoever connected it to sign in again in Connect accounts.`, [], null]);
   });
 
-  it("offers whoever can sign it in again Sign in again, opening Connect apps on Google Drive where they are", async () => {
+  it("offers whoever can sign it in again Sign in again, opening Connect accounts on Google Drive where they are", async () => {
     const { html, setup } = await refused("can");
     expect([wordsIn(html, /<a [^>]*class="[^"]*mb-files__sign-in/u), buttonNamed(html, "Try again"), setup.signInLink])
       .toEqual([["Sign in again"], null, { path: "/", query: { tab: "files", connect: "google-drive" } }]);

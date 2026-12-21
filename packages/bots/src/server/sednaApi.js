@@ -88,7 +88,7 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
     access.key = { ...access.key, token: await access.renew(access.key.token) };
     response = await ask();
   }
-  if (response.status === 401) throw new SednaAuthError("Sedna refused this copy's API credentials. An owner or admin of the home enters them again in Connect apps.");
+  if (response.status === 401) throw new SednaAuthError("Sedna refused this copy's API credentials. An owner or admin of the home enters them again in Connect accounts.");
   if (response.status === 403) {
     throw new ConnectedAppError(change
       ? "Sedna's API credentials don't have the permission for that change. An admin of the Sedna organisation can add it (MESSAGE_WRITE for messages, CONTACT_WRITE for contacts) to the credentials."

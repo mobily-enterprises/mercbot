@@ -34,7 +34,7 @@ const AI_ENTRIES = Object.values(AI_KINDS).map((kind) => ({
 const OTHER_ENTRIES = [
   {
     name: "Public address",
-    purpose: "Every link Mercbot sends or shows: connected apps' return address and websites.",
+    purpose: "Every link Mercbot sends or shows: connected accounts' return address and websites.",
     settings: [{ name: "APP_PUBLIC_URL" }],
     missing: "Links point at http://localhost, so they only work on this computer.",
     computers: null

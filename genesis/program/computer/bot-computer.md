@@ -138,9 +138,9 @@ still fails. Hand back and Reset are each sent once however often they're presse
 answer wins over a read asked before it.
 In an archived chat (read-only, D-101) it says "This chat is archived, so its computer can only be watched." and offers
 Watch, and Hand back while someone has it, never Take over or Reset, which the server refuses. A chat with no bots says
-"No bots in this chat, so its computer isn't used." A direct chat's bot card shows the same entry, under "<Bot> leads this chat and uses its computer."; a bot's card
-opened beside another chat says "Each chat has one computer, which the bot that leads it uses. Open one from that
-chat's details." and marks each shared chat it leads " · <Bot> leads it". The live view (`MercbotLiveView.vue`) is
+"No bots in this chat, so its computer isn't used." A bot's card has no Computer tab (D-323): where the bot leads the
+open chat its Details says "Uses this chat's computer" with Open, which opens that computer's live view beside the
+chat. The live view (`MercbotLiveView.vue`) is
 titled "This chat's computer", with "Run by <Leader> · <who can watch it>" under it (`MercbotShell.vue` `liveWhose`),
 and shows "Watching" with Take over ("Watching · this chat is archived", without it, in an archived chat), or "You have control. <Leader> waits until you hand it back." with Paste and Hand back ("I'm
 done" when the bot asked the person to do something there); Escape hands back. A take-over or hand-back the server

@@ -114,14 +114,14 @@ test("a Sedna draft's Send that Sedna may have sent tells the person to check Se
 });
 
 // Connect apps' switch for Sedna's drafts holds at Send, as an email draft's does, not only when the bot wrote it.
-test("Send on a Sedna draft card switched off for Sedna in Connect apps since it was written sends nothing, saying so", async (context) => {
+test("Send on a Sedna draft card switched off for Sedna in Connect accounts since it was written sends nothing, saying so", async (context) => {
   const { knex, bot, fake, service, card, as } = await setup(context, { skip: { sedna_draft: ["sedna"] } });
   const bots = await service(LIVE);
   const pending = await card(bot.conversation_id, REPLY);
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send" }, as), {
     statusCode: 403,
     code: "bots_draft_send_switched_off",
-    message: "Sending drafts is switched off for Sedna in this home's Connect apps, so it wasn't sent. An owner or admin can switch it on there."
+    message: "Sending drafts is switched off for Sedna in this home's Connect accounts, so it wasn't sent. An owner or admin can switch it on there."
   });
   assert.deepEqual([(await knex("messages").where({ id: pending.id }).first()).body.status, fake.sent.length], ["pending", 0]);
   assert.deepEqual(fake.requests.filter((entry) => entry.method !== "GET" && !entry.route.endsWith("/oauth/token")), [], "nothing reached Sedna");
@@ -134,7 +134,7 @@ test("a Sedna draft's Send for a person matched to no Sedna user says what they 
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send" }, as), {
     statusCode: 502,
     code: "bots_draft_send_failed",
-    message: "It wasn't sent: you aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect apps (Sedna, Who you are in Sedna), and an owner or admin confirms it."
+    message: "It wasn't sent: you aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect accounts (Sedna, Who you are in Sedna), and an owner or admin confirms it."
   });
   assert.deepEqual([(await knex("messages").where({ id: pending.id }).first()).body.status, fake.sent.length], ["pending", 0]);
 });

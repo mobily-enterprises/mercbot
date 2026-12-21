@@ -198,7 +198,7 @@ test("a read held back by the account's own Request pace says so, never that the
     "Keeping to your Request pace for Google Calendar: next request in 2 minutes. Nothing was done. Mercbot itself spaces its " +
       "requests to Google Calendar by the account's Request pace: Google Calendar didn't refuse anything, so don't say it's " +
       "busy. Say so plainly, and that the person who added the account, or an owner or admin of the home, can choose a " +
-      "faster Request pace for it in Connect apps. Don't try again before then, and don't keep retrying."
+      "faster Request pace for it in Connect accounts. Don't try again before then, and don't keep retrying."
   );
   assert.equal(calls.length, 1, "the read the pace holds back is never sent");
 });

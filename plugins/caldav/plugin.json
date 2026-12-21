@@ -100,7 +100,7 @@
           "googlemail.com"
         ],
         "steps": [
-          "Google Calendar connects with Google's own sign-in: add Google Calendar in Connect apps instead."
+          "Google Calendar connects with Google's own sign-in: add Google Calendar in Connect accounts instead."
         ]
       },
       {
@@ -113,7 +113,7 @@
           "msn.com"
         ],
         "steps": [
-          "Outlook's calendars don't speak CalDAV: add Outlook in Connect apps instead."
+          "Outlook's calendars don't speak CalDAV: add Outlook in Connect accounts instead."
         ]
       },
       {

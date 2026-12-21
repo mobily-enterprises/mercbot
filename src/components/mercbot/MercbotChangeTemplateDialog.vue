@@ -245,7 +245,7 @@ function onKeydown(event) {
                       <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" named />
                     </h3>
                     <p class="mb-ctemp__by">
-                      {{ library ? `Mercbot's library, by ${detail.creator}` : `Your home's template · ${detail.usedBy === 1 ? "used by 1 bot" : `used by ${detail.usedBy} bots`}` }}
+                      {{ library ? `One of Mercbot's templates, by ${detail.creator}` : `Your home's template · ${detail.usedBy === 1 ? "used by 1 bot" : `used by ${detail.usedBy} bots`}` }}
                       <TemplateTested v-if="library && detail.team" :template="detail" />
                     </p>
                   </div>

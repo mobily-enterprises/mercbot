@@ -9,7 +9,7 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - `packages/apps/src/server/apps.js`
 - `packages/apps/src/server/runtime.js`
 - `packages/bots/src/server/appJobRunner.js`
-- `src/components/apps/MercbotAppsSection.vue`
+- `src/components/mercbot/useBotRecurringTasks.js`
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261122120000_chats_core.cjs`
 - `migrations/20261223120000_app_watches_pause_reason.cjs`
@@ -49,8 +49,11 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   read its table, its maker left the home, or its bot or chat was archived. Lists show it as `pausedWhy`, in a
   sentence starting "Mercbot paused it:", under the watch's name in a bot's Details and in recurring tasks, until a
   person pauses or resumes it, which clears it. A limit's or a person's pause has no reason of its own.
-  A bot's Details lists its watches only when it has some; a read of them that failed says so there, with Try again,
-  never as a bot with none (`MercbotAppsSection.vue`, `tests/client/watchSwitch.vitest.js`).
+  A bot's Details lists its watches with its routines under Recurring tasks (D-323), each the shared row of Settings →
+  Recurring tasks (`useBotRecurringTasks.js` `watchTask`, `MercbotRecurringTaskRow.vue`): anyone pauses or deletes one,
+  only its maker resumes it, and Delete asks the one question "Delete “<name>”?"; a read of them that failed says so
+  there, with Try again, never as a bot with none (`tests/client/memberCardRecurringTasks.vitest.js`,
+  `tests/client/watchSwitch.vitest.js`).
 - The loop's parts (claiming watches, the scripts' due jobs, the hourly prune) each log their own failure and the
   others still run; the next tick tries again. A task that fails is marked failed and its cause logged.
 - A button's `askBot` step queues a task for that bot after all its other steps succeed; a draft

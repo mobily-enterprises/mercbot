@@ -44,10 +44,10 @@ test("Details shows the bot's template read-only and its additions, which Cancel
   await openDetails(page, bot);
   const panel = shell.botCard(page, bot.name);
   const section = instructions(page, bot);
-  // A bot made with nothing in mind is a general bot, from Mercbot's library, with nothing added.
+  // A bot made with nothing in mind is a general bot, one of Mercbot's templates, with nothing added.
   await expect(section.getByText("This bot is a general bot, with nothing added yet.", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Template general from Mercbot's library. Open its instructions" }), "its tag under its name").toBeVisible();
-  await expect(section.getByText(/Mercbot's library( · Tested .+)?$/u)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Template general, one of Mercbot's templates. Open its instructions" }), "its tag under its name").toBeVisible();
+  await expect(section.getByText(/Mercbot's templates( · Tested .+)?$/u)).toBeVisible();
   await expect(section.getByText(GENERAL, { exact: true })).toBeVisible();
   await expect(section.getByText("Read-only: the bot never changes it", { exact: true }), "the template is read-only").toBeAttached();
   await expect(additions(page, bot)).toHaveText("Nothing added. Tweaks here apply only to this bot.");
@@ -77,7 +77,7 @@ test("Details shows the bot's template read-only and its additions, which Cancel
   expect((await saved).request().postDataJSON()).toEqual({ additions: rules });
   await expect(page.getByText("Additions saved")).toBeVisible();
   await expect(additions(page, bot)).toHaveText(rules);
-  await expect(panel.getByRole("button", { name: "Template general from Mercbot's library, with additions. Open its instructions" }), "its tag gets its +").toBeVisible();
+  await expect(panel.getByRole("button", { name: "Template general, one of Mercbot's templates, with additions. Open its instructions" }), "its tag gets its +").toBeVisible();
   await expect(section.getByText("This bot is a general bot, plus its own additions.", { exact: true })).toBeVisible();
 
   await page.reload();
@@ -148,7 +148,7 @@ test("Change template points the bot at another template, keeps its additions, a
   await expect(section.getByText("This bot is a meals bot, plus its own additions.", { exact: true })).toBeVisible();
   await expect(section.getByText(/Skills: Getting started(, .+)?$/u)).toBeVisible();
   await expect(additions(page, bot), "its additions stay").toHaveText("We're vegetarian.");
-  await expect(panel.getByRole("button", { name: "Template meals from Mercbot's library, with additions. Open its instructions" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Template meals, one of Mercbot's templates, with additions. Open its instructions" })).toBeVisible();
 });
 
 // Instructions, the tag and Change template beside the card's other sections, the tag beside its name on its card,
@@ -183,7 +183,7 @@ test("at a desktop's and a phone's width, the card fits the width with its tag, 
     const panel = shell.botCard(page, bot.name);
     await panel.getByRole("tab", { name: "Details" }).click();
     // Its tag beside its name on its card.
-    await expect(panel.getByRole("button", { name: "Template meals from Mercbot's library, with additions. Open its instructions" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Template meals, one of Mercbot's templates, with additions. Open its instructions" })).toBeVisible();
     const box = await panel.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the card fits the ${device}'s width`).toBe(true);
     await pictures(`instructions-${device}`);

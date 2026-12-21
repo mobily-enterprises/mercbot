@@ -33,19 +33,19 @@ test("the Builder's coding loop", async (context) => {
     const rounds = await knex("app_script_rounds").where({ workspace_id: workspaceId, script_key: "grade" }).orderBy("id");
     assert.deepEqual(rounds.map((round) => [round.round, round.passed, round.failed]), [[1, 2, 1], [2, 3, 0]]);
   });
-  await context.test("a function's prompt shows the tables' fields by type, never records, and no connected apps", async () => {
+  await context.test("a function's prompt shows the tables' fields by type, never records, and no connected accounts", async () => {
     assert.match(prompts[0], /leads: name \(text\), score \(number\)/u, "the model sees table names and types, never records");
-    assert.doesNotMatch(prompts[0], /connected apps/iu, "a formula function never calls connected apps");
+    assert.doesNotMatch(prompts[0], /connected accounts/iu, "a formula function never calls connected accounts");
   });
 
   const buttonPrompts = [];
-  await context.test("a button's prompt says which connected apps and bots it may use", async () => {
+  await context.test("a button's prompt says which connected accounts and bots it may use", async () => {
     // A button's script is told which connected apps it may call (D-136): here none, since no owner allowed any.
     await writeScript({ ...base, key: "notify_lead", kind: "action", settings: {}, model: async (prompt) => {
       buttonPrompts.push(prompt);
       return { summary: "Says hi", code: "async function main() { return { notify: 'Hi' } }", tests: [{ name: "hi", input: {}, expect: { notify: "Hi" } }] };
     } });
-    assert.match(buttonPrompts[0], /This app may use no connected apps \(its owners and admins allow them in its Logic tab\)/u);
+    assert.match(buttonPrompts[0], /This app may use no connected accounts \(its owners and admins allow them in its Logic tab\)/u);
     assert.match(buttonPrompts[0], /This app may not use bots and pictures/u);
   });
   await context.test("a job's prompt says what the app may send by itself, and a button's doesn't", async () => {

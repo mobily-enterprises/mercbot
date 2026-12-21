@@ -93,7 +93,7 @@ test("a routine pauses after five failed runs in a row, says how to resume it, a
   assert.deepEqual([event.body.text, event.body.name, event.body.detail], [
     "Paused routine",
     "Morning news",
-    "\"Morning news\" paused itself after 5 failed runs in a row. The person who set it up can switch it back on under Routines in Chat details."
+    "\"Morning news\" paused itself after 5 failed runs in a row. The person who set it up can switch it back on under Recurring tasks in Chat details."
   ], "the line says who resumes it, and where");
 
   // Resumed (the Routines switch, B's, starts the count again), four failures in: a run that works starts it again too.

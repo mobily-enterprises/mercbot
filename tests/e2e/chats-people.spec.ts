@@ -465,7 +465,7 @@ test("People and Bots list the home's other people and its bots; each opens the 
   await shell.chatChip(page, "Chef").click();
   const chefCard = shell.details(page, "Chef's card");
   await expect(chefCard.getByText("Bot · made by you")).toBeVisible();
-  await expect(chefCard.getByRole("tablist", { name: "Chef's sections" }).getByRole("tab")).toHaveText(["Details", "Files", "Library", "Computer"]);
+  await expect(chefCard.getByRole("tablist", { name: "Chef's sections" }).getByRole("tab")).toHaveText(["Details", "Files", "Library"]);
   await expect(chefCard.getByRole("button", { name: `${home.name}, Public` })).toBeVisible();
   await expect(chefCard.getByRole("button", { name: "Message Chef" })).toHaveCount(0);
   await shots(page, testInfo, "member-card", async () => {

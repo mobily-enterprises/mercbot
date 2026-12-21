@@ -58,8 +58,8 @@ function catalogueLine(template) {
 export function planSystem() {
   return [
     `${PLANNER} A home is a family's or a business's shared space; each bot in it does one job for its people, from ` +
-      "a template (its instructions and skills). Choose the bots for what the person asks, from Mercbot's library first.",
-    "Mercbot's library, one bot per line (slug | tag | name | area | what it does | skills | routines | apps it can use):",
+      "a template (its instructions and skills). Choose the bots for what the person asks, from Mercbot's templates first.",
+    "Mercbot's templates (library bots), one per line (slug | tag | name | area | what it does | skills | routines | apps it can use):",
     ...GALLERY.map(catalogueLine),
     `Every home already has a ${GENERAL.name} (${GENERAL.description}); never suggest it.`,
     "Mercbot's ready-made sets, combinations known to work well (name: slugs):",

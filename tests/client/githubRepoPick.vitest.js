@@ -31,8 +31,8 @@ describe("choosing another repository", () => {
   });
 
   it("says the server's refusal", async () => {
-    expect(await searched("", Object.assign(new Error("GitHub isn't connected for you. Connect it in Connect apps."), { status: 409, code: "integrations_github_not_connected" })))
-      .toBe("GitHub isn't connected for you. Connect it in Connect apps. Keep anna/kitchen");
+    expect(await searched("", Object.assign(new Error("GitHub isn't connected for you. Connect it in Connect accounts."), { status: 409, code: "integrations_github_not_connected" })))
+      .toBe("GitHub isn't connected for you. Connect it in Connect accounts. Keep anna/kitchen");
   });
 
   it("says the repositories couldn't be loaded when the request failed on the way", async () => {

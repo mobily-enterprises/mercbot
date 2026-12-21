@@ -154,7 +154,7 @@ test("every template's apps exist and can be connected, and its paired app is a 
   const readyMade = new Set(templateSummaries().map((app) => app.key));
   for (const { file, template } of written) {
     for (const id of template.apps) {
-      assert.ok(apps.has(id), `${file}: ${id} is in Connect apps`);
+      assert.ok(apps.has(id), `${file}: ${id} is in Connect accounts`);
       assert.ok(!apps.get(id).soon, `${file}: ${id} can be connected today`);
     }
     if (template.appTemplate) assert.ok(readyMade.has(template.appTemplate), `${file}: its app ${template.appTemplate} is one of Apps → Templates`);
@@ -605,12 +605,12 @@ test("the real check refuses without the AI keys, and writes nothing", async (co
 // in Connect apps, for the whole home (help/computer-and-apps.md), never "the bot's apps", which no screen shows, nor
 // "Apps", BotApp Center's built apps; a ready-made app is installed by the home's owners and admins from BotApp Center's
 // Get BotApps (help/apps-templates.md).
-test("a template sends the person to Connect apps to connect an app, and to BotApp Center for a ready-made one", () => {
+test("a template sends the person to Connect accounts to connect an app, and to BotApp Center for a ready-made one", () => {
   const placing = ["customer-follow-up", "money-check-in", "planner", "review-replies", "sales-call-prep", "social-post-calendar"];
   for (const { file, template } of written.filter(({ template }) => placing.includes(template.slug))) {
     for (const sentence of sentencesOf(wordsOf(template))) {
       assert.doesNotMatch(sentence, /\bthe bot's apps\b|\bunder Apps\b|(?<!Bot)App Center\b/u, `${file}: "${sentence}"`);
-      if (/\bcan connect\b/u.test(sentence)) assert.match(sentence, /\bin Connect apps\b/u, `${file}: "${sentence}"`);
+      if (/\bcan connect\b/u.test(sentence)) assert.match(sentence, /\bin Connect accounts\b/u, `${file}: "${sentence}"`);
       if (/\bPublishing desk's tables are missing\b|\bif they're missing\b/u.test(sentence)) assert.match(sentence, /\bsay an owner or admin can install the Publishing desk from BotApp Center, under Get BotApps\b/u, `${file}: "${sentence}"`);
     }
   }

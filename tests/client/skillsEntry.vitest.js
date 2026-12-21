@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
 
-// Skills (Ctrl+Alt+W, the sidebar's button, the search palette's command) opens Connect apps on Your apps and skills, at
-// Private skills, where a skill opens to be changed. Connect apps itself still opens on its catalogue.
+// Skills (Ctrl+Alt+W, the search palette's command) opens Connect accounts on Your accounts and skills, at Private
+// skills, where a skill opens to be changed. Connect accounts itself still opens on its catalogue. The sidebar has no Skills button
+// (sidebarFooterOneEntry.vitest.js).
 vi.mock("vue-router", () => ({ useRoute: () => reactive({ query: {} }), useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: {}, openSignIn: () => {} }));
@@ -12,14 +13,14 @@ const { matchShortcut } = await import("../../src/components/mercbot/shortcuts.j
 const { paletteCommands } = await import("../../src/components/mercbot/paletteEntries.js");
 
 describe("Skills", () => {
-  it("is Ctrl+Alt+W, and a search palette command after Connect apps", () => {
+  it("is Ctrl+Alt+W, and a search palette command after Connect accounts", () => {
     // A key event as a browser gives it: typed without AltGr.
     expect(matchShortcut({ code: "KeyW", ctrlKey: true, altKey: true, shiftKey: false, getModifierState: () => false })).toEqual({ action: "skills" });
     const titles = paletteCommands({ currentBot: null, settingsSections: [], theme: "system" }).map((command) => command.title);
-    expect(titles.slice(titles.indexOf("Connect apps"), titles.indexOf("Connect apps") + 2)).toEqual(["Connect apps", "Skills"]);
+    expect(titles.slice(titles.indexOf("Connect accounts"), titles.indexOf("Connect accounts") + 2)).toEqual(["Connect accounts", "Skills"]);
   });
 
-  it("opens Connect apps on Your apps and skills; closed, it opens on the catalogue or an app again", async () => {
+  it("opens Connect accounts on Your accounts and skills; closed, it opens on the catalogue or an app again", async () => {
     const apps = useConnectApps({ reportFailure: () => {}, currentBot: { value: null } });
     apps.openSkills();
     expect(apps.appsOpen.value).toBe(true);

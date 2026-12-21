@@ -6,6 +6,7 @@ import { EVERYONE_SECTIONS, SETTINGS_SECTIONS, listedSections } from "../../src/
 // (extensions.js), each listed when it's for everyone or its `visible` check said yes, right after the section its
 // `after` names; one with the value of a section of Mercbot's own takes that section's place. Mercbot adds none itself.
 // They are the home's: the person's own (their notifications among them) are on Your account (accountSections.vitest.js).
+// The lists here are an owner's; a member's is settingsSectionsByRole.vitest.js.
 const OWN = ["general", "computer", "permissions", "files", "website", "templates", "main-bot", "common-knowledge", "recurring-tasks", "vault", "usage", "link", "about"];
 
 describe("Settings' sections", () => {
@@ -34,11 +35,11 @@ describe("Settings' sections", () => {
       pageActions: [],
       introSlides: true
     });
-    expect(listedSections(extensions.settingsSections, new Set()).map((entry) => entry.title)).toEqual([
+    expect(listedSections(extensions.settingsSections, new Set(), true).map((entry) => entry.title)).toEqual([
       "General",
       "Computer",
       "Permissions",
-      "Files",
+      "File storage",
       "Website",
       "Templates",
       "Main bot and Builder",
@@ -58,7 +59,7 @@ describe("Settings' sections", () => {
       { value: "everyone", title: "Everyone" },
       { value: "refused", title: "Refused", visible: async () => false }
     ];
-    const listed = (shown) => listedSections(added, new Set(shown));
+    const listed = (shown) => listedSections(added, new Set(shown), true);
     expect(listed([]).slice(0, SETTINGS_SECTIONS.length)).toEqual(SETTINGS_SECTIONS);
     expect(listed([]).slice(SETTINGS_SECTIONS.length).map((entry) => entry.value)).toEqual(["everyone"]);
     expect(listed(["checked"]).slice(SETTINGS_SECTIONS.length).map((entry) => entry.value)).toEqual(["checked", "everyone"]);
@@ -69,7 +70,7 @@ describe("Settings' sections", () => {
       { value: "people", title: "People", after: "general" },
       { value: "elsewhere", title: "Elsewhere", after: "no-such-section" }
     ];
-    expect(listedSections(added, new Set()).map((entry) => entry.value)).toEqual(["general", "people", ...OWN.slice(1), "elsewhere"]);
+    expect(listedSections(added, new Set(), true).map((entry) => entry.value)).toEqual(["general", "people", ...OWN.slice(1), "elsewhere"]);
   });
 
   it("put an added section with the value of one of Mercbot's own in that section's place, once its check said yes", () => {
@@ -77,7 +78,7 @@ describe("Settings' sections", () => {
     const everyone = { value: "usage", title: "Spending", component: { name: "Replacement" } };
     const checked = { value: "vault", title: "Vault", component: { name: "Checked" }, visible: async () => true };
     const after = { value: "extra", title: "Extra" };
-    const listed = (added, shown) => listedSections(added, new Set(shown));
+    const listed = (added, shown) => listedSections(added, new Set(shown), true);
 
     const replaced = listed([everyone, after], []);
     expect(replaced.map((entry) => entry.value)).toEqual([...OWN, "extra"]);
@@ -96,7 +97,7 @@ describe("Settings' help", () => {
     const { helpFor } = await import("../../src/components/mercbot/settingsSections.js");
     expect(SETTINGS_SECTIONS.map((section) => [section.value, helpFor(section.value)])).toEqual([
       ["general", "settings#general"], ["computer", "settings#computer"],
-      ["permissions", "settings#permissions"], ["files", "settings#files"], ["website", "settings#website"],
+      ["permissions", "settings#permissions"], ["files", "settings#file-storage"], ["website", "settings#website"],
       ["templates", "settings#templates"], ["main-bot", "settings#main-bot-and-builder"],
       ["common-knowledge", "settings#bots-common-knowledge"], ["recurring-tasks", "settings#recurring-tasks"],
       ["vault", "settings#vault"], ["usage", "settings#spending"], ["link", "settings#mercbot-account"], ["about", "settings#about"]

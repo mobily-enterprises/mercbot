@@ -38,7 +38,7 @@ async function call(key, path, options = {}) {
   });
   if (response.status >= 500) throw troubleAt("GitHub", response.status, change);
   const body = await response.json().catch(() => ({}));
-  if (response.status === 401) throw new ConnectedAppError("GitHub refused: the connection may need signing in again in Connect apps.");
+  if (response.status === 401) throw new ConnectedAppError("GitHub refused: the connection may need signing in again in Connect accounts.");
   if (response.status === 403 || response.status === 404) {
     throw new ConnectedAppError(
       body.message

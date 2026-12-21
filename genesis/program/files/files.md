@@ -272,11 +272,11 @@ files are kept.
   every few minutes, and a move's rclone runs until just before its key runs out and again with a fresh one
   (`remoteMounts.js` `swap`, `transfer`; D-268). It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
   (`webdavStorage`, on in Mercbot), which FilesFeature reads from `runtime.config` (`storageSettings` `webdav`). Off,
-  choosing it is refused before its address is reached, and Settings → Files doesn't offer it; a home already on it
-  keeps its files there, its bots using them, until it chooses another place, and Settings → Files shows it as its
+  choosing it is refused before its address is reached, and Settings → File storage doesn't offer it; a home already on it
+  keeps its files there, its bots using them, until it chooses another place, and Settings → File storage shows it as its
   choice, "no longer offered", with no settings to change.
 
-- Or in a Google Drive account connected in Connect apps (D-26, D-80; `driveStorage`):
+- Or in a Google Drive account connected in Connect accounts (D-26, D-80; `driveStorage`):
   one of the home's (`google-drive` plugin), as every account is (D-111). Choosing it
   makes one folder, `Mercbot – <home>`, in that Drive through
   Drive's own API (v3) and saves `{accountId, userId, label, folderId, folderName,
@@ -317,7 +317,7 @@ files are kept.
   home's mount here to renew a turned-down key and answers 409
   `files_storage_sign_in_again` instead when Google refused it. Mercbot looks at
   the Drive (`drive.look`: Mercbot's folder's `trashed`, and `about`'s
-  `storageQuota`, two calls) when Settings → Files opens (`GET …/files/storage?fresh=1`)
+  `storageQuota`, two calls) when Settings → File storage opens (`GET …/files/storage?fresh=1`)
   or saves, and after each renewal of the home's key (about hourly, in the
   background), never for a file; it keeps what it saw in `file_storage.drive_look`
   (`{folderId, folder: here|bin|missing, used, limit, at}`, nothing secret), told
@@ -426,12 +426,12 @@ widened, the person's own doing):
 - `GET …/files/storage` answers `{kind: "mercbot"}`, `{kind: "webdav", url,
   user, vendor}` or `{kind: "drive", accountId, account, folder, folderState, space,
   signedIn, gone, canSignIn}` for the home, each with `driveAccounts` (`[{id, label}]`, the home's
-  connected Google Drive accounts) and `webdav`, whether this copy offers WebDAV storage (D-208). `canSignIn`: as in Connect apps, the person added the account, or they
+  connected Google Drive accounts) and `webdav`, whether this copy offers WebDAV storage (D-208). `canSignIn`: as in Connect accounts, the person added the account, or they
   may change the home's settings (D-111).
   `folderState` is `here`, `bin` or `missing` (null before Mercbot looked), and
   `space` `{used, limit, free, nearlyFull, at}` in bytes (`limit` and `free`
   null for a Drive without a limit), `nearlyFull` under 1 GB free
-  (`NEARLY_FULL_BYTES`); with `?fresh=1` (Settings → Files) Mercbot looks at the
+  (`NEARLY_FULL_BYTES`); with `?fresh=1` (Settings → File storage) Mercbot looks at the
   Drive now, otherwise (the Files page) it tells what it last saw. Settings →
   Files shows the space beside the folder and, through `storageNotices.js`, says
   when the folder is in the bin (what the bots save goes there with it; Google
@@ -439,7 +439,7 @@ widened, the person's own doing):
   admins (the same account saved again: a new folder, the files moved into it, or none for a deleted folder), and when
   the Drive is nearly full or full; the home's Files page tells everyone the same. Every answer has `move`, the home's
   latest move (`{status, cancelling, from, to, stage, files, bytes, filesDone, bytesDone, error, sourceUnreadable,
-  startedAt, finishedAt}`, `from` and `to` as `{kind, label}`) or null; Settings → Files follows a running one every
+  startedAt, finishedAt}`, `from` and `to` as `{kind, label}`) or null; Settings → File storage follows a running one every
   2 s until the move ends or the section closes (the section loads in its shape, and a read that failed says "Where
   this home keeps its files didn't load." or the server's refusal, with Try again), with Cancel for owners and admins (Cancelling… until the move ends), and the Files page says the files are
   read-only meanwhile. Its button reads "Save and move the files" while another place than the current one is chosen
@@ -484,7 +484,8 @@ signed in again, the Sign in again offer follows only the latest read's answer. 
 `MercbotPlacePicker` (a place, then a folder in it, then "Copy here" or "Move here"; it refuses an archived chat, a
 folder into itself and a move to where it already is). Rows drag onto the places in the left column: a move, or a copy
 with Ctrl held (⌥ on a Mac), the place saying "Move to <place>" or "Copy to <place>" while something is over it.
-On the home's Files page (`HomeFiles.vue`, `FileBrowser` `addressed`) the place and folder open are in the address
+On the home's Files page (`HomeFiles.vue`, `FileBrowser` `addressed`), titled **Home files** as its sidebar row is (and
+so are the phone's and the installed app's shortcuts, D-323), the place and folder open are in the address
 (`?place=<key>&folder=<path>`, the folder left out at the place's root, replaced in place as they change), which a reload
 or a shared link opens, an older chat than the newest listed too (read with the places, `?chat=`); a place the
 person can't open opens Home files. New folder's dialog says "Make folder". The folder's

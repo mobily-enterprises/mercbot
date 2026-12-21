@@ -44,16 +44,18 @@ const props = defineProps({
   // The person's own picture, shown on the account button in place of their initials ("" when they have none).
   picture: { type: String, default: "" }
 });
-const emit = defineEmits(["select", "command", "search", "new-chat", "new-bot", "open-member", "connect-apps", "skills", "resize", "expand"]);
+const emit = defineEmits(["select", "command", "search", "new-chat", "new-bot", "open-member", "connect-apps", "resize", "expand"]);
 // The rail's faces: pinned chats, rooms, people and bots, each a chat row or a person's or bot's entry (chatDirectory.js).
 const rail = computed(() => buildRailModel(props.model));
 const railName = (item) => (item.entry === "bot" ? item.bot.name : item.entry === "person" ? item.person.name : chatTitle(item, props.me));
 // A button's name is all a screen reader reads of it, so a face with news says so there, not only in its dot.
 const railLabel = (item) => `${railName(item)}${item.unread ? ", unread" : ""}`;
 
-// The footer: the account's avatar, a square Skills button and a wide Connect apps pill with its name and app icons,
+// The footer: the account's avatar and one Connect accounts pill, the rest of the row wide, with its name and app icons,
 // always: a name shown only on hover is never seen on a touch screen (UX pass). The name always shows whole: the icons
-// leave when the pill is too narrow for both (D-242). The account's name is in its menu.
+// leave when the pill is too narrow for both (D-242). The account's name is in its menu. Skills has no button of its
+// own: the pill's window holds Your accounts and skills, and Skills stays in the search palette, its shortcut and the
+// composer's "/" list (UX pass, one footer entry).
 const appIcons = ["$calendarToday", "$mail", "$description"];
 // The home's apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps the home's
 // name its room): its pinned apps, then its other live apps and the apps whose bot the person talks to (D-147; D-35,
@@ -161,17 +163,10 @@ const paths = usePaths();
         @settings="(section) => emit('command', { name: 'openSettings', args: { section } })"
         @usage="emit('command', { name: 'openUsage' })"
       />
-      <MercbotTooltip text="Skills">
+      <MercbotTooltip text="Connect accounts">
         <template #default="{ props: tooltipProps }">
-          <button v-bind="tooltipProps" type="button" class="mb-apps mb-apps--square" aria-label="Skills" @click="emit('skills')">
-            <v-icon icon="$menuBook" size="16" />
-          </button>
-        </template>
-      </MercbotTooltip>
-      <MercbotTooltip text="Connect apps">
-        <template #default="{ props: tooltipProps }">
-          <button v-bind="tooltipProps" type="button" class="mb-apps mb-apps--named" aria-label="Connect apps" @click="emit('connect-apps')">
-            <span class="mb-apps__label">Connect apps</span>
+          <button v-bind="tooltipProps" type="button" class="mb-apps mb-apps--named" aria-label="Connect accounts" @click="emit('connect-apps')">
+            <span class="mb-apps__label">Connect accounts</span>
             <span class="mb-apps__icons">
               <v-icon v-for="icon in appIcons" :key="icon" :icon="icon" size="12" />
             </span>
@@ -180,7 +175,7 @@ const paths = usePaths();
       </MercbotTooltip>
     </div>
 
-    <!-- The rail's Skills and Connect apps, in the full sidebar's order, and the way back to the full sidebar. -->
+    <!-- The rail's Connect accounts and account button, in the full sidebar's order, and the way back to the full sidebar. -->
     <div v-else class="mb-sidebar__rail-bottom">
       <MercbotIconButton
         v-if="canExpand"
@@ -191,15 +186,8 @@ const paths = usePaths();
         @click="emit('expand')"
       />
       <MercbotIconButton
-        icon="$menuBook"
-        label="Skills"
-        tone="bare"
-        size="small"
-        @click="emit('skills')"
-      />
-      <MercbotIconButton
         icon="$dashboardCustomize"
-        label="Connect apps"
+        label="Connect accounts"
         tone="bare"
         size="small"
         @click="emit('connect-apps')"
@@ -455,16 +443,10 @@ const paths = usePaths();
   background: rgb(var(--v-theme-surface-container-high));
 }
 
-.mb-apps--square {
-  flex: none;
-  width: 34px;
-  margin-left: auto;
-  padding: 0;
-  border-radius: 8px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-/* Connect apps measures itself, so its icons leave before its name is cut (at the default sidebar width). */
+/* Connect accounts measures itself, so its icons leave before its name is cut (D-242). The query reads the pill's content
+   box: the name (13px, up to about 117px in DejaVu Sans, the widest of the system stack's fonts) plus the 8px gap and
+   the icons (3 x 12px + 2 x 2px) need 165px; 172px leaves room for a wider font. At the default 280px sidebar the content
+   box is 177px, so the icons show; at the narrowest, 240px, it is 137px, so they leave and the name stands alone. */
 .mb-apps--named {
   container-type: inline-size;
 }
@@ -481,7 +463,7 @@ const paths = usePaths();
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-@container (max-width: 160px) {
+@container (max-width: 172px) {
   .mb-apps__icons {
     display: none;
   }

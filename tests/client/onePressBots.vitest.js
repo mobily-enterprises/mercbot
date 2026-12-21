@@ -5,11 +5,12 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { nextTurn } from "./settle.js";
+import { renderedWithPresses } from "./ssrPresses.js";
 
 // A bot's Resume (D-108) and a routine's switch on its card pressed twice while the first request runs are sent once.
 // Resume is asked from a direct chat's banner or from the bot's card: either way the bot is resumed once, and both
 // show Resuming…, pending (v-pending, never `disabled`), until the answer; once it failed, it can be pressed again. The
-// routes are stand-ins whose answers each test releases.
+// routes are stand-ins whose answers each test releases. A routine's row is the shared one (MercbotRecurringTaskRow.vue).
 const sent = vi.hoisted(() => ({ posts: [], switches: [] }));
 vi.mock("../../src/components/mercbot/homeApi.js", () => ({
   homeRoutes: () => ({
@@ -19,16 +20,17 @@ vi.mock("../../src/components/mercbot/homeApi.js", () => ({
     post: (path) => new Promise((resolve, reject) => sent.posts.push({ path, resolve, reject }))
   })
 }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: {} }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
-    routinesIn: async () => ({ routines: [{ id: "r1", name: "Morning news", enabled: true, canResume: true }] }),
     switchRoutine: (id, enabled) => new Promise((resolve, reject) => sent.switches.push({ id, enabled, resolve, reject }))
   }
 }));
 const { botsApi, resumingBots } = await import("../../src/components/mercbot/botsApi.js");
 const { default: MercbotArchivedBotBanner } = await import("../../src/components/mercbot/MercbotArchivedBotBanner.vue");
 const { default: MercbotBotArchive } = await import("../../src/components/mercbot/MercbotBotArchive.vue");
-const { useBotRoutines } = await import("../../src/components/mercbot/useBotRoutines.js");
+const { routineTask } = await import("../../src/components/mercbot/recurringTaskActions.js");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 
 afterEach(() => {
   sent.posts = [];
@@ -67,20 +69,19 @@ describe("a bot's Resume pressed twice", () => {
 
 describe("a routine's switch on a bot's card pressed twice", () => {
   it("switches it once, and can be switched again once the answer came", async () => {
-    const { ref } = await import("vue");
-    const card = useBotRoutines({
-      bot: () => ({ id: "7" }), chat: () => ({ id: "9" }), tab: ref("details"), news: () => null, onEdit: () => {}, onFailure: () => {}, onNotify: () => {}
+    const routine = { id: "r1", name: "Morning news", schedule: "Every day at 7:00", enabled: true, chatId: "9", canResume: true };
+    const changed = [];
+    const { setup: row } = await renderedWithPresses(MercbotRecurringTaskRow, {
+      task: routineTask(routine, { id: "7", name: "Chef" }), onChanged: (task) => changed.push(task)
     });
-    await nextTurn();
-    const routine = card.routines.value[0];
-    card.toggleRoutine(routine);
-    card.toggleRoutine(card.routines.value[0]);
+    row.toggle();
+    row.toggle();
     expect(sent.switches.map((entry) => [entry.id, entry.enabled])).toEqual([["r1", false]]);
-    expect([...card.switchingRoutines.value]).toEqual(["r1"]);
+    expect(row.busy).toBe(true);
     sent.switches[0].resolve({ routine: { ...routine, enabled: false } });
     await nextTurn();
-    expect([...card.switchingRoutines.value]).toEqual([]);
-    card.toggleRoutine(card.routines.value[0]);
+    expect(row.busy).toBe(false);
+    row.toggle(changed[0]);
     expect(sent.switches.map((entry) => [entry.id, entry.enabled])).toEqual([["r1", false], ["r1", true]]);
   });
 });

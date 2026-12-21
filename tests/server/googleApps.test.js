@@ -214,7 +214,7 @@ test("a Gmail search says of each email whether it's still in the inbox", async 
 test("a refused key says to sign in again", async (context) => {
   fakeApis(context, { "/calendarList": [401, { error: { message: "Invalid Credentials" } }] });
   await assert.rejects(calendarEvents(appKey("old"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), {
-    message: "Google refused: the connection may need signing in again in Connect apps."
+    message: "Google refused: the connection may need signing in again in Connect accounts."
   });
 });
 
@@ -228,11 +228,11 @@ test("an account that didn't allow sending tells the person who pressed Send to 
   const mail = { to: ["ana@example.com"], subject: "Lunch", text: "1pm?" };
   await assert.rejects(microsoft.sendEmail(appKey("key"), mail), {
     person: "Microsoft refused: this account didn't allow it when it was signed in, or its organisation blocks it. Sign it in " +
-      "again in Connect apps and allow everything it asks, then try again."
+      "again in Connect accounts and allow everything it asks, then try again."
   });
   await assert.rejects(sendEmail(appKey("key"), mail), {
     person: "Google refused: this account didn't allow it when it was signed in (a box on Google's screen was left unticked). " +
-      "Sign it in again in Connect apps and allow everything it asks, then try again."
+      "Sign it in again in Connect accounts and allow everything it asks, then try again."
   });
 });
 
@@ -351,8 +351,8 @@ test("one address in two apps: named by app, listed with the app's name", async 
 // An action switched off for one app says so, never that the account is unknown: switched off for this home, so it
 // wasn't run, and an owner or admin can switch it on, as Connect apps' own refusal says (integrationsService.js).
 const SWITCHED_OFF = (apps) =>
-  `This action is switched off for ${apps} in this home's Connect apps, so it wasn't run; don't do it there, nor on its ` +
-  "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps (the app's " +
+  `This action is switched off for ${apps} in this home's Connect accounts, so it wasn't run; don't do it there, nor on its ` +
+  "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect accounts (the app's " +
   "Tools). Don't blame the account and don't ask which account.";
 test("an action switched off for the named account's app is reported as switched off", async () => {
   const rows = [
@@ -542,7 +542,7 @@ test("a Drive file that isn't there is said to be missing, never that Drive must
     person: "That file isn't in your Google Drive any more, so nothing was changed."
   });
   await assert.rejects(binFile(appKey("key"), "theirs"), {
-    message: "This Drive was connected before Mercbot asked for full Drive access, so it can only change files Mercbot made. Ask the person to sign Google Drive in again in Connect apps."
+    message: "This Drive was connected before Mercbot asked for full Drive access, so it can only change files Mercbot made. Ask the person to sign Google Drive in again in Connect accounts."
   }, "a change Drive refuses for permission still says to sign in again");
 });
 
@@ -558,7 +558,7 @@ test("a Google or Microsoft answer with no words of its own says what happened, 
 
 // After "It wasn't sent:" a person reads a connected app's refusal in their own words (personWords), never the bot's
 // instructions ("Say so plainly…", "ask with ask_with_options").
-test("a connected app's refusals give the person their own words: switched off, no such account, several accounts", async () => {
+test("a connected account's refusals give the person their own words: switched off, no such account, several accounts", async () => {
   const rows = [
     { id: 1, pluginId: "gmail", name: "", label: "pat@example.com", status: "connected" },
     { id: 2, pluginId: "gmail", name: "work", label: "pat@work.example", status: "connected" }
@@ -566,9 +566,9 @@ test("a connected app's refusals give the person their own words: switched off, 
   const app = (skip = []) => appWith(rows, skip);
   const said = async (work) => personWords(await work.then(() => null, (error) => error));
   assert.equal(await said(connectedKey(app(["gmail"]), ["gmail"], "Gmail")),
-    "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there.");
+    "This is switched off for Gmail in this home's Connect accounts, so it wasn't done. An owner or admin can switch it on there.");
   assert.equal(await said(connectedKey(app(), ["gmail"], "Gmail", "home")),
-    "There's no connected Gmail account called home. Connect apps lists the ones there are.");
+    "There's no connected Gmail account called home. Connect accounts lists the ones there are.");
   assert.equal(await said(connectedKey(app(), ["gmail"], "Gmail")),
     "Several Gmail accounts are connected, and this didn't say which one to use. Ask the bot again, naming the account.");
 });

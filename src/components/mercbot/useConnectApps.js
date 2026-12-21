@@ -7,12 +7,12 @@ import { openSignIn, pluginsApi } from "./pluginsApi.js";
 import { listenForSignIns, signInInThisTab } from "./signInReturn.js";
 
 /**
- * Connect apps: the catalogue modal, opened straight on one app or one skill, or on
+ * Connect accounts: the catalogue modal, opened straight on one app or one skill, or on
  * the person's apps and skills for Skills, and the explainer before signing in from a chat card, which ends in the same
- * Add account step as Connect apps (D-110). A sign-in started from a bot's connect card tells the bot, which finishes its
+ * Add account step as Connect accounts (D-110). A sign-in started from a bot's connect card tells the bot, which finishes its
  * task once the app is connected. While the shell is open it answers the sign-in windows that finish (signInReturn.js).
  * `reportFailure` explains a step that failed; `currentChat` is the open chat. `links`: a shared app link
- * (?connect=<app>) opens Connect apps on that app, as the shell's address does. `chatAddress(chatId)` is the `?chat=`
+ * (?connect=<app>) opens Connect accounts on that app, as the shell's address does. `chatAddress(chatId)` is the `?chat=`
  * that opens a card's chat again on this page, for a sign-in that takes the tab to come back to: the chat's id in the
  * shell, "1" on an app's page, whose chat it opens (D-147).
  * @param {{
@@ -62,13 +62,13 @@ export function useConnectApps({ reportFailure, currentChat, links = true, chatA
     appsOpen.value = true;
   }
 
-  /** Skills (Ctrl+Alt+W, the sidebar's button, the palette): Your apps and skills, at Private skills. */
+  /** Skills (Ctrl+Alt+W, the search palette): Your accounts and skills, at Private skills. */
   function openSkills() {
     appsPage.value = "manage";
     appsOpen.value = true;
   }
 
-  // A shared app link (?connect=<app>) opens Connect apps on that app.
+  // A shared app link (?connect=<app>) opens Connect accounts on that app.
   if (links) {
     const route = useRoute();
     watch(() => route.query.connect, (pluginId) => {

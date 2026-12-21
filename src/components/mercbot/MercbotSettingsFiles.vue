@@ -8,7 +8,7 @@ import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { driveNotices, keptIn, moveGoing, moveProgress, spaceLine } from "./storageNotices.js";
 
-// Settings → Files (D-26, D-36, D-80): where the home keeps its bots' files. Mercbot's own storage,
+// Settings → File storage (D-26, D-36, D-80): where the home keeps its bots' files. Mercbot's own storage,
 // a Google Drive account connected in Connect apps (Mercbot makes one folder there and keeps the
 // files in it), or the home's own WebDAV storage such as Nextcloud, which Mercbot checks before
 // saving. Choosing another place moves all the home's files there first, with its progress here,
@@ -195,7 +195,7 @@ async function cancelMove() {
         <v-radio v-model="kind" color="link" value="drive" :disabled="!manager || moving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">In Google Drive</span>
-          <span class="mb-set-row__description">A Google Drive account connected in Connect apps. Mercbot makes one folder there and keeps the bots' files in it.</span>
+          <span class="mb-set-row__description">A Google Drive account connected in Connect accounts. Mercbot makes one folder there and keeps the bots' files in it.</span>
         </span>
       </label>
       <div v-if="kind === 'drive'" class="mb-set-row mb-files-set__form">
@@ -237,7 +237,7 @@ async function cancelMove() {
           : `Google Drive (${savedDrive.account}) needs signing in again. The files are safe there; the bots can't use them until then. ${SIGNED_OUT_WAIT}` }}
       </span>
       <MercbotPill v-if="savedDrive.canSignIn" tone="dark" @click="emit('connect', 'google-drive')">Sign in again</MercbotPill>
-      <span v-else-if="!savedDrive.gone" class="mb-files-set__note">Ask whoever connected it to sign in again in Connect apps.</span>
+      <span v-else-if="!savedDrive.gone" class="mb-files-set__note">Ask whoever connected it to sign in again in Connect accounts.</span>
     </div>
     <div v-for="notice in notices" :key="notice.key" class="mb-files-set__drive-notice" role="alert">
       <span>{{ notice.text }}</span>

@@ -109,7 +109,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
       const settings = { sample: sample === true, again: again === true, fresh: fresh === true };
       const { app, errors } = await apps.installTemplate(await ctx(), key, settings);
       if (!errors.length) {
-        after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `From the ${app.name} template` } });
+        after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `From the ready-made app ${app.name}` } });
       }
       // What the template needs an owner or admin to switch on (Canary: Gmail and AI), for the bot to say.
       const needs = apps.templateSummaries().find((entry) => entry.key === key)?.needs;
@@ -138,7 +138,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
     try {
       const { app, errors, previous, upgrades, tests } = await apps.updateFromTemplate(await ctx(), slug);
       if (!errors.length) {
-        after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `Updated from the ${app.name} template` } });
+        after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `Updated from the ready-made app ${app.name}` } });
       }
       const failing = tests && !tests.passed;
       return {

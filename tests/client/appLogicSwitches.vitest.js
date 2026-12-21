@@ -40,14 +40,14 @@ async function open({ connected = CONNECTED, canManage = true, sending = SENDING
 const switches = (drawn) => drawn.filter((each) => each.name === "MercbotSwitch").map((each) => [each.props.label, each.props.disabled]);
 const note = (html) => /<p class="text-on-surface-variant app-logic__note">\s*([^<]*?)\s*<\/p>/u.exec(html)?.[1];
 
-describe("the connected apps an app's scripts may use", () => {
+describe("the connected accounts an app's scripts may use", () => {
   it("switching AI on sends what's allowed with AI added", async () => {
     const { drawn } = await open();
     await pressOf(drawn, "MercbotSwitch", "AI: bots and pictures", "onUpdate:modelValue")(true);
     expect(api.sent).toEqual([["allowConnected", "shop", ["9", "ai"]]]);
   });
 
-  it("switching a connected app off sends what's allowed without it", async () => {
+  it("switching a connected account off sends what's allowed without it", async () => {
     const { drawn } = await open();
     await pressOf(drawn, "MercbotSwitch", "Invoices", "onUpdate:modelValue")(false);
     expect(api.sent).toEqual([["allowConnected", "shop", []]]);
@@ -55,11 +55,11 @@ describe("the connected apps an app's scripts may use", () => {
 
   it("a public app's switches are off, and its note says why", async () => {
     const { drawn, html } = await open({ connected: { ...CONNECTED, isPublic: true } });
-    expect([switches(drawn).slice(0, 2), note(html)]).toEqual([[["Invoices", true], ["AI: bots and pictures", true]], "This app is public, so its scripts can't use connected apps or AI. Make it internal first."]);
+    expect([switches(drawn).slice(0, 2), note(html)]).toEqual([[["Invoices", true], ["AI: bots and pictures", true]], "This app is public, so its scripts can't use connected accounts or AI. Make it internal first."]);
   });
 
-  it("a home with no connected apps says where to connect them", async () => {
-    expect(note((await open({ connected: { ...CONNECTED, choices: [], allowed: [] } })).html)).toBe("No connected apps in this home yet: connect them in Connect apps.");
+  it("a home with no connected accounts says where to connect them", async () => {
+    expect(note((await open({ connected: { ...CONNECTED, choices: [], allowed: [] } })).html)).toBe("No connected accounts in this home yet: connect them in Connect accounts.");
   });
 
   it("a member's switches are off, and its note says who can change them", async () => {

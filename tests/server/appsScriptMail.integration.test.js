@@ -38,7 +38,7 @@ function mailApps(more = {}) {
       asked.push({ ...request, mode });
       // As appConnected.js refuses it: a change asked for by anything but a button press.
       if (request.action === "mail_drafts.create" && mode !== "button") {
-        throw Object.assign(new Error("Only a button someone presses can change anything in a connected app; a job or a screen only reads."), { code: "apps_connected_write_refused" });
+        throw Object.assign(new Error("Only a button someone presses can change anything in a connected account; a job or a screen only reads."), { code: "apps_connected_write_refused" });
       }
       return answers[`${request.app} ${request.action}`] ?? { error: `no answer for ${request.app} ${request.action}` };
     }
@@ -168,7 +168,7 @@ test("an app's scripts read the home's Gmail and Sedna in one shape, draft throu
   assert.deepEqual(provider.asked, [], "nothing asked of any provider");
 
   // A run's mail has its own allowance of connected calls.
-  await assert.rejects(press("too_many"), { message: "Something went wrong in “Asks for new mail more often than a run may.”: at most 10 connected-app calls per run", code: "apps_script_failed" });
+  await assert.rejects(press("too_many"), { message: "Something went wrong in “Asks for new mail more often than a run may.”: at most 10 connected-account calls per run", code: "apps_script_failed" });
   // A job only reads (D-256): its mail is asked for as reading, so its draft is refused and nothing is saved.
   provider.asked.length = 0;
   await knex("app_scripts").where({ app_id: app.id, key: "nightly", draft: false }).update({ next_run_at: knex.raw("now() - interval '1 minute'") });
@@ -176,7 +176,7 @@ test("an app's scripts read the home's Gmail and Sedna in one shape, draft throu
   await scripts.runDue({ matchChanges: async () => ({ matches: [], count: 0 }), max: 1 });
   assert.deepEqual(provider.asked.map(({ action, mode }) => [action, mode]), [["mail_account.arrived", "read"], ["mail_drafts.create", "read"]]);
   const nightly = await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "nightly" })).first("ok", "error");
-  assert.deepEqual(nightly, { ok: false, error: "Error: Only a button someone presses can change anything in a connected app; a job or a screen only reads." });
+  assert.deepEqual(nightly, { ok: false, error: "Error: Only a button someone presses can change anything in a connected account; a job or a screen only reads." });
 
   // Nothing of the mail became the home's: no table was made.
   assert.deepEqual(await knex("app_tables").count({ n: "*" }).first(), tablesBefore);

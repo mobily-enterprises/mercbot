@@ -86,11 +86,11 @@ A sign-in stays on the chat's computer between jobs, but some websites sign peop
 
 That's on purpose. Bots stop before paying, ordering, booking, sending, cancelling, posting or inviting, and ask you first. Answer the approval in the chat, or finish the step yourself on the chat's computer.
 
-## Connected apps
+## Connected accounts
 
 ### An account says "Needs sign-in"
 
-The account isn't signed in, or its sign-in has lapsed. In **Connect apps**, open the app and use the button on the account's line:
+The account isn't signed in, or its sign-in has lapsed. In **Connect accounts**, open the app and use the button on the account's line:
 
 | Button | What happened | What to do |
 |---|---|---|
@@ -121,9 +121,9 @@ An account's label, sign-in, pace and bin are for the person who added it and th
 
 When a bot reads a mailbox someone else in the home connected, Mercbot hides the sign-in codes and sign-in links in it: a bot sees them only when the person who connected the mailbox is the one asking. Ask that person, or connect your own. Mercbot works this out from each email's wording, so it may also hide a code that isn't for signing in, such as a discount code; open the email yourself to see it.
 
-### An account has gone from Connect apps
+### An account has gone from Connect accounts
 
-Someone who is no longer in the home takes the accounts they connected there with them: Mercbot signs them out and removes them, and the **Activity** tab in **BotApp Center** lists each one. Connect the account again, or ask someone who uses it to. If it was the Google Drive the home's files were kept in, an owner or admin chooses where the files go again in **Settings** → **Files**.
+Someone who is no longer in the home takes the accounts they connected there with them: Mercbot signs them out and removes them, and the **Activity** tab in **BotApp Center** lists each one. Connect the account again, or ask someone who uses it to. If it was the Google Drive the home's files were kept in, an owner or admin chooses where the files go again in **Settings** → **File storage**.
 
 ### The app you want says "Coming soon"
 
@@ -131,11 +131,11 @@ Mercbot's connection to some apps is still being prepared. Select **Ask for it**
 
 ### A bot says an action is switched off
 
-Each connected app has a list of actions you can turn on and off. If a bot says something is switched off, open **Connect apps**, choose the app and look at its **Tools** list; it shows how many actions are enabled. Turn the action back on if you want the bot to do it. A switched-off action is also off on the app's website, so the bot won't work around it there.
+Each connected account has a list of actions you can turn on and off. If a bot says something is switched off, open **Connect accounts**, choose the app and look at its **Tools** list; it shows how many actions are enabled. Turn the action back on if you want the bot to do it. A switched-off action is also off on the app's website, so the bot won't work around it there.
 
 ### A sent email or invitation never arrived
 
-On a test copy of Mercbot, such as one being tried out before it goes live, nothing is really sent. Emails, calendar invitations and answers, Drive sharing and comments, and GitHub comments, reviews, issues, pull requests, merges, releases and reruns of automation runs from connected accounts are written to its log instead, while the chat says they were done. A test copy shows a small tab at the top of every page naming where it runs, such as **Development**, **Test** or **Staging**, and whoever runs your Mercbot can tell you too. On the copy real people use, they arrive as usual.
+On a test copy of Mercbot, such as one being tried out before it goes live, nothing is really sent. Emails, calendar invitations and answers, Drive sharing and comments, and GitHub comments, reviews, issues, pull requests, merges, releases and reruns of workflow runs from connected accounts are written to its log instead, while the chat says they were done. A test copy shows a small tab at the top of every page naming where it runs, such as **Development**, **Test** or **Staging**, and whoever runs your Mercbot can tell you too. On the copy real people use, they arrive as usual.
 
 ## Approvals
 
@@ -149,7 +149,7 @@ Open **Settings** → **Permissions**. **Auto-review** makes your bots look over
 
 ## A routine didn't run
 
-Open the chat's **Chat details** and look under **Routines**, or open the bot's card. Then check:
+Open the chat's **Chat details** and look under **Recurring tasks**, or open the bot's card. Then check:
 
 - **Is it paused?** It says **Paused** and its switch is off. Anyone who can open the chat can pause a routine, but only the person who set it up can turn it back on. The next run is counted from then.
 - **Is the time right?** When a bot sets up a routine, it tells you the schedule with its time zone. If the zone is wrong, ask the bot to change it.
@@ -182,15 +182,15 @@ The viewer shows pictures of up to the first 20 pages of a document, spreadsheet
 
 ### Files say the home's storage isn't answering
 
-The home keeps its files in its own storage or in Google Drive, and it didn't answer. Try again in a few minutes. If it goes on, check the storage is online, or, for Google Drive, that Mercbot still has access in your Google account; if you removed it, the Files page asks you to sign in again within seconds.
+The home keeps its files in its own storage or in Google Drive, and it didn't answer. Try again in a few minutes. If it goes on, check the storage is online, or, for Google Drive, that Mercbot still has access in your Google account; if you removed it, the Home files page asks you to sign in again within seconds.
 
 ### Files say Mercbot's folder is in Google Drive's bin, or the Drive is nearly full
 
-Someone put Mercbot's folder in the bin of the Google Drive the home keeps its files in. What the bots save goes to the bin with it, and Google deletes it after 30 days. Take the folder out of the bin in Google Drive (open the bin, select the folder and **Restore**), or ask an owner or admin to select **Choose again** in **Settings** → **Files**, which makes a new folder. If the Drive is nearly full, free some space in Google Drive or get more from Google: once it's full, the bots' saves wait until there's room.
+Someone put Mercbot's folder in the bin of the Google Drive the home keeps its files in. What the bots save goes to the bin with it, and Google deletes it after 30 days. Take the folder out of the bin in Google Drive (open the bin, select the folder and **Restore**), or ask an owner or admin to select **Choose again** in **Settings** → **File storage**, which makes a new folder. If the Drive is nearly full, free some space in Google Drive or get more from Google: once it's full, the bots' saves wait until there's room.
 
 ### Files say Google Drive needs signing in again
 
-The home keeps its files in a Google Drive account whose sign-in ran out or whose access was removed in Google. The files are safe in Drive. Select **Sign in again** on the Files page or in **Settings** → **Files**, and sign in to the same Google account. If you can't, ask whoever connected that account: only they and the home's owners and admins can sign it in again.
+The home keeps its files in a Google Drive account whose sign-in ran out or whose access was removed in Google. The files are safe in Drive. Select **Sign in again** on the Home files page or in **Settings** → **File storage**, and sign in to the same Google account. If you can't, ask whoever connected that account: only they and the home's owners and admins can sign it in again.
 
 ## Spending
 
@@ -218,7 +218,7 @@ Then send them to whoever runs your copy of Mercbot. Never include passwords, ca
 
 - [General questions and answers](/help/faq)
 - [Rooms, people and bots](/help/chats)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [The vault: saved logins and secrets](/help/vault)
 - [Skills, routines and watches](/help/skills-and-routines)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)

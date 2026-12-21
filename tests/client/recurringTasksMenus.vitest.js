@@ -46,15 +46,15 @@ describe("Recurring tasks' Sort", () => {
 });
 
 describe("a recurring task's ⋯", () => {
-  it("opens a menu named More for its task, of Open chat, Edit and Delete, each a menu item", async () => {
+  it("opens a menu named More for its task, of Pause, Open chat, Edit and Delete, each a menu item", async () => {
     expect(menusIn((await section()).html)[1]).toEqual({
       name: "More for Morning news",
       opener: ["menu", "false"],
-      items: [["menuitem", "Open chat"], ["menuitem", "Edit"], ["menuitem", "Delete"]]
+      items: [["menuitem", "Pause"], ["menuitem", "Open chat"], ["menuitem", "Edit"], ["menuitem", "Delete"]]
     });
   });
 
   it("moves with the arrows, wrapping, Home and End, and leaves with Tab; Enter, Space and Escape are Vuetify's", async () => {
-    expect(keysIn((await section()).drawn, 3, 1)).toEqual(menuKeys(3));
+    expect(keysIn((await section()).drawn, 4, 1)).toEqual(menuKeys(4));
   });
 });

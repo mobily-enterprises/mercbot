@@ -116,7 +116,7 @@ describe("a button's celebration", () => {
   });
 });
 
-describe("changes in a connected app asked about", () => {
+describe("changes in a connected account asked about", () => {
   const TWO = { effects: [{ confirmConnected: { id: "c1", question: "Send the invoice to Ann?" } }, { confirmConnected: { id: "c2", question: "Add Ben to the list?" } }] };
 
   it("asks about the first change first", async () => {

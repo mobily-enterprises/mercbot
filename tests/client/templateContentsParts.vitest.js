@@ -25,7 +25,7 @@ describe("a template's parts on its page", () => {
   it("shows its instructions first, alone, the menu saying so", async () => {
     const { html } = await rendered(TemplateContents, { template: FULL });
     expect([menuOf(html), panelsOf(html)]).toEqual([
-      [["Instructions", "true"], ["Skills", "false"], ["Routines", "false"], ["Connected apps", "false"]],
+      [["Instructions", "true"], ["Skills", "false"], ["Routines", "false"], ["Connected accounts", "false"]],
       [["Instructions", "Plan the week's dinners. Ask before buying anything."]]
     ]);
   });
@@ -55,9 +55,9 @@ describe("a template's parts it has nothing of", () => {
     expect(panelsOf(html)).toEqual([["Routines", "No routines. It only works when you ask."]]);
   });
 
-  it("says it needs no connected apps", async () => {
+  it("says it needs no connected accounts", async () => {
     const { html } = await rendered(TemplateContents, { template: BARE }, (setup) => { setup.chosen = "apps"; });
-    expect(panelsOf(html)).toEqual([["Connected apps", "It doesn't need any connected apps."]]);
+    expect(panelsOf(html)).toEqual([["Connected accounts", "It doesn't need any connected accounts."]]);
   });
 });
 
@@ -67,9 +67,9 @@ describe("a template's routines and apps", () => {
     expect(panelsOf(html)).toEqual([["Routines", "Sunday plan Sundays at 10:00 Plans the week's dinners. It sets these up during its first conversation, paused, and starts them only when you say so."]]);
   });
 
-  it("says its connected apps are all optional, used once connected", async () => {
+  it("says its connected accounts are all optional, used once connected", async () => {
     const { html } = await rendered(TemplateContents, { template: FULL }, (setup) => { setup.chosen = "apps"; });
-    expect(panelsOf(html)).toEqual([["Connected apps", "Google Calendar All optional: it uses them only once you've connected them in Connect apps."]]);
+    expect(panelsOf(html)).toEqual([["Connected accounts", "Google Calendar All optional: it uses them only once you've connected them in Connect accounts."]]);
   });
 });
 
@@ -80,7 +80,7 @@ describe("a template's parts in the preview before Add bot", () => {
       ["Instructions", "Instructions What it's told to do Only what every Mercbot bot knows."],
       ["Skills", "Skills Playbooks it can run No skills of its own."],
       ["Routines", "Routines Jobs it runs on its own No routines. It only works when you ask."],
-      ["Connected apps", "Connected apps What it can use It doesn't need any connected apps."]
+      ["Connected accounts", "Connected accounts What it can use It doesn't need any connected accounts."]
     ]]);
   });
 });

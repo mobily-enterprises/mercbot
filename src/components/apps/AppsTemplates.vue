@@ -28,7 +28,7 @@ const templates = ref([]);
 const sharedTables = ref([]);
 const canManage = ref(false);
 const loading = ref(true);
-// The templates couldn't be read: said in the tab, with Try again, never "No templates match".
+// The ready-made apps couldn't be read: said in the tab, with Try again, never "No ready-made apps match".
 const problem = ref("");
 const installing = ref("");
 
@@ -64,6 +64,13 @@ async function askToInstall(template) {
   }
 }
 
+// A card's tables as the home will see them, by name; without their names, only how many, never their keys (ids).
+function tablesText(template) {
+  if (template.tableNames?.length) return `tables: ${template.tableNames.join(", ")}`;
+  const count = template.tables?.length || 0;
+  return count === 1 ? "1 table" : `${count} tables`;
+}
+
 function clearFilters() {
   router.replace({ query: { ...route.query, audience: undefined, q: undefined } });
 }
@@ -74,7 +81,7 @@ async function load() {
   try {
     ({ templates: templates.value, sharedTables: sharedTables.value = [], canManage: canManage.value } = await appsApi.templates());
   } catch (error) {
-    problem.value = errorText(error, "The templates couldn't load.");
+    problem.value = errorText(error, "The ready-made apps couldn't load.");
   } finally {
     loading.value = false;
   }
@@ -153,7 +160,7 @@ async function install(template, sample, copy = {}) {
         : { text: `${app.name} is ready as a draft${withBot}.${needs}${publishError ? ` ${publishError}` : " Preview it, then publish."}${left}` };
     offered.value = { app, notice, address: published ? `/apps/${app.slug}` : `/apps/${app.slug}?version=draft` };
   } catch (error) {
-    emit("notify", errorText(error, "That template couldn't be installed."), "error");
+    emit("notify", errorText(error, "That ready-made app couldn't be installed."), "error");
   } finally {
     installing.value = "";
   }
@@ -181,8 +188,8 @@ async function install(template, sample, copy = {}) {
       <v-text-field
         :model-value="search"
         prepend-inner-icon="$search"
-        placeholder="Search templates"
-        aria-label="Search templates"
+        placeholder="Search ready-made apps"
+        aria-label="Search ready-made apps"
         variant="outlined"
         density="compact"
         hide-details
@@ -192,7 +199,7 @@ async function install(template, sample, copy = {}) {
       />
     </div>
     <div v-if="!shown.length" class="text-on-surface-variant mb-4">
-      No templates match.
+      No ready-made apps match.
       <v-btn size="small" variant="text" @click="clearFilters">Clear filters</v-btn>
     </div>
     <div class="apps-templates">
@@ -214,7 +221,7 @@ async function install(template, sample, copy = {}) {
           <v-chip v-for="ability in template.abilities.slice(0, 3)" :key="ability" size="x-small" variant="tonal">{{ ABILITIES[ability] }}</v-chip>
         </div>
         <div v-if="template.needs" class="text-on-surface-variant mb-2">{{ template.needs }}</div>
-        <div class="text-on-surface-variant mb-3">{{ template.screens }} screens · tables: {{ (template.tableNames || template.tables).join(", ") }}</div>
+        <div class="text-on-surface-variant mb-3">{{ template.screens }} screens · {{ tablesText(template) }}</div>
         <v-spacer />
         <div v-if="template.inHome" class="d-flex flex-wrap align-center ga-2">
           <v-chip size="small" variant="tonal" color="primary">In this home</v-chip>

@@ -8,9 +8,9 @@ Settings is where you choose how Mercbot looks and behaves for you, manage your 
 - In the search palette (**Ctrl+K**), type "Settings" to jump straight to a section, such as **Settings: Vault**, or what you're looking for, such as "passwords". "Notifications" finds **Your account**, where they are.
 - **See spending** in the account menu opens **Spending**. Any other link to a section opens that section.
 
-Settings opens over the app. Its sections are the home's: **General**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. On a computer they're listed on the left, beside the section you choose. On a phone, Settings fills the screen and shows the list or one section; **All settings** at the top of a section returns to the list. Close Settings with **×** (**Close settings**), on the list or in any section, with **Escape**, or with a click outside. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
+Settings opens over the app. Its sections are the home's: **General**, **Computer**, **Permissions**, **File storage**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. Members of the home see only the sections they use: **General**, **Computer**, **Permissions**, **Templates**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**; the others (**File storage**, **Website** and **Main bot and Builder**) are for owners and admins, and a link to one of them opens **All settings** for a member. On a computer they're listed on the left, beside the section you choose. On a phone, Settings fills the screen and shows the list or one section; **All settings** at the top of a section returns to the list. Close Settings with **×** (**Close settings**), on the list or in any section, with **Escape**, or with a click outside. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
 
-Most controls apply as soon as you change them. The exceptions say so: forms in **Files** and the **Vault** have their own **Save** button.
+Most controls apply as soon as you change them. The exceptions say so: forms in **File storage** and the **Vault** have their own **Save** button.
 
 ## General
 
@@ -50,14 +50,14 @@ Language, accent, time zone, spell check and microphone are kept on the device y
 
 Select **Add rule** beside a list, describe one kind of action in plain words (for example "set up a weekly reminder") and choose **Add**. The **×** beside a rule deletes it. If two rules disagree, asking wins. Your rules are yours alone, and Mercbot's own safety checks always apply on top. See [Approvals, safety and privacy](/help/approvals-and-privacy).
 
-## Files and Website
+## File storage and Website
 
-### Files
+### File storage
 
 Where the home keeps its bots' files:
 
 - **On Mercbot:** Mercbot keeps the files for you.
-- **In Google Drive:** choose one of the Google Drive accounts connected in the home in Connect apps, and select **Save and move the files**. Mercbot makes one folder there, named after the home, and keeps the files in it. With no account connected yet, **Connect Google Drive** opens Connect apps. If the account needs signing in again, this section says so and, for whoever can (the person who connected it, and owners and admins), shows **Sign in again**. It also shows the Drive's free space and warns when less than 1 GB is free. If Mercbot's folder is in Drive's bin (or was deleted), it says so: what the bots save goes to the bin with it, and Google deletes the bin's files after 30 days. Take the folder out of the bin in Google Drive, or select **Choose again** to have Mercbot make a new folder in the same Drive and move the files into it.
+- **In Google Drive:** choose one of the Google Drive accounts connected in the home in Connect accounts, and select **Save and move the files**. Mercbot makes one folder there, named after the home, and keeps the files in it. With no account connected yet, **Connect Google Drive** opens Connect accounts. If the account needs signing in again, this section says so and, for whoever can (the person who connected it, and owners and admins), shows **Sign in again**. It also shows the Drive's free space and warns when less than 1 GB is free. If Mercbot's folder is in Drive's bin (or was deleted), it says so: what the bots save goes to the bin with it, and Google deletes the bin's files after 30 days. Take the folder out of the bin in Google Drive, or select **Choose again** to have Mercbot make a new folder in the same Drive and move the files into it.
 - **In the home's own storage:** Nextcloud or any storage with a WebDAV address. Fill in the **Address**, **Username** and **Password**, tick **It's Nextcloud** if it is, and select **Save and move the files** (just **Save** when the files are there already). Mercbot checks the storage before saving the choice, and the files live there in a Mercbot folder.
 
 Saving another place moves all the home's files there (its button says **Save and move the files**), every time, and the new place becomes an exact copy of them: whatever was there before is replaced. This section shows the move as it goes, with **Cancel** until it's done. Meanwhile the files can be read but not changed, and the chats' computers sleep; a command a bot started before the move is waited for (at most 30 minutes), as it may still save files. Once it's done, a Google Drive folder left behind goes to that Drive's bin, where Google keeps it for 30 days, and Mercbot's own copy is deleted; a copy in the home's own storage stays. A move that's cancelled or fails leaves the files where they were and says why. If the files can't be read where they are, for example in a Google Drive that needs signing in again, Mercbot says so and offers **Switch without the files**, which leaves them there.
@@ -84,11 +84,11 @@ Each page you publish goes in a folder of its own there, at the address followed
 - **Update** shows **Up to date**. Their browsers are kept up to date for you, all at once, and updating keeps their saved sign-ins.
 - **Reset** starts afresh the computers of the chats only you are in. Open pages close, and saved sign-ins and website data are cleared. A chat with other people in it keeps its computer, as it's theirs too. Your chats, routines and skills stay. Mercbot asks first, then says how many computers it reset.
 
-See [The bots' computer and connected apps](/help/computer-and-apps).
+See [The bots' computer and connected accounts](/help/computer-and-apps).
 
 ### Templates
 
-**Your home's templates:** the templates your home made, each with its tag, its description and how many bots use it, such as **Used by 2 bots**. Everyone in the home sees the list; Mercbot's own templates are in the gallery. Owners and admins can change and delete them:
+**Your home's templates:** the templates your home made, each with its tag, its description and how many bots use it, such as **Used by 2 bots**. Everyone in the home sees the list; Mercbot's templates are in **Add bots** and at [/templates](/templates). Owners and admins can change and delete them:
 
 - **Edit** opens the template on the same screen it was made on: change any part by typing, or under **Ask for changes** ask the bot to change it, with **Undo**. See [Make your home's own template](/help/bots#make-your-home-s-own-template).
 - **Save** first says what it reaches, such as **Changes reach 2 bots from their next reply**, then saves. Each of those bots' **Instructions** then shows what changed and who changed it, for example "Instructions and getting started changed by Ada".
@@ -117,7 +117,7 @@ Everything your home does by itself, in one list: each routine and watch in the 
 
 Use the switch to pause or resume a task, and **⋯** for **Open chat** (or **Open app**), **Edit** and **Delete**. The same rules apply as everywhere else: anyone who can open a chat can pause its routines and watches, only the person who set one up can resume or edit it, because it runs as them, and only owners and admins switch an app's jobs.
 
-The chips at the top show only routines, watches, app jobs, paused tasks or the ones that need attention, and **By bot** changes to **By cost** to put the costliest first. Owners and admins see what every task cost, and a line for the tasks in chats they can't open, without their names; members see what their own tasks cost. Apps' jobs run without AI. Costs are counted from when this list began, so older runs show **No cost yet**. Each bot's card links here from its routines, showing just that bot's tasks.
+The chips at the top show only routines, watches, app jobs, paused tasks or the ones that need attention, and **By bot** changes to **By cost** to put the costliest first. Owners and admins see what every task cost, and a line for the tasks in chats they can't open, without their names; members see what their own tasks cost. Apps' jobs run without AI. Costs are counted from when this list began, so older runs show **No cost yet**. A bot's card links here from its **Recurring tasks** ("All of *Chef*'s recurring tasks, with what they cost →"), showing just that bot's tasks under the chip **Only Chef**, and a chat's **Chat details** does the same for that chat's with **See all, with what they cost →**. Clear the chip to see everything.
 
 ### Vault
 
@@ -184,7 +184,7 @@ The bar at the top says **Your account**. Its back arrow returns to your home (o
 - **Send a test notification:** shows one here now, once this device is on.
 - **Routine and watch results:** when a routine or a watch your bot runs for you has something.
 - **A bot is waiting for you:** a question, an approval, a draft to check or an account to connect.
-- **Messages and mentions:** messages in your chats with a bot and your direct chats with a person, and in rooms when someone mentions you.
+- **Messages and mentions:** messages in your chats with a bot and your private chats with a person, and in rooms when someone mentions you.
 - **Show message text:** off, a notification says only who it's from and which chat, not what it says.
 - **Quiet hours:** no notifications between two times, in your bots' time zone. Nothing is lost: it's all in the chat.
 - **Your devices:** each device that gets them, with **Remove**.
@@ -201,15 +201,15 @@ A bot's own options are on its card: select the bot under **Bots** in the sideba
   - **Knowledge:** what the bot knows in every chat it's in. See [What a bot knows](/help/bots#what-a-bot-knows).
   - **Tone:** **Same as the home** or a level of its own, which the home's owners choose. See [A bot's tone](/help/bots#a-bot-s-tone).
   - **Rooms memory:** what the bot remembers of the Public rooms it's in, and a link to the home's **Bots' common knowledge** in Settings. See [What bots remember](/help/memory).
-  - **Watches:** the bot's watches on the home's apps, when it has some.
-  - **Routines:** the bot's routines, each with its schedule, its chat and a switch, when it has some.
+  - **Recurring tasks:** the bot's routines and its watches on the home's apps, in one list, each with when it runs, its chat and a switch, when it has some, and a link to all of them in **Settings** → **Recurring tasks** with what they cost.
+  - "Uses this chat's computer" with **Open**, when the bot leads the chat you opened its card beside.
   - A **Main bot** or **Builder** chip when the bot is one, and for owners and admins a link to **Settings** → **Main bot and Builder**.
   - **Archive**, for the bot's maker and the home's owners and admins.
-- **Files** (the file browser, open at the bot's own files, with every other place you can open beside them), **Library** and **Computer** (the chat's computer in your chat with the bot, else the chats you share and those it leads) tabs.
+- **Files** (the file browser, open at the bot's own files, with every other place you can open beside them) and **Library** (what it made in the chats you can open) tabs.
 
-A room's own options are in its **Chat details**: its people and bots, whether it's Public or Private, its files, its computer, which of its bots leads it, and its routines, and **Leave room**, **Archive** (a Public room) or **Hide from sidebar** (a Private one), and **Delete room**. See [Rooms, people and bots](/help/chats).
+A room's own options are in its **Chat details**: its people and bots, whether it's Public or Private, its files, its computer, which of its bots leads it, and its recurring tasks, and **Leave room**, **Archive** (a Public room) or **Hide from sidebar** (a Private one), and **Delete room**. See [Rooms, people and bots](/help/chats).
 
-Connected apps, their accounts and their tool switches are in **Connect apps**, in the sidebar.
+The outside services you connect, their accounts and their tool switches are in **Connect accounts**, in the sidebar.
 
 ## Signs that a bot needs you, and notifications
 
@@ -225,7 +225,7 @@ Mercbot shows news inside the app:
 | A "new" divider | Chat | Where the messages you haven't seen start. |
 | A card with buttons | Chat | The bot is waiting for an answer: an approval, a draft to send, a sign-in form or a question. |
 | A dot on the menu button | Phone | Another chat has something new. |
-| **Needs sign-in** or **Needs more access** | Connect apps | An account needs signing in. |
+| **Needs sign-in** or **Needs more access** | Connect accounts | An account needs signing in. |
 
 Right-click a chat and choose **Mark as unread** to keep it in view for later.
 
@@ -250,7 +250,7 @@ Language and time zone are kept per device. Set them in **Settings** → **Gener
 
 ### Who can change where the home's files are kept?
 
-The home's owners and admins. Members see the current storage choice.
+The home's owners and admins, in **Settings** → **File storage**, which members don't see.
 
 ### Does Reset delete my files or vault?
 
@@ -261,7 +261,7 @@ No. It clears the computers' browsers only, in the chats only you are in: open p
 - [Rooms, people and bots](/help/chats)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)
 - [The vault: saved logins and secrets](/help/vault)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [Homes: Mercbot for families and businesses](/help/homes)
 - [Bots: add, shape and archive](/help/bots)
 - [Fixing common problems](/help/troubleshooting)

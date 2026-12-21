@@ -227,7 +227,7 @@ test("a mailbox that can't be read is named with why, to the bot and on the pers
   const { answer } = await lookedFor(context, () => expired.tool.execute({ site: "example.com" }));
   assert.equal(answer.status, "inbox not read");
   assert.equal(answer.note,
-    "Couldn't read Gmail: Pat · pat@example.org (Google refused: the connection may need signing in again in Connect apps.), so the code " +
+    "Couldn't read Gmail: Pat · pat@example.org (Google refused: the connection may need signing in again in Connect accounts.), so the code " +
       "wasn't looked for there. Tell the person in a line; if they'd rather not sign it in again, use ask_for_login with kind code.");
   assert.deepEqual(expired.typed, []);
 
@@ -236,7 +236,7 @@ test("a mailbox that can't be read is named with why, to the bot and on the pers
   const said = await card.approve({ url, site: "example.com", from: "no-reply@example.com" });
   assert.equal(said.body.text, "Couldn't type in the sign-in code");
   assert.equal(said.body.detail,
-    "Couldn't read Gmail: Pat · pat@example.org (Google refused: the connection may need signing in again in Connect apps.), so the code " +
+    "Couldn't read Gmail: Pat · pat@example.org (Google refused: the connection may need signing in again in Connect accounts.), so the code " +
       "wasn't looked for there. Once it can be read, ask again.");
 });
 

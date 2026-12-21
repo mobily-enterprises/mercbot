@@ -72,7 +72,7 @@ function startServer() {
 /** What was sent since `from`. */
 const since = (from) => ({ requests: server.sent.slice(from) });
 
-describe("Connect apps reads the release's catalogue once a page and the home's state on each open and change", () => {
+describe("Connect accounts reads the release's catalogue once a page and the home's state on each open and change", () => {
   it("opens with the home's state and the catalogue it names, and opens again with the state alone, showing the whole list each time", async () => {
     setCurrentHome("rossi");
     const { whole } = startServer();
@@ -105,7 +105,7 @@ describe("Connect apps reads the release's catalogue once a page and the home's 
   });
 });
 
-describe("Connect apps' words", () => {
+describe("Connect accounts' words", () => {
   // "The vault" is Mercbot's own (Settings → Vault, help/vault.md): an app that keeps logins in a vault of its own says
   // whose, so a password manager's page never reads as the place Mercbot keeps them.
   it("names whose vault an app means, as the vault alone is Mercbot's", () => {

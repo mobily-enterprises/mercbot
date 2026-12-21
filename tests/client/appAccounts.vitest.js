@@ -33,7 +33,7 @@ function accountsPage() {
   return { accounts, plugins, signedIn, failures };
 }
 
-describe("an app's accounts in Connect apps", () => {
+describe("an app's accounts in Connect accounts", () => {
   it("adds an account with the address the Add account step was given, then signs in the account made (D-265)", async () => {
     const { accounts, plugins, signedIn, failures } = accountsPage();
     accounts.addingAccount.value = true;

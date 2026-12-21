@@ -31,7 +31,7 @@ runs the copy (`mercbot.copy-runners`, which this package provides); a key file 
 stops the start. Its HTTP server checks every
 request and websocket upgrade before Fastify or any other listener sees it: a Host other than `localhost`,
 `127.0.0.1` or `[::1]` on the server's port gets 421; the health check, other servers' and the bots' own keyed routes,
-pages' sealed frames (`/api/pages/<signed token>/…`, credentialless), Connect apps' OAuth callback and the page GitHub
+pages' sealed frames (`/api/pages/<signed token>/…`, credentialless), Connect accounts' OAuth callback and the page GitHub
 shows after installing the copy's GitHub App (`/api/connections/github/installed`, which says only that) pass, each
 only when its address still names it after its dots resolve (`/api/pages/x/../../session` doesn't pass); `/open?key=<key>`
 signs the person in, sets the HttpOnly, SameSite=Strict `mercbot_key` cookie and moves to `/` from its own page, and the

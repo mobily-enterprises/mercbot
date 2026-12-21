@@ -211,7 +211,7 @@ test("a key the app turns down later signs the account out, for its person to en
   await assert.rejects(integrations.connectors.use(accountId, "projects.list", {}, asPat), {
     statusCode: 409,
     code: "integrations_connector_signed_out",
-    message: "Projects isn't connected any more: it turned down the key. Enter a new key in Connect apps."
+    message: "Projects isn't connected any more: it turned down the key. Enter a new key in Connect accounts."
   });
   const stored = await row();
   assert.deepEqual([stored.status, stored.tokens], ["needs-auth", null]);
@@ -296,7 +296,7 @@ test("the home's key on the turn of a person the app has no user for: connect yo
   await assert.rejects(integrations.connectors.use(accountId, "projects.list", {}, asLee), {
     statusCode: 409,
     code: "integrations_key_person_unmatched",
-    message: "Projects has no user with your sign-in address (lee@example.com), so the home's Projects key can't act for you. Connect your own Projects: enter your own key in Connect apps."
+    message: "Projects has no user with your sign-in address (lee@example.com), so the home's Projects key can't act for you. Connect your own Projects: enter your own key in Connect accounts."
   });
   assert.deepEqual(sent(fake), [["key-super", "lee@example.com", "initialize"]]);
   assert.equal((await row()).status, "connected");

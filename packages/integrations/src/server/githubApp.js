@@ -319,7 +319,7 @@ export function createGithubApp({ env, api = GITHUB_API, web = GITHUB_WEB, fetch
 
 /** A person's key GitHub turned down: their sign-in needs doing again. */
 export function signInAgain() {
-  return new GithubAppError(409, "GitHub turned down your sign-in: sign in to GitHub again in Connect apps, then try again.", {
+  return new GithubAppError(409, "GitHub turned down your sign-in: sign in to GitHub again in Connect accounts, then try again.", {
     code: "integrations_github_sign_in_again"
   });
 }

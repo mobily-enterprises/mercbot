@@ -46,7 +46,7 @@ const nameOf = async (id) => (await knex("plugin_accounts").where({ id }).first(
 /** The accounts Connect apps lists for `person` in `home`, every app's. */
 async function listedAccounts(person, home) {
   const answer = await person.get(`${home.url}/plugins`);
-  assert.equal(answer.status, 200, `${person.name}'s Connect apps: ${JSON.stringify(answer.body)}`);
+  assert.equal(answer.status, 200, `${person.name}'s Connect accounts: ${JSON.stringify(answer.body)}`);
   return answer.body.plugins.flatMap((plugin) => plugin.accounts || []);
 }
 
@@ -112,7 +112,7 @@ test("changing an account takes the person who added it or an owner or admin; an
   await knex("plugin_accounts").where({ id: kimAdds.body.accountId }).del();
 });
 
-test("one account reads as Connect apps lists it, for the screen waiting for its sign-in", async () => {
+test("one account reads as Connect accounts lists it, for the screen waiting for its sign-in", async () => {
   for (const [person, home, name] of [[pat, homeA, "kimInA"], [kim, homeA, "patInA"], [kim, homeB, "samInB"]]) {
     const answer = await person.get(`${home.url}/plugin-accounts/${accounts[name]}`);
     assert.equal(answer.status, 200, `${person.name} reads ${name}: ${JSON.stringify(answer.body)}`);

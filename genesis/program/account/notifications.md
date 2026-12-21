@@ -50,7 +50,7 @@ notifications on their devices when a bot has news (D-133), through JSKIT's push
 ## Public contract
 
 The web app manifest (`/manifest.webmanifest`) installs Mercbot as a standalone app with its icons, light and dark
-theme colours, shortcuts (New room `/?go=new-chat`, Recurring tasks `/?settings=recurring-tasks`, and Files `/?go=files`, which the start page takes on to the last home's Files page) and a share target
+theme colours, shortcuts (New room `/?go=new-chat`, Recurring tasks `/?settings=recurring-tasks`, and Home files `/?go=files`, which the start page takes on to the last home's Home files page) and a share target
 (`POST /share`, multipart: title, text, url, files). With `launch_handler` `focus-existing`, opening the app again while
 it's open hands the launch's address to `launchQueue` (`MercbotAppDevice.vue`): New room and a share are done in the
 open shell, Recurring tasks becomes Settings' address, the rest goes through the start page; the launch that opened

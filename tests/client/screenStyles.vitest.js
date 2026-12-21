@@ -75,7 +75,7 @@ describe("the design guide, in the shell's screens", () => {
     "MercbotConnectExplainer.vue", "MercbotNotifyNudge.vue", "MercbotRoomProposal.vue", "MercbotAppDock.vue", "MercbotSettingsVault.vue", "MercbotVaultItemDialog.vue",
     "MercbotVaultCard.vue", "MercbotVaultShown.vue",
     "MercbotSettingsCommonKnowledge.vue", "MercbotBotMain.vue", "MercbotSettingsRecurringTasks.vue", "MercbotSpendingReport.vue",
-    "MercbotMarkdownPage.vue", "MercbotCredentials.css"
+    "MercbotMarkdownPage.vue", "MercbotCredentials.css", "MercbotRecurringTaskRow.vue"
   ];
   it("sizes text on the type scale, from 11px, at 400 and 600 only (section 2)", () => {
     const off = SCREENS.flatMap((file) => [...stylesOf(file).matchAll(/font-size:\s*([0-9]+)px|font-weight:\s*([0-9]+)|font:\s*([0-9]+)\s+([0-9]+)px/gu)]
@@ -86,7 +86,7 @@ describe("the design guide, in the shell's screens", () => {
 
   it("takes the link role, never the accent, for what reads as a link (section 1)", () => {
     const LINKS = [
-      ["MercbotSettingsRecurringTasks.vue", ".mb-tasks__where"], ["MercbotTeamScreen.vue", ".mb-team__describe"],
+      ["MercbotSettingsRecurringTasks.vue", ".mb-tasks__where"], ["MercbotRecurringTaskRow.vue", ".mb-tasks__where"], ["MercbotTeamScreen.vue", ".mb-team__describe"],
       ["MercbotPageWebsite.vue", ".mb-page-site__link"], ["MercbotSettingsCommonKnowledge.vue", ".mb-common__link"],
       ["MercbotBotMain.vue", ".mb-bot-main__link"], ["MercbotMemberCard.css", ".mb-routines__all"]
     ];
@@ -114,8 +114,9 @@ describe("the design guide, in the shell's screens", () => {
 
 describe("the shared controls, in the shell's screens", () => {
   it("turns a recurring task on and off with Mercbot's switch, never Vuetify's (section 6)", () => {
-    expect(source("MercbotSettingsRecurringTasks.vue")).not.toMatch(/<v-switch\b/u);
-    expect(source("MercbotSettingsRecurringTasks.vue")).toMatch(/<MercbotSwitch\b/u);
+    // Settings → Recurring tasks, a chat's details and a bot's card draw each task with the shared row.
+    expect(source("MercbotRecurringTaskRow.vue")).not.toMatch(/<v-switch\b/u);
+    expect(source("MercbotRecurringTaskRow.vue")).toMatch(/<MercbotSwitch\b/u);
   });
 
   it("draws no flat or tonal v-btn: filled buttons are the pill (section 6)", () => {
@@ -162,12 +163,16 @@ const container = (css, query) => [...css.matchAll(/@container\s*([^{]+)\{((?:[^
 
 // What the walks found cut or covered at their widths (User experience pass, D-240 and its follow-ups).
 describe("words that show whole", () => {
-  it("the sidebar's Connect apps keeps its whole name, its app icons leaving when the button is too narrow for both", () => {
+  it("an app tile's Has updates! stays on one line in a phone's narrow tile", () => {
+    expect(rule(stylesOf("components/apps/AppsHome.vue"), ".apps-home__update")["white-space"]).toBe("nowrap");
+  });
+
+  it("the sidebar's Connect accounts keeps its whole name, its app icons leaving when the button is too narrow for both", () => {
     const css = stylesOf("MercbotSidebar.vue");
     const label = rule(css, ".mb-apps__label");
     expect([label.flex, label["text-overflow"], label["white-space"]]).toEqual(["none", undefined, "nowrap"]);
     expect(rule(css, ".mb-apps--named")["container-type"]).toBe("inline-size");
-    expect(rule(container(css, "(max-width: 160px)"), ".mb-apps__icons").display).toBe("none");
+    expect(rule(container(css, "(max-width: 172px)"), ".mb-apps__icons").display).toBe("none");
   });
 
   it("Settings' header on a phone shows Help as its icon and wraps rather than reach under Close", () => {
@@ -190,7 +195,9 @@ describe("the UI pass's follow-ups in the shell", () => {
   });
 
   it("a routine's switch on a bot's card and an app's tools' switches are Mercbot's switch, not copies (section 6)", () => {
-    expect([template("MercbotMemberCard.vue"), template("MercbotAppsModal.vue")].map((html) => [/role="switch"/u.test(html), /<MercbotSwitch\b/u.test(html)]))
+    // A bot's card draws its routines with the shared recurring-task row, whose switch it is.
+    expect(/<MercbotRecurringTaskRow\b/u.test(template("MercbotMemberCard.vue"))).toBe(true);
+    expect([template("MercbotRecurringTaskRow.vue"), template("MercbotAppsModal.vue")].map((html) => [/role="switch"/u.test(html), /<MercbotSwitch\b/u.test(html)]))
       .toEqual([[false, true], [false, true]]);
     expect(stylesOf("MercbotMemberCard.css")).not.toMatch(/\.mb-switch\b/u);
     expect(stylesOf("MercbotAppsModalDetail.css")).not.toMatch(/\.mb-tools__switch\b/u);
@@ -220,7 +227,7 @@ describe("the UI pass's follow-ups in the shell", () => {
     }
   });
 
-  it("a filter's chips are the one pill chip, in Connect apps and in the gallery (section 6)", () => {
+  it("a filter's chips are the one pill chip, in Connect accounts and in the gallery (section 6)", () => {
     const gallery = readFileSync(new URL("../../src/components/templates/TemplateBrowser.vue", import.meta.url), "utf8");
     expect([/class="mb-filter-chip"/u.test(gallery), /class="mb-filter-chip"/u.test(template("MercbotAppsModal.vue"))]).toEqual([true, true]);
     expect(gallery).not.toMatch(/\.mb-tbrowse__chip\b/u);

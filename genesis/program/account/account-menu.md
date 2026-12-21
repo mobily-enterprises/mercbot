@@ -424,8 +424,11 @@ About shows the version and build date from the build (a reproducible build's fr
 saying so, or in place when the browser won't copy.
 
 Settings is a 900×655 window over the app, with a section
-list on the left, the home's sections only (General, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
-Mercbot account, About; `settingsSections.js`, with a copy's own sections in their place) and grouped
+list on the left, the home's sections only (General, Computer, Permissions, File storage, Website where a copy has it, Templates,
+Main bot and Builder, Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account, About;
+`settingsSections.js`, with a copy's own sections in their place; to a member only General, Computer, Permissions,
+Templates, Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account and About, the others
+`forManagers`, D-323, visibility only) and grouped
 cards on the right. Every control applies at once. Its dropdowns (`MercbotSettingsSelect.vue`) work by keyboard as a
 listbox: the arrows, Home and End move, Enter and Space choose, Escape closes without choosing, and focus goes back to
 the button; a search in one that matches nothing says "Nothing matches “<typed>”.". A refusal in any section reads in
@@ -438,7 +441,8 @@ See spending open their section. What is the person's own (their profile, their 
 account (`genesis/program/accounts/settings.md`), which the menu's Your account, General's Your account and the
 palette's Your account (found by "notifications" too) open. A section a copy adds for some people (`settingsSections` with `visible`)
 opens by name, by `?settings=<value>` and from the palette (which asks the first time it opens) when its `visible()`
-answers yes, and All settings when it answers no or fails (`useShellDialogs.js`, D-226's 2026-12-07 amendment). Beside each section's title, Help opens its heading of the help's
+answers yes, and All settings when it answers no or fails (`useShellDialogs.js`, D-226's 2026-12-07 amendment). One of
+Mercbot's own sections `forManagers`, named by a member's address or command, opens All settings too (D-323). Beside each section's title, Help opens its heading of the help's
 Settings and notifications page in a tab of its own (`settingsSections.js` `helpFor`). The palette also offers the
 Help centre and each of the person's homes ("Home: <name>", which opens it).
 ×, Escape or a click outside closes it. The sections:

@@ -386,7 +386,7 @@ const SECTIONS = computed(() => [
     <!-- The home's apps, for everyone in it (D-35, 2026-12-07): its pinned apps, then its other live apps and the apps whose
          bot the person talks to (D-147): each opens the app, its chat too when that has news or put it here. Pressed, its
          page starts loading before the click (usePinnedApps' press). -->
-    <section v-if="apps.length || appsProblem" class="mb-section" aria-label="Apps" data-tour="apps">
+    <section v-if="apps.length || appsProblem || canGetApps" class="mb-section" aria-label="Apps" data-tour="apps">
       <div class="mb-section__head">
         <button type="button" class="mb-section__title" :aria-expanded="!folded.apps" @click="command('foldSection', { section: 'apps' })">
           <span class="mb-section__label">Apps</span>
@@ -399,6 +399,8 @@ const SECTIONS = computed(() => [
         {{ appsProblem }}
         <template #append><v-btn variant="text" size="small" @click="emit('retry-apps')">Try again</v-btn></template>
       </v-alert>
+      <!-- A home with no apps yet says so under its +, rather than showing a bare heading. -->
+      <p v-if="!apps.length && !moreApps && !appsProblem && !folded.apps" class="mb-empty-hint">No apps yet</p>
       <ul v-if="appsShown.length || (moreApps && !folded.apps)" class="mb-rows">
         <li v-for="app in appsShown" :key="app.id" v-memo="[app]">
           <MercbotSidebarRow
@@ -445,6 +447,8 @@ const SECTIONS = computed(() => [
             <v-btn variant="text" size="small" @click="command('loadTeam')">Try again</v-btn>
           </template>
         </v-alert>
+        <!-- People shown with nobody in it yet (a copy's + lets the person invite someone) says so, not a bare heading. -->
+        <p v-else-if="part.key === 'people' && !part.section.count && !folded.people" class="mb-empty-hint">Nobody else here yet</p>
         <ul v-else class="mb-rows">
           <li v-for="entry in [...part.section.shown, ...(part.section.moreOpen ? part.section.more : [])]" :key="entry.id">
             <MercbotChatRow

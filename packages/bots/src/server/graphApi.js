@@ -71,13 +71,13 @@ async function readBody(response, change) {
  * Microsoft's trouble (5xx) is said in Mercbot's words (troubleAt), and to a change it leaves unknown whether it was made.
  */
 function refusal(status, body, change = false) {
-  if (status === 401) return new ConnectedAppError("Microsoft refused: the connection may need signing in again in Connect apps.");
+  if (status === 401) return new ConnectedAppError("Microsoft refused: the connection may need signing in again in Connect accounts.");
   if (status === 403) {
     return new ConnectedAppError(
-      "This Microsoft account didn't allow this access when it was signed in, or its organisation blocks it. Ask the person to sign it in again in Connect apps and allow everything.",
+      "This Microsoft account didn't allow this access when it was signed in, or its organisation blocks it. Ask the person to sign it in again in Connect accounts and allow everything.",
       {
         person: "Microsoft refused: this account didn't allow it when it was signed in, or its organisation blocks it. Sign it in " +
-          "again in Connect apps and allow everything it asks, then try again."
+          "again in Connect accounts and allow everything it asks, then try again."
       }
     );
   }

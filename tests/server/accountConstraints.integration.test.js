@@ -70,7 +70,7 @@ test("a home's Vault key goes with its home", async (context) => {
   assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("id"), []);
 });
 
-test("a connected account's status and sign-in state are ones Connect apps knows: any other is refused by the database", async (context) => {
+test("a connected account's status and sign-in state are ones Connect accounts knows: any other is refused by the database", async (context) => {
   // No person sends these: Connect apps writes them itself (accounts.js, connections.js), so a refusal here is a bug's.
   const { knex, ownerId, homeId } = await setup(context);
   const account = { workspace_id: homeId, user_id: ownerId, plugin_id: "gmail", name: "" };

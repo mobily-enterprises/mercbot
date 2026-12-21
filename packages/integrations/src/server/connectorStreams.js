@@ -242,9 +242,9 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
         account,
         app,
         kind: "event",
-        text: `${plugin.name} isn't connected any more, so Mercbot has stopped watching ${things} there for you. Sign in again from Connect apps to start them again.`,
+        text: `${plugin.name} isn't connected any more, so Mercbot has stopped watching ${things} there for you. Sign in again from Connect accounts to start them again.`,
         link: null,
-        detail: `${plugin.name} no longer takes this account's sign-in, so its event stream stopped: the person's ${kept} watches wait until they sign in again in Connect apps.`
+        detail: `${plugin.name} no longer takes this account's sign-in, so its event stream stopped: the person's ${kept} watches wait until they sign in again in Connect accounts.`
       });
     }
     const run = (async () => {

@@ -1,7 +1,7 @@
 import { HOME, cleanupAfterEach, connectTestDb, expect, homeApi, openShell, seedMessage, test } from "./harness";
 
 // A bot's connect card in an app's chat (D-147) works as in the shell's chats (D-110): its button opens the explainer,
-// which ends in the same Add account step as Connect apps; its button makes the account, the home's, opens the app's
+// which ends in the same Add account step as Connect accounts; its button makes the account, the home's, opens the app's
 // sign-in for it, and tells the server, which marks the card so the bot finishes its task once the app is connected.
 // On the Test Preview target, in its fixture home's published Contacts app, whose bot is the home's main bot, Mercbot:
 // the card is seeded in the person's own chat with it, for the person. The sign-in window is the app's own page, so it's
@@ -48,7 +48,7 @@ test("signing in from a connect card in an app's chat marks it for the bot to ca
       app: "Google Drive",
       plugin: { id: "google-drive", logo: "googledrive", color: "#4285F4", icon: "folder" },
       subtitle: "Let your bot use Google Drive for you",
-      footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+      footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect accounts at any time.",
       button: "Authorize",
       status: "waiting",
       task: "save the contacts",

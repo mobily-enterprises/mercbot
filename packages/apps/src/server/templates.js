@@ -290,7 +290,7 @@ export async function installTemplate(parts, ctx, key, settings = {}) {
   // an update, leaves what the app sends as it was.
   const noticesOn = allowNotices && noticesOnInstall(template);
   if (noticesOn) await scripts.sending.choose(actor, app, { notify: true }, options);
-  const summary = `From the ${template.name} template`;
+  const summary = `From the ready-made app ${template.name}`;
   const { errors: draftErrors = [] } = await apps.saveDraft(actor, app.slug, template.definition, summary, options, { fromTemplate: true });
   const errors = [...scriptErrors, ...draftErrors];
   let skipped = 0;
@@ -461,7 +461,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     const { errors: scriptErrors, saved } = await saveScripts(scripts, actor, before.app.slug, template, txOptions);
     // A fork keeps the scripts its template dropped: they may be the person's own, which the Builder merges by hand.
     const dropped = before.app.forked ? 0 : await removeDroppedScripts(scripts, actor, before.app.slug, template, txOptions);
-    const summary = `Updated from the ${template.name} template`;
+    const summary = `Updated from the ready-made app ${template.name}`;
     const { errors: draftErrors = [] } = await apps.saveDraft(actor, before.app.slug, template.definition, summary, txOptions, {
       fromTemplate: true
     });

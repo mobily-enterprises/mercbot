@@ -76,10 +76,10 @@ export function githubCard(botName, repository) {
 const FOR_THE_BOT = Object.freeze({
   integrations_github_not_connected:
     "The person's own GitHub isn't connected in this home, so your command can't sign in to GitHub. Tell them to connect " +
-    "GitHub in Connect apps, then ask again.",
+    "GitHub in Connect accounts, then ask again.",
   integrations_github_sign_in_again:
     "The person's GitHub needs signing in again before your commands can use it. Tell them to sign in to GitHub again in " +
-    "Connect apps, then ask again."
+    "Connect accounts, then ask again."
 });
 const forTheBot = (error) => ({ error: FOR_THE_BOT[error?.code] || error.message });
 

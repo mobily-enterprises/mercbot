@@ -115,8 +115,10 @@ arrow back to Chat details in place of Close. A bot's name (editable by whoever 
 (Instructions, Tone, Knowledge, Rooms memory with its link to the home's common knowledge, the GitHub repositories the
 person let it use in its commands when there are some, each "Always" or "For one task, until <time>" with a remove
 button that asks first ("Remove <owner/name>?", "<Bot> will ask you again before its commands use it.",
-`MercbotGithubReposSection.vue`, D-128, `genesis/program/bots/bot-tools.md`), Watches when it has some,
-Routines when it has some, each naming its chat, a "Main bot" or "Builder" chip with a link to Settings for the home's
+`MercbotGithubReposSection.vue`, D-128, `genesis/program/bots/bot-tools.md`), Recurring tasks when it has some (its
+routines, each naming its chat, and its watches, each the shared row of Settings → Recurring tasks, with "All of <Bot>'s
+recurring tasks, with what they cost →", `genesis/program/bots/routines.md`, D-323), where it leads the open chat
+"Uses this chat's computer" with Open, which opens that chat's computer beside the chat (D-197), a "Main bot" or "Builder" chip with a link to Settings for the home's
 owners and admins, `MercbotBotMain.vue`, D-119, and Archive, `MercbotBotArchive.vue`; Instructions show their shape
 while they're read and a failed read in place with Try again), each terse: an empty one is
 one short line or not shown. Tone (`MercbotBotTone.vue`) is a select named "<Bot>'s tone": "Same as the home
@@ -128,13 +130,11 @@ level its chats follow, `botList.js`), once at a time with "Saving…", a refusa
 it and the choice before kept, and the bot as kept goes to the team's list (`changed`); everyone else, and anyone on an
 archived bot, reads it with "Only the home's owners change it.", under "Chats inside apps stay calm: never more
 playful than Neutral." Then "Files" ("This chat" when opened from a chat and "<Bot>'s files", then "Home files →" to
-the Files page; Move to… still offers Home files, D-119), "Library" (Pinned, then each day, each
+the Home files page; Move to… still offers Home files, D-119), "Library" (Pinned, then each day, each
 item with Pin, and Open, Share… and Delete for a page; empty: "Anything <Bot> makes in the chats you can open, like
-pages, files and apps, will be kept here."; a first read that failed says so in place with Try again, never as an
-empty Library, and a later one keeps the rows shown) and "Computer" (in the person's direct chat with the bot, "<Bot> leads this chat
-and uses its computer." over that chat's computer; opened beside another chat, "Each chat has one computer, which the bot
-that leads it uses. Open one from that chat's details." with the chats the person shares with it, each it leads marked
-" · <Bot> leads it", D-197). Archive says in one line what it does ("Removes
+pages, views and files, will be kept here."; a first read that failed says so in place with Try again, never as an
+empty Library, and a later one keeps the rows shown). A card has no Computer tab (D-323): a chat's computer is shown in
+that chat's details. Archive says in one line what it does ("Removes
 <Bot> for everyone. Its chats stay."), asks first in the same words ("Removes it for everyone. Its chats stay.", `archiveBot.js`), and where the bot can't be archived says only
 why ("The main bot can't be archived. Make another bot main first.").
 

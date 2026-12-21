@@ -45,12 +45,12 @@ If the bot needs a decision from you, it asks a short question, sometimes with a
 
 To work with your email, calendar, files or code, a bot needs you to connect those accounts.
 
-1. Select **Connect apps** in the sidebar.
+1. Select **Connect accounts** in the sidebar.
 2. Find the app, for example Gmail or Google Calendar, using the categories or search.
 3. Select **Add**. The app's page opens on **Add account**: a label is optional, and it says who will use the account. Everyone in the home you're in, and their bots, can use an account you connect there, so connect a personal mailbox in a home only you are in.
 4. Select **Sign in with Google** (or the app's own). A window opens on the app's own sign-in and permission page. Sign in and allow access. The window closes by itself, and the account shows as **Connected**.
 
-The home's owners and admins can switch off single actions for an app, such as sending email, in that app's **Tools** list. Before sending, forwarding or deleting anything, a bot asks for your OK, unless your own message asked for exactly that (see [Approvals, safety and privacy](/help/approvals-and-privacy)). See [The bots' computer and connected apps](/help/computer-and-apps).
+The home's owners and admins can switch off single actions for an app, such as sending email, in that app's **Tools** list. Before sending, forwarding or deleting anything, a bot asks for your OK, unless your own message asked for exactly that (see [Approvals, safety and privacy](/help/approvals-and-privacy)). See [The bots' computer and connected accounts](/help/computer-and-apps).
 
 ## 5. Let it sign in to websites
 
@@ -71,7 +71,7 @@ When the reply arrives:
 
 - **Read it through.** If the bot used websites, its reply ends with a screenshot of each page it used.
 - **Open files.** Documents, spreadsheets, slides and PDFs arrive as file cards. Select one to open a viewer with a download.
-- **Watch the computer.** Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open the bot's card, then its **Computer** tab: "This chat's computer", which the bot uses as it leads this chat, with **Watch**.
+- **Watch the computer.** Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open the bot's card: its **Details** tab says "Uses this chat's computer", with **Open** to watch it.
 - **Find it later.** The **Library** tab on the bot's card lists what the bot made in the chats you can open, by day: its newest things and every one you pinned, saying when older ones are left out.
 
 If something isn't right, reply in the chat: "The second campsite is closed in April, find another." The bot picks up from where it left off.

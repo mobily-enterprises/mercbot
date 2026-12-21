@@ -35,13 +35,13 @@ test("a provider is asked as the person kept for the calendar or book, and with 
 test("a provider's refusal keeps its code, so a picker tells a refusal of one kind from another", async () => {
   const connected = () => ({
     run: async () => {
-      throw Object.assign(new Error("No Outlook account is connected yet: one is added in Connect apps."), { code: "apps_connected_not_connected" });
+      throw Object.assign(new Error("No Outlook account is connected yet: one is added in Connect accounts."), { code: "apps_connected_not_connected" });
     }
   });
   const systemContext = () => ({ forWorkspace: (workspaceId, { actorId }) => ({ workspaceId, actorId }) });
   const ask = layerAsk({ connected, systemContext }, { workspaceId: "5", actorOf: () => "9", providers: { Outlook: "outlook" }, missing: "no one" });
   assert.deepEqual(await ask({ provider: "Outlook", account: "" }, "calendar_info.calendars", {}), {
-    error: "No Outlook account is connected yet: one is added in Connect apps.",
+    error: "No Outlook account is connected yet: one is added in Connect accounts.",
     code: "apps_connected_not_connected"
   });
 });

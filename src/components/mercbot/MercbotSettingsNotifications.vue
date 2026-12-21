@@ -242,7 +242,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
         <div class="mb-set-row">
           <span class="mb-set-row__text">
             <span class="mb-set-row__label">Messages and mentions</span>
-            <span class="mb-set-row__description">Your chats with a bot, direct messages, and rooms when someone mentions you.</span>
+            <span class="mb-set-row__description">Private chats, and rooms when someone mentions you.</span>
           </span>
           <MercbotSwitch v-model="messages" label="Messages and mentions" />
         </div>

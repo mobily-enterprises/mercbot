@@ -11,7 +11,7 @@ import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppRenameDialog from "./AppRenameDialog.vue";
 import { appsApi, errorText } from "./appsApi.js";
-import { APP_EXAMPLES, APP_REQUEST_START, showsCreateEntry, showsCreateTile } from "./appsIntro.js";
+import { APP_EXAMPLES, showsCreateEntry, showsCreateTile, startApp } from "./appsIntro.js";
 import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
@@ -281,16 +281,11 @@ async function togglePin(app) {
   }
 }
 
-// The person's chat with the Builder for making apps, with the start of a request ready to finish (D-235): a message
-// they'd begun there stays. Their Making apps chat with it when it's the home's main bot too (the owner, 19 Dec 2026),
-// which makes apps there alone; their own chat with a Builder of its own.
+// The person's chat with the Builder for making apps (startApp, appsIntro.js), as the search palette's Create an app opens it.
 async function newApp() {
   try {
     if (!state.builder) state.builder = (await appsApi.builder()).builder;
-    // Read when pressed: the chats' client isn't BotApp Center's to load.
-    const { askInChat } = await import("./askInChat.js");
-    const where = { chat: paths.page("/"), botId: String(state.builder.id), line: APP_REQUEST_START, keep: true };
-    await askInChat(router, { ...where, makingApps: Boolean(state.builder.main) });
+    await startApp(router, { chat: paths.page("/"), builder: state.builder });
   } catch (error) {
     notify(errorText(error, "The Builder's chat couldn't open."), "error");
   }
@@ -312,7 +307,9 @@ async function newApp() {
       </v-tabs>
     </header>
 
-    <main class="apps-home__main" aria-label="BotApp Center">
+    <!-- The page's visible title (normal-mode cleanup), above every tab, so the tabs in the bar stay where they were. -->
+    <main class="apps-home__main" aria-labelledby="apps-home-title">
+      <h1 id="apps-home-title" class="apps-home__title">BotApp Center</h1>
       <template v-if="tab === 'apps'">
         <v-alert v-if="state.problem" type="error" variant="tonal" density="compact" class="mb-4">
           {{ state.problem }}
@@ -393,7 +390,7 @@ async function newApp() {
             </div>
             <MercbotPill
               v-if="app.templateUpdate && state.canManage"
-              class="mt-3"
+              class="mt-3 apps-home__update"
               data-testid="app-has-updates"
               @click.prevent="updating = app"
             >
@@ -482,6 +479,10 @@ async function newApp() {
 </template>
 
 <style scoped>
+/* A tile's Has updates! is one line, as every pill's label (docs/ui-style.md), in a phone's narrow two-column tile too. */
+.apps-home__update {
+  white-space: nowrap;
+}
 /* BotApp Center's own words are ordinary UI text, 13px (docs/ui-style.md, section 2), where the page's would be 16. */
 .apps-home {
   min-height: 100vh;
@@ -498,6 +499,16 @@ async function newApp() {
 .apps-home__main {
   padding: 24px;
   max-width: 1200px;
+}
+/* The page's title, 22px at 600 (docs/ui-style.md, section 2), on one line. */
+.apps-home__title {
+  margin: 0 0 16px;
+  overflow: hidden;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .apps-home__grid {
   display: grid;

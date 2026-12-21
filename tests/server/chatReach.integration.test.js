@@ -65,7 +65,7 @@ test("in a chat with others, the bot uses the home's accounts for whoever asked,
   await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as(kim));
   await kit.drain();
 
-  assert.deepEqual(reach.askedFor, [kim, kim], "the turn's two reads of the home's connected apps are both for Kim, who asked");
+  assert.deepEqual(reach.askedFor, [kim, kim], "the turn's two reads of the home's connected accounts are both for Kim, who asked");
   const [state] = states;
   assert.match(state, /Gmail: pat@example\.org \(the home's, connected by Pat\)/u, "the home's accounts, Pat's too, in a private chat (R4)");
   assert.match(state, /Outlook: kim@example\.org \(connected by them\)/u);

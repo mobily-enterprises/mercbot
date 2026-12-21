@@ -187,7 +187,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     const updated = await run(builder.templateUpdate, { app: "hiring-pipeline" });
     assert.deepEqual([updated.status, updated.slug], ["draft saved", "hiring-pipeline"]);
     assert.deepEqual(updated.previousScreens, templateFile("hiring").definition, "the screens it had, to carry the person's changes over");
-    assert.deepEqual([after.at(-1).kind, after.at(-1).body.summary], ["app_draft", "Updated from the Hiring pipeline template"]);
+    assert.deepEqual([after.at(-1).kind, after.at(-1).body.summary], ["app_draft", "Updated from the ready-made app Hiring pipeline"]);
     assert.deepEqual(attempted.slice(earlier), ["template_install", "template_update"]);
     assert.deepEqual(await run(builder.templateUpdate, { app: "nope" }), { error: 'No app "nope".' });
     assert.deepEqual(attempted.slice(earlier), ["template_install", "template_update", "template_update"], "a refused update was still tried");

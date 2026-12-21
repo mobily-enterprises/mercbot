@@ -206,7 +206,7 @@ A removed field can't be brought back as it was. If you need it again, ask the B
 
 ## Tables that are each person's own
 
-Some things belong to each person rather than to the whole home: their answers in a quiz, their progress in a course, their scores, their votes, their own checklist. A table can be made **each person's own** when it's made (ask the Builder for it, or a template brings one). Its records then belong to the person who added them:
+Some things belong to each person rather than to the whole home: their answers in a quiz, their progress in a course, their scores, their votes, their own checklist. A table can be made **each person's own** when it's made (ask the Builder for it, or a ready-made app brings one). Its records then belong to the person who added them:
 
 - Everyone sees only their own records, everywhere: in an app's screens, its totals and charts, the lists you pick from in a form, search, **My data** and its export. One screen shows each person their own progress.
 - A record is always the person's who added it: Mercbot fills in its **Whose** field itself, and it never changes.
@@ -214,7 +214,7 @@ Some things belong to each person rather than to the whole home: their answers i
 - A bot working for you sees only yours. An app's own jobs work for everyone, so they can see everyone's records, for example to tidy them up.
 - A public app's visitors can't reach such a table, and the **Activity** trail shows what was in someone's records only to that person.
 
-My data marks such a table **Each person's own**. You can't change it into a shared table, or back, yourself. The one exception is a template's update: **Journal** and **Workouts** are each person's own now, and an older copy of either, where everyone saw every entry, becomes so when an owner or admin presses **Update**: each entry or workout becomes the person's who added it, and one a bot added becomes the person's who pressed Update. While another table keeps a stored total of it, the update stops and says which, so nothing changes.
+My data marks such a table **Each person's own**. You can't change it into a shared table, or back, yourself. The one exception is a ready-made app's update: **Journal** and **Workouts** are each person's own now, and an older copy of either, where everyone saw every entry, becomes so when an owner or admin presses **Update**: each entry or workout becomes the person's who added it, and one a bot added becomes the person's who pressed Update. While another table keeps a stored total of it, the update stops and says which, so nothing changes.
 
 ## Who can see a table
 
@@ -247,6 +247,6 @@ It isn't stored: it's worked out each time a record is shown, so Mercbot can't s
 
 - [Apps: what they are and when to use them](/help/apps)
 - [Bots working with app data](/help/apps-bots)
-- [Logic: formulas, scripts and automations](/help/apps-logic)
+- [Logic: formulas, scripts and app jobs](/help/apps-logic)
 - [Versions, activity and undoing changes](/help/apps-versions)
 - [Homes: Mercbot for families and businesses](/help/homes)

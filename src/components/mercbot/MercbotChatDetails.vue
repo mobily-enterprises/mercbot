@@ -6,18 +6,19 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotChatComputers from "./MercbotChatComputers.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
-import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotRecurringTaskRow from "./MercbotRecurringTaskRow.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { QUESTION_COMMANDS, chatQuestion, chatRights, chatWord, leaveLabel } from "./chatMenus.js";
 import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning, leaderOf } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
+import { routineTask } from "./recurringTaskActions.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { initialsOf } from "./messageAuthors.js";
 import { asleepBots } from "./asleepNote.js";
 
 // Chat details (plan 4.4), for any chat but a direct one: who's in it (each opens their card), whether it's Public or
-// Private and what that means, its files, its computer (D16, D-197) and routines, and leave, archive or delete. Every
-// change is a command for the shell, which the server refuses for anyone it isn't theirs to make.
+// Private and what that means, its files, its computer (D16, D-197) and recurring tasks, and leave, archive or delete.
+// Every change is a command for the shell, which the server refuses for anyone it isn't theirs to make.
 const props = defineProps({
   chat: { type: Object, required: true },
   // The chat's messages the page has: which of its bots are asleep (D-174).
@@ -27,7 +28,7 @@ const props = defineProps({
   manages: { type: Boolean, default: false },
   computerNews: { type: Object, default: () => ({}) }
 });
-const emit = defineEmits(["open-member", "command", "open-computer", "edit-routine", "failure"]);
+const emit = defineEmits(["open-member", "command", "open-computer", "edit-routine", "open-chat", "open-settings", "notify", "failure"]);
 
 const command = (name, args = {}) => emit("command", { name, args });
 const title = computed(() => chatTitle(props.chat, props.me));
@@ -81,26 +82,29 @@ const joinInNote = computed(() => (may.value.joinIn
   ? `On: a bot may reply without being called. Off: only when called, then it listens for ${AWAKE_MINUTES} minutes.`
   : "Only the person who started this chat and the home's owners and admins can change this."));
 
-// Routines that run in this chat (B): each one's bot, schedule, a switch (anyone pauses one; only its maker resumes it,
-// canResume), Edit through the chat for its maker too (only they change it, routineTools.js), and Delete, which is
-// anyone's who can open the chat.
+// The recurring tasks that run in this chat (D-132): its routines, each the shared row (MercbotRecurringTaskRow.vue),
+// with its bot, schedule, switch and menu by the routine's rules (anyone pauses or deletes one; only its maker resumes
+// or edits it, canResume), Undo after a pause (D-237), and a link to all of them in Settings, with what they cost.
 const routines = ref(null);
-// Only the chat's leader runs routines there (D-197): who to ask for one.
+// Only the chat's leader runs routines there (D-197): who to ask for one. It lists routines alone (its watches show on
+// their bot's card and in Settings), so with none it says no routines, never that nothing runs here.
 const noRoutines = computed(() => {
   const leader = leaderOf(props.chat);
   return leader
     ? `No routines run in this chat. Ask ${leader.name} to do something on a schedule: it runs this chat's routines.`
     : "No routines run in this chat. A bot that joins it can run some.";
 });
-// The chat's routines: null while they load, "failed" when they didn't (with Try again), else the list. Only the read
-// begun last counts: an earlier chat's answer, arriving after another chat opened, is dropped.
+const botOf = (botId) => (botId == null ? null : { id: String(botId), name: props.chat.bots.find((bot) => String(bot.botId) === String(botId))?.name || "A bot" });
+// The chat's routines, each as a recurring task: null while they load, "failed" when they didn't (with Try again), else
+// the list. Only the read begun last counts: an earlier chat's answer, arriving after another chat opened, is dropped.
 let routinesRead = 0;
 async function loadRoutines() {
   const read = ++routinesRead;
+  const chatId = String(props.chat.id);
   routines.value = null;
   try {
-    const listed = (await chatsApi.routinesIn(props.chat.id)).routines || [];
-    if (read === routinesRead) routines.value = listed;
+    const listed = (await chatsApi.routinesIn(chatId)).routines || [];
+    if (read === routinesRead) routines.value = listed.map((routine) => routineTask(routine, botOf(routine.botId)));
   } catch (error) {
     if (read !== routinesRead) return;
     routines.value = "failed";
@@ -114,27 +118,17 @@ watch(() => [props.chat.id, tab.value], ([chatId, shown]) => {
   routinesFor = chatId;
   loadRoutines();
 }, { immediate: true });
-const botName = (botId) => props.chat.bots.find((bot) => String(bot.botId) === String(botId))?.name || "A bot";
-// A change answering once another chat's routines show (or are being read) leaves them as they are: it was made.
-async function switchRoutine(routine) {
-  try {
-    const { routine: changed } = await chatsApi.switchRoutine(routine.id, !routine.enabled);
-    if (Array.isArray(routines.value)) routines.value = routines.value.map((entry) => (entry.id === changed.id ? changed : entry));
-  } catch (error) {
-    emit("failure", error);
-  }
+// A row's change, shown at once; one answering once another chat's routines show (or are being read) leaves them as
+// they are: it was made, and that chat's list doesn't hold it.
+function changedTask(task) {
+  if (Array.isArray(routines.value)) routines.value = routines.value.map((entry) => (entry.id === task.id ? task : entry));
 }
-const deletingRoutine = ref(null);
-async function deleteRoutine() {
-  const routine = deletingRoutine.value;
-  deletingRoutine.value = null;
-  try {
-    const { deleted } = await chatsApi.removeRoutine(routine.id);
-    if (Array.isArray(routines.value)) routines.value = routines.value.filter((entry) => entry.id !== deleted);
-  } catch (error) {
-    emit("failure", error);
-  }
+function deletedTask(id) {
+  if (Array.isArray(routines.value)) routines.value = routines.value.filter((entry) => entry.id !== id);
 }
+const shownNow = computed(() => new Date(now.value));
+// Settings → Recurring tasks, showing this chat's: what each costs, beside the home's others.
+const openRecurringTasks = () => emit("open-settings", { section: "recurring-tasks", chat: String(props.chat.id) });
 
 // Leave, Archive and Delete ask first.
 const asking = ref("");
@@ -234,9 +228,9 @@ function confirmAsked() {
           </li>
         </ul>
         <div v-if="chat.bots.length && !chat.directBotId" class="mb-chat-details__setting">
-          <span class="mb-chat-details__routine-text">
-            <span class="mb-chat-details__routine-name">Bots join in when useful</span>
-            <span class="mb-chat-details__routine-when">{{ joinInNote }}</span>
+          <span class="mb-chat-details__setting-text">
+            <span class="mb-chat-details__setting-name">Bots join in when useful</span>
+            <span class="mb-chat-details__setting-when">{{ joinInNote }}</span>
           </span>
           <MercbotSwitch
             :model-value="Boolean(chat.botsJoinIn)"
@@ -247,32 +241,35 @@ function confirmAsked() {
         </div>
       </section>
 
-      <section class="mb-chat-details__group" aria-label="Routines">
-        <h3>Routines</h3>
+      <section class="mb-chat-details__group" aria-label="Recurring tasks">
+        <h3>Recurring tasks</h3>
         <v-skeleton-loader v-if="routines === null" type="list-item-two-line" class="mb-chat-details__loading" />
         <v-alert v-else-if="routines === 'failed'" type="error" variant="tonal" density="compact" class="mb-chat-details__failed">
-          Routines didn't load.
+          Recurring tasks didn't load.
           <template #append>
             <v-btn size="small" variant="text" prepend-icon="$refresh" @click="loadRoutines">Try again</v-btn>
           </template>
         </v-alert>
         <p v-else-if="!routines.length" class="mb-chat-details__none">{{ noRoutines }}</p>
-        <ul v-else class="mb-chat-details__routines">
-          <li v-for="routine in routines" :key="routine.id" class="mb-chat-details__routine">
-            <span class="mb-chat-details__routine-text">
-              <span class="mb-chat-details__routine-name">{{ routine.name }}</span>
-              <span class="mb-chat-details__routine-when">{{ routine.enabled ? routine.schedule : "Paused" }} · {{ routine.waitingForBot ? "Waiting for a bot to join" : botName(routine.botId) }}</span>
-            </span>
-            <MercbotSwitch
-              :model-value="routine.enabled"
-              :disabled="!routine.enabled && !routine.canResume"
-              :label="routine.enabled ? `Pause ${routine.name}` : `Resume ${routine.name}`"
-              @update:model-value="switchRoutine(routine)"
+        <template v-else>
+          <ul class="mb-chat-details__tasks">
+            <MercbotRecurringTaskRow
+              v-for="task in routines"
+              :key="task.id"
+              :task="task"
+              :now="shownNow"
+              :here-chat-id="String(chat.id)"
+              show-bot
+              @changed="changedTask"
+              @deleted="deletedTask"
+              @notify="(message, action) => emit('notify', message, action)"
+              @failure="emit('failure', $event)"
+              @open-chat="emit('open-chat', $event)"
+              @edit-routine="emit('edit-routine', $event)"
             />
-            <MercbotIconButton v-if="routine.canResume" icon="$edit" :label="`Edit ${routine.name}`" tone="bare" size="small" @click="emit('edit-routine', routine)" />
-            <MercbotIconButton icon="$delete" :label="`Delete ${routine.name}`" tone="bare" size="small" @click="deletingRoutine = routine" />
-          </li>
-        </ul>
+          </ul>
+          <button type="button" class="mb-chat-details__all" aria-label="See all, with what they cost" @click="openRecurringTasks">See all, with what they cost →</button>
+        </template>
       </section>
 
       <section class="mb-chat-details__group mb-chat-details__actions" aria-label="This chat">
@@ -317,13 +314,6 @@ function confirmAsked() {
       :danger="Boolean(question?.danger)"
       @update:model-value="!$event && (asking = '')"
       @confirm="confirmAsked"
-    />
-    <MercbotConfirmDialog
-      :model-value="Boolean(deletingRoutine)"
-      :title="`Delete “${deletingRoutine?.name || ''}”?`"
-      text="It stops for good, in this chat and everywhere."
-      @update:model-value="!$event && (deletingRoutine = null)"
-      @confirm="deleteRoutine"
     />
   </div>
 </template>
@@ -423,14 +413,37 @@ function confirmAsked() {
 }
 
 .mb-chat-details__members,
-.mb-chat-details__routines {
+.mb-chat-details__tasks {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* The shared rows sit on the panel, flush with its other groups, as Settings' sit in a card. */
+.mb-chat-details__tasks :deep(.mb-tasks__row) {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.mb-chat-details__all {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-link));
+  text-align: left;
+  cursor: pointer;
+}
+
+.mb-chat-details__all:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-chat-details__members li,
-.mb-chat-details__routine,
 .mb-chat-details__setting {
   display: flex;
   align-items: center;
@@ -483,18 +496,18 @@ function confirmAsked() {
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-chat-details__routine-text {
+.mb-chat-details__setting-text {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
 }
 
-.mb-chat-details__routine-name {
+.mb-chat-details__setting-name {
   font-size: 13px;
 }
 
-.mb-chat-details__routine-when {
+.mb-chat-details__setting-when {
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
 }

@@ -79,7 +79,7 @@ test("a plugins folder with no coming-soon list lists the apps built in it", asy
 
 // connect-apps.md's public contract: what Connect apps reads of a line (search reads name and description, the sort the
 // rank, the tile its #RRGGBB colour).
-test("each line of the coming-soon list has the fields Connect apps shows", () => {
+test("each line of the coming-soon list has the fields Connect accounts shows", () => {
   const fields = ["id", "name", "categories", "description", "color", "icon", "logo", "tier", "rank"];
   const text = (value) => typeof value === "string" && value.trim() !== "";
   const malformed = LIST.filter((app) => !(
@@ -94,7 +94,7 @@ test("each app on the coming-soon list is on it once", () => {
   assert.deepEqual(ids.filter((id, at) => ids.indexOf(id) !== at), []);
 });
 
-test("each app on the coming-soon list is in one or two of the groups Connect apps shows", () => {
+test("each app on the coming-soon list is in one or two of the groups Connect accounts shows", () => {
   const groups = new Set([...MAIN_CATEGORIES, ...MORE_CATEGORIES]);
   const astray = LIST.filter((app) => !(app.categories.length >= 1 && app.categories.length <= 2 && app.categories.every((name) => groups.has(name))));
   assert.deepEqual(astray.map((app) => `${app.id}: ${app.categories.join(", ")}`), []);

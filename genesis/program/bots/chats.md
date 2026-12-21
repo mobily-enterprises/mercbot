@@ -112,7 +112,7 @@ archived are invited into a Public room, and taken out, by anyone in the home, a
 The room's maker and the home's owners and admins remove people, rename, archive and delete it (403
 `bots_chat_manage_forbidden`); only a Public room is archived, for everyone in it, while each person hides a Private
 chat for themselves (their place's `hidden`). Anyone leaves. A direct chat takes no more members and no title (409
-`bots_chat_direct`: "A direct chat is one person's with one bot. Continue with others to bring others in.", or for a
+`bots_chat_direct`: "A private chat with a bot is one person's with one bot. Continue with others to bring others in.", or for a
 chat between two people "A private chat between two people takes nobody else."). An archived chat is read-only: every write but unarchive, delete, leave, taking a bot out, the
 person's own place and read point answers 409 `bots_chat_archived` "This chat is archived. Unarchive it to continue."
 (`registerRoutes.js` `guard`, which also answers 404 for a chat or bot of another home).
@@ -339,7 +339,8 @@ with a rename pencil for whoever may, "Public" or "Private" (" · Archived") and
 "Files" (the chat's folder, labelled "This chat") and "Computers" (`genesis/program/computer/bot-computer.md`). The
 Chat tab lists "People" (each opens their card in Details, with an arrow back to Chat details in place of Close,
 `useShellAddress.js` `backToChat`; "(you)"), with an × for whoever may remove them, "Bots" (" ·
-archived", with an × for whoever may take a bot out: anyone in a Public room, its people in a Private one), "Routines" (`genesis/program/bots/routines.md`), and Leave room (`chatMenus.js` `leaveLabel`; as the labelled, outlined **Leave room** button in the
+archived", with an × for whoever may take a bot out: anyone in a Public room, its people in a Private one), "Recurring tasks" (the chat's routines on the shared row, with "See all, with what they cost →" to Settings →
+Recurring tasks filtered to the chat, D-323; `genesis/program/bots/routines.md`), and Leave room (`chatMenus.js` `leaveLabel`; as the labelled, outlined **Leave room** button in the
 header of a Public room the person is in, "Leave" on a phone, asking the same question, D-125), Archive (a Public chat) or Unarchive,
 Hide from sidebar (a Private chat the person is in and hasn't hidden) and Delete room (Delete chat for a direct chat, `chatMenus.js` `chatWord`) for whoever may. Taking a person
 or a bot out with its ×, Hide from sidebar (here or on a row) and a section's Delete act at once and say so in the

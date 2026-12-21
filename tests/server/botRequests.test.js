@@ -19,7 +19,7 @@ test("work another bot asked for never counts as the person's own request", asyn
   const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
   const byPerson = buildTools(turnDoubles({ approvals, computer: null, seat }));
   const byBot = buildTools(turnDoubles({ approvals, computer: null, seat, viaBot: true, workingRequestId: "42" }));
-  await assert.rejects(byPerson.attempt("delete_calendar_event", args), { message: "calendar isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead." }, "the person's own request runs (and fails here without a calendar)");
+  await assert.rejects(byPerson.attempt("delete_calendar_event", args), { message: "calendar isn't connected. Offer to connect it in Connect accounts, or use the website in your browser instead." }, "the person's own request runs (and fails here without a calendar)");
   const parked = await byBot.attempt("delete_calendar_event", args);
   assert.deepEqual(seen, [true, false], "the same request is only reversible when the person asked");
   assert.equal(parked.status, "waiting_for_approval");

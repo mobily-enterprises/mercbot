@@ -26,7 +26,7 @@ describe("a bot added whose app couldn't be set up", () => {
     expect([calls, opened, notes]).toEqual([
       [["POST", "/api/w/casa/bots"], ["POST", "/api/w/casa/apps-templates/meals/install"]],
       ["12"],
-      ["The Meals app couldn't be set up. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2. You can add it from BotApp Center → Get BotApps."]
+      ["The ready-made app Meals couldn't be set up. Something went wrong on Mercbot's side. Try again, and if it keeps happening, mention Ref A7K2. You can add it from BotApp Center → Get BotApps."]
     ]);
   });
 });

@@ -16,7 +16,7 @@ const PARTS = [
   { id: "instructions", name: "Instructions", hint: "What it's told to do" },
   { id: "skills", name: "Skills", hint: "Playbooks it can run" },
   { id: "routines", name: "Routines", hint: "Jobs it runs on its own" },
-  { id: "apps", name: "Connected apps", hint: "What it can use" }
+  { id: "apps", name: "Connected accounts", hint: "What it can use" }
 ];
 const chosen = ref("instructions");
 const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => part.trim()).filter(Boolean);
@@ -68,7 +68,7 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
                 <img :src="logoOf(app)" alt="" width="20" height="20">{{ app.name }}
               </li>
             </ul>
-            <p class="mb-tcontents__none">{{ template.apps?.length ? "All optional: it uses them only once you've connected them in Connect apps." : "It doesn't need any connected apps." }}</p>
+            <p class="mb-tcontents__none">{{ template.apps?.length ? "All optional: it uses them only once you've connected them in Connect accounts." : "It doesn't need any connected accounts." }}</p>
           </template>
         </section>
       </template>

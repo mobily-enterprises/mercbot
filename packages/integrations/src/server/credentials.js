@@ -70,7 +70,7 @@ export function credentialKind(plugin, kinds) {
  * @param {{ name: string }} plugin
  */
 export function credentialsOnly(plugin) {
-  return new ConnectionError(409, `${plugin.name} connects with API credentials: an owner or admin enters them in Connect apps.`, {
+  return new ConnectionError(409, `${plugin.name} connects with API credentials: an owner or admin enters them in Connect accounts.`, {
     code: "integrations_credentials_only",
     params: { app: plugin.name }
   });
@@ -81,7 +81,7 @@ export function credentialsOnly(plugin) {
  * @param {{ name: string }} kind
  */
 export function credentialsMissing(kind) {
-  return new ConnectionError(409, `${kind.name} isn't connected: an owner or admin of the home enters its API credentials in Connect apps.`, {
+  return new ConnectionError(409, `${kind.name} isn't connected: an owner or admin of the home enters its API credentials in Connect accounts.`, {
     code: "integrations_credentials_missing",
     params: { app: kind.name }
   });

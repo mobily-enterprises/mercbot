@@ -7,7 +7,7 @@ import { createScriptLayers } from "../../packages/apps/src/server/scriptLayers.
 // layers.refresh takes calendars or address books. Each is refused in words before anything is read, asked or nudged;
 // the run's connected apps, records and schedule are stand-ins that fail if they are.
 function run() {
-  const connectedApps = { forRun: () => async () => assert.fail("no connected app is called") };
+  const connectedApps = { forRun: () => async () => assert.fail("no connected account is called") };
   const schedule = { forHome: () => ({}), address: () => "", nudge: async () => assert.fail("nothing is nudged") };
   return createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } }).forRun({
     ctx: { options: { context: { workspace: { id: "5" } } } },

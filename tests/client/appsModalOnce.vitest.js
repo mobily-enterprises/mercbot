@@ -27,7 +27,7 @@ vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {}, replace: () =
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 const { default: MercbotAppsModal } = await import("../../src/components/mercbot/MercbotAppsModal.vue");
 
-describe("Connect apps' Add pressed twice", () => {
+describe("Connect accounts' Add pressed twice", () => {
   it("adds the app once, and takes the next press once the answer came", async () => {
     const page = bareMount(MercbotAppsModal, { modelValue: true, onFailure: () => {} });
     await nextTurn();

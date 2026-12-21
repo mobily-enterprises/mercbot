@@ -119,7 +119,7 @@ export function syncedWords(iso) {
  */
 export function problemWords(problem, name) {
   if (problem.notAllowed) {
-    return { text: `This app isn't allowed to use ${name} yet. A home's owner or admin turns it on in the app's Logic tab, under Connected apps its scripts may use.`, connect: false };
+    return { text: `This app isn't allowed to use ${name} yet. A home's owner or admin turns it on in the app's Logic tab, under Connected accounts its scripts may use.`, connect: false };
   }
   // Its first sentence: what's wrong. A connected app's refusal goes on with what a bot should do next, never the person's.
   const text = String(problem.problem || "").split(/(?<=[.!?])\s+/u)[0];

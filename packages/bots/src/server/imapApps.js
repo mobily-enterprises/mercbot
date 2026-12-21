@@ -33,7 +33,7 @@ function settingsOf(key) {
   try {
     return { ...JSON.parse(key.token), connecting: key.connecting || {} };
   } catch {
-    throw new ConnectedAppError("This email account's settings can't be read: enter its details again in Connect apps.");
+    throw new ConnectedAppError("This email account's settings can't be read: enter its details again in Connect accounts.");
   }
 }
 
@@ -52,11 +52,11 @@ const turnedDown = (error) => Boolean(error?.authenticationFailed) || error?.cod
 
 const passwordTurnedDown = (host) => Object.assign(new ConnectedAppError(
   `${host} turned down this email account's password, so nothing was done: it may have been changed, or its app password ` +
-    "withdrawn. Its details are entered again in Connect apps, with an app password made for Mercbot."
+    "withdrawn. Its details are entered again in Connect accounts, with an app password made for Mercbot."
 ), { passwordRefused: true });
 const unreached = (host) => new ConnectedAppError(
   `${host} couldn't be reached just now, so nothing was done. Try again in a few minutes; if it keeps happening, check the ` +
-    "account's server in Connect apps."
+    "account's server in Connect accounts."
 );
 
 /**

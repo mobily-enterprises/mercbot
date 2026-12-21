@@ -47,7 +47,7 @@ Where your copy of Mercbot lets people join a home, a home that invites your ema
 
 The dot stays until you've answered every invitation. Accepting by the email's link does the same, and the invitation then leaves the list; an invitation the home withdrew, or one that ran out, leaves it too. Only your own account sees an invitation sent to your address.
 
-You're the owner of every home you create. The sidebar's rooms, people and bots, Connect apps and Apps all change to the home you're in. Each home keeps its own pinned chats, sections and folded sections for you, and its own pinned apps, the same for everyone in it.
+You're the owner of every home you create. The sidebar's rooms, people and bots, Connect accounts and Apps all change to the home you're in. Each home keeps its own pinned chats, sections and folded sections for you, and its own pinned apps, the same for everyone in it.
 
 ## Start with a ready-made set
 
@@ -88,7 +88,7 @@ Everyone in the home sees the new name at once, at the top of the sidebar and in
 
 Every bot is a member of its home, listed under **Bots** in the sidebar, below the home's people, and anyone in the home can start a chat with it or invite it into a room. Anyone can add bots with **Add bots**. Archiving a bot takes it out of the home's bots for everyone, so agree on it first. See [Archive a bot](/help/bots#archive-a-bot).
 
-A bot in a chat uses only what everyone who can open that chat can also open: in any chat, every Public room of the home; from a Private chat, also the Private rooms that all of its members are in; and never a Private room from a Public one. Nothing of another chat is read in your private chats with a person or a bot, but a bot's notes from the private chats you were in. What it makes in a chat belongs to that chat. See [Rooms, people and bots](/help/chats).
+A bot in a chat uses only what everyone who can open that chat can also open: in any chat, every Public room of the home; from a Private room or a private chat, also the Private rooms that all of its members are in; and never a Private room from a Public one. Nothing of another chat is read in your private chats with a person or a bot, but a bot's notes from the private chats you were in. What it makes in a chat belongs to that chat. See [Rooms, people and bots](/help/chats).
 
 ### The chat for everyone
 
@@ -96,10 +96,10 @@ Every home has a chat for everyone in it from the start, named after the home, w
 
 ## The home's connected accounts
 
-Every account connected in **Connect apps** belongs to the home it was connected in. Everyone in the home, and every bot there, can use it in any chat, Public or Private. Each account's line says so, such as **Everyone in** *home*, **and their bots, can read and send from** *address*, and who added it.
+Every account connected in **Connect accounts** belongs to the home it was connected in. Everyone in the home, and every bot there, can use it in any chat, Public or Private. Each account's line says so, such as **Everyone in** *home*, **and their bots, can read and send from** *address*, and who added it.
 
 - **Anyone in the home can add an account.** Connect one only if you're happy for everyone in the home to use it. A private account belongs in a home of your own, one only you are in; inviting someone to a home shares everything in it, its accounts included.
-- **Only I can send or change things with this account:** the person who added an account can turn this on, on its line in **Connect apps** (the app's page, **Accounts**). Others then see "Only *name* can send or change things with it." Everyone in the home can still read it, but only that person, and their own bots and app buttons, can send or change anything with it. Nobody else can turn it on or off, owners and admins included.
+- **Only I can send or change things with this account:** the person who added an account can turn this on, on its line in **Connect accounts** (the app's page, **Accounts**). Others then see "Only *name* can send or change things with it." Everyone in the home can still read it, but only that person, and their own bots and app buttons, can send or change anything with it. Nobody else can turn it on or off, owners and admins included.
 - **Who changes it:** the person who added it, and the home's owners and admins, rename it, sign it in again, choose its pace and remove it. Removing asks "Remove it for everyone in *home*?" first.
 - **Emails still say whose they are.** A draft card shows which mailbox it's sent from, and nothing goes until someone answers it, as with any card.
 - **Sign-in codes stay with their owner.** A bot that reads a mailbox someone else connected doesn't see the sign-in codes or sign-in links in it.
@@ -111,7 +111,7 @@ When several accounts fit a request (two Gmail accounts), the bot asks which one
 
 **Files.** Each chat has its own folder, where its bots keep what they make there; everyone who can open the chat can open it. Each bot also has a folder of its own, and the home has a shared folder, **Home files**, that everyone in the home and all its bots can see. A bot asks you on a card before it copies or moves a file to its own folder or **Home files**.
 
-**Where files are kept.** Owners and admins choose in **Settings**, under **Files**: **On Mercbot**, **In Google Drive** (a Google Drive account connected in Connect apps, where Mercbot makes one folder for the home), or **In the home's own storage** (Nextcloud or any storage with a WebDAV address, with a username and password). Mercbot checks the storage before saving the choice and never shows the password again. Changing it moves all the home's files to the new place, which becomes an exact copy of them; meanwhile they can be read but not changed.
+**Where files are kept.** Owners and admins choose in **Settings**, under **File storage**: **On Mercbot**, **In Google Drive** (a Google Drive account connected in Connect accounts, where Mercbot makes one folder for the home), or **In the home's own storage** (Nextcloud or any storage with a WebDAV address, with a username and password). Mercbot checks the storage before saving the choice and never shows the password again. Changing it moves all the home's files to the new place, which becomes an exact copy of them; meanwhile they can be read but not changed.
 
 **Computers.** Each chat has one computer, "This chat's computer", used by the bot that leads the chat. It belongs to that chat: everyone who can open the chat can watch it, take it over and use what's signed in there. See [The chat's computer](/help/chats#the-chat-s-computer).
 
@@ -122,7 +122,7 @@ When several accounts fit a request (two Gmail accounts), the bot asks which one
 Each home has its own Apps: small apps its bots build on the home's own data, such as a contacts list, a stock tracker or a sales pipeline.
 
 - **One Builder per home.** One bot holds the Builder role and makes and changes apps when people ask. A person previews a draft and publishes it.
-- **One chat per app.** Each app has its own Public chat with the Builder, named after the app, which everyone can follow: **Ask Builder** inside an app opens it, and makes it the first time anyone asks.
+- **One chat per app.** Each app has its own Public room with the Builder, named after the app, which everyone can follow: **Ask the Builder** inside an app opens it, and makes it the first time anyone asks.
 - **Everyone's bots read and add to the same data** from chat, and any bot can watch a table and act when records change.
 - **Pins are the home's.** Its owners and admins pin up to 8 apps to the sidebar, the same for everyone in the home.
 
@@ -132,7 +132,7 @@ Nothing in a home's Apps is private: everyone in the home uses every app and vie
 |---|---|
 | The Builder | Which bot of the home builds its apps |
 | How apps look | The home's colour, light or dark, font, corners, spacing and logo |
-| Templates | Installed straight from **Get BotApps** in **BotApp Center**, or by asking the Builder |
+| Ready-made apps | Installed straight from **Get BotApps** in **BotApp Center**, or by asking the Builder |
 | Scripts | Switched off and on; which outside addresses they may call |
 
 Every change to the home's records is recorded in **Activity**, with who made it.
@@ -172,7 +172,7 @@ The home's: every bot's work counts in the home's spending, whoever it was for. 
 
 - [Rooms, people and bots](/help/chats)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [Files, documents and pictures](/help/files)
 - [Apps: what they are and when to use them](/help/apps)
 - [Settings and notifications](/help/settings)

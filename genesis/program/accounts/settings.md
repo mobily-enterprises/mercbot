@@ -32,7 +32,7 @@ common knowledge, is in the shell's Settings dialog (`genesis/program/applicatio
 
 Your account is opened from the account menu's Your account, above Settings, on the web and in the phone apps alike,
 from Settings → General → Your account, and from the search palette's Your account (found by "notifications" too). It is drawn in Mercbot's own frame (`MercbotAccountPage.vue`, as the
-home's Files page is): one bar, titled Your account, holding the page's way out and its actions, over JSKIT's account
+Home files page is): one bar, titled Your account, holding the page's way out and its actions, over JSKIT's account
 settings (`AccountSettingsClientElement`). Each section is a page of its own, `/account/<section>`, whose parent is the
 section list at `/account`: on a phone or a medium window the list leads to one section, titled by the section, and
 Up returns to the list; a wide window shows the list beside the open section, or beside the first section on the

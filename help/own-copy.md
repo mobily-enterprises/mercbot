@@ -92,7 +92,7 @@ An optional setting, `MERCBOT_MAX_COMPUTERS`, sets how many chats' computers are
 
 Mercbot starts without any of these keys: each one you leave out turns its feature off, the feature says so where it's used, and Mercbot's log names each missing key when it starts. Without `MERCBOT_FILES_PASSPHRASE` or any of the bucket's settings, files stay in the data folder.
 
-Unless `APP_ENV` is `production`, your copy is a test copy: what bots would send or show to others from connected accounts (emails, calendar invitations and answers, Drive sharing and comments, on GitHub comments, reviews, new and changed issues and pull requests, merges, releases, discussion changes and reruns of automation runs, and the actions of Calendly, Notion and Todoist that tell other people, such as cancelling a meeting or adding a comment) and scripts' web calls other than reads are written to the log instead, and every page shows a small tab at the top naming where it runs, such as "Development" or "Staging". Everything else works as usual.
+Unless `APP_ENV` is `production`, your copy is a test copy: what bots would send or show to others from connected accounts (emails, calendar invitations and answers, Drive sharing and comments, on GitHub comments, reviews, new and changed issues and pull requests, merges, releases, discussion changes and reruns of workflow runs, and the actions of Calendly, Notion and Todoist that tell other people, such as cancelling a meeting or adding a comment) and scripts' web calls other than reads are written to the log instead, and every page shows a small tab at the top naming where it runs, such as "Development" or "Staging". Everything else works as usual.
 
 ## Connected accounts: your own apps or a hub
 
@@ -127,13 +127,13 @@ Providers send you back to the hub, which keeps the long-lived permission. Your 
 
 Without either, bots can still use the providers' websites in their browser.
 
-Your copy is reached only on this computer, so it can't receive the provider's return visit itself. Connect apps then shows a box where you paste the address the sign-in tab ended on.
+Your copy is reached only on this computer, so it can't receive the provider's return visit itself. Connect accounts then shows a box where you paste the address the sign-in tab ended on.
 
 ## Where files are kept
 
 - **In the data folder:** without `MERCBOT_FILES_DIR`, bots' files stay in a folder in your copy's data folder.
 - **In an S3 bucket:** with the bucket's settings and the files passphrase, files are kept in an S3 bucket (AWS's, or any store speaking the S3 API, at `MERCBOT_FILES_S3_ENDPOINT`), each sealed on your computer before it's sent, so the bucket's owner can't read them. Mercbot keeps a copy of the files it uses in its data folder and sends what changes to the bucket within seconds, and before it stops. While the bucket can't be reached or the passphrase doesn't open it, Mercbot says files are unavailable rather than writing them elsewhere.
-- **A home's own storage:** you can choose to keep a home's files in your own WebDAV storage, such as Nextcloud, or in a Google Drive account connected in Connect apps (which needs Google sign-in set up, or a linked hub). That storage needs the vault key; Mercbot reaches it through rclone, with no mount, and keeps a copy of what it uses. Google Drive asks Mercbot for each key, on Mercbot's own port, so the account's permission never leaves the app.
+- **A home's own storage:** you can choose to keep a home's files in your own WebDAV storage, such as Nextcloud, or in a Google Drive account connected in Connect accounts (which needs Google sign-in set up, or a linked hub). That storage needs the vault key; Mercbot reaches it through rclone, with no mount, and keeps a copy of what it uses. Google Drive asks Mercbot for each key, on Mercbot's own port, so the account's permission never leaves the app.
 
 While a chat's computer is awake, its browser profile lives in the data folder. When it sleeps or Mercbot stops, the profile is saved, sealed, with the bots' files, along with which office apps were open on its desktop; its cookies, open tabs and open apps are also saved every 30 seconds while awake, so it wakes again with its sign-ins, tabs and apps intact.
 
@@ -175,6 +175,6 @@ No. The hub only keeps the permission and hands your copy short-lived keys. Your
 - [Security overview](/help/security)
 - [Security questions and answers](/help/security-questions)
 - [Homes: Mercbot for families and businesses](/help/homes)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [Files, documents and pictures](/help/files)
 - [Settings and notifications](/help/settings)

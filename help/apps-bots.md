@@ -61,10 +61,10 @@ Some details:
 
 ### See, pause and remove watches
 
-Open the bot's card. On its **Details** tab, the **Watches** section lists its watches in the chats you can open, each with its name and what it watches, for example "new records in Enquiries". Each watch has:
+Open the bot's card. On its **Details** tab, the **Recurring tasks** section lists its watches in the chats you can open, beside its routines, each with its name and what it watches, for example "new records in Enquiries". Each watch has:
 
 - a switch to **pause** or **resume** it. Anyone who can open its chat can pause it; only the person who set it up can resume it, because it runs as them. A resumed watch starts from that moment; changes made while it was paused don't set it off.
-- **Remove**, which deletes the watch once you confirm with **Remove watch**: it can't be undone. The records stay; only the watch goes.
+- **⋯** (or a right-click) with **Delete**, which asks **Delete “*name*”?** and deletes the watch once you confirm with **Delete**: it can't be undone. The records stay; only the watch goes.
 
 You can also ask the bot in the watch's chat: "pause my enquiries watch", "what are you watching here?" In a chat, a bot only sees and changes its watches in that chat.
 
@@ -76,7 +76,7 @@ You can also ask the bot in the watch's chat: "pause my enquiries watch", "what 
 | A routine | On a timetable | A bot, in the chat it was set up in |
 | A job (a kind of script) | On a timetable, or when records change | A script, without waking a bot |
 
-Use a watch when you want a bot's judgement, such as reading an enquiry and replying. Use a job, which the Builder writes, for fixed, repeatable work, such as recalculating totals each night. Routines are on [Skills, routines and watches](/help/skills-and-routines); jobs are on [Logic: formulas, scripts and automations](/help/apps-logic).
+Use a watch when you want a bot's judgement, such as reading an enquiry and replying. Use a job, which the Builder writes, for fixed, repeatable work, such as recalculating totals each night. Routines are on [Skills, routines and watches](/help/skills-and-routines); jobs are on [Logic: formulas, scripts and app jobs](/help/apps-logic).
 
 ## Buttons that hand a job to a bot
 
@@ -124,7 +124,7 @@ A watch's run follows the bot's usual rules, so it stops for you before anything
 
 ## Related pages
 
-- [Logic: formulas, scripts and automations](/help/apps-logic)
+- [Logic: formulas, scripts and app jobs](/help/apps-logic)
 - [Skills, routines and watches](/help/skills-and-routines)
 - [Approvals, safety and privacy](/help/approvals-and-privacy)
 - [Bots: add, shape and archive](/help/bots)

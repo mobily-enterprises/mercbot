@@ -88,7 +88,7 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
     if (response.ok) return response.json().catch(() => ({}));
     if (response.status === 403) {
       const what = path.split("/")[1];
-      throw new ConnectionError(400, `These API credentials may not read ${what} in Sedna: give them ${PERMISSION[what]} (Connect apps lists every permission bots use).`, {
+      throw new ConnectionError(400, `These API credentials may not read ${what} in Sedna: give them ${PERMISSION[what]} (Connect accounts lists every permission bots use).`, {
         code: "integrations_sedna_permission_missing",
         params: { what, permission: PERMISSION[what] }
       });

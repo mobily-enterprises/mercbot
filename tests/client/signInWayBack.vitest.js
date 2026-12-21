@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a sign-in's way back", () => {
-  it("from Connect apps, is where the person was, with Connect apps open on its app", () => {
+  it("from Connect accounts, is where the person was, with Connect accounts open on its app", () => {
     rememberWayBack("gmail");
     expect(takeWayBack()).toBe("/w/rossi?member=bot%3A7&connect=gmail");
   });

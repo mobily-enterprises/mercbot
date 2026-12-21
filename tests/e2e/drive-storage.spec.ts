@@ -7,7 +7,7 @@ import type { Locator } from "@playwright/test";
 import { HOME, cleanupAfterEach, connectTestDb, expect, expectRefusal, openShell, settingsFromPalette, skipPause, test, type Page, keepShot } from "./harness";
 
 // A home's files kept in Google Drive (D-80), on the Test Preview target, whose Google is a local stand-in
-// (tests/support/fakeDrive.mjs): from Settings → Files the owner connects a Google Drive account in Connect apps and
+// (tests/support/fakeDrive.mjs): from Settings → File storage the owner connects a Google Drive account in Connect accounts and
 // moves the home's files there; once the account needs signing in again, Settings and the Files page say so, and
 // Sign in again brings it back. The mount itself, and a refused renewal signing the account out, are proven in the
 // server and toolbox tests (driveStorage.integration.test.js, tests/server/toolbox/driveMount.toolbox.js).
@@ -25,23 +25,23 @@ test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 
 async function openFilesSettings(page: Page) {
-  await settingsFromPalette(page, "Files");
+  await settingsFromPalette(page, "File storage");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByText("Where this home keeps its files")).toBeVisible();
   return settings;
 }
 
-/** Connect apps, on Google Drive's page: the window is named by the page it shows. */
+/** Connect accounts, on Google Drive's page: the window is named by the page it shows. */
 const driveInConnectApps = (page: Page) => page.getByRole("dialog", { name: "Google Drive" });
 
 /** The Add account step: the form named Add account. */
 const addAccountStep = (page: Page) => driveInConnectApps(page).getByRole("form", { name: "Add account" });
 
-/** Settings → Files' alert that the home's Drive needs signing in again. */
+/** Settings → File storage' alert that the home's Drive needs signing in again. */
 const signedOut = (settings: ReturnType<Page["getByRole"]>) => settings.getByRole("alert").filter({ hasText: "needs signing in again" });
 
 /**
- * Settings → Files following a move until `ended` shows: the page reads the move again every 2 seconds
+ * Settings → File storage following a move until `ended` shows: the page reads the move again every 2 seconds
  * (MercbotSettingsFiles.vue follow), each wait passed on the page's clock (skipPause) instead of waited out.
  */
 async function followMove(page: Page, ended: Locator) {
@@ -82,7 +82,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
   await knex("plugin_accounts").where(drive).del();
   await knex("home_plugins").where(drive).del();
 
-  // No Google Drive yet: Settings → Files leads to Connect apps, where the owner signs in. The page's clock, running as
+  // No Google Drive yet: Settings → File storage leads to Connect accounts, where the owner signs in. The page's clock, running as
   // usual, is moved past Settings' rereads of a move (followMove).
   await page.clock.install();
   await openShell(page);
@@ -124,7 +124,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
   await expect(signInLink).toBeVisible();
   await keepShot(page, info.outputPath("files-sign-in-again.png"));
 
-  // Settings → Files says so too; the choice is kept.
+  // Settings → File storage says so too; the choice is kept.
   await openShell(page);
   settings = await openFilesSettings(page);
   const alert = signedOut(settings);
@@ -132,7 +132,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
   await expect(alert.getByRole("button", { name: "Sign in again" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Sign in again from the Files page's link: Connect apps opens on Google Drive.
+  // Sign in again from the Files page's link: Connect accounts opens on Google Drive.
   await page.goto(`${HOME}/files`);
   await signInLink.click();
   await expect(modal.getByRole("heading", { level: 2 })).toContainText("Google Drive");

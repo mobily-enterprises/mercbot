@@ -3,7 +3,7 @@ import { ConnectionError, fresh } from "./oauth.js";
 
 /** A sign-in that ran out or was refused: 409, sign in again from Connect apps. */
 export const ranOut = (provider) =>
-  new ConnectionError(409, `The ${provider.name} sign-in has run out; sign in again from Connect apps.`, {
+  new ConnectionError(409, `The ${provider.name} sign-in has run out; sign in again from Connect accounts.`, {
     code: "integrations_sign_in_ran_out",
     params: { provider: provider.name }
   });

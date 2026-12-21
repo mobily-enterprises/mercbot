@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { nextTurn } from "./settle.js";
-import { elements, rendered, wordsIn } from "./ssrRendered.js";
+import { renderedWithPresses } from "./ssrPresses.js";
+import { elements, wordsIn } from "./ssrRendered.js";
 
 // A bot's card (MercbotMemberCard.vue) in the states its Details and its chats you share can be in: a bot with no
 // template says so, offering Choose a template to whoever may change it; a long template shows its first lines with
@@ -17,7 +18,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: { routinesOf: answer("routinesOf", async () => ({ routines: [] })), routinesIn: answer("routinesIn", async () => ({ routines: [] })) }
 }));
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/MercbotAppsSection.vue", () => none);
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { watches: async () => ({ watches: [] }) } }));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => none);
 vi.mock("../../src/components/files/FileBrowser.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
@@ -42,9 +43,11 @@ const template = (instructions) => ({ tag: "cook", source: "library", instructio
 /** Chef's card on Details as Anna (2) sees it, with `props`, once its reads answered and `drive` ran. */
 async function card(props = {}, drive = () => {}) {
   const told = [];
-  const shown = await rendered(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF], onOpenSettings: (asked) => told.push(asked), ...props }, async (setup) => {
-    await nextTurn();
-    await drive(setup);
+  const shown = await renderedWithPresses(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF], onOpenSettings: (asked) => told.push(asked), ...props }, {
+    drive: async (setup) => {
+      await nextTurn();
+      await drive(setup);
+    }
   });
   return { ...shown, told };
 }
@@ -122,10 +125,15 @@ describe("a bot's routines on its card", () => {
 
   it("can't be resumed here when paused and someone else's, and say why", async () => {
     api.routinesOf = async () => ({ routines: [routine("1", { enabled: false }), routine("2", { enabled: false, canResume: true })] });
-    const { html } = await card();
-    expect(elements(html, /role="switch"/u).map((each) => [each["aria-label"], each["aria-disabled"], each.title])).toEqual([
-      ["Routine 1 on or off", "true", "Only the person who set it up can resume it."],
-      ["Routine 2 on or off", undefined, undefined]
+    const { html, drawn } = await card();
+    // Each switch's tooltip says why it's held (MercbotRecurringTaskRow.vue), shown only when it is.
+    const tips = drawn.filter((each) => each.name === "VTooltip" && each.props.text !== undefined && each.props.location === "top");
+    expect([
+      elements(html, /role="switch"/u).map((each) => [each["aria-label"], each["aria-disabled"]]),
+      tips.map((each) => [each.props.text, each.props.disabled])
+    ]).toEqual([
+      [["Resume “Routine 1”", "true"], ["Resume “Routine 2”", undefined]],
+      [["Only the person who set it up can resume it.", false], ["", true]]
     ]);
   });
 

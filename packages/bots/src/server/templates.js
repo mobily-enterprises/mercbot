@@ -141,7 +141,7 @@ export function checkTemplate(template, file = template.slug) {
   if (!text(template.name, 40)) problems.push("name: up to 40 characters");
   if (!BOT_PALETTE.includes(template.color)) problems.push("color: one of the bot palette");
   if (!BOT_SHAPES.includes(template.shape)) problems.push("shape: one of the bot shapes");
-  if (!CATEGORIES.some((category) => category.id === template.category)) problems.push("category: one of the gallery's");
+  if (!CATEGORIES.some((category) => category.id === template.category)) problems.push("category: one of the template categories");
   if (body.has("description")) problems.push("description: one line of up to 240 characters");
   if (body.has("greeting")) problems.push(`greeting: up to ${TEMPLATE_LIMITS.greeting} characters, greeting {firstName}`);
   if (body.has("instructions")) problems.push(`instructions: up to ${TEMPLATE_LIMITS.instructions.toLocaleString("en")} characters`);
@@ -205,7 +205,7 @@ export function checkLibrary(templates) {
   }
   for (const template of templates) {
     const successor = templates.find((other) => other.slug === template.replacedBy);
-    if (template.replacedBy && (!successor || successor.replacedBy)) throw new Error(`Bot template ${template.slug}: replacedBy names no template in the gallery.`);
+    if (template.replacedBy && (!successor || successor.replacedBy)) throw new Error(`Bot template ${template.slug}: replacedBy names none of Mercbot's templates.`);
   }
   return templates;
 }

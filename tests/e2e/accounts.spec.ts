@@ -3,7 +3,7 @@ import { HOME, cleanupAfterEach, connectTestDb, expect, openShell, test, type Pa
 import { newPeople } from "../support/homes.mjs";
 
 // One account workflow for every app (D-110), on the Test Preview target, whose Google is a local stand-in
-// (tests/support/fakeDrive.mjs) that signs in as pat@example.com at once. In Connect apps exactly one control starts a
+// (tests/support/fakeDrive.mjs) that signs in as pat@example.com at once. In Connect accounts exactly one control starts a
 // sign-in, on the account step: Add to this home and + Add account only open it. The sign-in opens in a window of its
 // own, which closes by itself once this tab has the result; on a phone it takes this tab and comes back. Every account is
 // the home's (D-111): its line says in words that everyone in the home and their bots use it, and who added it, with no
@@ -11,7 +11,7 @@ import { newPeople } from "../support/homes.mjs";
 // sign-in ends on has Close (or Try again) and a small Back to Mercbot. Run on Chromium, Firefox and WebKit (`--browser`).
 const APP = "google-drive";
 const ADDRESS = "pat@example.com";
-// The controls that would start a sign-in, by what they say; the breadcrumb "Connect apps" only goes back.
+// The controls that would start a sign-in, by what they say; the breadcrumb "Connect accounts" only goes back.
 const STARTS_SIGN_IN = /^(Sign in\b|Authorize$|Connect$|Reconnect$|Try again$)/u;
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -19,11 +19,11 @@ const cleanup = cleanupAfterEach();
 
 type Db = ReturnType<typeof connectTestDb>;
 
-/** Connect apps, on Google Drive's page: the window is named by the page it shows. */
+/** Connect accounts, on Google Drive's page: the window is named by the page it shows. */
 async function openDrive(page: Page) {
   await page.keyboard.press("Control+Shift+m");
-  const catalogue = page.getByRole("dialog", { name: "Connect apps" });
-  await catalogue.getByRole("textbox", { name: "Search apps and skills" }).fill("Google Drive");
+  const catalogue = page.getByRole("dialog", { name: "Connect accounts" });
+  await catalogue.getByRole("textbox", { name: "Search accounts and skills" }).fill("Google Drive");
   await catalogue.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Google Drive", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Google Drive" });
   await expect(modal.getByRole("heading", { level: 2 })).toContainText("Google Drive");
@@ -33,7 +33,7 @@ async function openDrive(page: Page) {
 /** The Add account step: the form named Add account. */
 const addAccountStep = (modal: Locator) => modal.getByRole("form", { name: "Add account" });
 
-/** Every control in Connect apps that would start a sign-in, and those of them on the Add account step. */
+/** Every control in Connect accounts that would start a sign-in, and those of them on the Add account step. */
 async function signInControls(modal: Locator) {
   return [await modal.getByRole("button", { name: STARTS_SIGN_IN }).count(), await addAccountStep(modal).getByRole("button", { name: STARTS_SIGN_IN }).count()];
 }
@@ -95,7 +95,7 @@ test.describe("on a computer", () => {
     aside = await asideDrive(knex);
   });
   test.afterEach(async ({ page }) => {
-    // Away from Connect apps first, so the page reads nothing of the accounts while they're put back.
+    // Away from Connect accounts first, so the page reads nothing of the accounts while they're put back.
     if (page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
     await aside.restore();
     await knex.destroy();
@@ -245,7 +245,7 @@ test("on a phone the sign-in takes the tab and comes back to the app, connected"
   let windows = 0;
   page.context().on("page", () => { windows += 1; });
   await step.getByRole("button", { name: "Sign in with Google" }).click();
-  // Back on Mercbot, in this tab, with Connect apps open on the app and the account connected.
+  // Back on Mercbot, in this tab, with Connect accounts open on the app and the account connected.
   await expect(lineOf(page.getByRole("dialog", { name: "Google Drive" }), ADDRESS)).toContainText("Connected");
   await expect(page).toHaveURL(new RegExp(`${HOME}$`, "u"));
   expect(windows).toBe(0);
@@ -283,7 +283,7 @@ test("a sign-in window closed before it's done leaves the account needing sign-i
   await atGoogle;
   await signIn.close();
 
-  // Back in Connect apps, read again as the person finds it.
+  // Back in Connect accounts, read again as the person finds it.
   await page.keyboard.press("Escape");
   await openDrive(page);
   const line = modal.getByTestId("account-line");
@@ -295,7 +295,7 @@ test("a sign-in window closed before it's done leaves the account needing sign-i
   expect([row.status, row.sign_in_state]).toEqual(["needs-auth", "started"]);
   expect(page.context().pages().length, "no sign-in window stays open").toBe(1);
 
-  // Connect apps still waits for this account's sign-in, reading it every 3 seconds: closed, and its last read
+  // Connect accounts still waits for this account's sign-in, reading it every 3 seconds: closed, and its last read
   // answered, before the account the test made is taken away, so the page never asks for an account that's gone.
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();

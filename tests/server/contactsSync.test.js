@@ -233,13 +233,13 @@ test("a picker names a refusal on Mercbot's side as such, apart from a missing a
   const refusals = {
     Google: { error: "Google Contacts has no action \"contacts_info\" that apps can use.", code: "apps_connected_no_action" },
     Outlook: { error: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later.", code: "apps_connected_failed" },
-    CardDAV: { error: "No CardDAV contacts account is connected yet: one is added in Connect apps.", code: "apps_connected_not_connected" }
+    CardDAV: { error: "No CardDAV contacts account is connected yet: one is added in Connect accounts.", code: "apps_connected_not_connected" }
   };
   const ask = async (book) => refusals[book.provider];
   assert.deepEqual((await createContactsSync({ schedule: layerSchedule(), rec, ask, now: NOW }).available()).problems, [
     { provider: "Google", problem: "Google Contacts has no action \"contacts_info\" that apps can use", notAllowed: false, mercbotSide: true },
     { provider: "Outlook", problem: "Outlook couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later", notAllowed: false, mercbotSide: true },
-    { provider: "CardDAV", problem: "No CardDAV contacts account is connected yet: one is added in Connect apps", notAllowed: false }
+    { provider: "CardDAV", problem: "No CardDAV contacts account is connected yet: one is added in Connect accounts", notAllowed: false }
   ]);
 });
 
@@ -504,7 +504,7 @@ test("new contacts go only to a book still linked: one unlinked meanwhile is ref
 // The same fault as Link calendars' (tutorial bug 62): the layer asked the connected apps for an action none of them
 // offers, so a connected Google Contacts' address books were never listed. Here through the real runner
 // (appConnected.js), as homeLayers.js wires it, with Google's API standing in and only Google Contacts connected.
-test("the picker lists a connected Google Contacts' address books through the connected apps, and names the others not connected", async (context) => {
+test("the picker lists a connected Google Contacts' address books through the connected accounts, and names the others not connected", async (context) => {
   const catalogue = [googleContacts, outlook, carddav];
   const connected = createAppConnected({
     integrations: {
@@ -533,7 +533,7 @@ test("the picker lists a connected Google Contacts' address books through the co
     missing: "no one is named to link it as"
   });
   const { rec } = home();
-  const notConnected = (provider, name) => ({ provider, problem: `No ${name} account is connected yet: one is added in Connect apps`, notAllowed: false });
+  const notConnected = (provider, name) => ({ provider, problem: `No ${name} account is connected yet: one is added in Connect accounts`, notAllowed: false });
   assert.deepEqual(await createContactsSync({ schedule: layerSchedule(), rec, ask, now: NOW }).available(), {
     books: [{ provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 3, primary: true, linked: null, status: null }],
     problems: [notConnected("Outlook", "Outlook"), notConnected("CardDAV", "CardDAV contacts")]

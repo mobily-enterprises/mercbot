@@ -82,7 +82,7 @@ Bots added from a template set up their routines paused, so nothing runs on a sc
 
 If your own message asked for exactly that action, with its details, that counts as your OK. "Invite `ana@example.com`", "send it to Sam" or "take the lunch off my calendar" are clear enough, so the bot just does it. Only one of your own **Always ask** rules can make it ask in that case.
 
-If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation counts as yours only when your message names each address it goes to. An account someone else in your home connected counts as the home's, the same as one you connected: these rules apply to it exactly as they do to yours, and a calendar's card names it and who connected it. A private account belongs in a home of your own; inviting someone to a home shares everything in it, its accounts included. In the rare case an account must stay in a shared home but only its owner should send with it, the person who connected it can turn on **Only I can send or change things with this account** on its line in **Connect apps** (on the app's page, under **Accounts**): then nobody else, and none of their bots or apps, can send or change anything with it, though they can still read it.
+If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation counts as yours only when your message names each address it goes to. An account someone else in your home connected counts as the home's, the same as one you connected: these rules apply to it exactly as they do to yours, and a calendar's card names it and who connected it. A private account belongs in a home of your own; inviting someone to a home shares everything in it, its accounts included. In the rare case an account must stay in a shared home but only its owner should send with it, the person who connected it can turn on **Only I can send or change things with this account** on its line in **Connect accounts** (on the app's page, under **Accounts**): then nobody else, and none of their bots or apps, can send or change anything with it, though they can still read it.
 
 A bot uses its command line by itself, without asking, unless one of your **Always ask** rules matches what the command is for, such as "deleting any file": then it asks on a card first, and **Go ahead** runs the command.
 
@@ -113,9 +113,9 @@ Mercbot decides for each action in this order:
 
 If two rules disagree, asking first wins. Mercbot's AI reads your rules to decide which ones fit an action, so keep each rule short and about one kind of action. If it can't tell, it treats the rule as not fitting. The switch and your rules are your own: other people in your home have their own.
 
-### Switching actions off in Connect apps
+### Switching actions off in Connect accounts
 
-Every connected app lists what bots can do with it. Open **Connect apps**, choose the app and look at **Tools**: it shows how many actions are enabled ("25 of 25 enabled") and a switch for each one. Switching one off removes just that action from your bots, and they're told not to do it on the app's website either. It holds at the yes too: a card waiting when its action was switched off isn't done in that app when someone says **Go ahead**, and a draft card's **Send** says sending drafts is switched off. For example, you can let bots read and sort Gmail but switch off sending.
+Every connected account lists what bots can do with it. Open **Connect accounts**, choose the app and look at **Tools**: it shows how many actions are enabled ("25 of 25 enabled") and a switch for each one. Switching one off removes just that action from your bots, and they're told not to do it on the app's website either. It holds at the yes too: a card waiting when its action was switched off isn't done in that app when someone says **Go ahead**, and a draft card's **Send** says sending drafts is switched off. For example, you can let bots read and sort Gmail but switch off sending.
 
 ## Passwords and payment details stay out of chat
 
@@ -132,7 +132,7 @@ A few more protections:
 - Bots never see a saved card's number or security code.
 - When you teach a bot a task by recording it, what you type into password and card fields isn't recorded.
 
-Bots work on the chat's own computer, a desktop that runs where Mercbot runs, sealed off, and can't see your device's files, tabs or passwords, and you can watch it or take over at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
+Bots work on the chat's own computer, a desktop that runs where Mercbot runs, sealed off, and can't see your device's files, tabs or passwords, and you can watch it or take over at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from your private chat with the bot.
 
 ## What bots treat as untrusted
 
@@ -146,25 +146,25 @@ Approvals are the safety net behind this. Text on a page can't press Go ahead fo
 |---|---|---|
 | A Public room, and what its bots make there | Everyone in the home, now and later, and the bots in every chat of the home, which remember it | Private rooms, and your chats with a bot or with another person: a bot in a Public room never uses one, and no bot's memory holds one |
 | Something you ask a bot to add to the bots' common knowledge | Everyone in the home and every bot, in every chat, once you say **Go ahead** on its card | Email addresses, phone and card numbers and passwords: it never holds them |
-| A Private chat, and what its bots make there | Its members, and bots in Private chats whose people are all its members | Everything else: nothing in it reaches a chat someone else can open |
+| A Private room or a private chat, and what its bots make there | Its members, and bots in chats whose people are all its members | Everything else: nothing in it reaches a chat someone else can open |
 | A sign-in on a chat's computer | Everyone who can open that chat | Other chats' computers |
-| A file in **Home files** | Everyone in the home and all its bots | Files in a Private chat's folder |
-| An account you connect in **Connect apps** | Everyone in the home and their bots, in any chat: they can read it and, for a mailbox, send from it | Its sign-in codes and sign-in links, which a bot sees only when you are the one asking; your accounts in your other homes |
+| A file in **Home files** | Everyone in the home and all its bots | Files in a Private room's or a private chat's folder |
+| An account you connect in **Connect accounts** | Everyone in the home and their bots, in any chat: they can read it and, for a mailbox, send from it | Its sign-in codes and sign-in links, which a bot sees only when you are the one asking; your accounts in your other homes |
 
 ## Removing access and data
 
 | To remove | Where | What happens |
 |---|---|---|
-| A connected account | **Connect apps**, the bin on the account's line (the person who added it, owners and admins) | Mercbot deletes the account and its keys, for everyone in the home. To withdraw the permission on the provider's side too, remove Mercbot in that account's own security settings |
-| An app and all its accounts in the home | **Connect apps**, the app's **Remove from this home** (owners and admins, or the person who added the app while all its accounts are theirs) | The app and every account of it are removed for everyone |
+| A connected account | **Connect accounts**, the bin on the account's line (the person who added it, owners and admins) | Mercbot deletes the account and its keys, for everyone in the home. To withdraw the permission on the provider's side too, remove Mercbot in that account's own security settings |
+| An app and all its accounts in the home | **Connect accounts**, the app's **Remove from this home** (owners and admins, or the person who added the app while all its accounts are theirs) | The app and every account of it are removed for everyone |
 | Your accounts in a home you're leaving | They go by themselves when you're no longer in the home | Mercbot signs them out and removes them; the **Activity** tab in **BotApp Center** lists each one |
-| Sedna's API credentials | **Connect apps**, the bin on Sedna's line (owners and admins) | Mercbot deletes them, with who each person is in Sedna; no bot reads Sedna until they're entered again. To stop them working everywhere, delete the credential on Sedna's API Credential Management page |
-| Who you are in Sedna | **Connect apps**, Sedna, **That's not me** (or **Undo** under **People**, for owners and admins) | Your bots read nothing in Sedna until you pick yourself again and it's confirmed |
-| One action of an app | **Connect apps**, the app's **Tools** (owners and admins) | No bot in the home can do it any more |
+| Sedna's API credentials | **Connect accounts**, the bin on Sedna's line (owners and admins) | Mercbot deletes them, with who each person is in Sedna; no bot reads Sedna until they're entered again. To stop them working everywhere, delete the credential on Sedna's API Credential Management page |
+| Who you are in Sedna | **Connect accounts**, Sedna, **That's not me** (or **Undo** under **People**, for owners and admins) | Your bots read nothing in Sedna until you pick yourself again and it's confirmed |
+| One action of an app | **Connect accounts**, the app's **Tools** (owners and admins) | No bot in the home can do it any more |
 | A login, secret, card or contact | **Settings**, **Vault** (owners and admins) | It's deleted |
 | Website sign-ins on chats' computers | **Settings**, **Computer**, **Reset** | The computers in the chats where you're the only person start afresh; open pages close and saved sign-ins and website data are cleared |
 | A routine | The chat's details | Pause it, or delete it |
-| A chat | The chat's details, **Delete room** (**Delete chat** for a chat with a person or a bot; its maker, owners and admins) | The chat, its files and its computer are gone for good, and its bots forget a Public chat at once |
+| A chat | The chat's details, **Delete room** (**Delete chat** for a chat with a person or a bot; its maker, owners and admins) | The chat, its files and its computer are gone for good, and its bots forget a Public room at once |
 | Something in the bots' common knowledge | **Settings**, **Bots' common knowledge**, its bin (the person who asked for it, owners and admins) | Every bot stops reading it from its next reply |
 | A bot | Its card, **Archive** (its maker, owners and admins) | It leaves the home: it stays in its chats without answering, and nothing it has runs |
 
@@ -207,7 +207,7 @@ No. A card is answered only by the person whose message started the work, in any
 ## Related pages
 
 - [The vault: saved logins and secrets](/help/vault)
-- [The bots' computer and connected apps](/help/computer-and-apps)
+- [The bots' computer and connected accounts](/help/computer-and-apps)
 - [Rooms, people and bots](/help/chats)
 - [Homes: Mercbot for families and businesses](/help/homes)
 - [Settings and notifications](/help/settings)

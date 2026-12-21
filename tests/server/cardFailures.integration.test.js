@@ -92,7 +92,7 @@ test("an approved change the app answered with trouble isn't said not to have ha
 
 // Connect apps' per-app switches hold when the person says yes, not only when the bot asked: an action an owner switched
 // off for the card's app since it was made isn't run, and its line says so, for the bot to tell the person.
-test("an approved change switched off for its app in Connect apps since its card was made isn't run, and its line says so", async (context) => {
+test("an approved change switched off for its app in Connect accounts since its card was made isn't run, and its line says so", async (context) => {
   const { knex, bot, as, start, approval, connected, integrationsWith, cleanup } = await setup(context);
   await connected("google-calendar");
   await knex("plugin_actions_off").insert({ workspace_id: bot.workspace_id, plugin_id: "google-calendar", action_id: "add_calendar_event" });
@@ -109,9 +109,9 @@ test("an approved change switched off for its app in Connect apps since its card
   const answered = await bots.chat.answerChoice(bot.conversation_id, card.id, ["Go ahead"], as());
   assert.deepEqual(lineOf(answered), {
     text: "That didn't work",
-    detail: "That didn't work: This action is switched off for Google Calendar in this home's Connect apps, so it wasn't run; " +
+    detail: "That didn't work: This action is switched off for Google Calendar in this home's Connect accounts, so it wasn't run; " +
       "don't do it there, nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it " +
-      "on in Connect apps (the app's Tools). Don't blame the account and don't ask which account."
+      "on in Connect accounts (the app's Tools). Don't blame the account and don't ask which account."
   });
   assert.deepEqual(asked, [], "nothing reached Google");
 });
@@ -133,7 +133,7 @@ test("Send on an email draft whose mailbox's sending was switched off since it w
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as()), {
     statusCode: 403,
     code: "bots_draft_send_switched_off",
-    message: "Sending drafts is switched off for Gmail in this home's Connect apps, so it wasn't sent. An owner or admin can switch it on there."
+    message: "Sending drafts is switched off for Gmail in this home's Connect accounts, so it wasn't sent. An owner or admin can switch it on there."
   });
   assert.deepEqual(asked, [], "nothing reached Gmail");
   assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending", "the card waits to be sent once it's on again");

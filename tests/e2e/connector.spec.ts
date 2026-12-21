@@ -1,16 +1,16 @@
 import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { HOME, cleanupAfterEach, connectTestDb, expect, keepShot, openShell, shotPath, test, type Page } from "./harness";
 
-// Connect apps' reads of its list (D-34), which never undo what was done while one was on its way, and unlinking this
+// Connect accounts' reads of its list (D-34), which never undo what was done while one was on its way, and unlinking this
 // copy from Settings (D-31), on the Test Preview target's fixtures. Signing in to the apps themselves needs a real
 // account (the owner's five-minute test, docs/apps.md); the server tests prove the sign-in against a stand-in app
 // (tests/server/connector.integration.test.js).
-// Connect apps' read of its list: the home's state (`?state=1`, put together with the catalogue on the page, pluginsApi.js),
+// Connect accounts' read of its list: the home's state (`?state=1`, put together with the catalogue on the page, pluginsApi.js),
 // not the installed apps alone the composer and the search palette read (`?installed=1`).
 const listRead = (url: URL) => url.pathname === `/api${HOME}/plugins` && url.searchParams.get("installed") !== "1";
 
 /**
- * Connect apps' window: named by the page it shows (Connect apps, an app's, Your apps and skills, a skill's), the last
+ * Connect accounts' window: named by the page it shows (Connect accounts, an app's, Your accounts and skills, a skill's), the last
  * dialog open, as Vuetify's own dialog around it has no name.
  */
 const connectApps = (page: Page) => page.getByRole("dialog").last();
@@ -38,12 +38,12 @@ const cleanup = cleanupAfterEach();
 // Calendly, Notion and Todoist offered in beta, no longer coming soon, is the catalogue's (catalogueBetaApps.test.js), drawn
 // as a badge (appsLoading.vitest.js) and an app's facts as terms and their definitions (connectAndSpendingNames.vitest.js).
 
-// Reopening Connect apps reads the list again while the screen still shows the one it had, so a person can use it at
+// Reopening Connect accounts reads the list again while the screen still shows the one it had, so a person can use it at
 // once. An answer that comes meanwhile (here Request's; when trying the connector, Connect's, whose account then
 // vanished behind "Tasks is connected") is newer than that read, and stays when the read lands. The read is held back
-// here until after Request has answered; a private skill added to it shows, under Your apps and skills, when it has
+// here until after Request has answered; a private skill added to it shows, under Your accounts and skills, when it has
 // landed.
-test("a read of Connect apps that lands late never undoes what was done meanwhile", async ({ page }) => {
+test("a read of Connect accounts that lands late never undoes what was done meanwhile", async ({ page }) => {
   const knex = connectTestDb();
   cleanup.after(async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -53,7 +53,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
   await knex("app_interest").where({ plugin_id: "dropbox" }).del();
   await openShell(page);
   const modal = connectApps(page);
-  const search = modal.getByRole("textbox", { name: "Search apps and skills" });
+  const search = modal.getByRole("textbox", { name: "Search accounts and skills" });
   await page.keyboard.press("Control+Shift+m");
   await search.fill("Dropbox");
   await expect(modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Dropbox", exact: true })).toBeVisible();
@@ -62,7 +62,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
 
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
-  // The apps the home has added, as the held read lists them: Your apps and skills counts them.
+  // The apps the home has added, as the held read lists them: Your accounts and skills counts them.
   let added = -1;
   await page.route(listRead, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -80,12 +80,12 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
   await expect(modal.getByRole("button", { name: "Asked for", exact: true })).toBeVisible();
 
   release();
-  await modal.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await modal.getByRole("button", { name: "Connect accounts", exact: true }).click();
   expect(added, "the held read answered").toBeGreaterThanOrEqual(0);
-  await modal.getByRole("button", { name: `Your apps and skills: ${added} connected`, exact: true }).click();
-  await expect(modal.getByRole("heading", { name: "Your apps and skills", level: 2 })).toBeVisible();
+  await modal.getByRole("button", { name: `Your accounts and skills: ${added} connected`, exact: true }).click();
+  await expect(modal.getByRole("heading", { name: "Your accounts and skills", level: 2 })).toBeVisible();
   await expect(modal.getByRole("button", { name: /late-read/u })).toBeVisible();
-  await modal.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await modal.getByRole("button", { name: "Connect accounts", exact: true }).click();
   await search.fill("Dropbox");
   await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Dropbox", exact: true }).click();
   await expect(modal.getByRole("button", { name: "Asked for", exact: true })).toBeVisible();
@@ -93,7 +93,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
 
 // The same for a private skill: one deleted while that read is on its way stays deleted when the read lands, though the
 // read was taken before the delete and still lists it. Calendly, marked added in the held read, shows when it has landed.
-test("a private skill deleted while a read of Connect apps is on its way stays deleted when the read lands", async ({ page }) => {
+test("a private skill deleted while a read of Connect accounts is on its way stays deleted when the read lands", async ({ page }) => {
   const knex = connectTestDb();
   const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
   const [made] = await knex("user_skills")
@@ -107,7 +107,7 @@ test("a private skill deleted while a read of Connect apps is on its way stays d
   await openShell(page);
   const modal = connectApps(page);
   const gone = modal.getByRole("button", { name: /Gone meanwhile/u });
-  // Skills opens Your apps and skills at Private skills.
+  // Skills opens Your accounts and skills at Private skills.
   await page.keyboard.press("Control+Alt+w");
   await expect(gone).toBeVisible();
   await modal.getByRole("button", { name: "Close", exact: true }).click();
@@ -132,7 +132,7 @@ test("a private skill deleted while a read of Connect apps is on its way stays d
   const remove = modal.getByRole("button", { name: "Delete skill", exact: true });
   await remove.click();
   await modal.getByRole("button", { name: "Delete for good?", exact: true }).click();
-  await expect(modal.getByRole("heading", { name: "Your apps and skills", level: 2 })).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "Your accounts and skills", level: 2 })).toBeVisible();
   await expect(gone).toHaveCount(0);
 
   release();
@@ -156,8 +156,8 @@ test("a calendar feed's Add account form shows its link as a visible web address
   await clearFeeds();
   await openShell(page);
   await page.keyboard.press("Control+Shift+m");
-  const modal = page.getByRole("dialog", { name: /^(Connect apps|Calendar feed)$/u });
-  await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("Calendar feed");
+  const modal = page.getByRole("dialog", { name: /^(Connect accounts|Calendar feed)$/u });
+  await modal.getByRole("textbox", { name: "Search accounts and skills" }).fill("Calendar feed");
   await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Calendar feed", exact: true }).click();
   await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
   await modal.getByRole("button", { name: "+ Add account" }).click();

@@ -15,7 +15,7 @@ test("a read-only tool's web call without a method, or with GET, reads", () => {
   assert.equal(readOnlyRefusal("web", "fetch", ["https://example.com", { method: "get" }]), null);
 });
 
-test("a read-only tool may list the connected apps' actions but not run one", () => {
+test("a read-only tool may list the connected accounts' actions but not run one", () => {
   assert.equal(readOnlyRefusal("connected", "actions", []), null);
   assert.equal(readOnlyRefusal("connected", "run", []), refusal("connected.run"));
 });

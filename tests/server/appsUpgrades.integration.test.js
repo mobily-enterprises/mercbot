@@ -411,7 +411,7 @@ test("an update taken by Update all that fails warns, changes nothing and hands 
     failed: true,
     warning: "Lab upg-all-fail's update couldn't bring your records along, so nothing changed: Lab upg-all-fail and its records are as they were. " +
       `The step that failed: copy Lab old items to Lab codes (${CODES.note}): Code: another record already has that, and each record's must be different. ` +
-      "Ask your Builder to finish the update: Ask Builder in Lab upg-all-fail. That's AI work, counted in Spending.",
+      "Press Ask the Builder in Lab upg-all-fail to finish the update. That's AI work, counted in Spending.",
     failure: { upgrade: "codes", note: CODES.note, step: 2, what: "copy Lab old items to Lab codes", why: "Code: another record already has that, and each record's must be different." }
   });
   assert.equal(turns.length, 0);

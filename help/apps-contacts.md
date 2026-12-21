@@ -4,7 +4,7 @@ Your home's contacts are shared by every app that uses them: the **Contacts** an
 
 ## Before you start
 
-Connect the account the address book is in, from **Connect apps**: **Google Contacts** for Google, **Outlook** for Outlook, **CardDAV contacts** for iCloud, Fastmail, Nextcloud or another CardDAV server. The app must also be allowed to use it: an owner or admin turns it on in the app's **Logic** tab, under **Connected apps its scripts may use**. If either is missing, the Address books list says so; when the account is what's missing, its button opens **Connect apps** on it, where you add it. A CardDAV address book shows in an app once **CardDAV contacts** is turned on there.
+Connect the account the address book is in, from **Connect accounts**: **Google Contacts** for Google, **Outlook** for Outlook, **CardDAV contacts** for iCloud, Fastmail, Nextcloud or another CardDAV server. The app must also be allowed to use it: an owner or admin turns it on in the app's **Logic** tab, under **Connected accounts its scripts may use**. If either is missing, the Address books list says so; when the account is what's missing, its button opens **Connect accounts** on it, where you add it. A CardDAV address book shows in an app once **CardDAV contacts** is turned on there.
 
 ## Link an address book
 
@@ -31,7 +31,7 @@ Every contact says where it comes from: **Google** or **Outlook** beside it in t
 
 A contact whose email in Google or Outlook isn't an address (a name typed in its place, say) comes in with its next one that is, or with none; a birthday that isn't a real day comes in empty. If the home won't take one of a book's contacts (an app's rule on saving), the book's row says so in red, and it's tried again every 15 minutes.
 
-An account connected before contacts could be changed from here needs signing in again in **Connect apps** first: until then it keeps reading, and a change made here is refused, saying why.
+An account connected before contacts could be changed from here needs signing in again in **Connect accounts** first: until then it keeps reading, and a change made here is refused, saying why.
 
 ## Unlink an address book
 
@@ -44,4 +44,4 @@ If Google or Outlook stops answering for an account (it was signed out, say), it
 ## Related pages
 
 - [Calendars in your apps](/help/apps-calendars)
-- [App templates](/help/apps-templates)
+- [Ready-made apps](/help/apps-templates)

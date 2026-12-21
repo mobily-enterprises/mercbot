@@ -4,7 +4,7 @@ import { paletteCommands, paletteEntries } from "../../src/components/mercbot/pa
 
 // What the search palette finds for what's typed (User experience pass): a name that starts with it first, then one
 // with a word that does, then one that has it anywhere, then what's found by its keywords; letters scattered far apart
-// in a name ("Ana" in "mAiN bot And builder") are no match.
+// in a name ("ian" in "maIn bot ANd builder") are no match.
 const commands = paletteCommands({ settingsSections: EVERYONE_SECTIONS, theme: "system" });
 const bot = (id, name) => ({ id, name, template: null });
 const found = (needle, { bots = [], routines = [] } = {}) => paletteEntries({
@@ -12,8 +12,9 @@ const found = (needle, { bots = [], routines = [] } = {}) => paletteEntries({
 }).map((entry) => entry.title);
 
 describe("the search palette's matching", () => {
+  // "ian" is scattered in "Settings: Main bot and Builder" and close together in no name.
   it("never matches on letters scattered across a name", () => {
-    expect(found("ana")).toEqual([]);
+    expect(found("ian")).toEqual([]);
     expect(found("otto", { bots: [bot("1", "Otto")] })).toEqual(["Otto"]);
   });
 
@@ -22,7 +23,7 @@ describe("the search palette's matching", () => {
   });
 
   it("ranks a command named by what was typed above one found by its keywords", () => {
-    expect(found("account")).toEqual(["Your account", "Settings: Mercbot account", "Settings: General"]);
+    expect(found("account")).toEqual(["Your account", "Connect accounts", "Settings: Mercbot account", "Settings: General"]);
   });
 
   // Notifications are the person's own, on Your account, which the palette finds by them.
@@ -32,5 +33,6 @@ describe("the search palette's matching", () => {
 
   it("still finds a short run of letters close together, as a quick abbreviation", () => {
     expect(found("mnn", { routines: [{ id: "4", name: "Morning news" }] })).toEqual(["Morning news"]);
+    expect(found("ana")).toEqual(["Create an app"]);
   });
 });

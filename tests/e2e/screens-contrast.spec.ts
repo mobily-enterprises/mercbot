@@ -25,16 +25,9 @@ test.describe.configure({ mode: "parallel" });
 // too (the text is gone or decided now: take its excuse away). Filled from one run of every screen with none excused
 // (test pass, 2026-12-12): these are all the texts axe left undecided.
 const UNDECIDED: Record<string, readonly Excuse[]> = {
-  // On a computer, the card's last line runs past the bottom of the card's own scrolling area, 900 px tall here, so axe
-  // sees it clipped; what shows of it lies on the card's background, against which readable.ts measures it.
-  "Vera's card": [{
-    text: "Neither serious nor silly, fine with both.",
-    reason: "elmPartiallyObscured",
-    why: "clipped at the bottom of the card's scrolling area; readable.ts measures it on the card"
-  }],
-  // On a phone, the contents' fourth entry runs past the bottom of the page's scrolling area, as the card's line does.
+  // On a phone, the contents' fourth entry runs past the bottom of the page's scrolling area.
   "A template": [
-    { text: "Connected apps", reason: "elmPartiallyObscured", why: "clipped at the bottom of the page's scrolling area; readable.ts measures it on the page" },
+    { text: "Connected accounts", reason: "elmPartiallyObscured", why: "clipped at the bottom of the page's scrolling area; readable.ts measures it on the page" },
     { text: "What it can use", reason: "elmPartiallyObscured", why: "clipped at the bottom of the page's scrolling area; readable.ts measures it on the page" }
   ],
   // The room's picture in its details is its people and bots drawn corner to corner (MercbotChatAvatar.vue, a picture
@@ -125,7 +118,7 @@ const onePage = (name: string, address: string, shown: (page: Page) => Locator):
 const SETTINGS_GROUPS = [
   [["general", "General"], ["computer", "Computer"]],
   [["permissions", "Permissions"]],
-  [["files", "Files"], ["templates", "Templates"]],
+  [["files", "File storage"], ["templates", "Templates"]],
   [["main-bot", "Main bot and Builder"], ["common-knowledge", "Bots' common knowledge"]],
   [["recurring-tasks", "Recurring tasks"], ["vault", "Vault"]],
   [["usage", "Spending"], ["link", "Mercbot account"], ["about", "About"]]

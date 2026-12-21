@@ -7,7 +7,7 @@ Mercbot gives you bots that take on real work for you. You tell a bot what you n
 Each bot is a helper with its own name, face and job, and a member of your home like its people. You talk to it in a chat, the same way you'd message a colleague, on your own with it or together with other people and bots. Behind the chat, the bot can:
 
 - browse the web in a browser, on a small computer of the chat's own;
-- use the apps you connect in **Connect apps**, such as your email, calendar, files or GitHub;
+- use the apps you connect in **Connect accounts**, such as your email, calendar, files or GitHub;
 - make real files: documents, spreadsheets, slide decks, PDFs, charts and pictures;
 - note what it learns about your job, such as your opening hours or how you like things done;
 - do things on a schedule, through routines you set up by asking;
@@ -72,6 +72,6 @@ What your bots' work costs is what the AI providers bill for it; **Settings** â†
 - [Example jobs for a bot](/help/example-jobs) has ideas for families, small businesses and companies.
 - [Bots: add, shape and archive](/help/bots) covers everything about your bots.
 - [Rooms, people and bots](/help/chats) explains the sidebar's rooms, people and bots, and Public and Private rooms.
-- [The bots' computer and connected apps](/help/computer-and-apps) explains the computer and Connect apps.
+- [The bots' computer and connected accounts](/help/computer-and-apps) explains the computer and Connect accounts.
 - [Skills, routines and watches](/help/skills-and-routines) shows how to make work repeat.
 - [Fixing common problems](/help/troubleshooting) helps when something doesn't work.

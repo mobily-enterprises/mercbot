@@ -167,7 +167,7 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `push_devices`
 - Table `database` `default` `push_settings`
 
-## `integrations` Connect apps and skills
+## `integrations` Connect accounts and skills
 
 Owns the plugin catalogue (the app's `plugins/<id>/plugin.json` folders), which apps each home has added and their
 accounts (the home's, used by everyone and every bot in it in any chat, D-111), the home's Tools switches, each

@@ -3,7 +3,8 @@ import { nextTick, reactive } from "vue";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { bareMount, bareMountChild } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
-import { rendered, textOf } from "./ssrRendered.js";
+import { pressOf, renderedWithPresses } from "./ssrPresses.js";
+import { textOf } from "./ssrRendered.js";
 
 // Chat details reads the chat's routines for its Chat tab, which shows them, the first time that tab shows for the
 // chat: opened on Files or Computer it reads none, and going back and forth between tabs reads them once (Speed pass,
@@ -27,6 +28,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 vi.mock("../../src/components/files/FileBrowser.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", () => ({ default: { render: () => null } }));
 const { default: MercbotChatDetails } = await import("../../src/components/mercbot/MercbotChatDetails.vue");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 
 const chat = { id: "9", kind: "private", title: "Kitchen reno", everyone: false, directBotId: null, directPerson: null, archivedAt: null, madeBy: "2", people: [{ userId: "2", name: "Anna" }], bots: [] };
 
@@ -65,31 +67,42 @@ describe("chat details' routines", () => {
   });
 });
 
-// Quality pass: a routine switched or deleted in one chat, whose answer comes once another chat's details show, changes
-// nothing there and says nothing went wrong: the change was made.
+// Quality pass: a routine switched or deleted in one chat, on its shared row, whose answer comes once another chat's
+// details show, changes nothing there and says nothing went wrong: the change was made.
 describe("a routine's change answering after another chat opened", () => {
   it("leaves the other chat's routines as they are, and reports no failure", async () => {
     const weekly = { id: "r1", name: "Weekly shop", enabled: true, schedule: "Mondays", botId: "4", canResume: true };
+    const bins = { id: "r3", name: "Bins", enabled: true, schedule: "Thursdays", botId: "4", canResume: true };
     const daily = { id: "r2", name: "Daily news", enabled: true, schedule: "Every day", botId: "4", canResume: true };
-    server.listed = { 9: [weekly], 10: [daily] };
+    server.listed = { 9: [weekly, bins], 10: [daily] };
     const failures = [];
     const shownChat = reactive({ ...chat });
-    const { html } = await rendered(MercbotChatDetails, { chat: shownChat, me: "2", homeName: "Rossi family", onFailure: (error) => failures.push(error) }, async (shown) => {
-      await nextTurn();
-      shown.switchRoutine(weekly);
-      shown.deletingRoutine = weekly;
-      shown.deleteRoutine();
-      // Garden opens, and its routines are read, as the details' watch does, before the changes answer.
-      server.held = "10";
-      Object.assign(shownChat, { id: "10", title: "Garden" });
-      shown.loadRoutines();
-      for (const answer of server.answers) answer();
-      await nextTurn();
-      server.release();
-      await nextTurn();
+    const { html } = await renderedWithPresses(MercbotChatDetails, { chat: shownChat, me: "2", homeName: "Rossi family", onFailure: (error) => failures.push(error) }, {
+      drive: async (shown) => {
+        await nextTurn();
+        // Kitchen reno's rows, telling the details what they did as its template has them: Weekly shop paused and Bins
+        // deleted, both answering later.
+        const rowOf = (task) => renderedWithPresses(MercbotRecurringTaskRow, {
+          task, showBot: true, hereChatId: "9", onChanged: shown.changedTask, onDeleted: shown.deletedTask, onFailure: (error) => failures.push(error)
+        });
+        const [weeklyRow, binsRow] = await Promise.all(shown.routines.map(rowOf));
+        const switched = pressOf(weeklyRow.drawn, "MercbotSwitch", "Pause “Weekly shop”", "onUpdate:modelValue")(false);
+        const removed = pressOf(binsRow.drawn, "MercbotConfirmDialog", "Delete “Bins”?", "onConfirm")();
+        // Garden opens, and its routines are read, as the details' watch does, before the changes answer.
+        server.held = "10";
+        Object.assign(shownChat, { id: "10", title: "Garden" });
+        shown.loadRoutines();
+        for (const answer of server.answers) answer();
+        await Promise.all([switched, removed]);
+        server.release();
+        await nextTurn();
+      }
     });
-    const routines = /<section[^>]*aria-label="Routines">([\s\S]*?)<\/section>/u.exec(html)?.[1];
-    expect([failures, textOf(routines), [...routines.matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label)])
-      .toEqual([[], "Routines Daily news Every day · A bot", ["Pause Daily news", "Edit Daily news", "Delete Daily news"]]);
+    const routines = /<section[^>]*aria-label="Recurring tasks">([\s\S]*?)<\/section>/u.exec(html)?.[1];
+    expect([failures, textOf(routines), [...routines.matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label)]).toEqual([
+      [],
+      "Recurring tasks Daily news Routine A bot Every day See all, with what they cost →",
+      ["Pause “Daily news”", "More for Daily news", "See all, with what they cost"]
+    ]);
   });
 });

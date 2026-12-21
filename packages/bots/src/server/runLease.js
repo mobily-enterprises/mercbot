@@ -1,3 +1,4 @@
+import { FAILURES_BEFORE_PAUSE } from "../shared/routineState.js";
 import { settledWithin } from "./backgroundWork.js";
 
 /**
@@ -100,8 +101,8 @@ export async function tellHandedOver(notices, topic, handed) {
   await notices.publish(topic, "all", {}).catch((error) => console.warn(`Telling the other servers of the runs handed over (${topic}) failed; their next scan finds them.`, error));
 }
 
-/** A routine pauses after this many failed runs in a row (docs/usage-tracking-design.md, question 4). */
-export const FAILURES_BEFORE_PAUSE = 5;
+// A routine pauses after FAILURES_BEFORE_PAUSE failed runs in a row, as the page says it (shared/routineState.js).
+export { FAILURES_BEFORE_PAUSE };
 
 /**
  * What a run holds while it runs (routineCheckpoint, jobCheckpoint): the steps an earlier server
@@ -183,7 +184,7 @@ function pausedMessages(routine) {
         text: "Paused routine",
         icon: "routine",
         name: routine.name,
-        detail: `"${routine.name}" paused itself after ${FAILURES_BEFORE_PAUSE} failed runs in a row. The person who set it up can switch it back on under Routines in Chat details.`
+        detail: `"${routine.name}" paused itself after ${FAILURES_BEFORE_PAUSE} failed runs in a row. The person who set it up can switch it back on under Recurring tasks in Chat details.`
       }
     }
   ];

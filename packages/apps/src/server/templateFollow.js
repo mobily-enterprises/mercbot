@@ -121,7 +121,7 @@ export function createTemplateFollow({ resources, apps, updating, connected }) {
         `The step that failed: ${stopped.what || `step ${stopped.step}`} (${stopped.note}): ${stopped.why}`;
     const next = builder
       ? `${builder.name}, your Builder, is taking over in its chat for ${app.name}: it explains what went wrong and finishes the update with you, changing nothing until you say yes. That's AI work, counted in Spending.`
-      : `Ask your Builder to finish the update: Ask Builder in ${app.name}. That's AI work, counted in Spending.`;
+      : `Press Ask the Builder in ${app.name} to finish the update. That's AI work, counted in Spending.`;
     return `${what} ${next}`;
   }
 

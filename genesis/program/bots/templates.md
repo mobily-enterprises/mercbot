@@ -1,6 +1,7 @@
 # Bot templates
 
-Ready-made bots for one job each, in a public gallery curated by the Mercbot team, and the
+Ready-made bots for one job each, in Mercbot's templates, a public page curated by the Mercbot team (the gallery in
+the code, `GALLERY`; D-323 names it for people), and the
 templates a link opens, when a copy built on Mercbot keeps them (D-43).
 
 ## Sources
@@ -183,7 +184,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   shows the checks decides who sees them. A team template's page shows, under its badge, the parts a copy built on
   Mercbot adds there (`extensions.js` `templateParts`, each `{ component, visible }`), to someone signed in whose
   `visible` answered yes; Mercbot adds none.
-  The public gallery and template routes never carry a check. The gallery's lead says "Ready-made bots for one job
+  The public gallery and template routes never carry a check. Its page, titled "Mercbot's templates", leads with "Ready-made bots for one job
   each. Each one says what it does, starts on what you ask, and asks before it sends anything." (D-203,
   `TemplateGallery.vue`), never that a bot starts by asking about you. The gallery,
   a template's page and the preview show `TemplateTested.vue`: "Tested <date>", or nothing (D-79). A gallery row's
@@ -232,7 +233,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   skills reach the model through Mercbot's notes at the start of each chat (`botNotes`, `botAgent.js`, D-274), and `read_skill`,
   `create_routine` (running on the person's yes; `paused` only when they ask for it not to run yet) and
   `update_routine` (`running`) in `skillTools.js` and `routineTools.js`.
-- **Template plus additions (D-98):** every bot points at one template, one of Mercbot's library
+- **Template plus additions (D-98):** every bot points at one template, one of Mercbot's templates
   (`library_template`: a file's slug, or `general`, the all-round helper defined in `templates.js`,
   which isn't in the gallery and is every bot made without one) or one of its home's
   (`home_template_id`, a `home_templates` row; the key includes the home, so never another home's,
@@ -294,7 +295,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   working one first (`newBotRepository.js` `onTemplate`, one read), or makes one through `make` as Add bots does (a
   race that made it first is used); apps reach it on `mercbot.app-connected`. `bot-templates/learner.json` is Study's,
   and `bot-templates/coach.json` is Learn to program's (D-146). A template's instructions send people only to places Mercbot
-  has: Connect apps for an account, BotApp Center's Get BotApps for a ready-made app.
+  has: Connect accounts for an account, BotApp Center's Get BotApps for a ready-made app.
 - **A template another took over (D-212):** `"replacedBy": "<slug>"` (Kitbag's names Planner) leaves it out of the
   gallery (`GALLERY`) and so of teams (`checkTeams` reads the gallery), the catalogue and the planning call, but not of
   `LIBRARY`, so bots made on it keep working; no new bot is made or pointed at it (`forNewBots`: Add bots, New bot,

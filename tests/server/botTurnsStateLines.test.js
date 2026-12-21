@@ -102,14 +102,14 @@ async function buildingLines(homeBots) {
 }
 
 const BUILDING = "- What you do here: you make apps in this chat, so you have only the tools for that (apps, tables, data, views, " +
-  "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected apps, web " +
+  "files, scripts, routines) and none for mail, calendars, contacts, Drive, GitHub, the Vault, connected accounts, web " +
   "pages, sign-ins, the chat's computer or coding, whatever else your instructions say of them. ";
 const JUNO = { id: "7", name: "Juno", main: false };
 
 test("the Builder making apps in its own chat passes mail and the like to the home's main bot, with no computer or hand-over line", async () => {
   const lines = await buildingLines([JUNO, { id: "8", name: "Max", main: true }]);
   assert.deepEqual([lineOf(lines, "- What you do here"), lineOf(lines, "- This chat's computer"), lineOf(lines, "- Hand-over")], [
-    `${BUILDING}Pass a job with mail, calendars, contacts, Drive, GitHub or connected apps to Max, the home's main bot, with ` +
+    `${BUILDING}Pass a job with mail, calendars, contacts, Drive, GitHub or connected accounts to Max, the home's main bot, with ` +
       "message_bot, giving every detail it needs, and say so in one line: Max answers in this chat, and a mail it drafts or a " +
       "change it makes waits on a card for the person. Max can't open web pages, sign in, code or show a Vault item from " +
       "here, so for those tell the person to ask Max in their own chat with it or in a room with it.",
@@ -125,8 +125,8 @@ test("a Builder that isn't the home's main bot, leading a room, uses the chat's 
   assert.deepEqual([lineOf(lines, "- This chat's computer"), lineOf(lines, "- What you do")], [
     "- This chat's computer: you lead this chat, so you alone use it. It's awake, showing https://example.com. Everyone who can open this chat can use what it's signed in to.",
     "- What you do: you make the home's apps, so you have no tools for mail, calendars, contacts, Drive, GitHub, the Vault " +
-      "or connected apps, whatever else your instructions say of them. Pass a job with mail, calendars, contacts, Drive, " +
-      "GitHub or connected apps to Max, the home's main bot, with message_bot, giving every detail it needs, and say so in " +
+      "or connected accounts, whatever else your instructions say of them. Pass a job with mail, calendars, contacts, Drive, " +
+      "GitHub or connected accounts to Max, the home's main bot, with message_bot, giving every detail it needs, and say so in " +
       "one line: Max answers in this chat, and a mail it drafts or a change it makes waits on a card for the person. Max " +
       "can't show a Vault item from here, so for that tell the person to ask Max in their own chat with it or in a room with it."
   ]);
@@ -170,7 +170,7 @@ test("a Builder that is the home's main bot, in an app's chat, sends mail and th
   assert.deepEqual([lineOf(lines, "- You are"), lineOf(lines, "- What you do")], [
     "- You are this home's main bot, and its Builder too: here you make the home's apps.",
     "- What you do: you make the home's apps here, so you have no tools for mail, calendars, contacts, Drive, GitHub, the " +
-      "Vault or connected apps, whatever else your instructions say of them. For those, tell the person to ask you in your " +
+      "Vault or connected accounts, whatever else your instructions say of them. For those, tell the person to ask you in your " +
       "main chat with them or in a room with you, where you have them; never pass a job to yourself with message_bot."
   ]);
 });
@@ -211,11 +211,11 @@ test("a bot alone in its chat is told it's the only bot in it", async () => {
   assert.equal(lineOf(note.split("\n"), "- People in it"), "- People in it: Ada, Ben. You're the only bot in it.");
 });
 
-test("what the home switched off in Connect apps is said, never to be done another way", async () => {
+test("what the home switched off in Connect accounts is said, never to be done another way", async () => {
   const lines = await stateLines(turnsWith(), { turnedOff: ["Gmail: send email", "Google Calendar: remove events"] });
   assert.equal(lineOf(lines, "- Switched off"),
-    "- Switched off in Connect apps, so never do these, not with the app's tools and not on its website in your browser either: " +
-    "Gmail: send email; Google Calendar: remove events. If asked, say in a line that they're switched off in Connect apps and can be " +
+    "- Switched off in Connect accounts, so never do these, not with the app's tools and not on its website in your browser either: " +
+    "Gmail: send email; Google Calendar: remove events. If asked, say in a line that they're switched off in Connect accounts and can be " +
     "turned back on there; don't try another way.");
 });
 
@@ -233,7 +233,7 @@ test("accounts added but not signed in yet are named as waiting for sign-in", as
   const lines = await stateLines(turnsWith({ reachable: [BEN_GMAIL, ...waiting] }));
   assert.equal(lineOf(lines, "- The home's connected accounts"),
     "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (the home's, connected by Ben). " +
-    "Added but waiting for sign-in in Connect apps: Gmail (kim@example.com); Google Calendar.");
+    "Added but waiting for sign-in in Connect accounts: Gmail (kim@example.com); Google Calendar.");
 });
 
 // The person, 18 Dec: a bot called a mailbox someone else connected "your mailbox" and asked them to check its sign-in

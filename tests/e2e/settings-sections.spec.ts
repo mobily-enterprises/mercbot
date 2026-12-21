@@ -1,7 +1,7 @@
-import { cleanupAfterEach, connectTestDb, expect, focusRing, homeWithBen, openShell, pastIntro, settingsFromPalette, test, type Page } from "./harness";
+import { cleanupAfterEach, connectTestDb, expect, focusRing, homeWithBen, openShell, othersHome, pastIntro, settingsFromPalette, test, type Page } from "./harness";
 
-// Settings lists Mercbot's own sections, the same for everyone in a home; the API guard fails the test on any of
-// the page's calls that the server refuses or leaves unanswered.
+// Settings lists Mercbot's own sections: every one to the home's owners and admins, and to a member only those they use;
+// the API guard fails the test on any of the page's calls that the server refuses or leaves unanswered.
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 
@@ -42,7 +42,7 @@ test("a home's owner gets Mercbot's own Settings sections, and General has no Si
     "General",
     "Computer",
     "Permissions",
-    "Files",
+    "File storage",
     "Website",
     "Templates",
     "Main bot and Builder",
@@ -69,6 +69,35 @@ test("a home's owner gets Mercbot's own Settings sections, and General has no Si
   await expect(choices.getByText("It can't be archived.", { exact: true })).toBeVisible();
   await expect(choices.getByText("It makes and changes the home's apps.", { exact: true })).toBeVisible();
   await expect(choices).not.toContainText("Only the home's owners and admins can change these.");
+});
+
+test("a member of someone else's home gets only the Settings sections they use, and an address to a hidden one opens All settings", async ({ page }) => {
+  const knex = connectTestDb();
+  const kims = await othersHome(knex, { name: "Kim's sections", slug: "kims-sections" });
+  cleanup.after(async () => {
+    await kims.remove(page);
+    await knex.destroy();
+  });
+  // A section a member can't change and has nothing of their own in isn't listed for them (normal-mode cleanup).
+  await openShell(page, "?settings=main-bot", kims.path);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const sections = settings.getByRole("navigation", { name: "Settings sections" });
+  await expect(sections.getByRole("button")).toHaveText([
+    "General",
+    "Computer",
+    "Permissions",
+    "Templates",
+    "Bots' common knowledge",
+    "Recurring tasks",
+    "Vault",
+    "Spending",
+    "Mercbot account",
+    "About"
+  ]);
+  // The address named a section hidden from them, so Settings opens at All settings, as for a section it doesn't have.
+  await expect(settings.getByRole("heading", { name: "All settings", level: 2 })).toBeVisible();
+  await expect(settings.getByText("Choose a section to see and change its settings.", { exact: true })).toBeVisible();
+  await expect(sections.locator("[aria-current]")).toHaveCount(0);
 });
 
 test("Bots' common knowledge in a home with none says what it is and that there's none yet, never an error", async ({ page }) => {

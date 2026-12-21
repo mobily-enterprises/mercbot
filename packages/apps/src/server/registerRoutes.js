@@ -269,7 +269,7 @@ function registerScripts(router, { home, base, appRoute, body }, { apps, scripts
   // The connected apps an app's scripts may use (D-136): owners and admins choose, checked before anything else.
   router.register("PUT", `${base}/:slug/connected-access`, home, appRoute(async (request, ctx) => {
     if (!ctx.canManage) {
-      throw forbidden("Only the home's owners and admins can choose which connected apps scripts may use.", "apps_connected_manage_forbidden");
+      throw forbidden("Only the home's owners and admins can choose which connected accounts scripts may use.", "apps_connected_manage_forbidden");
     }
     return { allowed: await appsRuntime.connectedAccess.allowConnected(ctx.actor, request.params.slug, body(request).apps, ctx.options) };
   }));

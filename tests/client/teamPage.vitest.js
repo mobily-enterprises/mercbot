@@ -7,15 +7,16 @@ import MercbotMemberCard from "../../src/components/mercbot/MercbotMemberCard.vu
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { pageAccess } from "../../src/components/mercbot/useBotLibrary.js";
-import { canSwitchRoutine, routineMenuItems, useBotRoutines } from "../../src/components/mercbot/useBotRoutines.js";
+import { menuOf, routineTask, switchable } from "../../src/components/mercbot/recurringTaskActions.js";
+import { useBotRecurringTasks } from "../../src/components/mercbot/useBotRecurringTasks.js";
 import { theme } from "../../src/theme/index.js";
 import { nextTurn } from "./settle.js";
 import { buttonNamed, elements, rendered, wordsIn } from "./ssrRendered.js";
 
 // A member's card (D3, plan 4.2): the card of a person and of a bot, with a bot's sections as they are now: no sharing,
-// notebook, rooms or groups; its files by chat; from its direct chat, that chat's computer, which it leads, or beside
-// another chat which of the chats you share it leads (D-197); its
-// routines by chat. The routes are a stand-in that records each call and answers what the server would; the parts other
+// notebook, rooms or groups; its files by chat; from its direct chat, which it leads, a way to that chat's computer
+// (D-197), and none beside another chat; its
+// recurring tasks (routines by chat, and watches). The routes are a stand-in that records each call and answers what the server would; the parts other
 // screens own are stand-ins that show what they were given.
 const calls = vi.hoisted(() => []);
 const answers = vi.hoisted(() => ({ byUrl: new Map() }));
@@ -50,7 +51,6 @@ vi.mock("../../src/components/mercbot/useBlocks.js", async () => {
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("../../src/components/files/FileBrowser.vue", async () => stub(await import("vue"), "FileBrowser", ["botId", "chat"]));
 vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", async () => stub(await import("vue"), "MercbotChatComputers", ["chat", "me", "homeName"]));
-vi.mock("../../src/components/apps/MercbotAppsSection.vue", async () => stub(await import("vue"), "MercbotAppsSection", ["bot"]));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", async () => stub(await import("vue"), "MercbotViewViewer"));
 vi.mock("../../src/components/mercbot/MercbotChangeTemplateDialog.vue", async () => stub(await import("vue"), "MercbotChangeTemplateDialog"));
 vi.mock("../../src/components/mercbot/MercbotFileViewer.vue", async () => stub(await import("vue"), "MercbotFileViewer"));
@@ -99,6 +99,8 @@ beforeEach(() => {
   setCurrentHome("casa");
   shellPreferences.language = "en-GB";
   shellPreferences.detailsTab = "details";
+  // Chef's watches: none, unless a test says otherwise.
+  answers.byUrl.set("GET /api/w/casa/apps/watches?bot=7", { watches: [] });
 });
 
 describe("a person's card", () => {
@@ -170,15 +172,15 @@ describe("a person's card", () => {
     expect(calls, "a second press while the first reads sends nothing").toEqual([["GET", "/api/w/casa/chats/shared?withPerson=1"]]);
   });
 
-  it("asks for a bot's by the bot, and its Computer tab lists them too", async () => {
-    shellPreferences.detailsTab = "computer";
+  it("asks for a bot's by the bot", async () => {
+    // On its Files tab, whose browser is a stand-in, so only the chats it shares are read.
+    shellPreferences.detailsTab = "files";
     const oldPlans = chatRow("58", "Old plans", [ben], [chef], { place: { hidden: true } });
     answers.byUrl.set("GET /api/w/casa/chats/shared?withBot=7", { chats: [oldPlans], next: null });
     const { html } = await rendered(MercbotMemberCard, { member: { kind: "bot", bot: chef }, chats: [kitchen], me: "2", allBots: [chef] },
       (setup) => setup.showTuckedAway());
     expect(calls.filter(([, url]) => url.includes("/chats"))).toEqual([["GET", "/api/w/casa/chats/shared?withBot=7"]]);
     expect(html).toContain("aria-label=\"Old plans, Public\"");
-    expect(html).toContain("aria-label=\"Open Old plans\"");
     expect(html).not.toContain("Show more");
     expect(html).not.toContain("Show hidden and archived");
   });
@@ -198,29 +200,29 @@ describe("a bot's card", () => {
     renderedWithLinks(MercbotMemberCard, { member: { kind: "bot", bot: chef }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", allBots: [chef, shopper], ...props });
   const FORMER = ["Who sees what", "notebook", "Conversations", "Members", "You only", "Just me", "Everyone using", "group"];
 
-  it("has its face, name, template, maker, [Message], the chats you share and its four sections, and none of the old ones", async () => {
+  it("has its face, name, template, maker, [Message], the chats you share and its three sections, and none of the old ones", async () => {
     const html = await card();
     expect(html).toContain("aria-label=\"Rename Chef\"");
     expect(headOf(html)).toEqual(["Chef meals Bot · made by Anna Rossi Message"]);
     expect(messageNames(html)).toEqual(["Message Chef"]);
     expect(sharedLabels(html), "never a chat without Chef").toEqual(["Kitchen reno, Public", "Chef, Public"]);
     // Vuetify's tabs (v-tab), each a button whose words are its content.
-    expect([...html.replace(/<!--[\s\S]*?-->/gu, "").matchAll(/role="tab"[\s\S]*?class="v-btn__content"[^>]*>\s*([^<]+?)\s*</gu)].map((match) => match[1])).toEqual(["Details", "Files", "Library", "Computer"]);
+    expect([...html.replace(/<!--[\s\S]*?-->/gu, "").matchAll(/role="tab"[\s\S]*?class="v-btn__content"[^>]*>\s*([^<]+?)\s*</gu)].map((match) => match[1])).toEqual(["Details", "Files", "Library"]);
     expect(buttonNamed(html, "Archive Chef")).not.toBe(null);
-    expect(html).toContain("data-stub=\"MercbotAppsSection\"");
     // The card's words and names, not its markup's class names (Vuetify's tabs are a v-slide-group).
     const words = html.replace(/\sclass="[^"]*"/gu, "");
     for (const word of FORMER) expect(words, word).not.toContain(word);
   });
 
-  it("reads its routines in every chat beside another chat, and this chat's from a chat", async () => {
+  it("reads its routines in every chat beside another chat, and this chat's from a chat, and its watches either way", async () => {
+    const tasksRead = () => calls.filter(([, url]) => /\/routines|\/watches/u.test(url));
     await card();
     await nextTurn();
-    expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/bots/7/routines"]]);
+    expect(tasksRead()).toEqual([["GET", "/api/w/casa/bots/7/routines"], ["GET", "/api/w/casa/apps/watches?bot=7"]]);
     calls.length = 0;
     await card({ chat: kitchen });
     await nextTurn();
-    expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/chats/55/routines?bot=7"]]);
+    expect(tasksRead()).toEqual([["GET", "/api/w/casa/chats/55/routines?bot=7"], ["GET", "/api/w/casa/apps/watches?bot=7"]]);
   });
 
   it("has no [Message] in its own direct chat, or once it has left", async () => {
@@ -256,41 +258,34 @@ describe("a bot's card", () => {
     expect(inChat).toContain("data-bot-id=\"\"7\"\"");
   });
 
-  it("says beside another chat that each chat has one computer its leader uses, with the chats to open, marking those it leads", async () => {
-    shellPreferences.detailsTab = "computer";
+  it("offers no computer beside another chat: each chat's is in that chat's details", async () => {
     const team = await card({ chats: [{ ...kitchen, leaderBotId: "8" }, party, { ...direct, leaderBotId: "7" }] });
-    expect(team).toContain("Each chat has one computer, which the bot that leads it uses. Open one from that chat's details.");
-    expect([...team.matchAll(/mb-card__kind[^>]*>([^<]*(?:<!--[^>]*-->[^<]*)*)</gu)].map(([, kind]) => kind.replace(/<!--[^>]*-->/gu, "")))
-      .toEqual([" · Public", " · Public · Chef leads it"]);
-    expect(team).toContain("aria-label=\"Open Kitchen reno\"");
-    expect(team).toContain("aria-label=\"Open Chef\"");
+    expect(team).not.toContain("this chat's computer");
     expect(team).not.toContain("data-stub=\"MercbotChatComputers\"");
   });
 
-  it("from its direct chat, which it leads, says so and shows the chat's computer", async () => {
-    shellPreferences.detailsTab = "computer";
+  it("from its direct chat, which it leads, says in Details that it uses the chat's computer, with Open", async () => {
     const inChat = await card({ chat: { ...direct, leaderBotId: "7" } });
-    expect(inChat).toContain("Chef leads this chat and uses its computer.");
-    expect(inChat).toContain("data-stub=\"MercbotChatComputers\"");
-    expect(inChat).toMatch(/data-chat="\{"id":"57"/u);
-    expect(inChat).toContain("data-home-name=\"\"Casa\"\"");
-    expect(inChat).not.toContain("Each chat has one computer");
+    expect(wordsIn(inChat, /data-chat-computer/u)).toEqual(["Uses this chat's computer Open"]);
+    expect(inChat).toContain("aria-label=\"Open this chat's computer\"");
+    expect(inChat).not.toContain("data-stub=\"MercbotChatComputers\"");
   });
 });
 
 describe("a bot's routines on its card", () => {
   const routine = (id, extra = {}) => ({ id, name: `Routine ${id}`, schedule: "Every Monday", enabled: true, botId: "7", chatId: "55", chatTitle: "Kitchen reno", madeBy: "1", canResume: false, ...extra });
+  const task = (id, extra) => routineTask(routine(id, extra), { id: "7", name: "Chef" });
 
   it("can be paused and deleted by anyone in its chat, and resumed only by its maker", () => {
-    expect(canSwitchRoutine(routine("1"))).toBe(true);
-    expect(canSwitchRoutine(routine("1", { enabled: false }))).toBe(false);
-    expect(canSwitchRoutine(routine("1", { enabled: false, canResume: true }))).toBe(true);
+    expect(switchable(task("1"))).toBe(true);
+    expect(switchable(task("1", { enabled: false }))).toBe(false);
+    expect(switchable(task("1", { enabled: false, canResume: true }))).toBe(true);
     // Deleting is anyone's who can open the routine's chat (B's chatRoutines.js); resuming only its maker's.
-    const titles = (entry) => routineMenuItems(entry, { toggle() {}, edit() {}, remove() {} }).filter((item) => item.title).map((item) => item.title);
-    expect(titles(routine("1")), "someone else's").toEqual(["Pause", "Delete"]);
-    expect(titles(routine("1", { enabled: false }))).toEqual(["Delete"]);
-    expect(titles(routine("1", { enabled: false, canResume: true, madeBy: "2" })), "their own").toEqual(["Resume", "Edit", "Delete"]);
-    expect(titles(routine("1", { canResume: true, madeBy: "2" }))).toEqual(["Pause", "Edit", "Delete"]);
+    const titles = (entry) => menuOf(entry, { toggle() {}, open() {}, edit() {}, remove() {} }).map((item) => item.title);
+    expect(titles(task("1")), "someone else's").toEqual(["Pause", "Open chat", "Delete"]);
+    expect(titles(task("1", { enabled: false }))).toEqual(["Open chat", "Delete"]);
+    expect(titles(task("1", { enabled: false, canResume: true, madeBy: "2" })), "their own").toEqual(["Resume", "Open chat", "Edit", "Delete"]);
+    expect(titles(task("1", { canResume: true, madeBy: "2" }))).toEqual(["Pause", "Open chat", "Edit", "Delete"]);
   });
 
   // In a chat the server answers only the bot's routines there (?bot=, chatRoutines.integration.test.js), never the
@@ -298,15 +293,14 @@ describe("a bot's routines on its card", () => {
   it("are the bot's in every chat beside another chat, and only this bot's in a chat", async () => {
     answers.byUrl.set("GET /api/w/casa/bots/7/routines", { routines: [routine("1"), routine("2", { chatId: "56", chatTitle: "Saturday party" })] });
     answers.byUrl.set("GET /api/w/casa/chats/55/routines?bot=7", { routines: [routine("1")] });
-    const failures = [];
-    const options = (chat) => ({ bot: () => chef, chat: () => chat, tab: computed(() => "details"), onEdit: () => {}, onFailure: (error) => failures.push(error), onNotify: () => {} });
-    const onTeam = useBotRoutines(options(null));
-    const inChat = useBotRoutines(options(kitchen));
+    const options = (chat) => ({ bot: () => chef, chat: () => chat, chatTitleOf: () => null, tab: computed(() => "details"), news: () => null });
+    const onTeam = useBotRecurringTasks(options(null));
+    const inChat = useBotRecurringTasks(options(kitchen));
     await nextTurn();
-    expect(onTeam.routines.value.map((entry) => entry.chatTitle)).toEqual(["Kitchen reno", "Saturday party"]);
+    expect(onTeam.tasks.value.map((entry) => entry.where.chatTitle)).toEqual(["Kitchen reno", "Saturday party"]);
     expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/bots/7/routines"], ["GET", "/api/w/casa/chats/55/routines?bot=7"]]);
-    expect(inChat.routines.value.map((entry) => entry.id)).toEqual(["1"]);
-    expect(failures).toEqual([]);
+    expect(inChat.tasks.value.map((entry) => entry.id)).toEqual(["1"]);
+    expect([onTeam.tasksProblem.value, inChat.tasksProblem.value]).toEqual([false, false]);
   });
 });
 

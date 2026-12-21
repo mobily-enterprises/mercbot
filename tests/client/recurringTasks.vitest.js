@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { EVERYONE_SECTIONS } from "../../src/components/mercbot/settingsSections.js";
 import { paletteCommands } from "../../src/components/mercbot/paletteEntries.js";
 import { costWords, groupsOf, kept, summaryParts, whenWords } from "../../src/components/mercbot/recurringTasksView.js";
+import { nextTurn } from "./settle.js";
+import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 import { buttonNamed, elements, rendered, shownChecks, textOf, wordsIn } from "./ssrRendered.js";
 
 // Settings → Recurring tasks (D-132): every routine, watch and app job the person can see, grouped by bot (apps' jobs
@@ -13,15 +15,19 @@ vi.mock("vue", async (importOriginal) => {
   const onMounted = (hook) => (vue.getCurrentInstance()?.type.__name === "MercbotSettingsRecurringTasks" ? vue.onServerPrefetch(hook) : vue.onMounted(hook));
   return { ...vue, onMounted };
 });
-const listed = vi.hoisted(() => ({ value: null, error: null }));
+// `held`: the list's next reads don't answer (yet).
+const listed = vi.hoisted(() => ({ value: null, error: null, held: false }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   botsApi: { recurringTasks: async () => {
+    if (listed.held) return new Promise(() => {});
     if (listed.error) throw listed.error;
     return listed.value;
   } }
 }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { removeRoutine: async (id) => ({ deleted: id }) } }));
 const { default: MercbotSettingsRecurringTasks } = await import("../../src/components/mercbot/MercbotSettingsRecurringTasks.vue");
 const { useSidebarCommands } = await import("../../src/components/mercbot/useSidebarCommands.js");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 
 /** The section's HTML, its route read before it renders. */
 const section = async (props = {}) => (await rendered(MercbotSettingsRecurringTasks, props)).html;
@@ -121,8 +127,8 @@ describe("Settings → Recurring tasks", () => {
     expect(partOf(html, "recurring-others")).toBe(
       "2 more tasks in chats you can't open They run as the people who set them up, in chats only they and the people there can open. $0.01"
     );
-    expect(html).toContain('aria-label="Pause Weather"');
-    expect(html).toContain('aria-label="Resume Close stale deals"');
+    expect(html).toContain('aria-label="Pause “Weather”"');
+    expect(html).toContain('aria-label="Resume “Close stale deals”"');
   });
 
   it("offers a filter chip only for what the list has", async () => {
@@ -207,6 +213,23 @@ describe("Settings → Recurring tasks", () => {
       expect(buttonNamed(html, "Try again")).not.toBe(null);
     } finally {
       listed.error = null;
+    }
+  });
+
+  it("takes a deleted task off its list at once, before the list is read again", async () => {
+    listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
+    try {
+      const { html } = await rendered(MercbotSettingsRecurringTasks, {}, async (shown) => {
+        await nextTurn();
+        listed.held = true;
+        // Weather's row, telling the section it's deleted as its template has it.
+        const weather = shown.list.tasks.find((entry) => entry.name === "Weather");
+        const row = await renderedWithPresses(MercbotRecurringTaskRow, { task: weather, onDeleted: () => shown.deleted(weather) });
+        await pressOf(row.drawn, "MercbotConfirmDialog", "Delete “Weather”?", "onConfirm")();
+      });
+      expect(rowsOf(html).map(([key]) => key)).toEqual(["routine:2", "watch:3", "job:s1"]);
+    } finally {
+      listed.held = false;
     }
   });
 

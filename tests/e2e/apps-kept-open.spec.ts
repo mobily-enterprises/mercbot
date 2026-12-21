@@ -5,12 +5,12 @@ import { KEPT, bar, beside, drag, kept } from "./appBar";
 // owner's home a published Contacts app pinned in the sidebar (Ana Ruiz, Ben Okafor, Carla Mendes; tabs People and
 // Stages) and the bots Otto and Vera. An app opens one way, wherever it's opened from: on its own screen above the bar of
 // open apps at the foot of the page, which stays over a reload; its close comes back to the chats and keeps it in the
-// bar; a place outside it (Ask Builder's chat) opens in the chats. On a computer it can be dragged beside the chats, and
+// bar; a place outside it (Ask the Builder's chat) opens in the chats. On a computer it can be dragged beside the chats, and
 // put back in the bar by its button or by dragging its header down. On a phone the bar is the same, with a long press to
 // close. A chat's computer minimised is a small card while the person chats, one at a time. In BotApp Center a tile's menu
 // doesn't open its app and a Ctrl+click opens the app's address in a new tab; an app removed there leaves the bar (its
 // Scripts tab when its list doesn't load: appsScriptsLoads.vitest.js). The sidebar's Apps rows are each app's name alone,
-// never its chat's last words. The tests change no records, but these: Ask Builder's test makes the Contacts app's
+// never its chat's last words. The tests change no records, but these: Ask the Builder's test makes the Contacts app's
 // chat when the home has none, and deletes it; the computer's makes two chats of its own and deletes them; the removal
 // removes the fixtures' Second report app and brings it back; the sidebar's make the person's chat with the Orders app's
 // bot, as its chat button does, when they have none, with a message of theirs, and delete what they made.
@@ -78,7 +78,7 @@ test("on a computer, the bar's focused app closes with Delete", async ({ page })
   expect(await kept(page)).toEqual({ apps: [], active: "", beside: "" });
 });
 
-test("on a computer, an open app's Ask Builder opens the Builder's chat in the chats, and the app stays in the bar", async ({ page }) => {
+test("on a computer, an open app's Ask the Builder opens the Builder's chat in the chats, and the app stays in the bar", async ({ page }) => {
   // The app's chat it makes goes when the test ends, so the next spec asking the Builder about Contacts (apps.spec.ts)
   // makes its own.
   const knex = connectTestDb();
@@ -94,7 +94,7 @@ test("on a computer, an open app's Ask Builder opens the Builder's chat in the c
     await knex.destroy();
   });
   await contactsOpen(page);
-  await onShow(page).getByRole("button", { name: "Ask Builder" }).click();
+  await onShow(page).getByRole("button", { name: "Ask the Builder" }).click();
   await expect(page).toHaveURL(/[?&]chat=\d+/u);
   // Asked from its list, whose navigation label is People (tests/support/fixtures.mjs).
   await expect(shell.composer(page)).toHaveValue('About the app "Contacts", its People screen: ');

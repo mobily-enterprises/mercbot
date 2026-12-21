@@ -1,6 +1,5 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
-import MercbotAppsSection from "../apps/MercbotAppsSection.vue";
 import FileBrowser from "../files/FileBrowser.vue";
 import { dayText } from "../templates/templatesApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
@@ -8,7 +7,6 @@ import MercbotBotArchive from "./MercbotBotArchive.vue";
 import MercbotBotMain from "./MercbotBotMain.vue";
 import MercbotBotTone from "./MercbotBotTone.vue";
 import MercbotChangeTemplateDialog from "./MercbotChangeTemplateDialog.vue";
-import MercbotChatComputers from "./MercbotChatComputers.vue";
 import { chatsApi } from "./chatsApi.js";
 import { toChatRow } from "./chatDirectory.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
@@ -18,8 +16,8 @@ import MercbotKnowledgeSection from "./MercbotKnowledgeSection.vue";
 import MercbotNotesSection from "./MercbotNotesSection.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
 import MercbotPill from "./MercbotPill.vue";
+import MercbotRecurringTaskRow from "./MercbotRecurringTaskRow.vue";
 import MercbotRoomsMemorySection from "./MercbotRoomsMemorySection.vue";
-import MercbotSwitch from "./MercbotSwitch.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { leftLine } from "./archiveBot.js";
 import { chatTitle, detailsNews, isDirect, kindIcon, kindLabel, libraryNews } from "./chatView.js";
@@ -30,7 +28,7 @@ import { fileUrl } from "./filesApi.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { useBotInstructions } from "./useBotInstructions.js";
 import { itemAge, itemIcon, itemMeta, itemType, pageAccess, useBotLibrary } from "./useBotLibrary.js";
-import { canSwitchRoutine, useBotRoutines } from "./useBotRoutines.js";
+import { useBotRecurringTasks } from "./useBotRecurringTasks.js";
 
 // A file or a view open on its own loads as it first opens, not with the page (Speed pass).
 const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
@@ -38,10 +36,10 @@ const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/M
 
 // A member's card (D3, plan 4.2), in the shell's Details: a person or a bot of the home, alike. A person: their face,
 // name and role, [Message], and the chats you share. A bot: the same, with its editable name, its template and who made
-// it, then its sections as tabs: Details (its Instructions, Tone, Knowledge, Notes, Rooms memory, apps, Routines and Archive), Files (the file browser at
-// its own folder), Library (what it made in the chats you can open)
-// and Computer (this chat's computer, which the chat's leader uses, D14, D16 and D-197; opened beside another chat,
-// which of the chats you share it leads).
+// it, then its sections as tabs: Details (its Instructions, Tone, Knowledge, Notes, Rooms memory, Recurring tasks and
+// Archive, and, for the chat it leads, a way to that chat's computer), Files (the file browser at its own folder) and
+// Library (what it made in the chats you can open). A chat's computer is its chat's (D14, D16, D-197), shown in that
+// chat's details: the card only opens it.
 const props = defineProps({
   // { kind: "bot", bot } or { kind: "person", person }.
   member: { type: Object, required: true },
@@ -59,9 +57,7 @@ const props = defineProps({
   // The bot's face's state, from the open chat.
   mood: { type: String, default: "idle" },
   // The team's bots, so the card shows a bot as the team has it now.
-  allBots: { type: Array, default: () => [] },
-  // The shell's count per chat's computer (by chat id), bumped when one changes, for MercbotChatComputers.
-  computerNews: { type: Object, default: () => ({}) }
+  allBots: { type: Array, default: () => [] }
 });
 const emit = defineEmits([
   "message", "open-chat", "open-page", "changed", "rename", "archive-bot", "unarchive-bot", "edit-routine", "messages",
@@ -71,8 +67,7 @@ const emit = defineEmits([
 const TABS = [
   { value: "details", title: "Details" },
   { value: "files", title: "Files" },
-  { value: "library", title: "Library" },
-  { value: "computer", title: "Computer" }
+  { value: "library", title: "Library" }
 ];
 // The bot whose card this is, as the team lists it now, or null for a person.
 const bot = computed(() => {
@@ -82,8 +77,12 @@ const bot = computed(() => {
 });
 const person = computed(() => (props.member.kind === "person" ? props.member.person : null));
 const isMe = computed(() => Boolean(person.value) && Boolean(props.me) && person.value.id === props.me);
-// A person has no sections: nothing of a bot's is read for them.
-const tab = computed(() => (bot.value ? shellPreferences.detailsTab : ""));
+// A person has no sections: nothing of a bot's is read for them. A tab the card hasn't (chat details' Computer, kept for
+// both) opens its Details.
+const tab = computed(() => {
+  if (!bot.value) return "";
+  return TABS.some((entry) => entry.value === shellPreferences.detailsTab) ? shellPreferences.detailsTab : "details";
+});
 const NOBODY = Object.freeze({ id: "", name: "" });
 const shown = () => bot.value || NOBODY;
 // What may have changed its routines or instructions in the open chat (chatView.js detailsNews).
@@ -240,31 +239,23 @@ watch(openItem, (item) => {
   emit("open-page", { path: item.path, botId: String(bot.value.id), chatId: itemChatId(item) });
 });
 
-// Its routines: in this chat, or, beside another chat, in every chat the person can open, each naming its chat.
-const { routines, routinesLoaded, toggleRoutine, highlightedRoutineId, routineMenu, pendingRoutineDelete, openRoutineMenu, deleteRoutine } =
-  useBotRoutines({
-    bot: shown,
-    chat: () => props.chat,
-    tab,
-    news,
-    onEdit: (routine) => emit("edit-routine", routine),
-    onFailure: (error) => emit("failure", error),
-    onNotify: (message, action) => emit("notify", message, action)
-  });
-// Each Delete question keeps the name it asks about while it closes, never "Delete undefined?".
-const asking = ref({ routine: "", page: "" });
-watch(pendingRoutineDelete, (routine) => {
-  if (routine) asking.value = { ...asking.value, routine: routine.name };
-}, { flush: "sync" });
+// Its recurring tasks (D-132): its routines, in this chat or, beside another chat, in every chat the person can open,
+// and its watches, each the shared row (MercbotRecurringTaskRow.vue) naming its chat. A watch's chat is named as the
+// person's chat list names it.
+const chatTitleOf = (chatId) => {
+  const known = props.chats.find((entry) => String(entry.id) === String(chatId)) || (props.chat && String(props.chat.id) === String(chatId) ? props.chat : null);
+  return known ? nameOfChat(known) : null;
+};
+const { tasks, tasksLoaded, tasksProblem, loadTasks, taskChanged, taskDeleted } = useBotRecurringTasks({ bot: shown, chat: () => props.chat, chatTitleOf, tab, news });
+// The Delete question of a Library page keeps the name it asks about while it closes, never "Delete undefined?".
+const asking = ref({ page: "" });
 watch(pendingDelete, (item) => {
   if (item) asking.value = { ...asking.value, page: item.name };
 }, { flush: "sync" });
-// Settings' Recurring tasks, showing this bot's: what each of its routines costs.
+// Settings' Recurring tasks, showing this bot's: what each of them costs.
 const openRecurringTasks = () => emit("open-settings", { section: "recurring-tasks", bot: String(bot.value.id) });
-const routineLine = (routine) => {
-  const when = routine.enabled ? routine.schedule : "Paused";
-  return props.chat || !routine.chatTitle ? when : `${when} · ${routine.chatTitle}`;
-};
+// Where it leads the open chat (D-197), it uses that chat's computer, which opens from here.
+const usesChatComputer = computed(() => Boolean(props.chat?.bots?.length) && leadsIn(props.chat));
 
 // Its Instructions (D-98): the template it points at, read-only, and its own additions, which its maker and the home's
 // owners and admins edit here; they also change its template.
@@ -288,7 +279,7 @@ const article = computed(() => articleFor(bot.value?.template?.tag));
 const templateSource = computed(() => {
   if (!template.value) return "";
   if (template.value.source === "home") return "Your home's template";
-  return `Mercbot's library${template.value.tested ? ` · Tested ${dayText(template.value.tested)}` : ""}`;
+  return `Mercbot's templates${template.value.tested ? ` · Tested ${dayText(template.value.tested)}` : ""}`;
 });
 const changedLine = computed(() => {
   const changed = template.value?.changed;
@@ -536,57 +527,41 @@ async function openInstructions() {
           <MercbotRoomsMemorySection :bot="bot" :tab="tab" @failure="emit('failure', $event)" @open-settings="emit('open-settings', $event)" />
           <!-- The GitHub repositories the person let it use in its commands (D-128), each with Remove. -->
           <MercbotGithubReposSection :bot="bot" :tab="tab" @failure="emit('failure', $event)" />
-          <MercbotAppsSection :bot="bot" @failure="emit('failure', $event)" />
-
-          <template v-if="routinesLoaded && routines.length">
-            <p class="mb-card__section">Routines</p>
-            <div class="mb-routines">
-              <div
-                v-for="routine in routines"
-                :key="routine.id"
-                class="mb-routine"
-                :class="{ 'mb-routine--highlighted': highlightedRoutineId === routine.id }"
-                @click="highlightedRoutineId = routine.id"
-                @contextmenu.prevent="openRoutineMenu($event, routine)"
-              >
-                <span class="mb-routine__text">
-                  <span class="mb-routine__name">{{ routine.name }}</span>
-                  <span class="mb-routine__schedule">{{ routineLine(routine) }}</span>
-                </span>
-                <MercbotSwitch
-                  :model-value="routine.enabled"
-                  :label="`${routine.name} on or off`"
-                  :disabled="!canSwitchRoutine(routine)"
-                  :title="canSwitchRoutine(routine) ? undefined : 'Only the person who set it up can resume it.'"
-                  @click.stop
-                  @update:model-value="toggleRoutine(routine)"
+          <!-- Its recurring tasks (D-132): its routines and its watches, each the shared row, with the link to all of them
+               in Settings with what they cost. None: no section (ask the bot in a chat to set one up). A read that
+               failed is said in place, with Try again. -->
+          <section v-if="tasksProblem || (tasksLoaded && tasks.length)" class="mb-card__tasks" aria-labelledby="mb-card-tasks-title">
+            <p id="mb-card-tasks-title" class="mb-card__section">Recurring tasks</p>
+            <v-alert v-if="tasksProblem" type="error" variant="tonal" density="compact">
+              Recurring tasks didn't load.
+              <template #append><v-btn variant="text" size="small" @click="loadTasks">Try again</v-btn></template>
+            </v-alert>
+            <template v-else>
+              <ul class="mb-set-card mb-card__task-list">
+                <MercbotRecurringTaskRow
+                  v-for="task in tasks"
+                  :key="`${task.kind}:${task.id}`"
+                  :task="task"
+                  :here-chat-id="chat ? String(chat.id) : null"
+                  show-chat
+                  @changed="taskChanged"
+                  @deleted="taskDeleted(task)"
+                  @notify="(message, action) => emit('notify', message, action)"
+                  @failure="emit('failure', $event)"
+                  @open-chat="emit('open-chat', $event)"
+                  @edit-routine="emit('edit-routine', $event)"
                 />
-                <!-- Its menu (Pause or Resume, Edit, Delete) by touch and keyboard too, as a Library entry's is. -->
-                <button
-                  type="button"
-                  class="mb-routine__more"
-                  :aria-label="`More for ${routine.name}`"
-                  aria-haspopup="menu"
-                  :aria-expanded="routineMenu.open && highlightedRoutineId === routine.id"
-                  @click.stop="openRoutineMenu($event, routine)"
-                >
-                  <v-icon icon="$moreHoriz" size="16" />
-                </button>
-              </div>
-            </div>
-            <button type="button" class="mb-routines__all" data-recurring-tasks @click="openRecurringTasks">
-              All of {{ bot.name }}'s recurring tasks, with what they cost →
-            </button>
-            <MercbotContextMenu v-model="routineMenu.open" :target="routineMenu.target" :items="routineMenu.items" />
-            <MercbotConfirmDialog
-              :model-value="Boolean(pendingRoutineDelete)"
-              :title="`Delete ${asking.routine}?`"
-              text="Deleting it stops all future runs. This can't be undone."
-              @update:model-value="pendingRoutineDelete = null"
-              @confirm="deleteRoutine"
-            />
-          </template>
-          <!-- No routines: no section (ask the bot in a chat to set one up). -->
+              </ul>
+              <button type="button" class="mb-routines__all" data-recurring-tasks @click="openRecurringTasks">
+                All of {{ bot.name }}'s recurring tasks, with what they cost →
+              </button>
+            </template>
+          </section>
+          <!-- The open chat's computer, which it uses as the chat's leader (D-197), opened beside the chat. -->
+          <p v-if="usesChatComputer" class="mb-card__plain mb-card__computer" data-chat-computer>
+            Uses this chat's computer
+            <MercbotPill aria-label="Open this chat's computer" @click="emit('open-computer', { chatId: String(chat.id) })">Open</MercbotPill>
+          </p>
           <!-- Whether it's the home's main bot or Builder, chosen in Settings (D-119). -->
           <MercbotBotMain :bot="bot" :manages="manages" @open-settings="emit('open-settings', $event)" />
           <!-- Leaving the home, and coming back (D-108). -->
@@ -664,7 +639,7 @@ async function openInstructions() {
             <v-skeleton-loader type="list-item-avatar-two-line@3" aria-hidden="true" />
           </div>
           <p v-else class="mb-card__empty">
-            Anything {{ bot.name }} makes in the chats you can open, like pages, files and apps, will be kept here.
+            Anything {{ bot.name }} makes in the chats you can open, like pages, views and files, will be kept here.
           </p>
           <MercbotContextMenu v-model="itemMenu.open" :target="itemMenu.target" :items="itemMenu.items" />
           <MercbotPageShare
@@ -694,32 +669,6 @@ async function openInstructions() {
             @close="openItem = null"
           />
         </template>
-
-        <!-- This chat's computer (D14, D16, D-197): MercbotChatComputers shows it, labelled, with what's signed in. -->
-        <template v-else-if="chat">
-          <p v-if="leadsIn(chat)" class="mb-card__plain">{{ bot.name }} leads this chat and uses its computer.</p>
-          <MercbotChatComputers
-            :chat="chat"
-            :me="me"
-            :home-name="homeName"
-            :manages="manages"
-            :computer-news="computerNews"
-            @open-live="emit('open-computer', $event)"
-            @failure="emit('failure', $event)"
-          />
-        </template>
-        <section v-else class="mb-card__computers" aria-label="Computer">
-          <p class="mb-card__plain">Each chat has one computer, which the bot that leads it uses. Open one from that chat's details.</p>
-          <p class="mb-card__section">Chats you share</p>
-          <p v-if="!sharedChats.length && !tuckedChats.length" class="mb-card__quiet">No chats with {{ bot.name }} yet.</p>
-          <ul v-else class="mb-card__chats">
-            <li v-for="entry in [...sharedChats, ...tuckedChats]" :key="entry.id" class="mb-card__chat mb-card__chat--row">
-              <v-icon :icon="kindIcon(entry)" size="16" />
-              <span class="mb-card__chat-name">{{ nameOfChat(entry) }}<span class="mb-card__kind"> · {{ kindLabel(entry) }}<template v-if="leadsIn(entry)"> · {{ bot.name }} leads it</template></span></span>
-              <MercbotPill :aria-label="`Open ${nameOfChat(entry)}`" @click="emit('open-chat', entry.id)">Open</MercbotPill>
-            </li>
-          </ul>
-        </section>
       </div>
     </template>
   </section>

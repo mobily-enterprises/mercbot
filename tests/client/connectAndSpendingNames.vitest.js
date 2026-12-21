@@ -42,7 +42,7 @@ describe("the Add account step, as a screen reader finds it", () => {
   });
 });
 
-describe("an app's Information in Connect apps, as a screen reader finds it", () => {
+describe("an app's Information in Connect accounts, as a screen reader finds it", () => {
   it("is a description list holding each fact as its term, then its definition", async () => {
     server.listed = { plugins: [DRIVE], skills: [], managesHome: true };
     const { html } = await renderedWithPresses(MercbotAppsModal, { modelValue: true, appId: DRIVE.id }, {

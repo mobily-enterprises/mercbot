@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { nextTurn } from "./settle.js";
-import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
+import { renderedWithPresses } from "./ssrPresses.js";
+import { PLACE_ALERT, buttonNamed, rendered, textOf } from "./ssrRendered.js";
 
 // A bot's card (MercbotMemberCard.vue) while its parts are read and when they couldn't be: its Instructions' shape while
 // they load, a failed read said in place with Try again (never a blank where they'd be), its Library's rows' shape while
-// it loads, the template's lock said in words, and Delete's question keeping the routine's name while it closes. The
+// it loads, the template's lock said in words, its recurring tasks' failed read said in place, and Delete's question
+// keeping the routine's name while it closes. The
 // routes are stand-ins; the parts with screens of their own render nothing, and its questions render what they'd ask.
 const api = vi.hoisted(() => ({}));
 const answer = vi.hoisted(() => (name, fallback) => (...args) => (api[name] ? api[name](...args) : fallback()));
@@ -16,7 +18,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: { routinesOf: answer("routinesOf", async () => ({ routines: [] })), routinesIn: answer("routinesIn", async () => ({ routines: [] })) }
 }));
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/MercbotAppsSection.vue", () => none);
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { watches: answer("watches", async () => ({ watches: [] })) } }));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => none);
 vi.mock("../../src/components/files/FileBrowser.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
@@ -50,6 +52,7 @@ vi.mock("../../src/components/mercbot/serverAddress.js", async (importOriginal) 
 });
 
 const { default: MercbotMemberCard } = await import("../../src/components/mercbot/MercbotMemberCard.vue");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 /** The skeleton's bones, in order, each named by its type (Vuetify's v-skeleton-loader__<type>). */
 const bones = (html) => [...html.matchAll(/v-skeleton-loader__bone v-skeleton-loader__([\w-]+)/gu)].map(([, type]) => type);
 
@@ -221,14 +224,17 @@ describe("a picture's thumbnail whose link is still asked for", () => {
 
 describe("deleting a routine from a bot's card", () => {
   it("keeps the routine's name in the question while it closes", async () => {
-    const routine = { id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" };
-    api.routinesOf = async () => ({ routines: [routine] });
-    const { html } = await card("details", async (setup) => {
-      await nextTurn();
-      setup.pendingRoutineDelete = routine;
-      setup.pendingRoutineDelete = null;
+    api.routinesOf = async () => ({ routines: [{ id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" }] });
+    shellPreferences.detailsTab = "details";
+    const { drawn } = await renderedWithPresses(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF] }, { drive: nextTurn });
+    // Its row as the card draws it: Delete asks, then the question is closed.
+    const { html } = await renderedWithPresses(MercbotRecurringTaskRow, { ...drawn.find((each) => each.name === "MercbotRecurringTaskRow").props }, {
+      drive: (row) => {
+        row.items().find((item) => item.title === "Delete").run();
+        row.deleting = false;
+      }
     });
-    expect(html).toContain("data-question=\"Delete Daily plan?\" data-open=\"false\"");
+    expect(html).toContain("data-question=\"Delete “Daily plan”?\" data-open=\"false\"");
   });
 });
 
@@ -236,15 +242,21 @@ describe("deleting a routine from a bot's card", () => {
 // them: a right-click alone left them out of reach on a phone or a tablet (User experience pass).
 describe("a routine on a bot's card", () => {
   it("has a button that opens its menu, named for it", async () => {
-    const routine = { id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" };
-    api.routinesOf = async () => ({ routines: [routine] });
-    const opened = [];
-    const { html } = await card("details", async (setup) => {
-      await nextTurn();
-      setup.openRoutineMenu({ type: "click", currentTarget: { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) } }, routine);
-      opened.push(setup.routineMenu.target, setup.routineMenu.items.filter((item) => item.title).map((item) => item.title));
-    });
-    expect(html).toMatch(/<button[^>]*aria-label="More for Daily plan"[^>]*aria-haspopup="menu"/u);
-    expect(opened).toEqual([[10, 20], ["Pause", "Delete"]]);
+    api.routinesOf = async () => ({ routines: [{ id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00", chatId: "55" }] });
+    shellPreferences.detailsTab = "details";
+    const { html, drawn } = await renderedWithPresses(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF] }, { drive: nextTurn });
+    const row = drawn.find((each) => each.name === "MercbotRecurringTaskRow");
+    expect(html).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*aria-label="More for Daily plan"|<button[^>]*aria-label="More for Daily plan"[^>]*aria-haspopup="menu"/u);
+    expect(row.setup.items().map((item) => item.title)).toEqual(["Pause", "Open chat", "Delete"]);
+  });
+});
+
+// Its routines and watches couldn't be read: said in place, with Try again, never as a bot with none.
+describe("a bot's recurring tasks that couldn't be read", () => {
+  it("say so in place, with Try again, rather than the bot seeming to have none", async () => {
+    api.watches = async () => { throw Object.assign(new Error("Request failed with status 503."), { status: 503 }); };
+    const { html, failures } = await card("details", nextTurn);
+    const tasks = /<section[^>]*aria-labelledby="mb-card-tasks-title"[\s\S]*?<\/section>/u.exec(html)?.[0] || "";
+    expect([PLACE_ALERT.test(tasks), textOf(tasks), buttonNamed(tasks, "Try again") !== null, failures]).toEqual([true, "Recurring tasks Recurring tasks didn't load. Try again", true, []]);
   });
 });

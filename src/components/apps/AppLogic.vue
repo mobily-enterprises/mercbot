@@ -9,7 +9,7 @@ import { SCRIPT_KIND, whenText } from "@/components/apps/appRuntime.js";
 
 // The Logic tab of an app's details (D-35, scripts): what each script does in plain words, when it
 // runs, its code and tests (read-only: only the Builder changes scripts), recent runs and errors,
-// the coding loop's rounds, and "Ask Builder to fix"; which connected apps its scripts may use (D-136), and what its jobs
+// the coding loop's rounds, and "Ask the Builder to fix"; which connected apps its scripts may use (D-136), and what its jobs
 // and public forms may send without a button press (D-137), which the home's owners and admins choose. Scripts that
 // couldn't load say so in their place with Try again; a change the server refuses goes to the frame's snackbar
 // ("failed", in its words) and the scripts stay on show.
@@ -176,7 +176,7 @@ onMounted(() => {
           </div>
           <div class="d-flex justify-end ga-2 mt-3">
             <v-btn v-if="canManage" size="small" variant="text" @click="toggle(script)">{{ script.enabled ? "Turn off" : "Turn on" }}</v-btn>
-            <MercbotPill @click="askToFix(script)">Ask Builder to fix</MercbotPill>
+            <MercbotPill @click="askToFix(script)">Ask the Builder to fix</MercbotPill>
           </div>
         </v-expansion-panel-text>
       </v-expansion-panel>
@@ -193,7 +193,7 @@ onMounted(() => {
       </div>
     </section>
     <section v-if="connected" class="app-logic__connected">
-      <h3 class="mb-set-group app-logic__group">Connected apps its scripts may use</h3>
+      <h3 class="mb-set-group app-logic__group">Connected accounts its scripts may use</h3>
       <div class="mb-set-card">
         <div v-for="row in connectedRows" :key="row.id" class="mb-set-row">
           <span class="mb-set-row__text">
@@ -211,9 +211,9 @@ onMounted(() => {
       <p class="text-on-surface-variant app-logic__note">
         {{
           connected.isPublic
-            ? "This app is public, so its scripts can't use connected apps or AI. Make it internal first."
+            ? "This app is public, so its scripts can't use connected accounts or AI. Make it internal first."
             : !connected.choices.length
-              ? "No connected apps in this home yet: connect them in Connect apps."
+              ? "No connected accounts in this home yet: connect them in Connect accounts."
               : !canManage
                 ? "Only the home's owners and admins can change these."
                 : "Scripts use them as the person using the app, or the person who turned a job on."
@@ -283,7 +283,7 @@ onMounted(() => {
           !sending.canManage
             ? "Only the home's owners and admins can change these."
             : !mailboxItems.length
-              ? "To send email, connect a Gmail or Outlook mailbox in Connect apps."
+              ? "To send email, connect a Gmail or Outlook mailbox in Connect accounts."
               : "Each send is in the app's activity. A public form emails one address at most 3 times a day."
         }}
       </p>

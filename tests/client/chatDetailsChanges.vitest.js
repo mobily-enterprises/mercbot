@@ -4,13 +4,14 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 import { bareMount } from "./bareMount.js";
 import { mountedForKeys } from "./keyPresses.js";
 import { nextTurn } from "./settle.js";
-import { renderedWithPresses } from "./ssrPresses.js";
-import { rendered, textOf } from "./ssrRendered.js";
+import { pressOf, renderedWithPresses } from "./ssrPresses.js";
+import { textOf } from "./ssrRendered.js";
 
 // Chat details (plan 4.4) as things change while it's open: a bot falls asleep on the details' own once-a-minute clock
 // (D-174), on a moved clock; renaming the chat sends its new name, trimmed, or none when emptied, nothing when it's
 // unchanged, and nothing once Escape put it back, each key pressed as the browser sends it; and a routine's switch and
-// Delete change its row as the server answers, a refusal told to the shell and the row kept. The chat's routines are a stand-in (`calls` notes each change
+// Delete on its shared row change its row as the server answers, a refusal told to the shell and the row kept. The
+// chat's routines are a stand-in (`calls` notes each change
 // asked, `refuse` a refusal to give); the parts other screens own render nothing.
 const server = vi.hoisted(() => ({ listed: [], calls: [], refuse: null }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
@@ -32,6 +33,7 @@ vi.mock("../../src/components/files/FileBrowser.vue", () => ({ default: { render
 vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", () => ({ default: { render: () => null } }));
 
 const { default: MercbotChatDetails } = await import("../../src/components/mercbot/MercbotChatDetails.vue");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false };
 const KITCHEN = {
@@ -181,57 +183,61 @@ describe("the keys in a chat's name field in Chat details", () => {
   });
 });
 
-/** Each routine row's words, once the details have read the routines and `drive` has done what the person would. */
-async function routineRows(drive) {
+/**
+ * Chat details once it has read the routines, each the shared row (MercbotRecurringTaskRow.vue), noting the failures it
+ * tells the shell. `rows()` are the words each routine's row shows now: drawn again as the details give it, with its
+ * routine as the details hold it now, as the page draws it once they change.
+ */
+async function routineRows() {
   const failures = [];
-  const { html } = await rendered(MercbotChatDetails, { chat: KITCHEN, me: "2", onFailure: (error) => failures.push(error) }, async (setup) => {
-    await nextTurn();
-    await drive(setup);
-  });
-  const rows = [...html.matchAll(/<li class="mb-chat-details__routine">[\s\S]*?<span class="mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/gu)];
-  return { failures, rows: rows.map(([, row]) => textOf(row)) };
+  const shown = await renderedWithPresses(MercbotChatDetails, { chat: KITCHEN, me: "2", onFailure: (error) => failures.push(error) }, { drive: () => nextTurn() });
+  const rowOf = (name) => shown.drawn.find((each) => each.name === "MercbotRecurringTaskRow" && each.props.task.name === name);
+  const rows = () => Promise.all(shown.setup.routines.map(async (task) => {
+    const { html } = await renderedWithPresses(MercbotRecurringTaskRow, { ...rowOf(task.name).props, task });
+    return textOf(/^([\s\S]*?)<span class="mb-tasks__side"/u.exec(html)?.[1] ?? "");
+  }));
+  return { ...shown, failures, rowOf, rows };
 }
 
 describe("a routine's switch and Delete in Chat details", () => {
   it("pauses the routine its switch is turned off for, as the switch is turned", async () => {
-    const shown = await renderedWithPresses(MercbotChatDetails, { chat: KITCHEN, me: "2" }, { drive: () => nextTurn() });
-    await shown.drawn.find((each) => each.name === "MercbotSwitch" && each.props.label === "Pause Weekly shop").given["onUpdate:modelValue"](false);
+    const { drawn } = await routineRows();
+    await pressOf(drawn, "MercbotSwitch", "Pause “Weekly shop”", "onUpdate:modelValue")(false);
     expect(server.calls).toEqual([["switchRoutine", "r1", false]]);
   });
 
   it("says Paused on the routine's row once the server has paused it", async () => {
-    const { rows } = await routineRows((setup) => setup.switchRoutine(setup.routines[0]));
-    expect(rows).toEqual(["Weekly shop Paused · Chef", "Bins Thursdays at 19:00 · Chef"]);
+    const { drawn, rows } = await routineRows();
+    await pressOf(drawn, "MercbotSwitch", "Pause “Weekly shop”", "onUpdate:modelValue")(false);
+    expect(await rows()).toEqual(["Weekly shop Routine Paused Chef Mondays at 9:00", "Bins Routine Chef Thursdays at 19:00"]);
   });
 
   it("asks before deleting a routine, and deletes it once agreed", async () => {
-    const shown = await renderedWithPresses(MercbotChatDetails, { chat: KITCHEN, me: "2" }, { drive: () => nextTurn() });
-    shown.drawn.find((each) => each.name === "MercbotIconButton" && each.props.label === "Delete Weekly shop").given.onClick();
-    const asked = [shown.setup.deletingRoutine?.name, [...server.calls]];
-    await shown.drawn.find((each) => each.name === "MercbotConfirmDialog" && each.props.text === "It stops for good, in this chat and everywhere.").given.onConfirm();
-    expect([asked, server.calls, shown.setup.deletingRoutine]).toEqual([["Weekly shop", []], [["removeRoutine", "r1"]], null]);
+    const { drawn, rowOf } = await routineRows();
+    const row = rowOf("Weekly shop");
+    row.setup.items().find((item) => item.title === "Delete").run();
+    const asked = [row.setup.deleting, [...server.calls]];
+    await pressOf(drawn, "MercbotConfirmDialog", "Delete “Weekly shop”?", "onConfirm")();
+    expect([asked, server.calls, row.setup.deleting]).toEqual([[true, []], [["removeRoutine", "r1"]], false]);
   });
 
   it("takes a deleted routine's row away, leaving the others", async () => {
-    const { rows } = await routineRows(async (setup) => {
-      setup.deletingRoutine = setup.routines[0];
-      await setup.deleteRoutine();
-    });
-    expect(rows).toEqual(["Bins Thursdays at 19:00 · Chef"]);
+    const { rowOf, rows } = await routineRows();
+    await rowOf("Weekly shop").setup.remove();
+    expect(await rows()).toEqual(["Bins Routine Chef Thursdays at 19:00"]);
   });
 
   it("tells the shell a switch that was refused, and leaves the row as it was", async () => {
     server.refuse = Object.assign(new Error("Only the person who made this routine can resume it."), { status: 403 });
-    const { rows, failures } = await routineRows((setup) => setup.switchRoutine(setup.routines[0]));
-    expect([failures, rows]).toEqual([[server.refuse], ["Weekly shop Mondays at 9:00 · Chef", "Bins Thursdays at 19:00 · Chef"]]);
+    const { drawn, failures, rows } = await routineRows();
+    await pressOf(drawn, "MercbotSwitch", "Pause “Weekly shop”", "onUpdate:modelValue")(false);
+    expect([failures, await rows()]).toEqual([[server.refuse], ["Weekly shop Routine Chef Mondays at 9:00", "Bins Routine Chef Thursdays at 19:00"]]);
   });
 
   it("tells the shell a Delete that was refused, and keeps the row", async () => {
     server.refuse = Object.assign(new Error("Only people in this chat can do that."), { status: 403 });
-    const { rows, failures } = await routineRows(async (setup) => {
-      setup.deletingRoutine = setup.routines[0];
-      await setup.deleteRoutine();
-    });
-    expect([failures, rows]).toEqual([[server.refuse], ["Weekly shop Mondays at 9:00 · Chef", "Bins Thursdays at 19:00 · Chef"]]);
+    const { rowOf, failures, rows } = await routineRows();
+    await rowOf("Weekly shop").setup.remove();
+    expect([failures, await rows()]).toEqual([[server.refuse], ["Weekly shop Routine Chef Mondays at 9:00", "Bins Routine Chef Thursdays at 19:00"]]);
   });
 });

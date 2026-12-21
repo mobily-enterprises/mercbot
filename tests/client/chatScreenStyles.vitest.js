@@ -86,7 +86,6 @@ describe("shape: the radius of what it is (section 4)", () => {
     ["MercbotTemplateTag.vue", ".mb-ttag", "8px"],
     ["MercbotHomeSwitcher.vue", ".mb-home", "8px"],
     ["MercbotSidebar.vue", ".mb-bot", "8px"],
-    ["MercbotSidebar.vue", ".mb-apps--square", "8px"],
     ["MercbotAppSwitcher.vue", ".mb-switcher__drop", "12px"],
     ["MercbotAboutDialog.vue", ".mb-about__icon", "12px"],
     ["MercbotLightbox.vue", ".mb-lightbox__figure img", "8px"],

@@ -1,7 +1,7 @@
 # Plugins
 
 One folder per integration (docs/architecture.md §3.6, §10). Each `plugin.json`
-describes how the integration appears in Connect apps: its name,
+describes how the integration appears in Connect accounts: its name,
 category, whether it's added (`add`) or signed in to (`connect`), a one-line
 description, colour and icon kind, the connectors it brings, the skills bundled
 with it and an information table.
@@ -32,7 +32,7 @@ below), `home: true` when the credentials are the whole home's (added,
 entered and changed by its owners and admins only), the `button` that opens the form, the `help` that says where to
 make them, a `page` link to that place (`{tenant}` is filled from the typed address), and the form's `fields`, each
 with an `id`, a `label` and optionally `secret`, `prefix`, `suffix`, `hint`, `optional`, `maxLength` and `choices` (`[{ value,
-label, managers? }]`, picked rather than typed). Connect apps
+label, managers? }]`, picked rather than typed). Connect accounts
 shows the form in place of a sign-in, the kind checks the values with the app before they're saved, and its
 `skill.md` is the app's guidance for bots, as above.
 

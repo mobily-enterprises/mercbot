@@ -18,20 +18,20 @@ import { hiddenInEmail } from "./signInSecrets.js";
 function nobodyInSedna(who) {
   const fix = "Say so plainly in a line; don't use Sedna another way.";
   if (who.asked) {
-    return `The person picked ${who.asked.name} as themselves in Sedna; an owner or admin of the home still has to confirm that in Connect apps (Sedna, People) before their bot uses Sedna. ${fix}`;
+    return `The person picked ${who.asked.name} as themselves in Sedna; an owner or admin of the home still has to confirm that in Connect accounts (Sedna, People) before their bot uses Sedna. ${fix}`;
   }
-  if (who.taken) return `Sedna's user with the person's email address, ${who.taken}, is confirmed for someone else in this home. An owner or admin sorts it out in Connect apps (Sedna, People). ${fix}`;
-  if (who.gone) return `The Sedna user confirmed for the person, ${who.gone}, is archived or gone in Sedna. They pick themselves again in Connect apps (Sedna). ${fix}`;
-  return "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps (Sedna, " +
+  if (who.taken) return `Sedna's user with the person's email address, ${who.taken}, is confirmed for someone else in this home. An owner or admin sorts it out in Connect accounts (Sedna, People). ${fix}`;
+  if (who.gone) return `The Sedna user confirmed for the person, ${who.gone}, is archived or gone in Sedna. They pick themselves again in Connect accounts (Sedna). ${fix}`;
+  return "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect accounts (Sedna, " +
     `Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. ${fix}`;
 }
 
 /** The same, in the person's own words, for a card they pressed (a Sedna draft's Send). */
 function nobodyInSednaForPerson(who) {
-  if (who.asked) return `you picked ${who.asked.name} as yourself in Sedna, and an owner or admin of the home still has to confirm it in Connect apps (Sedna, People).`;
-  if (who.taken) return `Sedna's user with your email address, ${who.taken}, is confirmed for someone else in this home. An owner or admin sorts it out in Connect apps (Sedna, People).`;
-  if (who.gone) return `the Sedna user confirmed for you, ${who.gone}, is archived or gone in Sedna. Pick yourself again in Connect apps (Sedna).`;
-  return "you aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect apps (Sedna, Who you are in Sedna), and an owner or admin confirms it.";
+  if (who.asked) return `you picked ${who.asked.name} as yourself in Sedna, and an owner or admin of the home still has to confirm it in Connect accounts (Sedna, People).`;
+  if (who.taken) return `Sedna's user with your email address, ${who.taken}, is confirmed for someone else in this home. An owner or admin sorts it out in Connect accounts (Sedna, People).`;
+  if (who.gone) return `the Sedna user confirmed for you, ${who.gone}, is archived or gone in Sedna. Pick yourself again in Connect accounts (Sedna).`;
+  return "you aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect accounts (Sedna, Who you are in Sedna), and an owner or admin confirms it.";
 }
 
 /** The refusal for a person who is no one in Sedna (`who`, integrations' appPerson): the bot's words and theirs. */

@@ -463,7 +463,7 @@ test("a Stop while a tool call is under way ends the turn at once, without waiti
 
 // A connected app's request waiting its turn in the account's Request pace (D-96) ends with the Stop too: the tool's
 // call carries its turn's end, whichever app it reaches, so the request is never sent, not even once its turn comes.
-test("a Stop while a tool waits its turn in a connected app's Request pace ends the turn at once, and the request is never sent", async (context) => {
+test("a Stop while a tool waits its turn in a connected account's Request pace ends the turn at once, and the request is never sent", async (context) => {
   const pacer = pacerClock(context);
   const sent = [];
   // Gentle on 100 requests a minute: 5 at once, then a turn every 12 s; the 5 are already used.

@@ -36,7 +36,7 @@ export const SHORTCUT_GROUPS = [
     items: [
       { label: "Details", keys: [["Ctrl", "Alt", "B"]] },
       { label: "Skills", keys: [["Ctrl", "Alt", "W"]] },
-      { label: "Connect apps", keys: [["Ctrl", "Shift", "M"]] }
+      { label: "Connect accounts", keys: [["Ctrl", "Shift", "M"]] }
     ]
   },
   {

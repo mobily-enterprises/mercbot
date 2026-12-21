@@ -385,7 +385,9 @@ provide(MERCBOT_INITIALS_KEY, initials);
 const chatPanel = ref(null);
 // The search palette (Ctrl+K); opening it asks which of the sections a copy adds for some people it offers.
 const paletteOpen = ref(false);
-const { shortcutsOpen, settingsOpen, settingsSection, settingsTaskBot, settingsSections, openSettings, aboutOpen, findOpen } = useShellDialogs({ route, router, paletteOpen });
+// Settings' sections for owners and admins wait for the person's homes before an address naming one is answered.
+const managesKnown = computed(() => (homes.value ? manages.value : null));
+const { shortcutsOpen, settingsOpen, settingsSection, settingsTaskBot, settingsTaskChat, settingsSections, openSettings, leaveSettings, aboutOpen, findOpen } = useShellDialogs({ route, router, paletteOpen, manages: managesKnown });
 // The open chat's page before its oldest loaded message, as the person scrolls up.
 const loadOlder = () => store.loadOlder(currentChatId()).catch((error) => reportFailure("Older messages didn't load.", error));
 // Find in chat counts the matches in the pages not loaded yet on the server, and brings the pages down to one only
@@ -687,9 +689,20 @@ const openHome = (slug) => {
 };
 // The help centre in a tab of its own; searched for `search` (?q=) when the palette found nothing for it.
 const openHelp = (search = "") => window.open(`${paths.page("/", { surface: "help" })}${search ? `?q=${encodeURIComponent(search)}` : ""}`, "_blank", "noopener");
+// BotApp Center, and its Create an app as BotApp Center starts one (startApp), found in the palette; both read when chosen,
+// as BotApp Center isn't the chats' to load.
+const openAppsHome = () => router.push(paths.page("/apps"));
+async function startApp() {
+  try {
+    const [{ appsApi }, intro] = await Promise.all([import("../apps/appsApi.js"), import("../apps/appsIntro.js")]);
+    await intro.startApp(router, { chat: paths.page("/"), builder: (await appsApi.builder()).builder });
+  } catch (error) {
+    reportFailure("The Builder's chat couldn't open.", error);
+  }
+}
 const { foundFile, runPaletteEntry } = usePaletteRunner({
-  selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openBotApp, openSettings, openHome, openHelp, setTheme, showDetails,
-  actions: ACTIONS, reportFailure
+  selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openBotApp, openAppsHome, startApp, openSettings, openHome, openHelp,
+  setTheme, showDetails, actions: ACTIONS, reportFailure
 });
 
 const overlays = [shortcutsOpen, settingsOpen, aboutOpen, paletteOpen, newBotOpen, appsOpen, explainerOpen, liveFull, newChat, inviteOpen];
@@ -750,7 +763,6 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           @new-bot="openNewBot()"
           @open-member="openMember"
           @connect-apps="appsOpen = true"
-          @skills="openSkills"
           @resize="resizeSidebar"
           @expand="toggleCompact"
         />
@@ -952,14 +964,15 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       v-model="settingsOpen"
       v-model:section="settingsSection"
       :theme="themePreference" :display-name="displayName" :initials="initials"
-      :me="me" :manages="manages" :home-name="homeName" :task-bot="settingsTaskBot"
+      :me="me" :manages="manages" :home-name="homeName" :task-bot="settingsTaskBot" :task-chat="settingsTaskChat"
       @theme="setTheme"
       @failure="reportFailure('That didn\'t work. Try again.', $event)"
       @notify="notify"
       @connect="settingsOpen = false; openApp($event)"
       @bots-changed="team.loadBots()"
-      @open-chat="settingsOpen = false; showChat(String($event))"
-      @edit-routine="settingsOpen = false; editRoutine($event)"
+      @open-chat="leaveSettings(() => showChat(String($event)))"
+      @open-app="leaveSettings(() => openBotApp({ slug: $event }))"
+      @edit-routine="leaveSettings(() => editRoutine($event))"
     />
     <MercbotAboutDialog v-if="aboutOpened" v-model="aboutOpen" @failure="reportFailure('Couldn\'t copy to the clipboard.', $event)" />
     <MercbotAppDevice :new-chat="ACTIONS.newChat" :chats="chats" :me="me" :select-chat="selectChat" :open-chat-id="currentChatId" :attach="(shared) => chatPanel?.addShared(shared)" @failure="reportFailure($event?.said || 'That didn\'t work. Try again.', $event)" />
@@ -1008,7 +1021,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @add-team="addTeam"
       @add-bots="addBots"
     />
-    <MercbotAppsModal v-if="appsOpened" v-model="appsOpen" :main-bot="team.mainBot.value" :skill-id="appsSkillId" :app-id="appsAppId" :start-page="appsPage" @failure="reportFailure('That didn\'t work. Try again.', $event)" />
+    <MercbotAppsModal v-if="appsOpened" v-model="appsOpen" :skill-id="appsSkillId" :app-id="appsAppId" :start-page="appsPage" @failure="reportFailure('That didn\'t work. Try again.', $event)" />
     <MercbotConnectExplainer
       v-if="explainerOpened"
       v-model="explainerOpen"

@@ -71,7 +71,7 @@ test("two reads a request starts together are in flight at once: one answers whi
   assert.deepEqual(plugins.map((record) => record.pluginId), ["gmail"]);
 });
 
-test("Connect apps' list starts its six reads together: the other five, and the names they need, answer while the home's apps wait on a lock", async (context) => {
+test("Connect accounts' list starts its six reads together: the other five, and the names they need, answer while the home's apps wait on a lock", async (context) => {
   const { knex, pat, homeId } = await patsHome(context);
   await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "gmail", name: "", label: "pat@example.com", status: "connected" });
   const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });

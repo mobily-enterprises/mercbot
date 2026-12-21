@@ -70,10 +70,10 @@ export function createScriptConnected({ resources, systemContext, connected }) {
       .get(ctx.via.appId, { fields: ["connectedAccess"] }, passedOn(ctx.options))
       .then((app) => (app.connectedAccess || []).filter((id) => id !== "ai")));
 
-    const personCall = () => personCallFor(systemContext, ctx, script, "connected apps");
+    const personCall = () => personCallFor(systemContext, ctx, script, "connected accounts");
 
     return async (name, args) => {
-      if ((calls += 1) > limits.connected) throw refused(`at most ${limits.connected} connected-app calls per run`);
+      if ((calls += 1) > limits.connected) throw refused(`at most ${limits.connected} connected-account calls per run`);
       const call = personCall();
       // Whether the run's person may change things with an account (linking a calendar to the layer), asking it nothing:
       // refused, naming its connector, when they keep it for themselves (the bots' appConnected.js mayChange).
@@ -87,7 +87,7 @@ export function createScriptConnected({ resources, systemContext, connected }) {
       const [app, action, input = {}, account = ""] = args;
       if (!apps.includes(String(app))) {
         // With its code, so a ready-made part can say who allows it instead of offering to connect an account.
-        throw Object.assign(refused(`this app may not use ${app}: the home's owners and admins allow connected apps in the app's Logic tab`), { code: NOT_ALLOWED });
+        throw Object.assign(refused(`this app may not use ${app}: the home's owners and admins allow connected accounts in the app's Logic tab`), { code: NOT_ALLOWED });
       }
       const request = { app: String(app), action: String(action), input: input || {}, account: String(account || "") };
       const outcome = { made: [], waiting: [] };

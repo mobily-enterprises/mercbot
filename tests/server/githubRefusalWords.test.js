@@ -46,7 +46,7 @@ const refusedWith = (message) => (error) => {
 
 test("a GitHub 401 says the connection may need signing in again", async (context) => {
   fakeGithub(context, { [`GET ${ISSUE}`]: [401, { message: "Bad credentials" }] });
-  await assert.rejects(githubCall(appKey("k"), ISSUE), refusedWith("GitHub refused: the connection may need signing in again in Connect apps."));
+  await assert.rejects(githubCall(appKey("k"), ISSUE), refusedWith("GitHub refused: the connection may need signing in again in Connect accounts."));
 });
 
 test("a GitHub 403 or 404 with words of its own says them, and that the account may not see the repository", async (context) => {

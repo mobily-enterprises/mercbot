@@ -63,7 +63,7 @@ const rules = (decision, decided = []) => ({
   }
 });
 /** The refusal of a change a job or a screen asks for. */
-const READS_ONLY = { code: "apps_connected_write_refused", message: "Only a button someone presses can change anything in a connected app; a job or a screen only reads." };
+const READS_ONLY = { code: "apps_connected_write_refused", message: "Only a button someone presses can change anything in a connected account; a job or a screen only reads." };
 /** The refusal of an action an app doesn't offer apps. */
 const noAction = (app, action) => ({ code: "apps_connected_no_action", message: `${app} has no action "${action}" that apps can use.` });
 /** A meter whose recorder keeps what each AI call was opened with, in `opened`. */
@@ -96,14 +96,14 @@ test("refusals: an app that isn't one, an action it lacks or that lives in a cha
   const apps = connectedApps(fakeIntegrations({ connected: ["outlook"] }));
   await assert.rejects(apps.run(call, { app: "nope", action: "search_email" }, "read"), {
     code: "apps_connected_unknown",
-    message: "\"nope\" isn't one of the apps in Connect apps."
+    message: "\"nope\" isn't one of the apps in Connect accounts."
   });
   await assert.rejects(apps.run(call, { app: "outlook", action: "show_draft" }, "button"), noAction("Outlook", "show_draft"));
   await assert.rejects(apps.run(call, { app: "outlook", action: "github_issues" }, "read"), noAction("Outlook", "github_issues"));
   // Said to the person who needs it (a part shows it beside Connect): what's missing and where it's added.
   await assert.rejects(apps.run(call, { app: "gmail", action: "search_email" }, "read"), {
     code: "apps_connected_not_connected",
-    message: "No Gmail account is connected yet: one is added in Connect apps."
+    message: "No Gmail account is connected yet: one is added in Connect accounts."
   });
 });
 
@@ -113,7 +113,7 @@ test("an Email account offers apps every mail action Gmail does but its filters,
   assert.deepEqual(listed.map((entry) => entry.action).sort(), gmailActions.sort());
 });
 
-test("the actions a script may call: the allowed, connected apps' own, never the chat's", async () => {
+test("the actions a script may call: the allowed, connected accounts' own, never the chat's", async () => {
   const listed = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).actions(call, ["gmail", "outlook"]);
   // Gmail's own, with mail_account.arrived (new mail since a position, D-256) but never the chat's show_draft and
   // send_draft; nothing of Outlook's, which isn't connected.
@@ -255,7 +255,7 @@ test("Sedna sends only as the Sedna user of the person who pressed, whatever the
   await assert.rejects(live({ person: null, asked: null }).run(call, send, "button"), {
     code: "apps_connected_refused",
     // The person's words, as the app's people read them (quality pass, 2026-12-06), never the bot's.
-    message: "You aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect apps (Sedna, " +
+    message: "You aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect accounts (Sedna, " +
       "Who you are in Sedna), and an owner or admin confirms it."
   });
   assert.equal(fake.sent.length, 1, "someone who is no one in Sedna sends nothing");
@@ -401,7 +401,7 @@ test("a waiting change whose action was switched off for its app before the pers
   const waiting = { actionId: "mail_drafts.create", args: { to: ["sam@example.com"], subject: "Hi", text: "Hello", personAsked: true } };
   await assert.rejects(connectedApps(integrations).runConfirmed(call, "gmail", waiting), {
     code: "apps_connected_refused",
-    message: "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there."
+    message: "This is switched off for Gmail in this home's Connect accounts, so it wasn't done. An owner or admin can switch it on there."
   });
   assert.deepEqual(calls.filter((line) => line.startsWith("POST")), [], "nothing reached Gmail");
 });
@@ -425,7 +425,7 @@ test("a pressed button's rules match is recorded for its home and the person who
   assert.deepEqual(opened.map(({ workspaceId, userId, work }) => ({ workspaceId, userId, work })), [{ workspaceId: "12", userId: "7", work: "button_rules" }]);
 });
 
-test("the Builder's guide: each allowed, connected app's actions apps may use, with their inputs", async () => {
+test("the Builder's guide: each allowed, connected account's actions apps may use, with their inputs", async () => {
   const guide = await connectedApps(fakeIntegrations({ connected: ["gmail", "google-drive"] })).guide(call, ["gmail", "outlook", "ai"]);
   // Nothing a script can't give or use (show_draft, send_draft, statusLine, personAsked, acknowledgement), and only
   // allowed apps that are connected: not Outlook, not Google Drive.
@@ -467,7 +467,7 @@ test("a person's switched-off action is refused and not listed; codes in a mailb
   await assert.rejects(connectedApps(switchedOff).run(call, { app: "gmail", action: "search_email", input: { query: "x" } }, "read"), {
     code: "apps_connected_refused",
     // The person's words: a script's refusal is read by the app's people (quality pass, 2026-12-06), never the bot's.
-    message: "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there."
+    message: "This is switched off for Gmail in this home's Connect accounts, so it wasn't done. An owner or admin can switch it on there."
   });
   assert.ok(!(await connectedApps(switchedOff).actions(call, ["gmail"])).some((entry) => entry.action === "search_email"));
   assert.deepEqual(calls, [], "Gmail was never asked");

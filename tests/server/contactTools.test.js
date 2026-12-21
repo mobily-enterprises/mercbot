@@ -58,16 +58,16 @@ test("an action switched off for one app goes to a card for the other app's acco
   assert.deepEqual(attempted, [["contact_change.remove", { contactId: "o1", contact: "Ana Ruiz", account: "Outlook: pat@work.example", personAsked: false }, undefined]]);
 });
 
-test("an action switched off for the only connected app is refused in words before any card, never blaming the account", async () => {
+test("an action switched off for the only connected account is refused in words before any card, never blaming the account", async () => {
   const { contactChange, attempted } = tools([], { accounts: [GOOGLE], skip: { "contact_change.remove": ["google-contacts"] } });
   const answer = await contactChange.execute({ action: "remove", contactId: "c1", contact: "Ana Ruiz", personAsked: true });
-  assert.equal(answer.error, "This action is switched off for Google Contacts in this home's Connect apps, so it wasn't run; don't do it there, " +
-    "nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps " +
+  assert.equal(answer.error, "This action is switched off for Google Contacts in this home's Connect accounts, so it wasn't run; don't do it there, " +
+    "nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect accounts " +
     "(the app's Tools). Don't blame the account and don't ask which account.");
   assert.deepEqual(attempted, [], "no card, nothing run");
 });
 
-test("an action switched off in Connect apps isn't offered, and with none left there's no tool", () => {
+test("an action switched off in Connect accounts isn't offered, and with none left there's no tool", () => {
   assert.deepEqual(tools(["contact_change.remove"]).contactChange.inputSchema.shape.action.options, ["change", "add"]);
   assert.deepEqual(tools(["contact_change.change", "contact_change.add", "contact_change.remove"]), { attempted: [] });
 });
@@ -115,7 +115,7 @@ test("an approved change whose app was switched off since its card isn't made th
   };
   await assert.rejects(
     CONTACT_ACTIONS["contact_change.add"].run(context, { account: "pat@dav.example", changes: { name: "Bo Lee" } }),
-    { person: "This is switched off for CardDAV in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there." }
+    { person: "This is switched off for CardDAV in this home's Connect accounts, so it wasn't done. An owner or admin can switch it on there." }
   );
   assert.deepEqual([sent.length, server.objects.size], [0, 0], "nothing was sent to the address book");
 });

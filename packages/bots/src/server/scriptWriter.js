@@ -15,7 +15,7 @@ export const SCRIPT_GUIDE =
 Define \`async ` +
   `function main(input)\` (a function script: a plain, synchronous \`function main(arg1, arg2, …)\`, pure: no records, no ` +
   `web).
-Only JSON goes in and out. Limits per run: 1 s of running time, 32 MB, 50 record calls, 5 web calls; a job has 5 s, 200 record calls and 60 s in all; a rule has half a second, 16 MB and 20 record reads, no writes, web calls or connected apps (it runs on every save, so keep it quick). A run's record changes are all or nothing: if it throws or fails, none of its writes stay (nor ai work it queued), so a script can throw to undo what it did; web calls and connected apps' changes aren't undone.
+Only JSON goes in and out. Limits per run: 1 s of running time, 32 MB, 50 record calls, 5 web calls; a job has 5 s, 200 record calls and 60 s in all; a rule has half a second, 16 MB and 20 record reads, no writes, web calls or connected accounts (it runs on every save, so keep it quick). A run's record changes are all or nothing: if it throws or fails, none of its writes stay (nor ai work it queued), so a script can throw to undo what it did; web calls and connected accounts' changes aren't undone.
 Record functions ` +
   `(not in functions; rules only read):
 - await records.list(table, { where: "=formula over the table's fields, values in params", ` +
@@ -53,7 +53,7 @@ Records are by field name: links are the linked record's id, ` +
 - await web.fetch(url, { method, headers, body }) → { status, ok, ` +
   `headers, text, json }: only https addresses on the home's allowed list; the server adds any secret headers.
 - await connected.actions() → [{ app, action, name }] and await connected.run(app, action, input, account?) → the ` +
-  `app's answer: the connected apps (Gmail, Outlook, calendars, drives, GitHub, Sedna, …) this app's owners allowed, as the ` +
+  `app's answer: the connected accounts (Gmail, Outlook, calendars, drives, GitHub, Sedna, …) this app's owners allowed, as the ` +
   `person the run is for (buttons and jobs only, never a screen's data, which runs as whoever opens the screen; at most ` +
   `5 calls a run). Only a button changes anything (drafts, sending, events, files); a job only reads. A change the person's approval rules ask about ` +
   `isn't made yet: the answer is { status: "waiting_for_approval" } and the person is asked to confirm it; one made is ` +
@@ -133,12 +133,12 @@ A test may give records: { table: [records] } (in-memory, ids "1", "2", … unle
  * prompt names them; for a screen's data, that it has none (D-136, amended 2026-12-02); "" for the other kinds.
  */
 async function connectedNoteFor(scripts, app, kind, call) {
-  if (kind === "source") return "A screen's data can't use connected apps or bots (it runs as whoever opens the screen), so don't use connected or ai.";
+  if (kind === "source") return "A screen's data can't use connected accounts or bots (it runs as whoever opens the screen), so don't use connected or ai.";
   if (!["action", "job"].includes(kind)) return "";
   const { allowed, guide } = await scripts.connectedGuide(app, call);
   const apps = guide
-    ? `Connected apps this app may use, by connected.run(app, action, input):\n${guide}`
-    : "This app may use no connected apps (its owners and admins allow them in its Logic tab), so don't use connected.";
+    ? `Connected accounts this app may use, by connected.run(app, action, input):\n${guide}`
+    : "This app may use no connected accounts (its owners and admins allow them in its Logic tab), so don't use connected.";
   const ai = allowed.includes("ai")
     ? "This app may use bots and pictures (ai.*)."
     : "This app may not use bots and pictures (its owners and admins allow them in its Logic tab), so don't use ai.";

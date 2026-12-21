@@ -100,7 +100,7 @@
         "domains": ["outlook.com", "hotmail.com", "live.com", "msn.com"],
         "name": "Outlook.com, Hotmail and Microsoft 365",
         "steps": [
-          "Microsoft's mailboxes no longer take passwords from mail programs. Connect Outlook instead, in Connect apps: it signs in with Microsoft and does everything this does."
+          "Microsoft's mailboxes no longer take passwords from mail programs. Connect Outlook instead, in Connect accounts: it signs in with Microsoft and does everything this does."
         ]
       },
       {

@@ -45,7 +45,7 @@ function fakeConnected() {
   };
 }
 
-test("connected apps for apps' scripts", async (context) => {
+test("connected accounts for apps' scripts", async (context) => {
   const testKnex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => testKnex.destroy());
@@ -83,7 +83,7 @@ test("connected apps for apps' scripts", async (context) => {
   const member = home.browser({ member: { userId, workspace, role: "member", permissions: [] } });
   const route = `/api/w/${workspace.slug}/apps/canary/connected-access`;
 
-  await context.test("only owners and admins choose an app's connected apps, refused for who they are before what they sent", async () => {
+  await context.test("only owners and admins choose an app's connected accounts, refused for who they are before what they sent", async () => {
     const refusedMember = await member("PUT", route, { apps: ["nope"] });
     assert.equal(refusedMember.status, 403);
     assert.equal(refusedMember.body.code, "apps_connected_manage_forbidden", "refused for who they are, not for what they sent");
@@ -170,7 +170,7 @@ test("connected apps for apps' scripts", async (context) => {
 
   // A screen's data runs as whoever opens it and can write what it reads into shared records, so an app one member
   // writes could copy another's mail into a table everyone sees: data scripts get no connected apps (D-136, amended).
-  await context.test("a screen's data script that uses connected apps is refused when saved, saying where they belong", async () => {
+  await context.test("a screen's data script that uses connected accounts is refused when saved, saying where they belong", async () => {
     const saved = await save({
       key: "urgent", kind: "source", summary: "urgent",
       code: `async function main() { return (await connected.run("gmail", "search_email", { query: "is:unread" })).mailboxes[0].emails }`,
@@ -178,11 +178,11 @@ test("connected apps for apps' scripts", async (context) => {
     });
     assert.deepEqual(saved.errors, [{
       path: "code",
-      message: "a screen's data can't use connected apps: it runs as whoever opens the screen. Read them in a button's script or a job instead."
+      message: "a screen's data can't use connected accounts: it runs as whoever opens the screen. Read them in a button's script or a job instead."
     }]);
   });
 
-  await context.test("a screen's data script has no connected apps at all", async () => {
+  await context.test("a screen's data script has no connected accounts at all", async () => {
     assert.deepEqual((await save({
       key: "peek_source", kind: "source", summary: "peek",
       code: `async function main() { return typeof globalThis["conn" + "ected"] }`,
@@ -199,11 +199,11 @@ test("connected apps for apps' scripts", async (context) => {
       const answers = { "sedna.sedna_messages.recent": [], actions: [] };
       assert.deepEqual((await save({ key, code, kind: "action", summary: key, tests: [{ name: "runs", input: {}, connected: answers, expect: key === "chatty" ? 1 : [] }] })).errors, [], key);
     }
-    await assert.rejects(press("sedna_read"), { message: "Something went wrong in “sedna_read”: this app may not use sedna: the home's owners and admins allow connected apps in the app's Logic tab", code: "apps_script_failed" });
-    await assert.rejects(press("chatty"), { message: "Something went wrong in “chatty”: at most 5 connected-app calls per run", code: "apps_script_failed" });
+    await assert.rejects(press("sedna_read"), { message: "Something went wrong in “sedna_read”: this app may not use sedna: the home's owners and admins allow connected accounts in the app's Logic tab", code: "apps_script_failed" });
+    await assert.rejects(press("chatty"), { message: "Something went wrong in “chatty”: at most 5 connected-account calls per run", code: "apps_script_failed" });
   });
 
-  await context.test("rules on saving and formula functions have no connected apps", async () => {
+  await context.test("rules on saving and formula functions have no connected accounts", async () => {
     const rule = await scripts.save(actor, "canary", {
       key: "peek_rule", kind: "rule", summary: "peek", settings: { table: "notes", on: ["create"] },
       code: `async function main() { await connected.actions(); return {} }`,
@@ -218,8 +218,8 @@ test("connected apps for apps' scripts", async (context) => {
     assert.deepEqual(formula.errors, [], "a formula function sees no connected at all");
   });
 
-  await context.test("a public app's visitors never reach connected apps, and an app that uses them is never public", async () => {
-    await assert.rejects(press("draft_reply", {}, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “Drafts a reply in Gmail”: connected apps are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
+  await context.test("a public app's visitors never reach connected accounts, and an app that uses them is never public", async () => {
+    await assert.rejects(press("draft_reply", {}, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “Drafts a reply in Gmail”: connected accounts are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
     await assert.rejects(apps.setPublic(actor, "canary", true, options), { code: "apps_connected_public" });
     await assert.rejects(
       knex("apps").where({ id: appId }).update({ public_at: new Date() }),
@@ -269,7 +269,7 @@ test("connected apps for apps' scripts", async (context) => {
     assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "search_email", mode: "read" });
     await scripts.forgetPerson(userId, home.job);
     assert.equal((await knex("app_scripts").where({ id: job.id }).first()).runs_as_user_id, null);
-    assert.equal((await runJob()).error, "Error: this job has no person to use connected apps as (they left the home): switch it off and on again to run it as you");
+    assert.equal((await runJob()).error, "Error: this job has no person to use connected accounts as (they left the home): switch it off and on again to run it as you");
     await scripts.setEnabled(actor, "canary", "morning", true, options);
     assert.equal(String((await knex("app_scripts").where({ id: job.id }).first()).runs_as_user_id), userId);
     assert.equal((await runJob()).ok, true);

@@ -227,10 +227,12 @@ export function useOpenApp() {
   const route = useRoute();
   const router = useRouter();
   const paths = usePaths();
+  // Resolves once the app's screen is shown: at once beside the chats, else when the chats' page is.
   return function openApp(app, path = "") {
     useOpenApps(String(route.params.workspaceSlug || "")).open(app, path);
     const home = paths.page("/");
-    if (route.path !== home && route.path !== home.replace(/\/$/u, "")) router.push(home);
+    if (route.path !== home && route.path !== home.replace(/\/$/u, "")) return router.push(home);
+    return undefined;
   };
 }
 

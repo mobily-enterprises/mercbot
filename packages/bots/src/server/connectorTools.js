@@ -208,7 +208,7 @@ export function buildConnectorTools({ integrations, call, attempt, postLead, sho
           input: inputLine(tool.inputSchema),
           changes: changes(tool)
         })),
-        ...(off.length ? { switchedOff: `The person switched these off in Connect apps, so don't do them, nor on the website: ${off.join(", ")}.` } : {})
+        ...(off.length ? { switchedOff: `The person switched these off in Connect accounts, so don't do them, nor on the website: ${off.join(", ")}.` } : {})
       };
     } catch (error) {
       return failed(error);
@@ -260,7 +260,7 @@ export function buildConnectorTools({ integrations, call, attempt, postLead, sho
       Object.freeze({
         id: "connected_app_actions",
         description:
-          `What a connected app that brings its own actions can do (${names}): its actions, each with its inputs (* required) ` +
+          `What a connected account that brings its own actions can do (${names}): its actions, each with its inputs (* required) ` +
           "and whether it changes anything, and the app's guidance, which you follow. Give `action` for one action's full " +
           "description and inputs. Read these before using such an app the first time in a conversation.",
         inputSchema: CONNECTED_APP_ACTIONS_INPUT,
@@ -271,7 +271,7 @@ export function buildConnectorTools({ integrations, call, attempt, postLead, sho
       Object.freeze({
         id: "use_connected_app",
         description:
-          `Use one action of a connected app that brings its own actions (${names}), as connected_app_actions lists it, with its ` +
+          `Use one action of a connected account that brings its own actions (${names}), as connected_app_actions lists it, with its ` +
           "inputs. Reading runs at once. A change asks the person first unless they asked for exactly this; say what it does in " +
           "`summary`. Only say something changed once this tool says it's done.",
         inputSchema: USE_CONNECTED_APP_INPUT,

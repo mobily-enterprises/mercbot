@@ -1,10 +1,10 @@
-# App templates
+# Ready-made apps
 
-Templates are ready-made apps you can add to your home in a moment and then shape to fit. Each one comes with its tables, fields and screens already worked out, so you start from something that works rather than a blank page. This page lists the templates, explains how to install one, what it brings and what it leaves out, and how to adapt it with the Builder.
+Ready-made apps are apps you can add to your home in a moment and then shape to fit. Each one comes with its tables, fields and screens already worked out, so you start from something that works rather than a blank page. This page lists them, explains how to install one, what it brings and what it leaves out, and how to adapt it with the Builder.
 
-## Browse the templates
+## Browse the ready-made apps
 
-Open **BotApp Center** and choose **Get BotApps**. There are 60 templates. Each one shows:
+Open **BotApp Center** and choose **Get BotApps**. There are 60 ready-made apps. Each one shows:
 
 - its picture, colour and name
 - a **Public** badge if it's made to be used by people outside your home
@@ -12,15 +12,15 @@ Open **BotApp Center** and choose **Get BotApps**. There are 60 templates. Each 
 - what an owner or admin has to switch on for it, when it needs something (Canary needs Gmail and AI, Study and Learn to program need AI)
 - how many screens it has and which tables it uses
 
-The chips at the top keep the templates for one kind of use: **Corporate** (27), **Small business** (39), **Family** (24) or **Personal** (24); many templates are for more than one. **Search templates** finds the ones whose name, description or tables have every word you type. Both stay as they are when you come back to the tab.
+The chips at the top keep the ready-made apps for one kind of use: **Corporate** (27), **Small business** (39), **Family** (24) or **Personal** (24); many are for more than one. **Search ready-made apps** finds the ones whose name, description or tables have every word you type. Both stay as they are when you come back to the tab.
 
-## The templates
+## The ready-made apps
 
-Each template is listed once, under the kind of use it's mainly for.
+Each ready-made app is listed once, under the kind of use it's mainly for.
 
 ### Corporate
 
-| Template | What it's for | Also for |
+| App | What it's for | Also for |
 |---|---|---|
 | **Asset register** | Laptops, phones, furniture and tools: who has each one, where it is and when its warranty ends. | Small business |
 | **CRM** | Your pipeline on the home's contacts: each contact's stage, value and next step, and the deals you're working on. | Small business |
@@ -52,7 +52,7 @@ Each template is listed once, under the kind of use it's mainly for.
 
 ### Small business
 
-| Template | What it's for | Also for |
+| App | What it's for | Also for |
 |---|---|---|
 | **Appointments** | Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm, and they see it confirmed there. | — |
 | **Car log** | Each vehicle's fuel, services, repairs and costs, with its insurance, tax and service due dates. | Family, Personal |
@@ -68,7 +68,7 @@ Each template is listed once, under the kind of use it's mainly for.
 
 ### Family
 
-| Template | What it's for | Also for |
+| App | What it's for | Also for |
 |---|---|---|
 | **Budget** | What comes in and goes out, by category against a monthly limit, month by month. | Personal |
 | **Chores and points** | Each child's chores by when they're due; a grown-up approves what's done, the points add up, and a chore that repeats comes back. | — |
@@ -91,41 +91,41 @@ Each template is listed once, under the kind of use it's mainly for.
 
 ### Personal
 
-| Template | What it's for | Also for |
+| App | What it's for | Also for |
 |---|---|---|
 | **Habit tracker** | The habits you're building: tick one off each day and watch the weeks fill up. Each person's habits are their own. | — |
 | **Job applications** | Roles you've applied for, from saved to offer, with your next step and date for each. Each person's applications are their own. | — |
 | **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Each person's entries are their own. | — |
 | **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. Each person's workouts are their own. | — |
 
-Every home already has **Contacts**, **To-dos** and **Calendar**, ready to use; Calendar comes with **Planner**, its bot, whom you ask from inside the app. Remove one you don't want: it doesn't come back unless you bring it back from **Removed**. A new to-do starts as yours, at **Normal** priority, on the list you last added one to on this device (or on the home's only list), so often its title is all you type. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Gift ideas** keeps its wishes in the shared **List items** table, as its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
+Every home already has **Contacts**, **To-dos** and **Calendar**, ready to use; Calendar comes with **Planner**, its bot, whom you ask from inside the app. Remove one you don't want: it doesn't come back unless you bring it back from **Removed**. A new to-do starts as yours, at **Normal** priority, on the list you last added one to on this device (or on the home's only list), so often its title is all you type. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Gift ideas** keeps its wishes in the shared **List items** table, as its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the ready-made apps, **Shared tables** lists every shared table, what it's for and whether your home has it.
 
-## Install a template
+## Install a ready-made app
 
-A home's owners and admins install templates from Get BotApps:
+A home's owners and admins install ready-made apps from Get BotApps:
 
-1. Find the template you want.
-2. Press **Install**. Where a template offers it, press **With sample data** instead to add a couple of example records, so you can see how it looks in use.
+1. Find the app you want.
+2. Press **Install**. Where an app offers it, press **With sample data** instead to add a couple of example records, so you can see how it looks in use.
 3. Mercbot asks whether to pin the app to the sidebar, so it's always one tap away for everyone in the home: press **Pin** or **Not now**. The sidebar holds up to 8 pinned apps.
 4. The app opens ready to use, already published, with a note such as "Stock is installed and ready, with its bot, Restock.", which also says what it needs switched on, if anything. With **With sample data**, the sample records are in your real tables.
 5. If its checks refuse to publish it, it stays a draft and the note says why: ask the Builder to fix it, then press **Publish**.
 
-Everyone else in the home can ask the Builder instead: "Install the Leave requests template." The Builder installs it in the same way and posts the usual draft card with **Preview** and **Publish**.
+Everyone else in the home can ask the Builder instead: "Install the Leave requests app." The Builder installs it in the same way and posts the usual draft card with **Preview** and **Publish**.
 
-## What a template includes
+## What a ready-made app includes
 
 - **Tables and fields**, with sensible types and choices, such as a deal's stage (New, Proposal, Won, Lost) or a booking's status (Requested, Confirmed, Cancelled)
 - **Screens and navigation**: lists, forms for adding and editing, single records, and charts or totals where they help
-- **Visitor access** for the public templates, such as letting visitors add enquiries but read nothing. Once an owner or admin switches notices on in the app's **Logic** tab, the Contact form tells them of each new enquiry, as Appointments does of each booking request
+- **Visitor access** for the public ones, such as letting visitors add enquiries but read nothing. Once an owner or admin switches notices on in the app's **Logic** tab, the Contact form tells them of each new enquiry, as Appointments does of each booking request
 - **Totals that keep themselves up to date**, such as an invoice's total of its lines or an expense claim's total of its items, shown on its list
-- **Scripts**, for the templates that need them: invoices, quotes and orders keep each line's amount as its quantity times its price (an order's line left without a price takes its product's), Canary reads the new email in your Gmail inbox every hour, carrying on from where it stopped so none is missed, and has a bot judge it, Study reads your books and writes your courses with its own bot, Learner, and the two programming courses check your code on the computer. They go into the app's draft with it, and are live once you publish.
-- **Sample records**, only if you choose **With sample data**, for most templates
+- **Scripts**, for the apps that need them: invoices, quotes and orders keep each line's amount as its quantity times its price (an order's line left without a price takes its product's), Canary reads the new email in your Gmail inbox every hour, carrying on from where it stopped so none is missed, and has a bot judge it, Study reads your books and writes your courses with its own bot, Learner, and the two programming courses check your code on the computer. They go into the app's draft with it, and are live once you publish.
+- **Sample records**, only if you choose **With sample data**, for most ready-made apps
 
 ### The bot it comes with
 
-Many templates come with the bot from Mercbot's bot library that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot. Each template's card in **Get BotApps** says which bot it comes with ("Comes with Chorus"), so you know before you install it. A template can come with more than one bot ("Comes with Chorus and Herald"): installing it adds each of them, and the first is the one you talk to inside the app.
+Many ready-made apps come with the bot, made from one of Mercbot's templates, that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot. Each app's card in **Get BotApps** says which bot it comes with ("Comes with Chorus"), so you know before you install it. An app can come with more than one bot ("Comes with Chorus and Herald"): installing it adds each of them, and the first is the one you talk to inside the app.
 
-| Templates | Their bot |
+| Apps | Their bot |
 |---|---|
 | Meal planner and shopping list, Shopping, Family recipes | Pantry |
 | Bills and subscriptions | Billfold |
@@ -153,7 +153,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 
 A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, Nest Egg puts each transaction from your statements in the Budget app, against each category's monthly limit, and Shortlist's job openings are the Hiring pipeline's **Roles**. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Nest Egg's savings goals, and Docket's bills and receipts (Quotes and invoices keeps the invoices you send).
 
-The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and any further bot its template now comes with, and the app's **Activity** says so for each bot your home didn't have ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
+The other ready-made apps use your home's main bot. An app gets its bot when it's updated to a version that brings one, and any further bot its ready-made app now comes with, and the app's **Activity** says so for each bot your home didn't have ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
 
 ## Shopping: your list, your shops and the way round them
 
@@ -198,14 +198,14 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 
 **Courses** starts with where you left off: **Carry on** opens the next lesson you haven't done. A lesson's page leads with how your exercise stands, then the lesson, the exercise and your code; the quiz asks one question at a time and says right away whether you picked the right answer, and why.
 
-**Make your own LLM** is a complete course, written in the app: its lessons and checks need no AI, though asking its bot about a lesson does. Pick **Python** or **JavaScript**, then work through 14 short lessons: lists and loops, counting, probabilities and sampling, vectors and matrices, softmax, loss and a step downhill, characters as tokens, a bigram model, writing text by sampling, a tiny neural model, and attention with a context of 8 characters. Each lesson's exercise has checks your code must pass, and every function you get right joins your own library. At the end, give your model a book (a text, Word or PDF file), press **Train my model** (about a minute), and talk to it: it continues what you write in the book's style. It's tiny, so expect something that looks like the book from far away, with real words now and then: it continues your words rather than understanding them. As with any app, changing its lessons makes it your own fork. It used to be a template of its own: an app made from that keeps working as it is.
+**Make your own LLM** is a complete course, written in the app: its lessons and checks need no AI, though asking its bot about a lesson does. Pick **Python** or **JavaScript**, then work through 14 short lessons: lists and loops, counting, probabilities and sampling, vectors and matrices, softmax, loss and a step downhill, characters as tokens, a bigram model, writing text by sampling, a tiny neural model, and attention with a context of 8 characters. Each lesson's exercise has checks your code must pass, and every function you get right joins your own library. At the end, give your model a book (a text, Word or PDF file), press **Train my model** (about a minute), and talk to it: it continues what you write in the book's style. It's tiny, so expect something that looks like the book from far away, with real words now and then: it continues your words rather than understanding them. As with any app, changing its lessons makes it your own fork. It used to be a ready-made app of its own: an app made from that keeps working as it is.
 
 ## Calendar: your events and your linked calendars
 
 The **Calendar** app shows your home's events on **Today**, **Week**, **Month** and **Agenda**. Its events are the home's shared events, so other apps see them too.
 
 - **Your own events.** Add them with the button. They live in the app.
-- **Linked calendars.** **Settings** → **Calendars** lists the calendars of the Google, Outlook and CalDAV accounts connected in **Connect apps**, and calendar feeds; link one and its events come in, and its changes with them, as they happen where the calendar sends them and at least every 15 minutes. Until one is linked, **Month** says how to bring them in.
+- **Linked calendars.** **Settings** → **Calendars** lists the calendars of the Google, Outlook and CalDAV accounts connected in **Connect accounts**, and calendar feeds; link one and its events come in, and its changes with them, as they happen where the calendar sends them and at least every 15 minutes. Until one is linked, **Month** says how to bring them in.
 - **A calendar that stops syncing.** **Month** names a linked calendar that isn't syncing and says why (a sign-in that expired, say), with **See your calendars**. It's tried again every 15 minutes.
 - **Changing a linked event.** Use **Change** or **Remove** on its page: its calendar changes first, and only then does the app. If the calendar refuses, nothing changes and you're told why. Other ways of editing a linked event are refused, so the two never disagree. A calendar feed is read-only: its events' pages say so, and offer no **Change** or **Remove**.
 - **All-day events** come first on **Today**, on their own day, whatever your home's time zone.
@@ -214,37 +214,37 @@ The **Calendar** app shows your home's events on **Today**, **Week**, **Month** 
 
 Planner, the bot that comes with it, adds, moves and removes events for you, in your calendars and in the app.
 
-## What a template leaves out
+## What a ready-made app leaves out
 
-- **Your data.** Apart from optional samples, a template adds no records. Your existing records are never touched.
+- **Your data.** Apart from optional samples, a ready-made app adds no records. Your existing records are never touched.
 - **Watches.** If you want a bot to react to new records, ask for it after installing.
-- **What it needs switched on.** A template that uses AI (Study, Learn to program) has it switched on when an owner or admin installs it, and its note says so. Installed any other way (the Builder installing it for someone else), the app says at its top that it uses AI and that it isn't switched on yet; an owner or admin sees **Switch on AI** there. A template whose jobs send notices to the home's people (Shopping's morning and Monday notes) has its notices switched on when an owner or admin installs it, and its note says so; installed any other way, an owner or admin switches on **Notify members** in its **Logic** tab. Email, and the notices a form sends when a visitor fills it in, always wait for an owner or admin to switch them on. A template that uses a connected app (Canary's Gmail) says so when it's installed, and an owner or admin switches it on for the app in its **Logic** tab.
+- **What it needs switched on.** An app that uses AI (Study, Learn to program) has it switched on when an owner or admin installs it, and its note says so. Installed any other way (the Builder installing it for someone else), the app says at its top that it uses AI and that it isn't switched on yet; an owner or admin sees **Switch on AI** there. An app whose jobs send notices to the home's people (Shopping's morning and Monday notes) has its notices switched on when an owner or admin installs it, and its note says so; installed any other way, an owner or admin switches on **Notify members** in its **Logic** tab. Email, and the notices a form sends when a visitor fills it in, always wait for an owner or admin to switch them on. An app that uses a connected account (Canary's Gmail) says so when it's installed, and an owner or admin switches it on for the app in its **Logic** tab.
 - **Settings.** The app's look stays as you set it.
 
-## Templates and the tables you already have
+## Ready-made apps and the tables you already have
 
-Templates fit around your home's existing data:
+Ready-made apps fit around your home's existing data:
 
-- If your home already has a table with the same name, the template **reuses it**, adding only the fields it's missing.
+- If your home already has a table with the same name, the app **reuses it**, adding only the fields it's missing.
 - Nothing is removed or renamed in your tables.
-- If an existing field doesn't fit the template, for example it has a different type, the app is still added, but the note says its draft needs the Builder. Ask the Builder to sort it out before publishing.
+- If an existing field doesn't fit the app, for example it has a different type, the app is still added, but the note says its draft needs the Builder. Ask the Builder to sort it out before publishing.
 - Sample records that don't fit your existing tables, for example because a choice is different, are left out, and the note says how many.
 
 So you can, for example, install CRM after building your own contacts list, and both apps will share the same contacts.
 
-## Adapt a template with the Builder
+## Adapt a ready-made app with the Builder
 
-An installed template is an ordinary app. Change it the way you change any app:
+An installed ready-made app is an ordinary app. Change it the way you change any app:
 
-- Press **Ask Builder** on any screen, or use **Point and ask** to pick a part, and describe what you want: "add a city to contacts", "show only open deals", "add a button that asks the Sales bot to research this company".
+- Press **Ask the Builder** on any screen, or use **Point and ask** to pick a part, and describe what you want: "add a city to contacts", "show only open deals", "add a button that asks the Sales bot to research this company".
 - Ask for a different look, such as your brand's colours and fonts.
 - Ask a bot for a watch, such as "tell me when a new enquiry arrives", in the chat where you want to hear about it. See [Bots working with app data](/help/apps-bots).
 
 Each change goes into a draft for you to preview and publish. See [Build an app with the Builder](/help/apps-builder).
 
-## Keep an app up to date with its template
+## Keep an app up to date
 
-Templates improve over time, but an app you installed never changes by itself: you choose when to update it. When its template has improved, its tile in **BotApp Center** and its details show **Has updates!** for the home's owners and admins:
+Ready-made apps improve over time, but an app you installed never changes by itself: you choose when to update it. When its ready-made app has improved, its tile in **BotApp Center** and its details show **Has updates!** for the home's owners and admins:
 
 - **An app you haven't changed:** press **Has updates!**, then **Update**. It moves to the new version for everyone in the home, keeping all its records, and it uses no AI. If the update can't go through (its records can't come along, or it doesn't fit your home as it is), nothing changes: you're told why, the Builder takes over in its chat for the app, and **Has updates!** stays, so you can press **Update** again once it's sorted out.
 - **An app you've changed (a fork):** the update has to be merged with your changes, in two steps. **Explore the differences** opens your chat with the Builder and sends it the request, and the Builder compares your app with the new version and explains what would change and how, changing nothing. If you want it, say so: the Builder applies it as a draft, keeping your changes, and your app keeps working as it is until you preview the draft and press **Publish**. Both steps are AI work, counted in **Spending**, applying more than exploring.
@@ -253,7 +253,7 @@ Templates improve over time, but an app you installed never changes by itself: y
 
 **Check for updates**, beside it, looks for new versions now where your Mercbot takes its BotApps from their own repository: anyone in the home can press it, each app's **Has updates!** shows at once, and you're told how many apps have updates or that everything is up to date, or which apps couldn't be checked when the repository doesn't answer (try again in a few minutes).
 
-You can also ask the Builder at any time, for example "Is my CRM up to date with its template?".
+You can also ask the Builder at any time, for example "Is my CRM up to date?".
 
 ## Propose your app to BotApps
 
@@ -268,8 +268,8 @@ Only a copy of Mercbot running for real sends a proposal; a development or test 
 
 ## Questions
 
-### Can I install the same template twice?
-Yes, as a copy. Once you have an app from a template, its card on Get BotApps says **In this home**, with
+### Can I install the same ready-made app twice?
+Yes, as a copy. Once you have an app from a ready-made one, its card on Get BotApps says **In this home**, with
 **Open** and **Install another copy**. A copy is named apart, such as "Study copy 2", and you choose how it starts:
 
 - **Share with** *the first app's name*: both show the same things.
@@ -282,8 +282,8 @@ with your other apps (such as the CRM's contacts and deals) can only share, and 
 the background (such as Study, or Canary's hourly check) can only start fresh, since two apps on the same things would
 each do that work.
 
-### Does my app get better when its template does?
-When you choose. An app made from a template says **Has updates!** when its template improves, and changes only when
+### Does my app get better when its ready-made app does?
+When you choose. An app made from a ready-made one says **Has updates!** when that improves, and changes only when
 an owner or admin updates it (see above). Once you, or the Builder, change its screens or scripts, it's a **fork**: it
 keeps your changes, and its update is merged by the Builder, first explaining what would change. Changing an app's
 picture, colour or name doesn't make it a fork.
@@ -292,7 +292,7 @@ picture, colour or name doesn't make it a fork.
 Yes. While a file or picture goes up, its field shows a bar and how much has gone, such as "Uploading… 42%".
 
 ### Why can't I see Install?
-Only a home's owners and admins install templates from this tab. Anyone else sees **Ask the Builder to install it** on each template, which opens your chat with the Builder with the request already written.
+Only a home's owners and admins install ready-made apps from this tab. Anyone else sees **Ask the Builder to install it** on each one, which opens your chat with the Builder with the request already written.
 
 ### Can I remove the sample records?
 Yes. Mark them obsolete in **My data**, like any record.

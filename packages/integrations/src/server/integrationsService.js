@@ -701,7 +701,7 @@ export function createIntegrationsService({
     if ((await actionsOff(options)).get(entry.id)?.has(name)) {
       // Named as its switch on the app's page shows it, so the bot's words match what the person finds there.
       const shown = actionsOf(entry, await connectorActionLists(options))?.find((action) => action.id === name)?.name || name;
-      throw new IntegrationsError(403, `The action "${shown}" of ${entry.name} is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there.`, {
+      throw new IntegrationsError(403, `The action "${shown}" of ${entry.name} is switched off for this home in Connect accounts, so it wasn't run. An owner or admin of the home can switch it on there.`, {
         code: "integrations_connector_action_off",
         params: { app: entry.name, action: shown }
       });
@@ -726,7 +726,7 @@ export function createIntegrationsService({
     const { watch, unwatch, list: listing } = entry.mcp.stream;
     if (![watch, unwatch, listing].includes(name)) return null;
     if (found.status !== "connected") {
-      throw new IntegrationsError(409, `${entry.name} isn't connected. Connect it in Connect apps.`, {
+      throw new IntegrationsError(409, `${entry.name} isn't connected. Connect it in Connect accounts.`, {
         code: "integrations_account_signed_out",
         params: { account: found.name, provider: entry.name }
       });

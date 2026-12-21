@@ -13,7 +13,8 @@ import { websitesApi } from "./websitesApi.js";
 // plainly when it doesn't answer there. Owners and admins publish; anyone in the home unpublishes (the server decides).
 // While it's read, its row's shape shows; a read that failed says so in place, with Try again. While Publish or
 // Unpublish runs, its buttons say they're unavailable but keep the keyboard's focus, and nothing is sent twice. Settings
-// → Website, opened from here, may set the website up: it's read again when Settings closes.
+// → Website, opened from here by owners and admins (members are told they set it up), may set the website up: it's read
+// again when Settings closes.
 const props = defineProps({
   botId: { type: String, required: true },
   path: { type: String, required: true }
@@ -128,9 +129,10 @@ async function copyAddress() {
         {{ busy ? "Publishing…" : "Publish" }}
       </MercbotPill>
     </div>
-    <p v-if="state && !website" class="mb-page-site__aside">
+    <p v-if="state && !website && canPublish" class="mb-page-site__aside">
       Set one up in <button type="button" class="mb-page-site__link" @click="openWebsiteSettings">Settings → Website</button> to publish pages there.
     </p>
+    <p v-else-if="state && !website" class="mb-page-site__aside">The home's owners and admins can set one up to publish pages there.</p>
     <p v-else-if="state && !canPublish && !publication" class="mb-page-site__aside">Only the home's owners and admins can publish to it.</p>
     <div v-if="publication" class="mb-page-site__place">
       <v-text-field class="mb-page-site__address" :model-value="publication.url" readonly aria-label="Address on your website" variant="outlined" density="comfortable" hide-details="auto" @focus="$event.target.select()" />

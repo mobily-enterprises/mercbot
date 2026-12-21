@@ -30,7 +30,7 @@ const { usePaletteRunner } = await import("../../src/components/mercbot/usePalet
 const { paletteCommands } = await import("../../src/components/mercbot/paletteEntries.js");
 const { SETTINGS_SECTIONS } = await import("../../src/components/mercbot/settingsSections.js");
 
-/** The shell's dialogs at `query`, its route and router stand-ins recording each call, and its palette closed. */
+/** The shell's dialogs at `query` for an owner of the home, its route and router stand-ins recording each call, and its palette closed. */
 function shellAt(query) {
   const route = reactive({ query });
   const go = (to) => {
@@ -39,7 +39,7 @@ function shellAt(query) {
   const router = { push: vi.fn(go), replace: vi.fn(go) };
   const paletteOpen = ref(false);
   const scope = effectScope();
-  const dialogs = scope.run(() => useShellDialogs({ route, router, paletteOpen }));
+  const dialogs = scope.run(() => useShellDialogs({ route, router, paletteOpen, manages: ref(true) }));
   return { dialogs, route, paletteOpen, stop: () => scope.stop() };
 }
 

@@ -35,7 +35,7 @@ test("an address of anywhere but Graph is refused before the person's key is sen
 test("a Graph 401 says the connection may need signing in again", async (context) => {
   fakeGraph(context, () => [401, { error: { code: "InvalidAuthenticationToken", message: "Access token has expired." } }]);
   await assert.rejects(call(appKey("k"), "/messages/m1"), {
-    message: "Microsoft refused: the connection may need signing in again in Connect apps."
+    message: "Microsoft refused: the connection may need signing in again in Connect accounts."
   });
 });
 

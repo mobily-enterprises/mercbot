@@ -1,6 +1,5 @@
 <script setup>
 import { computed, defineAsyncComponent, ref, watch } from "vue";
-import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
 import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
@@ -57,10 +56,9 @@ watch(
   },
   { immediate: true }
 );
-const sections = computed(() => listedSections(extensions.settingsSections, shown.value));
 
 const section = defineModel("section", { type: String, default: "" });
-defineProps({
+const props = defineProps({
   theme: { type: String, default: "system" },
   displayName: { type: String, default: "" },
   initials: { type: String, default: "" },
@@ -68,18 +66,16 @@ defineProps({
   me: { type: String, default: "" },
   manages: { type: Boolean, default: false },
   homeName: { type: String, default: "" },
-  // The bot Recurring tasks opens filtered to (a bot's card's link), or none.
-  taskBot: { type: String, default: "" }
+  // The bot or chat Recurring tasks opens filtered to (a bot's card's link, a chat's details'), or none.
+  taskBot: { type: String, default: "" },
+  taskChat: { type: String, default: "" }
 });
-// `bots-changed`: the home's main bot changed in Main bot and Builder. `open-chat` and `edit-routine`: a recurring
-// task's chat or routine, which Settings closes for, as it does for a task's app, opened here.
-const emit = defineEmits(["theme", "failure", "notify", "connect", "bots-changed", "open-chat", "edit-routine"]);
-// A recurring task's app opens the one way an app opens (D-202): on its own screen, its icon in the bar.
-const showApp = useOpenApp();
-function openApp(slug) {
-  open.value = false;
-  showApp({ slug });
-}
+// Mercbot's own sections for the home's owners and admins (settingsSections.js `forManagers`) are listed to them alone; a
+// member sent to one sees All settings.
+const sections = computed(() => listedSections(extensions.settingsSections, shown.value, props.manages));
+// `bots-changed`: the home's main bot changed in Main bot and Builder. `open-chat`, `open-app` and `edit-routine`: a
+// recurring task's chat, app (by its slug) or routine, which the shell leaves Settings for.
+const emit = defineEmits(["theme", "failure", "notify", "connect", "bots-changed", "open-chat", "open-app", "edit-routine"]);
 // The Vault's New item menu sits in the title row, for the home's owners and admins (D-263); it tells the Vault which dialog to open, or to
 // import a CSV file.
 const vaultCreate = ref("");
@@ -181,11 +177,12 @@ const helpLink = computed(() => {
           <MercbotSettingsRecurringTasks
             v-else-if="section === 'recurring-tasks'"
             :bot="taskBot"
+            :chat="taskChat"
             @failure="emit('failure', $event)"
             @notify="(message, action) => emit('notify', message, action)"
             @open-chat="emit('open-chat', $event)"
             @edit-routine="emit('edit-routine', $event)"
-            @open-app="openApp"
+            @open-app="emit('open-app', $event)"
           />
           <MercbotSettingsVault
             v-else-if="section === 'vault'"

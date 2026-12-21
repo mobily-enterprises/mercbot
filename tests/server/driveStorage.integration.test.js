@@ -483,7 +483,7 @@ test("a refused renewal asks to sign in again; the home's choice and its files s
   });
   await assert.rejects(driveStorage.key(homeId, settings), { code: "files_storage_sign_in_again", statusCode: 409, params: { account: "pat@example.com" } });
   const signedOut = await row(patDrive.id);
-  assert.deepEqual([signedOut.status, signedOut.tokens], ["needs-auth", null], "the account says to sign in again in Connect apps too");
+  assert.deepEqual([signedOut.status, signedOut.tokens], ["needs-auth", null], "the account says to sign in again in Connect accounts too");
 
   // The bots' files say why, and nothing is opened anywhere else.
   await assert.rejects(storage.folder(homeId), { code: "files_storage_sign_in_again" });

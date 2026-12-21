@@ -137,7 +137,7 @@ describe("the Calendars part", () => {
   it("says who allows a provider the app may not use, without offering to connect it", async () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [] }) });
     expect(state().problemWords({ provider: "Outlook", problem: "this app may not use outlook: …", notAllowed: true }, "Outlook")).toEqual({
-      text: "This app isn't allowed to use Outlook yet. A home's owner or admin turns it on in the app's Logic tab, under Connected apps its scripts may use.",
+      text: "This app isn't allowed to use Outlook yet. A home's owner or admin turns it on in the app's Logic tab, under Connected accounts its scripts may use.",
       connect: false
     });
     expect(state().problemWords({ provider: "Outlook", problem: "there's no connected calendar account", notAllowed: false }, "Outlook")).toEqual({
@@ -239,7 +239,7 @@ describe("the Calendars part", () => {
 describe("a provider's refusal in a part", async () => {
   const { problemWords } = await import("../../src/components/apps/layerPart.js");
   it("shows the person its first sentence: what's wrong, never the bot's next steps", () => {
-    const problem = { problem: "There's no connected calendar account called pat@x.example. Offer to connect it in Connect apps, or use the website in your browser instead." };
+    const problem = { problem: "There's no connected calendar account called pat@x.example. Offer to connect it in Connect accounts, or use the website in your browser instead." };
     expect(problemWords(problem, "Google Calendar")).toEqual({ text: "There's no connected calendar account called pat@x.example.", connect: true });
   });
   // Bug 71: Connect beside Mercbot's own fault, on an account already connected, which connecting can't mend.

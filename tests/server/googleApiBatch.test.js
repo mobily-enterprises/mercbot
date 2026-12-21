@@ -82,7 +82,7 @@ test("a call in a batch answered with nothing is an empty answer, as Gmail's 204
 
 test("a batch Google refuses whole throws as one call would", async () => {
   const refusing = (status, body) => ({ token: "t", fetch: async () => new Response(JSON.stringify(body), { status }) });
-  await assert.rejects(batchGet(refusing(401, {}), paths(2)), { message: "Google refused: the connection may need signing in again in Connect apps." });
+  await assert.rejects(batchGet(refusing(401, {}), paths(2)), { message: "Google refused: the connection may need signing in again in Connect accounts." });
   await assert.rejects(batchGet(refusing(503, {}), paths(2)), { message: "Google had a problem just now. Try again in a few minutes.", status: 503 });
 });
 

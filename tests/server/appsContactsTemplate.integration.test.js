@@ -43,7 +43,7 @@ test("a fresh Contacts app's Address books part names every kind of address book
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
   const owner = home.browser({ member: { userId: home.userId, workspace: home.workspace } });
   const answer = await owner("POST", `/api/w/${home.workspace.slug}/apps/${app.slug}/address-books`, { screen: "books", path: "content/0", op: "available", input: {} });
-  const notAllowed = (provider, plugin) => ({ provider, problem: `this app may not use ${plugin}: the home's owners and admins allow connected apps in the app's Logic tab`, notAllowed: true });
+  const notAllowed = (provider, plugin) => ({ provider, problem: `this app may not use ${plugin}: the home's owners and admins allow connected accounts in the app's Logic tab`, notAllowed: true });
   assert.deepEqual([answer.status, answer.body], [200, {
     books: [],
     problems: [notAllowed("Google", "google-contacts"), notAllowed("Outlook", "outlook"), notAllowed("CardDAV", "carddav")]

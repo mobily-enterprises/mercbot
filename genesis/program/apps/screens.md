@@ -186,7 +186,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   Settings page, `/apps/<app>/settings` (`AppSettingsPage.vue`, never a definition's screen: the save check refuses
   one named `settings`), lists the Settings screens; on a phone the bar's More menu opens it (`AppMoreMenu.vue`). The
   frame shows the catalog's parts with skeleton loading, values by field type, a draft
-  banner ("Practice data: …") with Reset practice data and Publish (pending with their labels while they run), Ask Builder, Point and
+  banner ("Practice data: …") with Reset practice data and Publish (pending with their labels while they run), Ask the Builder, Point and
   ask, and the details panel. An app whose read fails other than 404 says the server's refusal or "This app couldn't
   load." with Try again. A record a screen shows that couldn't be read is said over its parts (`appRuntime.js`
   `recordTrouble`), never as fields reading "Not set": "This record couldn't load." with Try again, or "This record isn't
@@ -238,7 +238,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   between its screens. Its close is "Back to chats" on its own screen (the page around it shows the chats and keeps it
   open) and "Close" beside the chats (the page around it closes it). It tells the page around it its screen after each
   move (`at`, the path inside the home without `in`/`on`) and its name, picture and colour once loaded (`title`), and a
-  place outside the app (Ask Builder's chat, a link to a chat) is sent there (`go`) instead of opening inside it. It
+  place outside the app (Ask the Builder's chat, a link to a chat) is sent there (`go`) instead of opening inside it. It
   shows no environment banner ("Test") of its own: the page around it has one (`withoutFramedBanner`, D-241). It says
   which live version it loaded (`version`), and told by the page of a newer one (`updated`, D-202 amended 2026-12-07,
   `appUpdates.js` `useNewVersions`) it reloads in place, shows "<App> was updated. Finish what you're typing, then
@@ -247,7 +247,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   Messages go to the page's own origin only, and the page hears them only from its own frames. There's no window of
   its own, and no choice in its bar or menu to move it: an app opens one way (D-202, `useOpenApps.js` `useOpenApp`),
   and where it's kept is the bar's (application/shell-navigation.md).
-- Ask Builder opens the app's chat with the Builder with a first line naming the app, screen and part
+- Ask the Builder opens the app's chat with the Builder with a first line naming the app, screen and part
   (`askInChat.js`, `POST /api/w/:slug/apps/:slug/chat`, `apps.appChat`): one per app, made the first time anyone asks
   (two asks at once make one), Public (D15), named after the app, with the Builder and the person who asked; anyone in
   the home opens it after that. A home always has a Builder: one nobody has opened yet gets its main bot made then (`appBuilder.js`, D-169); a view has none (409

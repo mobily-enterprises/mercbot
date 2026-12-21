@@ -49,10 +49,10 @@ describe("a template's page", () => {
 
   // Apps are the home's own apps, which its Builder makes; what a template may use from outside are connected apps, as
   // help/bots.md names them (UX pass).
-  it("names what the bot may use from outside Mercbot Connected apps, never Apps, the home's own apps' name", async () => {
+  it("names what the bot may use from outside Mercbot Connected accounts, never Apps, the home's own apps' name", async () => {
     const html = await render(TemplatePage, { template: PANTRY });
     const menu = /<nav class="mb-tcontents__menu"[\s\S]*?<\/nav>/u.exec(html)?.[0] || "";
-    expect(textOf(menu)).toBe("Instructions What it's told to do Skills Playbooks it can run Routines Jobs it runs on its own Connected apps What it can use");
+    expect(textOf(menu)).toBe("Instructions What it's told to do Skills Playbooks it can run Routines Jobs it runs on its own Connected accounts What it can use");
   });
 
   // Its Add opens Mercbot with the template chosen, where Add bots shows all of it and the note that it may act on the
@@ -91,6 +91,6 @@ describe("a template's share page", () => {
 
   it("says a bot that isn't at the link isn't, with the way to the gallery, and no invitation to come back to it", async () => {
     const html = await render(TemplateShare, { failed: "There's no bot at this link. It may have been removed." });
-    expect([textOf(html), html.includes('href="/templates"')]).toEqual(["Mercbot There's no bot at this link. It may have been removed. Browse bot templates", true]);
+    expect([textOf(html), html.includes('href="/templates"')]).toEqual(["Mercbot There's no bot at this link. It may have been removed. Browse Mercbot's templates", true]);
   });
 });

@@ -32,7 +32,7 @@ const modal = (props = {}, drive = () => {}) => renderedWithPresses(MercbotAppsM
 });
 const CATEGORIES = ["Data", "Sales", "Marketing", "Finance", "Research", "Support"];
 
-describe("Connect apps' More category chip", () => {
+describe("Connect accounts' More category chip", () => {
   it("opens a menu named More of the other categories, each a radio menu item, none checked while All shows", async () => {
     expect(menusIn((await modal()).html)).toEqual([
       { name: "More", opener: ["menu", "false"], items: CATEGORIES.map((name) => ["menuitemradio", name, "false"]) }

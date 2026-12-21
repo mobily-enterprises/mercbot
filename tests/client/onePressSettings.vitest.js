@@ -52,7 +52,8 @@ vi.mock("../../src/components/mercbot/appInstall.js", async () => {
   };
 });
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { enterCredentials: hold("enterCredentials"), choosePace: hold("choosePace") } }));
-const { default: MercbotSettingsRecurringTasks } = await import("../../src/components/mercbot/MercbotSettingsRecurringTasks.vue");
+const { botsApi } = await import("../../src/components/mercbot/botsApi.js");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 const { default: MercbotSettingsNotifications } = await import("../../src/components/mercbot/MercbotSettingsNotifications.vue");
 const { default: MercbotSettingsComputer } = await import("../../src/components/mercbot/MercbotSettingsComputer.vue");
 const { default: MercbotCredentialsForm } = await import("../../src/components/mercbot/MercbotCredentialsForm.vue");
@@ -65,15 +66,15 @@ const names = () => held.calls.map((call) => call.name);
 
 describe("a recurring task's switch pressed twice", () => {
   it("pauses it once, and takes the next press once the answer came", async () => {
-    const page = bareMount(MercbotSettingsRecurringTasks, { onFailure: () => {}, onNotify: () => {} });
-    await nextTurn();
-    const weather = page.setup.list.tasks[0];
-    page.setup.toggle(weather);
-    page.setup.toggle(weather);
+    // The row Settings → Recurring tasks draws for each task (MercbotRecurringTaskRow.vue), which sends its switch.
+    const weather = (await botsApi.recurringTasks()).tasks[0];
+    const page = bareMount(MercbotRecurringTaskRow, { task: weather, onFailure: () => {}, onNotify: () => {} });
+    page.setup.toggle();
+    page.setup.toggle();
     expect(names()).toEqual(["switchRoutine"]);
     held.calls[0].reject(Object.assign(new Error("down"), { status: 503 }));
     await nextTurn();
-    page.setup.toggle(weather);
+    page.setup.toggle();
     expect(names()).toEqual(["switchRoutine", "switchRoutine"]);
     page.unmount();
   });

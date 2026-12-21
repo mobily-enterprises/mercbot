@@ -31,7 +31,7 @@ const emit = defineEmits(["add", "back"]);
 const { describe, plan, bots, drafts, unticked, addable, writing, ready, batch, asking, failure, suggest, write, tick, useDraft } = props.planner;
 
 const GROUPS = [
-  { id: "library", name: "From Mercbot's library", has: (bot) => Boolean(bot.library) },
+  { id: "library", name: "From Mercbot's templates", has: (bot) => Boolean(bot.library) },
   { id: "home", name: "Your home's templates", has: (bot) => Boolean(bot.home) },
   { id: "new", name: "New, written for this home", has: (bot) => Boolean(bot.new) }
 ];

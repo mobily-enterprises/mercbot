@@ -38,14 +38,14 @@ const { default: MercbotSettingsWebsite } = await import("../../src/components/m
 const { paletteCommands } = await import("../../src/components/mercbot/paletteEntries.js");
 
 describe("the search palette's commands", () => {
-  it("call Connect apps by the name the sidebar and its own window give it", () => {
+  it("call Connect accounts by the name the sidebar and its own window give it", () => {
     const titles = paletteCommands({ settingsSections: [], theme: "system" }).map((command) => command.title);
-    expect(titles.filter((title) => /connect apps/iu.test(title))).toEqual(["Connect apps"]);
+    expect(titles.filter((title) => /connect accounts/iu.test(title))).toEqual(["Connect accounts"]);
   });
 });
 
 describe("connecting an app from a chat's card", () => {
-  it("is named Connect, as Connect apps and the card say it", async () => {
+  it("is named Connect, as Connect accounts and the card say it", async () => {
     const plugin = { id: "gmail", name: "Gmail", oauth: true, accounts: [], logo: "" };
     const { html } = await rendered(MercbotConnectExplainer, { modelValue: true, plugin, botName: "Chef" });
     expect(textOf(/<h2[^>]*>([\s\S]*?)<\/h2>/u.exec(html)?.[1])).toBe("Connect Gmail to Mercbot");

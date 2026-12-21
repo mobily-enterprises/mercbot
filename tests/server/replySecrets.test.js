@@ -74,7 +74,7 @@ const outcomeOf = (call) => call.then((answer) => ({ answer }), (error) => ({ re
 
 // No drive is connected here: the tool answers so, after its status line.
 const NO_DRIVE = Object.freeze({
-  answer: { error: "Google Drive or OneDrive isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead." }
+  answer: { error: "Google Drive or OneDrive isn't connected. Offer to connect it in Connect accounts, or use the website in your browser instead." }
 });
 
 const ROUTINE = { name: "Router check", schedule: "Every day at 8", instructions: "Check the router.", cron: "0 8 * * *", timezone: "UTC" };

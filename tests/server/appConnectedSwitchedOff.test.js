@@ -11,7 +11,7 @@ import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 // tool removed for them (toolSwitches' `removed`) leaves no tool to run, and the script is told so, with nothing reaching
 // the app.
 
-test("a script's action whose tool the person switched off in Connect apps is refused as switched off, reaching no app", async (context) => {
+test("a script's action whose tool the person switched off in Connect accounts is refused as switched off, reaching no app", async (context) => {
   const calls = routeFetch(context, {}, { record: ({ url }) => url, otherwise: (url) => { throw new Error(`No stand-in answers ${url}`); } });
   const integrations = {
     app: (id) => (id === "gmail" ? gmail : null),
@@ -37,7 +37,7 @@ test("a script's action whose tool the person switched off in Connect apps is re
   });
   await assert.rejects(connected.run({ context: { actor: { id: "7" } } }, { app: "gmail", action: "mail_account.whoami" }, "read"), {
     code: "apps_connected_switched_off",
-    message: "Gmail's mail_account.whoami is switched off for this person in Connect apps."
+    message: "Gmail's mail_account.whoami is switched off for this person in Connect accounts."
   });
   assert.deepEqual(calls, []);
 });

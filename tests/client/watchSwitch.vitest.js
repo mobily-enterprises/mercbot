@@ -1,114 +1,94 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PLACE_ALERT, buttonNamed, rendered } from "./ssrRendered.js";
-import { promiseSteps } from "./settle.js";
+import { renderedWithPresses } from "./ssrPresses.js";
+import { wordsIn } from "./ssrRendered.js";
 
-// A bot's watches on its card (Apps): anyone who can open a watch's chat pauses it, and only whoever set it up resumes
-// it, as it runs as them (canResume; the server answers 403 apps_watch_resume_forbidden to anyone else). The apps
-// routes are stand-ins; the section reads them before it renders, as a browser shows them a moment after it opens.
-vi.mock("vue", async (importOriginal) => {
-  const vue = await importOriginal();
-  const onMounted = (hook) => (vue.getCurrentInstance()?.type.__name === "MercbotAppsSection" ? vue.onServerPrefetch(hook) : vue.onMounted(hook));
-  return { ...vue, onMounted };
-});
-vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
-const watch = (id, name, extra) => ({ id, name, on: "create", table: "Orders", condition: null, enabled: true, canResume: false, ...extra });
-// Watches a test adds to the bot's list, for as long as it runs.
-const added = vi.hoisted(() => ({ watches: [], setWatch: null, removeWatch: null, down: false }));
+// A bot's watches on its card (Recurring tasks), each as the shared row (MercbotRecurringTaskRow.vue) given the watch
+// as the card reads it (recurringTaskActions.js watchTask): anyone who can open a watch's chat pauses it, and only
+// whoever set it up resumes it, as it runs as them (canResume; the server answers 403 apps_watch_resume_forbidden to
+// anyone else). Why Mercbot paused one by itself shows on its row (D-134). The apps routes are stand-ins.
+const watch = (id, name, extra) => ({ id, name, on: "create", table: "Orders", condition: null, enabled: true, chatId: "55", canResume: false, ...extra });
+const answers = vi.hoisted(() => ({ setWatch: null, removeWatch: null }));
 const refusal = vi.hoisted(() => Object.assign(new Error("Only whoever set this watch up can resume it."), { status: 403 }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.data?.error || fallback,
   appsApi: {
-    builder: async () => ({ builder: null, canManage: false }),
     setWatch: async (id, enabled) => {
-      if (added.setWatch) return added.setWatch(id, enabled);
+      if (answers.setWatch) return answers.setWatch(id, enabled);
       throw refusal;
     },
     removeWatch: async (id) => {
-      if (added.removeWatch) return added.removeWatch(id);
+      if (answers.removeWatch) return answers.removeWatch(id);
       throw refusal;
-    },
-    watches: async () => {
-      if (added.down) throw Object.assign(new Error("Request failed with status 503."), { status: 503 });
-      return { watches: [
-        watch("1", "New orders", {}),
-        watch("2", "Big orders", { enabled: false }),
-        watch("3", "Late orders", { enabled: false, canResume: true }),
-        ...added.watches
-      ] };
     }
   }
 }));
-const { default: MercbotAppsSection } = await import("../../src/components/apps/MercbotAppsSection.vue");
+const { watchTask } = await import("../../src/components/mercbot/recurringTaskActions.js");
+const { default: MercbotRecurringTaskRow } = await import("../../src/components/mercbot/MercbotRecurringTaskRow.vue");
 const CHEF = { id: "7", name: "Chef" };
 
-// What a test added goes once it ends, however it ended.
+/** A watch's row, noting what it tells the card. */
+async function row(entry) {
+  const told = { changed: [], deleted: [], failures: [] };
+  const page = await renderedWithPresses(MercbotRecurringTaskRow, {
+    task: watchTask(entry, CHEF, "Kitchen"),
+    onChanged: (task) => told.changed.push(task),
+    onDeleted: (id) => told.deleted.push(id),
+    onFailure: (error) => told.failures.push(error)
+  });
+  return { ...page, told };
+}
+
+// What a test set goes once it ends, however it ended.
 afterEach(() => {
-  Object.assign(added, { watches: [], setWatch: null, removeWatch: null, down: false });
+  Object.assign(answers, { setWatch: null, removeWatch: null });
 });
 
 describe("a bot's watches", () => {
   it("can be paused by anyone, and resumed only by whoever set it up", async () => {
-    const { html } = await rendered(MercbotAppsSection, { bot: CHEF });
-    // The shared switch (docs/ui-style.md, section 6): a button with role="switch", held with aria-disabled.
-    const switches = [...html.matchAll(/<button[^>]*role="switch"[^>]*>/gu)].map(([input]) => `${/aria-label="([^"]*)"/u.exec(input)?.[1]}${/aria-disabled="true"/u.test(input) ? ", held" : ""}`);
-    expect(switches).toEqual(["Pause New orders", "Resume Big orders, held", "Resume Late orders"]);
+    const switches = [];
+    for (const entry of [watch("1", "New orders"), watch("2", "Big orders", { enabled: false }), watch("3", "Late orders", { enabled: false, canResume: true })]) {
+      // The shared switch (docs/ui-style.md, section 6): a button with role="switch", held with aria-disabled.
+      const [input] = /<button[^>]*role="switch"[^>]*>/u.exec((await row(entry)).html);
+      switches.push(`${/aria-label="([^"]*)"/u.exec(input)?.[1]}${/aria-disabled="true"/u.test(input) ? ", held" : ""}`);
+    }
+    expect(switches).toEqual(["Pause “New orders”", "Resume “Big orders”, held", "Resume “Late orders”"]);
   });
 
   it("says why Mercbot paused one by itself, under its name", async () => {
-    added.watches = [watch("4", "Old orders", { enabled: false, canResume: true, pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived." })];
-    const { html } = await rendered(MercbotAppsSection, { bot: CHEF });
-    const why = [...html.matchAll(/data-watch="([^"]*)"[\s\S]*?(?=data-watch=|$)/gu)].map(([row, name]) => [name, /data-paused-why[^>]*>([^<]*)</u.exec(row)?.[1] ?? null]);
-    expect(why).toEqual([["New orders", null], ["Big orders", null], ["Late orders", null], ["Old orders", "Mercbot paused it: its bot was archived."]]);
+    const why = async (entry) => wordsIn((await row(entry)).html, /class="mb-tasks__why"/u);
+    expect([
+      await why(watch("1", "New orders")),
+      await why(watch("4", "Old orders", { enabled: false, canResume: true, pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived." }))
+    ]).toEqual([[], ["Mercbot paused it: its bot was archived."]]);
+  });
+
+  it("says it was paused for firing more than 30 times in an hour", async () => {
+    const { html } = await row(watch("5", "Busy orders", { enabled: false, canResume: true, pausedByLimit: true }));
+    expect(wordsIn(html, /class="mb-tasks__why"/u)).toEqual(["Paused after firing more than 30 times in an hour"]);
   });
 
   it("no longer says why Mercbot paused one once it's switched, by its maker", async () => {
-    added.setWatch = async (id, enabled) => ({ id, enabled });
-    const old = watch("4", "Old orders", { enabled: false, canResume: true, pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived." });
-    await rendered(MercbotAppsSection, { bot: CHEF }, async (section) => {
-      await section.toggle(old);
-      await section.toggle(old);
-    });
-    expect([old.enabled, old.pausedWhy]).toEqual([false, null]);
+    answers.setWatch = async (id, enabled) => ({ id, enabled });
+    const { setup, told } = await row(watch("4", "Old orders", { enabled: false, canResume: true, pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived." }));
+    await setup.toggle();
+    await setup.toggle(told.changed[0]);
+    expect(told.changed.map((task) => [task.state, task.why])).toEqual([["running", null], ["paused", null]]);
   });
 
-  it("passes a refused pause or remove on to the card, keeping the watch as it was", async () => {
-    const failures = [];
-    const unhandled = [];
-    const kept = watch("1", "New orders", {});
-    const { html } = await rendered(MercbotAppsSection, { bot: CHEF, onFailure: (error) => failures.push(error) }, async (section) => {
-      await section.toggle(kept).catch((error) => unhandled.push(error));
-      await section.remove(kept).catch((error) => unhandled.push(error));
-    });
-    expect(unhandled, "nothing is left unhandled").toEqual([]);
-    expect(failures).toEqual([refusal, refusal]);
-    expect(kept.enabled).toBe(true);
-    expect(html).toContain("aria-label=\"Pause New orders\"");
-  });
-  it("that couldn't be read say so in place, with Try again, rather than the bot seeming to have none", async () => {
-    added.down = true;
-    const { html, text } = await rendered(MercbotAppsSection, { bot: CHEF });
-    expect([PLACE_ALERT.test(html), text, buttonNamed(html, "Try again") !== null]).toEqual([true, "Watches The watches couldn't load. Try again", true]);
+  it("passes a refused pause or delete on to the card, keeping the watch as it was", async () => {
+    const { setup, told } = await row(watch("1", "New orders"));
+    await setup.toggle();
+    await setup.remove();
+    expect(told).toEqual({ changed: [], deleted: [], failures: [refusal, refusal] });
   });
 
-  it("asks before removing a watch, naming it and that it can't come back, and removes it only once confirmed", async () => {
+  it("asks the one Delete question before deleting a watch, and deletes it only once confirmed", async () => {
     const removed = [];
-    added.removeWatch = async (id) => removed.push(id);
-    const seen = [];
-    await rendered(MercbotAppsSection, { bot: CHEF }, async (state) => {
-      // The section reads its watches beside this, as it renders: its read's answer is in once the promises have run.
-      await promiseSteps();
-      seen.push(state.watches.map((entry) => entry.name));
-      state.askRemove(state.watches[0]);
-      seen.push([...removed], state.question);
-      await state.confirmRemove();
-      seen.push([...removed], state.watches.map((entry) => entry.name));
-    });
-    expect(seen).toEqual([
-      ["New orders", "Big orders", "Late orders"],
-      [],
-      { title: "Remove the watch New orders?", text: "Chef stops watching for good: this can't be undone. Its records stay. To stop it for a while, pause it instead." },
-      ["1"],
-      ["Big orders", "Late orders"]
-    ]);
+    answers.removeWatch = async (id) => removed.push(id);
+    const { setup, drawn, told } = await row(watch("1", "New orders"));
+    setup.items().find((item) => item.title === "Delete").run();
+    const question = drawn.find((each) => each.name === "MercbotConfirmDialog").props;
+    const asked = [setup.deleting, question.title, question.text, question.confirmLabel, [...removed]];
+    await setup.remove();
+    expect([...asked, removed, told.deleted]).toEqual([true, "Delete “New orders”?", "It stops for good. This can't be undone.", "Delete", [], ["1"], ["1"]]);
   });
 });

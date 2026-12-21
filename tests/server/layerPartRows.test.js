@@ -58,11 +58,11 @@ test("each linked calendar says who linked it, and whether the person using the 
 });
 
 test("a linked calendar whose provider no longer answers is still listed under its problem, and one its account no longer lists as its own", async () => {
-  const signedOut = (app) => (app === "google-calendar" ? { error: "Google Calendar isn't connected any more. Connect it again in Connect apps, then try again." } : app === "outlook" ? { error: "Outlook isn't connected." } : NOT_ALLOWED);
+  const signedOut = (app) => (app === "google-calendar" ? { error: "Google Calendar isn't connected any more. Connect it again in Connect accounts, then try again." } : app === "outlook" ? { error: "Outlook isn't connected." } : NOT_ALLOWED);
   const { calendars, problems } = await partAs(MEMBER, [["calendars", PATS], ["calendars", BOS]], signedOut)("calendars", "available", []);
   const entry = (row, keeper) => ({ provider: "Google", account: row.account, id: row.external_id, name: row.name, colour: row.colour, primary: false, writable: false, linked: row.id, status: status(row, keeper) });
   assert.deepEqual([calendars, problems], [[], [
-    { provider: "Google", problem: "Google Calendar isn't connected any more. Connect it again in Connect apps, then try again", notAllowed: false, calendars: [
+    { provider: "Google", problem: "Google Calendar isn't connected any more. Connect it again in Connect accounts, then try again", notAllowed: false, calendars: [
       entry(PATS, { linkedBy: "7", byYou: false, yours: false }),
       entry(BOS, { linkedBy: "9", byYou: true, yours: true })
     ] },

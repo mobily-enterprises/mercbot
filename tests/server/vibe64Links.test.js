@@ -320,13 +320,13 @@ function heldStream({ stream, status = "needs-auth", kept = 2, renews = true }) 
   return { streams, heard, opened, stopped, listen: (event) => { heard.push(event); } };
 }
 
-const SIGNED_OUT = new ConnectionError(409, "Vibe64 isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect apps.", {
+const SIGNED_OUT = new ConnectionError(409, "Vibe64 isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect accounts.", {
   code: "integrations_connector_signed_out",
   params: { app: "Vibe64", account: "acme.example.com" }
 });
 const TOLD = {
   kind: "event",
-  text: "Vibe64 isn't connected any more, so Mercbot has stopped watching 2 things there for you. Sign in again from Connect apps to start them again.",
+  text: "Vibe64 isn't connected any more, so Mercbot has stopped watching 2 things there for you. Sign in again from Connect accounts to start them again.",
   link: null
 };
 const untilAborted = (handlers) => new Promise((resolve) => handlers.signal.addEventListener("abort", () => resolve("stopped"), { once: true }));

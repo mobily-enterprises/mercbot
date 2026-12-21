@@ -4,15 +4,18 @@ import { botsApi } from "../../src/components/mercbot/botsApi.js";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { detailsNews } from "../../src/components/mercbot/chatView.js";
 import { useBotInstructions } from "../../src/components/mercbot/useBotInstructions.js";
-import { useBotRoutines } from "../../src/components/mercbot/useBotRoutines.js";
+import { appsApi } from "../../src/components/apps/appsApi.js";
+import { useBotRecurringTasks } from "../../src/components/mercbot/useBotRecurringTasks.js";
 
-// A bot card's Details, open beside its direct chat (MercbotMemberCard.vue): its routines and its instructions are read
+// A bot card's Details, open beside its direct chat (MercbotMemberCard.vue): its recurring tasks (its routines and its
+// watches) and its instructions are read
 // as the tab opens, and again only when Mercbot's own line in the chat may have changed them (a routine set up, changed,
 // paused or moved, the bot's additions changed) or a routine ran there, never for each message said. The routes are
 // stand-ins that record each read; the chat's messages and last activity change as the shell changes them with news.
 
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { instructions: vi.fn(async () => ({ additions: "", canChange: true })) } }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: vi.fn(async () => ({ routines: [] })) } }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { watches: vi.fn(async () => ({ watches: [] })) } }));
 
 /** The card for bot 7 in its direct chat, on its Details tab, and the chat's news. */
 function cardOpen() {
@@ -20,7 +23,7 @@ function cardOpen() {
   const messages = ref([]);
   const tab = ref("details");
   const news = () => detailsNews({ chat: chat.value, messages: messages.value });
-  useBotRoutines({ bot: () => ({ id: "7" }), chat: () => chat.value, tab, news, onEdit: () => {}, onFailure: () => {}, onNotify: () => {} });
+  useBotRecurringTasks({ bot: () => ({ id: "7" }), chat: () => chat.value, chatTitleOf: () => null, tab, news });
   useBotInstructions({ bot: () => ({ id: "7" }), tab, activity: news, onSaved: () => {}, onFailure: () => {} });
   let at = 0;
   /** A message added, the chat's last activity with it. */
@@ -33,7 +36,7 @@ function cardOpen() {
   return { said };
 }
 
-const reads = () => [chatsApi.routinesIn.mock.calls.length, botsApi.instructions.mock.calls.length];
+const reads = () => [chatsApi.routinesIn.mock.calls.length, appsApi.watches.mock.calls.length, botsApi.instructions.mock.calls.length];
 
 /** The card's reads once `count` ordinary messages (the bot's, the person's, another bot's) come. */
 async function readsAfter(count) {
@@ -50,18 +53,18 @@ async function readsAfter(count) {
 beforeEach(() => vi.clearAllMocks());
 
 describe("a bot card's Details beside its chat", () => {
-  it("reads its routines and instructions once for 5 ordinary messages and once for 200", async () => {
-    expect((await readsAfter(5)).reads).toEqual([1, 1]);
-    expect((await readsAfter(200)).reads).toEqual([1, 1]);
+  it("reads its recurring tasks and instructions once for 5 ordinary messages and once for 200", async () => {
+    expect((await readsAfter(5)).reads).toEqual([1, 1, 1]);
+    expect((await readsAfter(200)).reads).toEqual([1, 1, 1]);
   });
 
-  it("reads them again for Mercbot's own line, and its routines for a routine's run", async () => {
+  it("reads them again for Mercbot's own line, and its recurring tasks for a routine's run", async () => {
     const { card } = await readsAfter(5);
     await card.said({ kind: "event", role: "system", body: { text: "Created routine", icon: "routine", name: "Daily plan" } });
-    expect(reads(), "a routine set up").toEqual([2, 2]);
+    expect(reads(), "a routine set up").toEqual([2, 2, 2]);
     await card.said({ kind: "event", role: "system", body: { text: "Changed Ada's additions" } });
-    expect(reads(), "its additions changed").toEqual([3, 3]);
+    expect(reads(), "its additions changed").toEqual([3, 3, 3]);
     await card.said({ kind: "text", role: "bot", authorBotId: "7", body: { text: "Here's today's plan.", routine: "12" } });
-    expect(reads(), "a routine's run").toEqual([4, 4]);
+    expect(reads(), "a routine's run").toEqual([4, 4, 4]);
   });
 });

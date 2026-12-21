@@ -183,11 +183,11 @@ const OWN_APP_ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", TES
 const PASTED_ENV = Object.freeze({ APP_PUBLIC_URL: "http://127.0.0.1:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
 
 // The refusals a person reads when a sign-in can't be finished, as connections.js gives them.
-const LINK_EXPIRED = { statusCode: 400, code: "integrations_sign_in_link_expired", message: "This sign-in link has expired. Start again from Connect apps." };
+const LINK_EXPIRED = { statusCode: 400, code: "integrations_sign_in_link_expired", message: "This sign-in link has expired. Start again from Connect accounts." };
 const OTHER_BROWSER = {
   statusCode: 400,
   code: "integrations_sign_in_other_browser",
-  message: "This sign-in was started in another browser, so nothing was connected. To connect an account, start from Connect apps in this browser."
+  message: "This sign-in was started in another browser, so nothing was connected. To connect an account, start from Connect accounts in this browser."
 };
 const OTHER_ACCOUNT = {
   statusCode: 403,
@@ -472,7 +472,7 @@ test("a copy with its own app signs in directly", async (context) => {
   await assert.rejects(local.callback({ error: "access_denied", state: stateOf(started) }, browserOf(started), NO_ONE), {
     statusCode: 400,
     code: "integrations_sign_in_cancelled",
-    message: "The Testmail sign-in was cancelled, so nothing was connected. You can try again from Connect apps."
+    message: "The Testmail sign-in was cancelled, so nothing was connected. You can try again from Connect accounts."
   });
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).sign_in_state, "failed");
 
@@ -626,7 +626,7 @@ test("a copy reached from elsewhere finishes no pasted address: its sign-ins fin
   await assert.rejects(reached.finishPasted(`https://mercbot.example/api/connections/callback?state=${state}&code=good`, as), {
     statusCode: 409,
     code: "integrations_sign_in_paste_unavailable",
-    message: "This copy of Mercbot gets sign-ins back by itself, so nothing is pasted here. Start the sign-in again from Connect apps, in this browser."
+    message: "This copy of Mercbot gets sign-ins back by itself, so nothing is pasted here. Start the sign-in again from Connect accounts, in this browser."
   });
   const row = await knex("plugin_accounts").where({ id: account.id }).first();
   assert.deepEqual([row.status, row.tokens, row.label], ["needs-auth", null, null], "no token is stored");
@@ -646,7 +646,7 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
   const stateUnknown = {
     statusCode: 400,
     code: "integrations_sign_in_state_unknown",
-    message: "This sign-in has expired or was already finished. Sign in again from Connect apps."
+    message: "This sign-in has expired or was already finished. Sign in again from Connect accounts."
   };
   await assert.rejects(local.finishPasted(`https://elsewhere.example/api/connections/callback?state=${state}&code=good`, as), wrongAddress, "another site");
   await assert.rejects(local.finishPasted("not an address", as), wrongAddress, "no address at all");
@@ -660,7 +660,7 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
   // A code the provider no longer accepts gets a plain answer.
   const late = stateOf(await local.connect(account.id, as));
   await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${late}&code=stale`, as), {
-    message: "Testmail didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps."
+    message: "Testmail didn't accept the sign-in; it may have taken too long. Sign in again from Connect accounts."
   });
 });
 
@@ -679,7 +679,7 @@ test("a sign-in whose provider doesn't answer the code's exchange says so, and t
     await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as), {
       statusCode: 502,
       code: "integrations_sign_in_unanswered",
-      message: "Testmail didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect apps in a few minutes.",
+      message: "Testmail didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect accounts in a few minutes.",
       params: { provider: "Testmail" }
     }, why);
     const row = await knex("plugin_accounts").where({ id: account.id }).first();
@@ -744,7 +744,7 @@ test("a provider that never answers the code's exchange is given up at 15 second
   assert.deepEqual({ statusCode: ended.statusCode, code: ended.code, message: ended.message }, {
     statusCode: 502,
     code: "integrations_sign_in_unanswered",
-    message: "Testmail didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect apps in a few minutes."
+    message: "Testmail didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect accounts in a few minutes."
   });
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).sign_in_state, "failed");
 });
