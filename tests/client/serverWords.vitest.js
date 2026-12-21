@@ -15,7 +15,7 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: stand
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: standIn() }));
 vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   ...(await original()),
-  useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [], addressTaken: async () => false })
+  useHomes: () => ({ create: (...args) => api.createHome(...args), current: computed(() => ({ name: "Rossi family" })), manages: computed(() => true), load: async () => [], addressTaken: async () => false })
 }));
 vi.mock("vuetify", () => ({ useDisplay: () => ({ width: { value: 1280 } }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async () => {} }), useRoute: () => ({ query: {} }) }));

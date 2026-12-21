@@ -17,7 +17,7 @@ vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({
     }
   }
 }));
-vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ manages: ref(true), load: async () => {} }) }));
+vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ current: ref({ name: "Rossi family" }), manages: ref(true), load: async () => {} }) }));
 
 const { default: MercbotSettingsFiles } = await import("../../src/components/mercbot/MercbotSettingsFiles.vue");
 

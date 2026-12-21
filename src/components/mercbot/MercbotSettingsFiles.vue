@@ -9,8 +9,8 @@ import MercbotPill from "./MercbotPill.vue";
 import { driveNotices, keptIn, moveGoing, moveProgress, spaceLine } from "./storageNotices.js";
 
 // Settings → File storage (D-26, D-36, D-80): where the home keeps its bots' files. Mercbot's own storage,
-// a Google Drive account connected in Connect apps (Mercbot makes one folder there and keeps the
-// files in it), or the home's own WebDAV storage such as Nextcloud, which Mercbot checks before
+// a Google Drive account connected in Connect accounts (Mercbot makes a folder named after the home at the top of that
+// Drive, moves the home's files into it, and Files shows only it), or the home's own WebDAV storage such as Nextcloud, which Mercbot checks before
 // saving. Choosing another place moves all the home's files there first, with its progress here,
 // which owners and admins can cancel; files that can't be read where they are can be left there.
 // Owners and admins choose; members see the choice. A Drive that needs signing in again says so,
@@ -35,7 +35,12 @@ const problem = ref("");
 const loadProblem = ref("");
 // The choice whose files can't be read where they are now, offered to save without them.
 const withoutFiles = ref(null);
-const { manages: manager, load } = useHomes();
+const { current: home, manages: manager, load } = useHomes();
+// The folder Mercbot makes in a Google Drive for this home, named as driveStorage.js `prepare` names it.
+const driveFolder = computed(() => {
+  const name = String(home.value?.name || "").trim();
+  return name ? `Mercbot – ${name}`.slice(0, 200) : "Mercbot";
+});
 
 // While the home's files move, this rereads where they are every 2 seconds, until the move ends or the page closes, and
 // says how it ended.
@@ -195,7 +200,7 @@ async function cancelMove() {
         <v-radio v-model="kind" color="link" value="drive" :disabled="!manager || moving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">In Google Drive</span>
-          <span class="mb-set-row__description">A Google Drive account connected in Connect accounts. Mercbot makes one folder there and keeps the bots' files in it.</span>
+          <span class="mb-set-row__description">Mercbot makes a folder named “{{ driveFolder }}” at the top of that Drive and moves this home's files into it. Files shows only that folder; the rest of your Drive stays as it is.</span>
         </span>
       </label>
       <div v-if="kind === 'drive'" class="mb-set-row mb-files-set__form">

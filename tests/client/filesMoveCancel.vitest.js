@@ -7,7 +7,7 @@ import { rendered, textOf } from "./ssrRendered.js";
 // and a second press while the first is on its way sends nothing more. The storage routes are stand-ins: the read never
 // answers (the test shows the move itself), and Cancel waits until the test answers it; v-pending is a browser's.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
-vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ manages: ref(true), load: async () => {} }) }));
+vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ current: ref({ name: "Rossi family" }), manages: ref(true), load: async () => {} }) }));
 const held = vi.hoisted(() => ({ calls: [] }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({
   ...(await importOriginal()),

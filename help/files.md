@@ -101,7 +101,7 @@ Bots can read and copy them too, and put a file on a record when you ask, but th
 
 By default, Mercbot keeps the bots' files. A home's owners and admins can choose to keep them elsewhere, in **Settings** → **File storage**:
 
-- **In Google Drive:** a Google Drive account connected in the home in **Connect accounts**. Mercbot makes one folder there, named after the home, and keeps the bots' files in it. You can open that folder in Google Drive like any other.
+- **In Google Drive:** a Google Drive account connected in the home in **Connect accounts**. Mercbot makes a folder named after the home (“Mercbot – Rossi family” for a home called Rossi family) at the top of that Drive and moves this home's files into it, and only those: the rest of your Drive stays as it is. The Home files page shows only that folder, and you can open it in Google Drive like any other. Connecting the Drive is what gives the home its reach: everyone in the home, and their bots, can find, read and change files anywhere in that Drive, not just Mercbot's folder (see [Google Drive and OneDrive](#google-drive-and-onedrive)), so a private Drive belongs in a home of your own.
 - **In the home's own storage:** Nextcloud or any storage with a WebDAV address, a NAS at home included. The bots' files live there, in a Mercbot folder. Services built on Mercbot that many people use take only an address on the internet, not one on your own network. Some services built on Mercbot don't offer this at all: then it isn't in the list, and a home that already kept its files there sees "This copy of Mercbot no longer offers it": the files stay there, and the bots keep using them, until you choose another place.
 
 Changing where the files are kept moves all of them to the new place, every time, and the new place becomes an exact copy: whatever was there before is replaced. It usually takes a few minutes, and **Settings** → **File storage** shows how far it's got, with **Cancel** for owners and admins. Meanwhile the files can be read but not changed: the bots and the Home files page say "Moving this home's files…", and changes work again once it's done. Once it's done, a Google Drive folder left behind goes to that Drive's bin (Google keeps it for 30 days), and Mercbot's own copy is deleted. A move that's cancelled or fails leaves the files where they were.
@@ -253,7 +253,7 @@ You can also find files by name with the search palette (**Ctrl+K**). Matching f
 
 ## Google Drive and OneDrive
 
-A Google Drive or OneDrive account connected in **Connect accounts** is the home's, like every connected account: bots can copy files between Mercbot and that drive in any of the home's chats.
+A Google Drive or OneDrive account connected in **Connect accounts** is the home's, like every connected account: everyone in the home, and their bots, can find, read and change files anywhere in that drive, not just Mercbot's folders, and bots can copy files between Mercbot and it in any of the home's chats. Connecting one says so first. A private drive belongs in a home of your own: inviting someone to a home shares everything in it, its accounts included.
 
 ### Save a copy to a drive
 

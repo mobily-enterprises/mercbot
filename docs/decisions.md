@@ -13986,6 +13986,11 @@ Decided:
   `appsCatalogue.js` `connectingWords`: "Everyone in <home>, and their bots, can use the account you connect. Keep a
   private account in a home of your own."); the approvals help (`help/approvals-and-privacy.md`, "When your own request counts") says a
   private account belongs in a home of one's own and that inviting someone to a home shares everything in it.
+- **A whole drive, said so (2026-12-21):** connecting Google Drive or OneDrive says everyone in the home and their bots
+  "can find, read and change files anywhere in this Drive" (OneDrive: "this OneDrive"), "not just Mercbot's folder",
+  and that a private one belongs in a home of one's own (`appsCatalogue.js` `connectingWords`); their descriptions no
+  longer claim to ask before every change; and File storage's "In Google Drive" names the folder "Mercbot – <home>" it
+  makes at the top of that Drive, the only folder Files shows (`MercbotSettingsFiles.vue`, `help/files.md`).
 
 Tests: `tests/server/calendarInviteAsks.test.js`, `tests/server/appConnected.test.js`,
 `tests/client/connectSharedWords.vitest.js`.

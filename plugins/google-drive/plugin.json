@@ -18,7 +18,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read and act on your behalf, always asking before changes",
+    "capabilities": "Find, read and change files anywhere in your Drive; sharing and comments ask first unless you asked for exactly that",
     "developer": "Google",
     "website": null,
     "availability": "Not connected yet: sign-in isn't set up"

@@ -131,15 +131,27 @@ export function sharedWith(plugin, homeName, address = "") {
   return `Everyone in ${homeName}, and their bots, can ${MAILBOXES.has(plugin.id) ? "read and send from" : "use"} ${what}.`;
 }
 
+// The apps whose account is a whole drive (Google Drive's `drive` scope, OneDrive's Files.ReadWrite): the bots reach every
+// file in it, not just the folder Mercbot keeps a home's files in (Settings → File storage, Google Drive's alone).
+const DRIVES = {
+  "google-drive": { reach: "this Drive, not just Mercbot's folder", drive: "Drive" },
+  onedrive: { reach: "this OneDrive", drive: "OneDrive" }
+};
+
 /**
  * What connecting an account says before it starts (D-111): who will use it, and, for an account that is the home's,
  * that a private account belongs in a home of the person's own, since inviting someone to a home shares everything in it.
+ * A drive says they can find, read and change files anywhere in it, and that a private drive belongs there.
  * @param {{ id: string, personal?: boolean }} plugin
  * @param {string} homeName
  */
 export function connectingWords(plugin, homeName) {
-  const who = sharedWith(plugin, homeName);
-  return plugin.personal ? who : `${who} Keep a private account in a home of your own.`;
+  if (plugin.personal) return sharedWith(plugin, homeName);
+  const whole = DRIVES[plugin.id];
+  if (whole) {
+    return `Everyone in ${homeName}, and their bots, can find, read and change files anywhere in ${whole.reach}. Keep a private ${whole.drive} in a home of your own.`;
+  }
+  return `${sharedWith(plugin, homeName)} Keep a private account in a home of your own.`;
 }
 
 /**

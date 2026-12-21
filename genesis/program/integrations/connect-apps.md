@@ -230,7 +230,11 @@ descriptions; their and its connectors' code names are in View source) and the I
   acting as each person (the home's key, D-290; the home's API credentials, D-93) don't offer it (`accountLine`
   `ownSwitch`, `onlyNote`; `tests/client/appsModalOnlyConnector.vitest.js`).
 - **+ Add account** opens the Add account step (`MercbotAddAccount.vue`, `addAccountStep`): a label (optional), the
-  same sentence for "the account you connect", a note on what opens ("A Google window opens so you can pick the
+  same sentence for "the account you connect" followed by "Keep a private account in a home of your own." (`connectingWords`,
+  `MercbotConnectShared.vue`, also on a bot's connect explainer and an app's credentials form; a drive's account reaches
+  every file in it, so Google Drive's reads "Everyone in <home>, and their bots, can find, read and change files anywhere
+  in this Drive, not just Mercbot's folder. Keep a private Drive in a home of your own." and OneDrive's the same of "this
+  OneDrive" and "a private OneDrive"; `tests/client/connectSharedWords.vitest.js`), a note on what opens ("A Google window opens so you can pick the
   account.", or on a phone "Google's sign-in opens here, then brings you back."), Cancel, and **Sign in with Google**,
   never disabled for want of a label; the label field's accessible name is what it shows ("Label for the new account
   (optional)"). An app reached at each person's own address (D-265, below) asks for it first: Add with none typed says

@@ -1,11 +1,15 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { rendered, wordsIn } from "./ssrRendered.js";
 
 // Settings → Files where a copy built on Mercbot turned WebDAV storage off (D-208): the storage route says so
 // (`webdav: false`), and the page doesn't offer the home's own storage; a home already on it sees it as where its files
-// are, no longer offered, with nothing to change there. The page as an owner sees it, once it has read the storage.
-vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ manages: ref(true), load: async () => {} }) }));
+// are, no longer offered, with nothing to change there. The page as an owner sees it, once it has read the storage. And
+// what In Google Drive says Mercbot does there: the folder it makes, named after the home, and what Files then shows.
+const home = vi.hoisted(() => ({ name: "Rossi family" }));
+vi.mock("../../src/components/mercbot/homesApi.js", () => ({
+  useHomes: () => ({ current: ref({ name: home.name }), manages: ref(true), load: async () => {} })
+}));
 
 const { default: MercbotSettingsFiles } = await import("../../src/components/mercbot/MercbotSettingsFiles.vue");
 
@@ -54,5 +58,28 @@ describe("Settings → Files' Save", () => {
 
   it("is a plain Save where the files already are", async () => {
     expect(await saveWords(ON_MERCBOT, "mercbot")).toBe("Save");
+  });
+});
+
+describe("In Google Drive in Settings → File storage", () => {
+  const ON_MERCBOT = { kind: "mercbot", driveAccounts: [], move: null, webdav: true };
+  /** What the In Google Drive choice says, as the page shows it in `homeName`. */
+  async function driveWords(homeName) {
+    home.name = homeName;
+    const [, drive] = wordsIn(await page(ON_MERCBOT), /^<span class="mb-set-row__description"/u);
+    home.name = "Rossi family";
+    return drive;
+  }
+
+  it("names the folder Mercbot makes at the top of the Drive after the home, and that Files shows only it", async () => {
+    expect(await driveWords("Rossi family")).toBe(
+      "Mercbot makes a folder named “Mercbot – Rossi family” at the top of that Drive and moves this home's files into it. Files shows only that folder; the rest of your Drive stays as it is."
+    );
+  });
+
+  it("names it Mercbot for a home without a name", async () => {
+    expect(await driveWords("  ")).toBe(
+      "Mercbot makes a folder named “Mercbot” at the top of that Drive and moves this home's files into it. Files shows only that folder; the rest of your Drive stays as it is."
+    );
   });
 });

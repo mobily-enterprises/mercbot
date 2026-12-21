@@ -278,8 +278,13 @@ files are kept.
 
 - Or in a Google Drive account connected in Connect accounts (D-26, D-80; `driveStorage`):
   one of the home's (`google-drive` plugin), as every account is (D-111). Choosing it
-  makes one folder, `Mercbot – <home>`, in that Drive through
-  Drive's own API (v3) and saves `{accountId, userId, label, folderId, folderName,
+  makes one folder, `Mercbot – <home>` (`Mercbot` for a home without a name), at the top of that Drive through
+  Drive's own API (v3), and the move copies only the home's files into it; Files shows only that folder. Settings → File
+  storage says so beforehand ("Mercbot makes a folder named “Mercbot – <home>” at the top of that Drive and moves this
+  home's files into it. Files shows only that folder; the rest of your Drive stays as it is.", the home's name from
+  `useHomes` as `prepare` names it; `tests/client/filesSettingsWebdav.vitest.js`). The connection itself reaches the
+  whole Drive (scope `drive`), which connecting it says (`connectingWords`, `genesis/program/integrations/connect-apps.md`).
+  It saves `{accountId, userId, label, folderId, folderName,
   driveFolders}` sealed. `driveFolders` (the folders Mercbot made for the home, by
   account) stays whatever the home chooses next, in a row of kind `mercbot` when
   nothing else is kept, so the same account chosen again reuses its folder while

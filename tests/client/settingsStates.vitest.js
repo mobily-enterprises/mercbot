@@ -23,6 +23,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   useHomes: () => ({
     create: (...args) => api.createHome(...args),
     addressTaken: async (slug) => (api.taken || []).includes(slug),
+    current: computed(() => ({ name: "Rossi family" })),
     manages: computed(() => true),
     load: async () => (api.homes ? api.homes() : [])
   })
