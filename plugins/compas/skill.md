@@ -1,5 +1,5 @@
 name: compas-work
-description: Read and work in the person's own CompAS, as them, asking before changes
+description: Read and work in the person's own CompAS, as them; a change asks first unless they asked for exactly that and it can't do lasting harm
 source: CompAS's MCP server (its actions and their descriptions, read from it)
 ---
 - Use for anything the person asks to find, read or do in CompAS.

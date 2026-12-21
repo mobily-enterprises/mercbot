@@ -16,11 +16,11 @@
   "skills": [
     {
       "name": "compas-work",
-      "description": "Read and work in the person's own CompAS, as them, asking before changes"
+      "description": "Read and work in the person's own CompAS, as them; a change asks first unless they asked for exactly that and it can't do lasting harm"
     }
   ],
   "info": {
-    "capabilities": "Everything you can do in CompAS, as you; changes asked first",
+    "capabilities": "Everything you can do in CompAS, as you; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "CompAS",
     "website": null,
     "availability": "Each person enters their own CompAS key, or an owner or admin enters the home's key"

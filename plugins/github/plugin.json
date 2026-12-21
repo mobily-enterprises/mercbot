@@ -17,7 +17,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read and act on your behalf, always asking before changes",
+    "capabilities": "Read and change your repositories, issues and pull requests as you; changes ask first unless you asked for exactly that, and issue and pull request comments always do",
     "developer": "GitHub",
     "website": null,
     "availability": "Not connected yet: sign-in isn't set up"

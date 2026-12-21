@@ -19,7 +19,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read and act on your behalf, always asking before changes",
+    "capabilities": "Add, reschedule and complete tasks and review what's due; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Doist",
     "website": "https://www.todoist.com",
     "availability": "Sign in with your Todoist account"

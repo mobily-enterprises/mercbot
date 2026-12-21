@@ -10,7 +10,7 @@
   "connectors": [],
   "skills": [],
   "info": {
-    "capabilities": "Reads your calendars and changes events, always asking before changes",
+    "capabilities": "Read your calendars and add, move and remove events; removing one asks first unless you asked for exactly that",
     "developer": "Your calendar provider",
     "website": null,
     "availability": "You enter your calendar server, username and an app password"

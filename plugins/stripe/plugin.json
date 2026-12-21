@@ -17,7 +17,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read and act on your behalf, always asking before changes",
+    "capabilities": "Check payments, invoices and payouts, and draft reminders for overdue invoices",
     "developer": "Stripe",
     "website": null,
     "availability": "Not connected yet: sign-in isn't set up"

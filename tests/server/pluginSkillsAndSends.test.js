@@ -31,6 +31,15 @@ test("every app's skill.md is the skill its plugin.json lists, by name and descr
   }
 });
 
+test("no app's Capabilities or skill says it asks before every change: each action asks by its own default and the person's rules (D-319, D-321)", async () => {
+  const everyChange = /always asking|asking before changes|changes asked first/iu;
+  const claims = (await plugins()).flatMap(({ plugin }) =>
+    [plugin.info.capabilities, ...plugin.skills.map((skill) => skill.description)]
+      .filter((text) => everyChange.test(text))
+      .map((text) => `${plugin.id}: ${text}`));
+  assert.deepEqual(claims, []);
+});
+
 test("every app hosting its own connection point at a fixed address names who signed in and the actions that tell other people", async () => {
   const fixed = (await plugins()).map(({ plugin }) => plugin).filter((plugin) => plugin.mcp?.url);
   assert.deepEqual(fixed.map((plugin) => plugin.id), ["calendly", "notion", "todoist"]);

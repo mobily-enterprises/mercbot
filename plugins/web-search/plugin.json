@@ -17,7 +17,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read and act on your behalf, always asking before changes",
+    "capabilities": "Search the web and read pages; only reads, never changes anything",
     "developer": "Mercbot",
     "website": null,
     "availability": "Not connected yet: sign-in isn't set up"

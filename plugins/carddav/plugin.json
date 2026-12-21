@@ -10,7 +10,7 @@
   "connectors": [],
   "skills": [],
   "info": {
-    "capabilities": "Reads your contacts and changes them, always asking before changes",
+    "capabilities": "Find, add and change contacts in your address books; changing or removing one asks first unless you asked for exactly that",
     "developer": "Your contacts provider",
     "website": null,
     "availability": "You enter your contacts server, username and an app password"

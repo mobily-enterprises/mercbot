@@ -10,7 +10,7 @@
   "connectors": [],
   "skills": [],
   "info": {
-    "capabilities": "Reads your mailbox and sends from your own mail server, always asking before it sends",
+    "capabilities": "Read, sort and draft mail, and send from your own mail server; sending and forwarding ask first unless you asked for exactly that",
     "developer": "Your email provider",
     "website": null,
     "availability": "You enter your email address and an app password"

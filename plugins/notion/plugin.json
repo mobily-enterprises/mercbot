@@ -17,7 +17,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read and act on your behalf, always asking before changes",
+    "capabilities": "Search, read and update pages and databases; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Notion",
     "website": "https://www.notion.com",
     "availability": "Sign in with your Notion account"

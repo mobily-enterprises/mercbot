@@ -19,7 +19,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read your sessions and act in them as you, always asking before changes",
+    "capabilities": "Follow your sessions and answer, message or stop them as you; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Vibe64",
     "website": null,
     "availability": "Sign in with your Vibe64 workspace"

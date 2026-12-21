@@ -13991,6 +13991,9 @@ Decided:
   and that a private one belongs in a home of one's own (`appsCatalogue.js` `connectingWords`); their descriptions no
   longer claim to ask before every change; and File storage's "In Google Drive" names the folder "Mercbot – <home>" it
   makes at the top of that Drive, the only folder Files shows (`MercbotSettingsFiles.vue`, `help/files.md`).
+- **Every app says what asks (2026-12-21):** no app's Capabilities line or skill claims to ask before every change any
+  more; each says what its own actions do and which ask first by default, as the approvals help's table does, and an
+  app not built yet says only what it is for (`tests/server/pluginSkillsAndSends.test.js` refuses the old claim).
 
 Tests: `tests/server/calendarInviteAsks.test.js`, `tests/server/appConnected.test.js`,
 `tests/client/connectSharedWords.vitest.js`.
