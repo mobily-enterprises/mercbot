@@ -20,6 +20,7 @@ import { thinker } from "./records/thoughtRepository.js";
 import { askCardFor, tellAsked, withoutOpenAsks } from "./askCards.js";
 import { replaceShareCards } from "./fileTools.js";
 import { buildingUntil, isBuilding, makesApps } from "./building.js";
+import { STALLED, stallsGoal } from "./goalStalls.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
@@ -204,6 +205,23 @@ function droppedSettle({ human, goalTurn, checkpoint, replyRun, runs, seat }) {
     if (checkpoint) await checkpoint.settle(txOptions, { failed: false });
     return replyRun.settle(txOptions);
   };
+}
+
+/**
+ * Out of steps or time with the job not done: a reply carries on by itself in goal rounds (D-48), never waiting for the
+ * person to say "carry on"; a goal round's own goal goes on, and the request reads its mentions as names (D-114). A goal
+ * round thinking twice running without acting pauses its goal instead (D-325, goalStalls.js): answers whether it did.
+ */
+async function goalAfterReply({ goals, seat, history, checkpointed, goalTurn, unfinished, transcript, timeZone, language }) {
+  if (unfinished && checkpointed && !(await goals.openGoal(seat.chat_bot_id))) {
+    const asked = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body;
+    const request = plainMentions(asked?.text, asked?.mentions, asked?.mentionedPeople) || "the person's request";
+    await goals.openFor(seat, request, { timeZone, language });
+    return false;
+  }
+  if (!stallsGoal({ goalTurn, unfinished, transcript, history, botId: seat.id })) return false;
+  await goals.operationsFor(seat).update({ action: "pause" });
+  return true;
 }
 
 /**
@@ -459,13 +477,8 @@ export function createBotReplies({
       // A follow-up with nothing to add stays quiet (R3): nothing is posted, and nothing it made is shown.
       if (passed) return [];
       await line.writing();
-      // Out of steps or time with the job not done: it carries on by itself in goal rounds (D-48), never waiting for the
-      // person to say "carry on". A goal round's own goal goes on. The request reads its mentions as names (D-114).
-      if (unfinished && checkpointed && !(await goals.openGoal(seat.chat_bot_id))) {
-        const asked = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body;
-        const request = plainMentions(asked?.text, asked?.mentions, asked?.mentionedPeople) || "the person's request";
-        await goals.openFor(seat, request, { timeZone, language });
-      }
+      const goalTurnInput = { goals, seat, history, checkpointed, goalTurn, unfinished, transcript, timeZone, language };
+      if (await goalAfterReply(goalTurnInput)) [replyText, transcript] = [STALLED, [...transcript, { role: "assistant", content: STALLED }]];
       // Its rounds carry it on, so no check sends it back for a second pass: one would start the job over beside its
       // goal, holding the chat so no round starts, often without its own steps (they're past the history's budget).
       const sendsBack = !decided && !(unfinished && checkpointed);

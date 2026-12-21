@@ -14147,3 +14147,33 @@ Decided (`packages/bots/src/server/building.js`):
   provider's cache is cold anyway (D-274). The next turn then summarises the build once, as D-275 says.
 
 Proved by `tests/server/buildingMode.test.js`.
+
+## D-325 — A goal that thinks without acting pauses and says so (the owner, 2026-12-21)
+
+In chat 180 a layout request ran eight goal rounds in a row, each step thinking past its output limit before any tool
+call, each saying it would carry on; each round's thinking was carried into the next, so the chat grew about 33,000
+tokens a round, until the goal's 24 rounds or $5 would have stopped it. The owner: stop such a goal and tell the person.
+
+Decided (`packages/bots/src/server/goalStalls.js`): a goal round that ends unfinished without running a tool, right after
+a reply of the same bot in the chat that ran none either, pauses its goal (`botReplies.js` goalAfterReply), and its
+reply says so instead of "carrying on": "I've thought this through twice without making a change, so I've stopped working
+on it in the background. Tell me to carry on, or ask for one change at a time, and I'll pick it up from here." The
+person's next message to the bot carries the goal on, as after any pause (`botChat.js`).
+
+Proved by `tests/server/goalStalls.test.js`.
+
+## D-326 — The bots run DeepSeek V4.1 Flash's December release, 1214 (the owner, 2026-12-21)
+
+Both providers were called with `deepseek-ai/DeepSeek-V4.1-Flash`, which each lists as its own model: the original
+September 2026 release, not an alias of the newest. Each also lists `-1017` (October: "substantial improvements across
+reasoning, coding, agentic tasks", shorter outputs) and `-1214` (December: parallel tool calls, to "finish agentic coding
+and long-horizon tasks much faster than 1017"), in DeepInfra's words. The owner, asked which is best for coding: use it.
+
+Decided: Together AI (premium) and DeepInfra (economy) both call `deepseek-ai/DeepSeek-V4.1-Flash-1214`
+(`packages/account/src/server/providers/`), for every turn, so one model keeps one prompt cache. Its price is DeepInfra's
+as before ($0.20 in, $0.006 cached, $0.60 out a million) and lower on Together ($0.24, $0.0048, $0.96 against $0.30,
+$0.006, $1.20). Both answered a tool call on it at reasoning "high". The first request of each chat after the switch
+misses the cache once.
+
+Proved by `tests/server/cost.test.js` and `tests/server/warmUp.test.js`.
+

@@ -74,7 +74,7 @@ const answered = (content = "Done.") =>
   Response.json({ id: "1", object: "chat.completion", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
 
 /** A model whose requests go to `send`, as a provider's would. */
-const modelSending = (send) => chatModel({ apiKey: "stand-in", model: "deepseek-ai/DeepSeek-V4.1-Flash", baseURL: "https://provider.invalid/v1", fetch: send });
+const modelSending = (send) => chatModel({ apiKey: "stand-in", model: "deepseek-ai/DeepSeek-V4.1-Flash-1214", baseURL: "https://provider.invalid/v1", fetch: send });
 
 /** The bot's notes' tools (D-305), as a person's turn, a routine's run and an app's task have them. */
 const notesTools = () => botNotesToolsFor({ records: {}, seat: SEAT, turn: { notes: true, person: null }, call: {}, home: () => ({}), withoutSecrets: async (text) => text });
@@ -147,8 +147,8 @@ test("a warm-up sends each provider bots' replies run on one call: the whole sta
   ]);
   const sent = requestsSince(from).sort((a, b) => a.kind.localeCompare(b.kind)).reverse();
   assert.deepEqual(sent.map(({ kind, body }) => [kind, body.model, body.max_tokens, body.reasoning_effort]), [
-    ["premium", "deepseek-ai/DeepSeek-V4.1-Flash", 1, "high"],
-    ["economy", "deepseek-ai/DeepSeek-V4.1-Flash", 1, "high"]
+    ["premium", "deepseek-ai/DeepSeek-V4.1-Flash-1214", 1, "high"],
+    ["economy", "deepseek-ai/DeepSeek-V4.1-Flash-1214", 1, "high"]
   ], "one call to each and no other, asking for one token at a reply's reasoning");
   // Rendered as DeepSeek's chat template orders it, a warm-up's start is the whole start of the turns its provider's
   // work runs, to their messages: the fast AI's, a person's own turn in their chat with the bot; the slow AI's, a

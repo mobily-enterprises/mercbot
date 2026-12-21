@@ -51,9 +51,9 @@ test("each provider's calls count as its kind of AI", () => {
 test("each kind's provider gives its address, model and key", () => {
   const env = { AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "t", AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "k" };
   const { fetch: _premium, ...premium } = modelSettings(env, "chat");
-  assert.deepEqual(premium, { name: "Together AI", baseURL: "https://api.together.xyz/v1", model: "deepseek-ai/DeepSeek-V4.1-Flash", apiKey: "t" });
+  assert.deepEqual(premium, { name: "Together AI", baseURL: "https://api.together.xyz/v1", model: "deepseek-ai/DeepSeek-V4.1-Flash-1214", apiKey: "t" });
   const { fetch: _economy, ...economy } = modelSettings(env, "build");
-  assert.deepEqual(economy, { name: "DeepInfra", baseURL: "https://api.deepinfra.com/v1/openai", model: "deepseek-ai/DeepSeek-V4.1-Flash", apiKey: "k" });
+  assert.deepEqual(economy, { name: "DeepInfra", baseURL: "https://api.deepinfra.com/v1/openai", model: "deepseek-ai/DeepSeek-V4.1-Flash-1214", apiKey: "k" });
   assert.equal(modelSettings(env, "browser").apiKey, "t", "the bots' browser runs on the premium AI");
 });
 

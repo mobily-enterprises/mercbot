@@ -49,14 +49,14 @@ async function readBalance(apiKey, send) {
   return { amount: -owed, currency: "USD" };
 }
 
-// DeepInfra (D-58): the one type the slower, cheaper AI accepts (D-72). DeepSeek's Flash model through an OpenAI-style
-// chat API, with a prompt cache and reasoning, which it does only when a call asks (JSKIT's REASONING.on, which every
-// reply asks with). It reports what each call cost (estimated_cost), which is recorded.
+// DeepInfra (D-58): the one type the slower, cheaper AI accepts (D-72). DeepSeek's Flash model at its December release,
+// 1214 (D-326), through an OpenAI-style chat API, with a prompt cache and reasoning, which it does only when a call asks
+// (JSKIT's REASONING.on, which every reply asks with). It reports what each call cost (estimated_cost), which is recorded.
 export const deepinfra = Object.freeze({
   id: "deepinfra",
   name: "DeepInfra",
   baseURL: "https://api.deepinfra.com/v1/openai",
-  model: "deepseek-ai/DeepSeek-V4.1-Flash",
+  model: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
   billingUrl: "https://deepinfra.com/dash/billing",
   wrapFetch: (send, tier) => (tier === "flex" ? flexFetch(send) : send),
   balance: readBalance
