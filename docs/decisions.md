@@ -348,6 +348,17 @@ browser shared the server's network, so it could reach services on the server's 
 that server's copy of the chat's files is pulled when the computer wakes, and a file a bot made since on another
 server wasn't on it: the desktop's check refused it. The check's refusal is said to the person as it is (409).*
 
+*Amended 2026-12-21: a chat's computer has the chat's folder as its home, so downloads land there, but its programs'
+own state never does. With `HOME` at /files/chat and the settings folder at /files/chat/.apps, Chrome put its
+certificate store in /files/chat/.local/share/pki/nssdb (cert9.db, key4.db, pkcs11.txt) and its crash reporter's
+settings.dat in /files/chat/.apps/google-chrome-for-testing/Crash Reports as it first started. A dot folder is hidden
+from Mercbot's file lists, but the chat's folder is the home's files, kept where the home keeps them: a home moved to
+Google Drive took the four files there, and Drive's own lists showed them, as files the person never made. Now every
+program on the desktop keeps its settings, data, state and cache in the sandbox's /tmp, which goes with it
+(`desktopSandbox.js` `desktopEnv`), and the office apps alone are started with theirs in /files/chat/.apps, as before
+(`openApps.js` `OPEN_CHECKED`). Files already written stay until someone deletes them. Proof:
+`tests/server/desktopStateFolders.test.js`.*
+
 ## D-26 — File storage is pluggable; Google Drive uses one folder (2026-10-25)
 
 *Amended by D-91 (2026-11-18): nothing mounts: people's own storage is reached through rclone's remote control, with no

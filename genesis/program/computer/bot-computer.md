@@ -342,8 +342,13 @@ waking it).
   folder. When a run ends, `onCodingEnd` listeners hear it with the computer's chat and its leader (`{ computerId,
   place, run }`, `botPlaceOf`; the bots queue the report in that chat, `genesis/program/bots/bot-tools.md`).
 
-Downloads land in the chat's files (`HOME` is `/files/chat`, the apps' own settings in `/files/chat/.apps`); Mercbot's
-folders are not visible.
+Downloads land in the chat's files (`HOME` is `/files/chat`, the office apps' own settings and recovery copies in
+`/files/chat/.apps`); Mercbot's folders are not visible. The desktop's programs keep their own state in the sandbox's
+`/tmp`, never in the chat's files, which are the home's and are kept wherever it keeps them (D-25, amended
+2026-12-21): every XDG folder (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`) is under `/tmp`
+(`desktopSandbox.js` `desktopEnv`), so Chrome's certificate store (`pki/nssdb`), its crash reporter's
+`Crash Reports/settings.dat` and sound settings go with the sandbox; only the office apps are started with theirs in
+`/files/chat/.apps` (`openApps.js` `OPEN_CHECKED`). Proof: `tests/server/desktopStateFolders.test.js`.
 `scripts/measure-browser-speed.mjs` times the gVisor browser on a development machine, on a display
 started with the computers' own Xvfb arguments (`xvfbArgs`); if Chrome doesn't connect within 60 s it says so and
 what to check, and exits 1. Up to `MERCBOT_MAX_COMPUTERS` (default 3) are awake at once;

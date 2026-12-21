@@ -40,13 +40,13 @@ test("the dock's Browser opens its new window without a second testing switch", 
 });
 
 test("the desktop's programs run in the home's time zone", () => {
-  const env = sandbox.desktopEnv({ home: "/files/chat", display: 7, chat: true, timeZone: "Australia/Perth" });
+  const env = sandbox.desktopEnv({ home: "/files/chat", display: 7, timeZone: "Australia/Perth" });
   assert.deepEqual(env.filter((entry) => entry.startsWith("TZ=")), ["TZ=Australia/Perth"]);
 });
 
 test("a home with no time zone, or one that isn't a time zone, has its desktop on UTC", () => {
   for (const timeZone of [undefined, "", "Mars/Olympus"]) {
-    const env = sandbox.desktopEnv({ home: "/tmp", display: 7, chat: false, timeZone });
+    const env = sandbox.desktopEnv({ home: "/tmp", display: 7, timeZone });
     assert.deepEqual(env.filter((entry) => entry.startsWith("TZ=")), ["TZ=UTC"], String(timeZone));
   }
 });

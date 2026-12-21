@@ -30,7 +30,9 @@ const LIST = ["/usr/bin/python3", "-c", [
 // file are the script's arguments, never part of it, so no file's name is ever run. Refused, it says why and ends with
 // code REFUSED, and the app never starts; let through, it says "opening" and the app takes its place, its own output
 // going nowhere, as before. A link swapped in within the microseconds between the check and the app opening its file
-// still wins that race: the app opens by path.
+// still wins that race: the app opens by path. An app keeps its settings and recovery copies in the chat's .apps folder
+// (its HOME and settings folder there, its data and state under that HOME), apart from the desktop's other programs,
+// whose own state stays in the sandbox (desktopSandbox.js desktopEnv).
 export const REFUSED = 3;
 export const OPEN_CHECKED = [
   `if [ "$#" -gt 2 ]; then echo "Not opened: an app opens one file at a time." >&2; exit ${REFUSED}; fi`,
@@ -43,7 +45,7 @@ export const OPEN_CHECKED = [
   "  fi",
   "fi",
   "echo opening",
-  'exec /usr/bin/env HOME=/files/chat/.apps "$@" >/dev/null 2>&1'
+  'exec /usr/bin/env -u XDG_DATA_HOME -u XDG_STATE_HOME HOME=/files/chat/.apps XDG_CONFIG_HOME=/files/chat/.apps "$@" >/dev/null 2>&1'
 ].join("\n");
 
 /**

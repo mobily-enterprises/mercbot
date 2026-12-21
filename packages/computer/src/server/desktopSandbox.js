@@ -38,12 +38,15 @@ export const desktopZone = (zone) => (knownZone(zone) ? zone : "UTC");
  * What every program on a computer's desktop runs with: its home folder and display, the proxy, and the time zone of
  * the home the computer is in (D-310: `TZ`, which Chrome's pages read as theirs, as a person's browser has its own
  * place's), UTC for a home with none or with a name that isn't a time zone. Taken as the sandbox starts, so a home whose
- * zone changes has it on its computers' next start.
+ * zone changes has it on its computers' next start. The programs' own settings, data, state and cache (the XDG folders:
+ * Chrome's certificate store and crash reporter, sound settings) are the sandbox's, in its /tmp, never the chat's files
+ * that are its home (D-25, amended 2026-12-21): those are the home's files, in Google Drive too. The office apps keep
+ * theirs in the chat's .apps folder (openApps.js OPEN_CHECKED).
  */
-const desktopEnv = ({ home, display, chat, timeZone }) => [
+const desktopEnv = ({ home, display, timeZone }) => [
   "PATH=/usr/local/bin:/usr/bin:/bin",
   `HOME=${home}`, `DISPLAY=:${display}`, "LANG=C.UTF-8", "LC_ALL=C.UTF-8", `TZ=${desktopZone(timeZone)}`,
-  "XDG_CACHE_HOME=/tmp/.cache", `XDG_CONFIG_HOME=${chat ? "/files/chat/.apps" : "/tmp/.config"}`,
+  "XDG_CACHE_HOME=/tmp/.cache", "XDG_CONFIG_HOME=/tmp/.config", "XDG_DATA_HOME=/tmp/.local/share", "XDG_STATE_HOME=/tmp/.local/state",
   ...PROXY_ENV,
   `VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`, `__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`
 ];
@@ -125,9 +128,10 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
 
   const bind = (source, destination, { readonly = false, exec = true } = {}) => folderMount(source, destination, { readonly, exec });
   const apps = path.join(toolsDir(runtimeEnv), "apps");
-  // The chat's folder is the desktop's home (R6): its apps' settings are the chat's, as everything else on it is (D14).
+  // The chat's folder is the desktop's home (R6): downloads land there, and its office apps' settings are the chat's,
+  // as everything else on it is (D14); its programs' own state stays in the sandbox (desktopEnv).
   const home = folders?.chat ? "/files/chat" : "/tmp";
-  const env = desktopEnv({ home, display, chat: Boolean(folders?.chat), timeZone });
+  const env = desktopEnv({ home, display, timeZone });
   const spec = {
     ociVersion: "1.0.0",
     process: {
