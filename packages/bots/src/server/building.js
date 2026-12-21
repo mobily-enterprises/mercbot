@@ -11,6 +11,13 @@ export const BUILDING_QUIET_MINUTES = 20;
 /** The most history a reply reads while its chat makes an app (JSKIT's own trimming inside a reply starts here too). */
 export const BUILDING_HISTORY_TOKENS = 700000;
 
+/**
+ * The most a step may write while its chat makes an app (thinking included), where every other reply's step stops at
+ * JSKIT's 32,000 (the owner, 21 Dec 2026): designing a screen can think past that before its first tool call (chat 180).
+ * DeepInfra serves DeepSeek V4.1 Flash with up to 1,048,576 (its model listing) and accepted 200,000 when asked.
+ */
+export const BUILDING_OUTPUT_TOKENS = 128000;
+
 /** The card's question after a publish, and the answer that ends making the app. */
 export const BUILDING_DONE = Object.freeze({
   purpose: "building-done",

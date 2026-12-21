@@ -19,6 +19,7 @@ import { createJoiningIn } from "./joiningIn.js";
 import { createDiscussions } from "./discussions.js";
 import { createWorkStops } from "./workStops.js";
 import { createMakingApps } from "./makingApps.js";
+import { BUILDING_OUTPUT_TOKENS } from "./building.js";
 
 /**
  * The final-reply check (jskit's unsupportedClaims), within the reply's turn and chat, recorded as what it is (D-73).
@@ -240,8 +241,10 @@ export function createChatTurns({
     turns,
     // The Builder making apps in its own one-to-one chat runs as "build" (D-59, `builds`: botReplies.js), unless it's
     // already background work; every other turn of it runs on the chat route as any bot's, so it shares the start (D-274).
+    // A chat making an app gives each step more room to write (D-324, building.js).
     reply: (bot, timeline, tools, state, prompt, { builds = false, ...options }) => {
-      const run = () => reply(bot, timeline, tools, state, prompt, { ...options, languageModel: asideModel });
+      const roomier = options.building ? { modelSettings: { ...options.modelSettings, maxOutputTokens: BUILDING_OUTPUT_TOKENS } } : {};
+      const run = () => reply(bot, timeline, tools, state, prompt, { ...options, ...roomier, languageModel: asideModel });
       return builds && currentWork() === "chat" ? meter.track({ work: "build", purpose: "build" }, run) : run();
     },
     checkClaims,

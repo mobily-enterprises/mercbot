@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { generateReply } from "../../packages/bots/src/server/botAgent.js";
-import { BUILDING_QUIET_MINUTES, buildingUntil, isBuilding, makesApps } from "../../packages/bots/src/server/building.js";
+import { BUILDING_OUTPUT_TOKENS, BUILDING_QUIET_MINUTES, buildingUntil, isBuilding, makesApps } from "../../packages/bots/src/server/building.js";
 
 // Making an app (D-324): the Builder's own turn making it marks its chat until 20 quiet minutes on; while marked, a reply
 // reads up to 700,000 tokens of the chat instead of 120,000, and the chat isn't summarised (botHistory.js chatHistory).
@@ -43,4 +43,19 @@ test("a reply in a chat making an app reads far more of it than the usual 120,00
   const [usual, building] = sent;
   assert.ok(usual < 700000, `usual reply read ${usual} characters`);
   assert.ok(building > 1100000, `building reply read ${building} characters`);
+});
+
+test("a step in a chat making an app may write 128,000 tokens, where other replies' steps stop at 32,000", async () => {
+  const asked = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async ({ maxOutputTokens }) => {
+      asked.push(maxOutputTokens);
+      return { content: [{ type: "text", text: "Done." }], finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
+    }
+  });
+  const bot = { id: "7", name: "Builder" };
+  const timeline = [{ id: "1", kind: "text", role: "user", authorUserId: "1", body: { text: "Make it bigger", authorName: "Pat" } }];
+  await generateReply(bot, timeline, {}, "", "", { languageModel: model, reasoning: {} });
+  await generateReply(bot, timeline, {}, "", "", { languageModel: model, reasoning: {}, building: true, modelSettings: { maxOutputTokens: BUILDING_OUTPUT_TOKENS } });
+  assert.deepEqual(asked, [32000, 128000]);
 });

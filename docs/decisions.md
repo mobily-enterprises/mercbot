@@ -14138,7 +14138,9 @@ Decided (`packages/bots/src/server/building.js`):
   starts and again as it ends (`botReplies.js`). That covers a Making apps chat, a Builder of its own's chat and app chats.
 - **While it's ahead:** the chat is never summarised, neither before a reply (`botHistory.js` chatHistory) nor after it
   (`compactLater`), and a reply reads up to 700,000 tokens of it (`botAgent.js`, `BUILDING_HISTORY_TOKENS`), where
-  JSKIT's own trimming inside a reply starts.
+  JSKIT's own trimming inside a reply starts. Each of its steps may write 128,000 tokens, thinking included, where every
+  other reply's stops at JSKIT's 32,000 (`BUILDING_OUTPUT_TOKENS`, `chatTurns.js`): designing a screen thought past
+  32,000 before its first tool call, four steps running in chat 180. DeepInfra serves the model with up to 1,048,576.
 - **It ends** when the person answers "Yes, we're done" on the card "Are you done making this app?", which the chat's
   bot posts after each publish from a draft card there (`POST …/chats/:chatId/app-published`, `makingApps.js`
   published; the answer in `botCards.js` answerChoice), or when the chat stays quiet past the mark: 20 minutes, when a
