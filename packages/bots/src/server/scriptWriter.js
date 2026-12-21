@@ -1,14 +1,17 @@
-import { LOOP_OUTPUT_TOKENS, REASONING, generateOnce } from "@jskit-ai/agent/server";
+import { REASONING, generateOnce } from "@jskit-ai/agent/server";
 import { refusalOf, sendingFixedStart } from "@local/account/meter";
 import { isModelFailure, loggedFailure } from "./modelFailures.js";
+import { BUILDING_OUTPUT_TOKENS } from "./building.js";
 
 // The Builder's small coding loop (D-35, owner 2026-10-29: "happy for us to write a small agent
 // loop"). Given a job in words, it asks the model for a script and its tests, runs the tests in the
 // Apps sandbox, feeds the failures back, and stops when they pass (the script is saved) or after
-// five rounds or 90 seconds, or at once when the model call itself fails (nothing is saved; the last
-// failures come back). Each round is kept for the app's Logic tab. Model calls are metered like any other.
+// five rounds or 10 minutes, or at once when the model call itself fails (nothing is saved; the last
+// failures come back). Each round is kept for the app's Logic tab. Model calls are metered like any other. Each round may
+// write 128,000 tokens as the Builder's steps may (D-324, amended 21 Dec 2026): at 32,000 a script's JSON was cut off and
+// written again, and one round could pass the old 90 seconds.
 const ROUNDS = 5;
-const TOTAL_MS = 90000;
+const TOTAL_MS = 10 * 60 * 1000;
 
 export const SCRIPT_GUIDE =
   `Scripts run in a sandbox (QuickJS): plain modern JavaScript, no require/import, no timers, no fetch, no process.
@@ -171,7 +174,7 @@ export async function writeScriptRound(model, prompt, meter) {
       `normal case and the edge cases the job mentions.`,
     messages: [{ role: "user", content: prompt }],
     reasoning: REASONING.on,
-    maxOutputTokens: LOOP_OUTPUT_TOKENS
+    maxOutputTokens: BUILDING_OUTPUT_TOKENS
   })));
   return JSON.parse(String(text || "").replace(/^\s*```(?:json)?|```\s*$/gu, "").trim());
 }
@@ -229,7 +232,7 @@ export async function writeScript({
   let rounds = 0;
   for (let round = 1; round <= ROUNDS; round += 1) {
     if (now() - started > TOTAL_MS) {
-      failures = [...(failures || []), { error: "stopped: the 90-second limit for writing a script was reached" }];
+      failures = [...(failures || []), { error: "stopped: the 10-minute limit for writing a script was reached" }];
       break;
     }
     rounds = round;

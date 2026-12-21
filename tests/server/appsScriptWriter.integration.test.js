@@ -4,7 +4,7 @@ import { appsHome } from "../support/appsHome.mjs";
 import { writeScript } from "../../packages/bots/src/server/scriptWriter.js";
 
 // The Builder's coding loop (D-35): it keeps going while tests fail, saves only a passing script,
-// stops after five rounds or 90 seconds, and keeps every round for the Logic tab.
+// stops after five rounds or 10 minutes, and keeps every round for the Logic tab.
 
 test("the Builder's coding loop", async (context) => {
   // The Builder's turn calls in the home with its person's options (`call`); stopping the features closes the
@@ -89,14 +89,14 @@ test("the Builder's coding loop", async (context) => {
     assert.deepEqual(rounds.map((round) => [round.round, round.passed, round.failed]), [[1, 0, 1]]);
   });
 
-  await context.test("past 90 seconds the loop stops between rounds", async () => {
+  await context.test("past 10 minutes the loop stops between rounds", async () => {
     let clock = 0;
     const slow = async () => {
-      clock += 50000;
+      clock += 5.5 * 60 * 1000;
       return { summary: "Wrong", code: "function main() { return 'Z' }", tests };
     };
     const capped = await writeScript({ ...base, key: "slow", model: slow, now: () => clock });
     assert.equal(capped.rounds, 2);
-    assert.deepEqual(capped.failures.at(-1), { error: "stopped: the 90-second limit for writing a script was reached" });
+    assert.deepEqual(capped.failures.at(-1), { error: "stopped: the 10-minute limit for writing a script was reached" });
   });
 });

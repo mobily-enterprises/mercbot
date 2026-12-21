@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { generateReply } from "../../packages/bots/src/server/botAgent.js";
+import { writeScriptRound } from "../../packages/bots/src/server/scriptWriter.js";
 import { BUILDING_OUTPUT_TOKENS, BUILDING_QUIET_MINUTES, buildingUntil, isBuilding, makesApps } from "../../packages/bots/src/server/building.js";
 
 // Making an app (D-324): the Builder's own turn making it marks its chat until 20 quiet minutes on; while marked, a reply
@@ -58,4 +59,17 @@ test("a step in a chat making an app may write 128,000 tokens, where other repli
   await generateReply(bot, timeline, {}, "", "", { languageModel: model, reasoning: {} });
   await generateReply(bot, timeline, {}, "", "", { languageModel: model, reasoning: {}, building: true, modelSettings: { maxOutputTokens: BUILDING_OUTPUT_TOKENS } });
   assert.deepEqual(asked, [32000, 128000]);
+});
+
+test("the script writer, building work only, may write 128,000 tokens a round", async () => {
+  const asked = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async ({ maxOutputTokens }) => {
+      asked.push(maxOutputTokens);
+      const text = JSON.stringify({ summary: "Adds one.", code: "function main(x) { return x + 1 }", tests: [] });
+      return { content: [{ type: "text", text }], finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
+    }
+  });
+  await writeScriptRound(model, "Add one.", { track: (_place, work) => work() });
+  assert.deepEqual(asked, [BUILDING_OUTPUT_TOKENS]);
 });

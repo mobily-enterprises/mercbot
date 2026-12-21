@@ -14141,6 +14141,8 @@ Decided (`packages/bots/src/server/building.js`):
   JSKIT's own trimming inside a reply starts. Each of its steps may write 128,000 tokens, thinking included, where every
   other reply's stops at JSKIT's 32,000 (`BUILDING_OUTPUT_TOKENS`, `chatTurns.js`): designing a screen thought past
   32,000 before its first tool call, four steps running in chat 180. DeepInfra serves the model with up to 1,048,576.
+  The script writer, building work only, has the same 128,000 a round and 10 minutes in all instead of 90 seconds
+  (`scriptWriter.js`): at 32,000 a script's JSON was cut off, and one long round passed the 90 seconds (21 Dec 2026).
 - **It ends** when the person answers "Yes, we're done" on the card "Are you done making this app?", which the chat's
   bot posts after each publish from a draft card there (`POST …/chats/:chatId/app-published`, `makingApps.js`
   published; the answer in `botCards.js` answerChoice), or when the chat stays quiet past the mark: 20 minutes, when a
