@@ -217,6 +217,10 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     assert.deepEqual(failing.failures[0].got, "Ada Lovelace");
     const saved = await run(builder.scriptSave, { app: "hiring-pipeline", key: "initials", kind: "function", summary: "Initials of a name", settings: { params: ["name"] }, code: "function main(name) { return name.split(' ').map((part) => part[0]).join('') }", tests: [{ name: "two words", input: ["Ada Lovelace"], expect: "AL" }] });
     assert.deepEqual(saved, { status: "saved", script: { key: "initials", kind: "function", version: 1 } });
+    // Chat 180, 22 Dec 2026: a script saved goes into the app's draft, so its card comes with Publish on it, as a screen
+    // change's does, never a draft nobody can find to publish.
+    const draft = await apps.apps.find("hiring-pipeline", call);
+    assert.deepEqual([after.at(-1).kind, after.at(-1).body], ["app_draft", { slug: "hiring-pipeline", name: draft.name, summary: "Script initials: Initials of a name", versionId: draft.draftVersionId }]);
     assert.deepEqual(attempted.slice(earlier), ["script_save", "script_save"], "the refused save was tried too");
     assert.deepEqual(await run(builder.scriptRemove, { app: "hiring-pipeline", key: "nope" }), { error: 'No script "nope".' });
     // Nothing in the draft calls initials yet: script_list marks it unused, so a Builder sees what to clear out.
@@ -225,6 +229,8 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     const writer = toolsOf({ ...asBuilder, scriptModel: async () => ({ summary: "Doubles", code: "function main(n) { return n * 2 }", tests: [{ name: "two", input: [2], expect: 4 }] }) });
     const written = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "twice", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });
     assert.equal(written.status, "saved", JSON.stringify(written));
+    assert.deepEqual([after.at(-1).kind, after.at(-1).body.summary], ["app_draft", "Script twice: Doubles"], "a written script's card too");
+    assert.equal(after.filter((message) => message.kind === "app_draft" && message.body.slug === "hiring-pipeline").length, 1, "one card per app per reply");
     const badName = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "double", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });
     assert.deepEqual([badName.status, badName.rounds], ["not saved", 0], "a name the model can't change fails before any model call");
   });

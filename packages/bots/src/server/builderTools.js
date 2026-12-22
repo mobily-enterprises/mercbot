@@ -433,7 +433,7 @@ export function buildBuilderTools({
   }
   async function scriptWrite({ app, key, kind, job, settings = {}, examples = "" }) {
     try {
-      return await writeScript({
+      const written = await writeScript({
         scripts,
         registry,
         call,
@@ -446,6 +446,8 @@ export function buildBuilderTools({
         examples,
         model: scriptModel
       });
+      if (written.status === "saved") await draftCard(app, `Script ${written.script.key}: ${written.script.summary}`);
+      return written;
     } catch (error) {
       return failed(error);
     }
@@ -456,6 +458,7 @@ export function buildBuilderTools({
       if (result.errors.length) {
         return { status: "not saved", errors: result.errors, failures: result.results.filter((entry) => !entry.passed) };
       }
+      await draftCard(app, `Script ${result.script.key}: ${result.script.summary}`);
       return { status: "saved", script: { key: result.script.key, kind: result.script.kind, version: result.script.version } };
     } catch (error) {
       return failed(error);
@@ -463,7 +466,9 @@ export function buildBuilderTools({
   }
   async function scriptRemove({ app, key }) {
     try {
-      return { status: "removed", ...(await scripts.remove(await actor(), app, key, call)) };
+      const removed = await scripts.remove(await actor(), app, key, call);
+      await draftCard(app, `Script ${key} removed.`);
+      return { status: "removed", ...removed };
     } catch (error) {
       return failed(error);
     }
@@ -471,7 +476,9 @@ export function buildBuilderTools({
   async function scriptRename({ app, key, to }) {
     try {
       const result = await scripts.rename(await actor(), app, key, to, call);
-      return result.errors ? { status: "not renamed", errors: result.errors } : { status: "renamed", ...result.renamed };
+      if (result.errors) return { status: "not renamed", errors: result.errors };
+      await draftCard(app, `Script ${key} renamed ${to}.`);
+      return { status: "renamed", ...result.renamed };
     } catch (error) {
       return failed(error);
     }
@@ -523,6 +530,17 @@ export function buildBuilderTools({
       return { line: "Tests: couldn't run", failure: error?.message || String(error) };
     }
   }
+  /**
+   * The app's draft card after this reply (D-35): Preview and Publish, as the person sees it, one per app per reply. Every
+   * change that goes into the draft posts it, a screen's or a script's, so a draft is never left with nothing to publish
+   * it from.
+   */
+  async function draftCard(slug, summary) {
+    const app = await appStore.find(slug, call);
+    after.splice(0, after.length, ...after.filter((message) => !(message.kind === "app_draft" && message.body.slug === app.slug)));
+    after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary, versionId: app.draftVersionId } });
+    return app;
+  }
   async function appSaveDraft({ slug, definition: sent, summary }) {
     if (!skillsRead.has(BUILDING_APPS)) return GUIDE_FIRST;
     try {
@@ -541,9 +559,7 @@ export function buildBuilderTools({
       }
       const result = await appStore.saveDraft(await actor(), slug, definition, summary, call, { builder: true });
       if (result.errors.length) return { status: "not saved", errors: result.errors.slice(0, 30) };
-      const app = await appStore.find(slug, call);
-      after.splice(0, after.length, ...after.filter((message) => !(message.kind === "app_draft" && message.body.slug === app.slug)));
-      after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary, versionId: result.draftVersionId } });
+      const app = await draftCard(slug, summary);
       // The Builder checks its own work (D-48): every screen's data loads from the draft as
       // the preview will load it, and anything that doesn't comes back to be fixed.
       const counts = new Map();
