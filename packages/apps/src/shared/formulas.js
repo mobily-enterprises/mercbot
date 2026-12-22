@@ -1,4 +1,7 @@
-import { Environment, useOrderGuard } from "@marcbachmann/cel-js";
+import { Environment, useOrderGuard } from "@mobily-enterprises/cel-js";
+import { ratingText } from "./ratings.js";
+import { durationText } from "./durations.js";
+import { idOfValue, isMultiple, valuesIn } from "./multiple.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -87,6 +90,46 @@ function startOfMonth(text) {
   return date ? asDate(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))) : "";
 }
 
+// How far a date is from the home's today, in whole days (negative before it), or null for no date.
+function daysFromToday(text) {
+  const date = parseDate(text);
+  return date ? Math.round((date.getTime() - parseDate(today()).getTime()) / 86400000) : null;
+}
+
+/**
+ * A date in words, as a person says it of a due date: "Today", "Tomorrow", "Yesterday", "In 5 days" up to 14 days
+ * ahead, "3 days late" before yesterday, and "on 16 Mar" beyond (with its year when it isn't this one); "" for no date.
+ */
+function dateWords(text) {
+  const days = daysFromToday(text);
+  if (days === null) return "";
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  if (days < 0) return `${-days} days late`;
+  if (days <= 14) return `In ${days} days`;
+  const date = parseDate(text);
+  const sameYear = date.getUTCFullYear() === parseDate(today()).getUTCFullYear();
+  return `on ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}${sameYear ? "" : ` ${date.getUTCFullYear()}`}`;
+}
+
+/**
+ * A date's band, in the order a list grouped by it shows its headings (headingOrder): before today, today, the next 6
+ * days, after them, and no date. "Done" isn't a date's: it comes last for a heading such as
+ * `row.done ? "Done" : dateBand(row.due)`.
+ */
+export const DATE_BANDS = Object.freeze(["Overdue", "Today", "This week", "Later", "No date", "Done"]);
+function dateBand(text) {
+  const days = daysFromToday(text);
+  if (days === null) return "No date";
+  if (days < 0) return "Overdue";
+  if (days === 0) return "Today";
+  return days <= 6 ? "This week" : "Later";
+}
+
+/** The order a list's headings come in for its `groupBy`: the bands' when it uses dateBand, else null (first rows'). */
+export const headingOrder = (groupBy) => (typeof groupBy === "string" && /\bdateBand\s*\(/u.test(groupBy) ? DATE_BANDS : null);
+
 /** Money is stored in whole cents; this shows 123456 as "1,234.56". */
 function formatMoney(cents) {
   const value = Number(cents) / 100 + 0; // + 0: an empty amount (-0, formulaValue) shows as 0.00
@@ -109,6 +152,11 @@ export const TEXT_MAX = 10000;
 export const LONGTEXT_MAX = 20000;
 /** Whether a field holds a record's file or picture (D-130): `{ path, name, size, type }`, which only an upload sets. */
 export const isFileField = (field) => field?.type === "file" || field?.type === "image";
+/**
+ * A field as its values show: a lookup (D-334) as the field it shows (`shows`, the home's tables give it), text when it
+ * shows nothing; any other as it is.
+ */
+export const fieldAsShown = (field) => (field?.type === "lookup" ? { ...field, type: field.options?.shows || "text" } : field);
 
 // The home's time zone, which "today" is in: the server answers it for the home a call works in (homeZone.js), a page
 // for the home it shows (useTimeZone). UTC until one is set.
@@ -151,6 +199,8 @@ export function homeDay(value) {
 
 /** Today's date (YYYY-MM-DD, like date fields) in the home's time zone, and the current moment (ISO 8601). */
 const today = () => fixedDay() || homeDay(new Date().toISOString());
+/** Today as formulas read it (a test's fixed day, else the real one in the home's time zone): what a choice's stamp sets (D-334). */
+export const homeToday = () => today();
 const now = () => (fixedDay() ? `${fixedDay()}T12:00:00.000Z` : new Date().toISOString());
 
 // An empty field is neither before nor after anything (D-205, amended): `hours < 5.0` and `due < "2026-12-01"` leave a
@@ -176,6 +226,8 @@ const baseEnvironment = new Environment({ limits: { maxAstNodes: 500, maxDepth: 
   .registerFunction("daysBetween(string, string): int", daysBetween)
   .registerFunction("startOfWeek(string): string", startOfWeek)
   .registerFunction("startOfMonth(string): string", startOfMonth)
+  .registerFunction("dateWords(string): string", dateWords)
+  .registerFunction("dateBand(string): string", dateBand)
   .registerFunction("formatMoney(double): string", formatMoney);
 
 // Names a script function can't take: ours above and CEL's own.
@@ -190,6 +242,8 @@ export const BUILT_IN_FUNCTIONS = new Set([
   "daysBetween",
   "startOfWeek",
   "startOfMonth",
+  "dateWords",
+  "dateBand",
   "formatMoney",
   "size",
   "has",
@@ -314,19 +368,25 @@ export function plainValue(value) {
   return value;
 }
 
+// The field types formulas read as numbers: a rating is its number of stars, a duration its minutes (D-334).
+const NUMBER_TYPES = new Set(["number", "money", "rating", "duration"]);
+
 /**
  * A field's value as formulas see it: empty values typed (0, false or ""), numbers as numbers,
- * links as the linked record's id. Server and screens build formula records with this. An empty number or amount is
- * -0: 0 to arithmetic, == and what's shown, but not before or after anything (useOrderGuard above).
+ * links as the linked record's id. Server and screens build formula records with this. An empty number, amount or
+ * rating is -0: 0 to arithmetic, == and what's shown, but not before or after anything (useOrderGuard above).
  */
 export function formulaValue(field, value) {
+  field = fieldAsShown(field);
   if (field.type === "tags") return Array.isArray(value) ? value.map(String) : [];
+  // A field holding several people or records (D-334): the list of their ids.
+  if (isMultiple(field)) return valuesIn(field, value).map(idOfValue);
   // A file as formulas see it: its name ("" for none); its path is for screens, not formulas.
   if (isFileField(field)) return value?.name ? String(value.name) : "";
   const plain = value && typeof value === "object" ? value.id : value;
-  if (plain === null || plain === undefined) return ["number", "money"].includes(field.type) ? -0 : field.type === "yesno" ? false : "";
+  if (plain === null || plain === undefined) return NUMBER_TYPES.has(field.type) ? -0 : field.type === "yesno" ? false : "";
   // + 0: a stored value is never the -0 that means empty.
-  return ["number", "money"].includes(field.type) ? Number(plain) + 0 : plain;
+  return NUMBER_TYPES.has(field.type) ? Number(plain) + 0 : plain;
 }
 
 /**
@@ -359,6 +419,12 @@ const shownNumber = (value) => {
 export function showValue(field, value, { timeZone } = {}) {
   if (value === null || value === undefined || value === "") return "—";
   if (!field) return String(value);
+  field = fieldAsShown(field);
+  // A field holding several (D-334): each shown as a single one is, together.
+  if (isMultiple(field)) {
+    const single = { ...field, options: { ...field.options, multiple: false } };
+    return valuesIn(field, value).map((each) => showValue(single, each, { timeZone })).join(", ") || "—";
+  }
   if (field.type === "person") {
     if (typeof value !== "object") return value; // history and audit keep the member's id
     return value.label ?? "—";
@@ -376,9 +442,13 @@ export function showValue(field, value, { timeZone } = {}) {
     return value.obsolete ? `${value.label} (obsolete)` : value.label;
   }
   if (field.type === "money") return formatMoney(value);
+  if (field.type === "rating") return ratingText(field, value);
+  if (field.type === "duration") return durationText(value);
   if (field.type === "date") return formatDate(value, "d MMM yyyy");
   if (field.type === "yesno") return value ? "Yes" : "No";
   if (field.type === "number" && typeof value === "number") return shownNumber(value);
+  // A colour (D-334) by its name as people write it: "orange" is Orange.
+  if (field.type === "colour") return String(value).charAt(0).toUpperCase() + String(value).slice(1);
   return String(value);
 }
 
@@ -419,17 +489,32 @@ const CEL_TYPES = {
   tags: "list<string>",
   datetime: "string",
   file: "string",
-  image: "string"
+  image: "string",
+  sequence: "string",
+  address: "string",
+  colour: "string",
+  rating: "double",
+  duration: "double",
+  time: "string"
 };
 
 /** A table's record as formulas see it: each live field's name and CEL type, and the id. */
 export function celSchema(table) {
   const schema = { id: "string" };
-  for (const field of table.fields) if (!field.obsolete) schema[field.key] = CEL_TYPES[field.type] || "string";
+  // A lookup (D-334) reads as the field it shows, or as whatever it holds when the tables don't say.
+  // A field holding several people or records (D-334) reads as the list of their ids.
+  for (const field of table.fields) {
+    if (field.obsolete) continue;
+    schema[field.key] = field.type === "lookup" ? CEL_TYPES[field.options?.shows] || "dyn" : isMultiple(field) ? "list<string>" : CEL_TYPES[field.type] || "string";
+  }
   return schema;
 }
 
 /** A public screen's visitor, as its formulas and visitor access see them. */
 export const VISITOR = { signedIn: "bool", email: "string" };
-/** The member using a screen of their home's app, as its formulas see them: `assignee == me.id` is "mine". */
-export const ME = { id: "string", name: "string" };
+/**
+ * The member using a screen of their home's app, as its formulas see them: `assignee == me.id` is "mine", and
+ * `me.role` ("owner", "admin" or "member") their role in the home, so a part or a navigation item shows only to the
+ * roles it's for.
+ */
+export const ME = { id: "string", name: "string", role: "string" };

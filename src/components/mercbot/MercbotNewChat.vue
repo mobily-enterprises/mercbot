@@ -1,131 +1,116 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { KIND_MEANS } from "./chatView.js";
-import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotPill from "./MercbotPill.vue";
-import { usePhone } from "./usePhone.js";
+import MercbotRoomDoors from "./MercbotRoomDoors.vue";
 
-// New room (plan 4.3, D15), from Rooms' +: Public (the default) or Private, which can't change later, and its name,
+// New room (plan 4.3, D15), from Rooms' + (amazing mode: its name, then two drawn doors, plan item 13): Public (the default) or Private, which can't change later, and its name,
 // which it needs. Create room makes it with the person in it and no one else; what the server says of the name shows under
-// it. Opened by Continue with others (D-114), it says the direct chat's bot comes along with its note. On a phone it
-// fills the screen.
+// it. Opened by Continue with others (D-114), it says the direct chat's bot comes along with its note. In Mercbot's dialog
+// frame (MercbotDialogFrame.vue), which decides whether it's a dialog or a card in the chat, fills a phone's screen and
+// gives the focus back; while the room is made it stays open.
 const props = defineProps({
   // { kind, name, problem, continuing?: { chatId, botId } } while it's open, else null.
   choice: { type: Object, default: null },
   // The home's active bots, to name the one that comes along.
   bots: { type: Array, default: () => [] },
   homeName: { type: String, default: "this home" },
-  starting: { type: Boolean, default: false }
+  starting: { type: Boolean, default: false },
+  // Amazing mode's New room (plan item 13, C-CHAT-01, G-8): the choice drawn as two doors (MercbotRoomDoors.vue), open
+  // glass or private with a lock, in place of the radios, and Mercbot comes in with the person (useNewChat.js).
+  amazing: { type: Boolean, default: false }
 });
 const emit = defineEmits(["change", "close", "start"]);
-useReturnFocus(() => Boolean(props.choice));
 
-const phone = usePhone();
-const nameInput = ref(null);
 const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === props.choice?.continuing?.botId) || null);
+/** Closes it, unless the room is being made. */
+function close() {
+  if (!props.starting) emit("close");
+}
 </script>
 
 <template>
-  <v-dialog
-    :model-value="Boolean(choice)"
-    width="auto"
-    :fullscreen="phone"
-    :persistent="starting"
-    aria-label="New room"
-    @update:model-value="!$event && emit('close')"
-    @after-enter="nameInput?.focus()"
+  <MercbotDialogFrame
+    :open="Boolean(choice)"
+    title="New room"
+    :width="560"
+    form="mb-new-chat__body"
+    @close="close"
+    @submit="emit('start')"
   >
-    <div v-if="choice" class="mb-ctemp mb-new-chat" :class="{ 'mb-ctemp--phone': phone }">
-      <div class="mb-ctemp__head">
-        <h2 class="mb-ctemp__title">New room</h2>
-        <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="starting" @click="emit('close')">
-          <v-icon icon="$close" :size="phone ? 18 : 14" />
-        </button>
-      </div>
-
-      <form class="mb-ctemp__body mb-new-chat__body" @submit.prevent="emit('start')">
-        <div class="mb-ctemp__scroll mb-new-chat__fields">
-          <div class="mb-new-chat__kinds" role="radiogroup" aria-label="Who can open it">
-            <label class="mb-new-chat__kind" :class="{ 'mb-new-chat__kind--chosen': choice.kind !== 'private' }">
-              <v-radio
-                name="mb-new-chat-kind"
-                value="public"
-                :model-value="choice.kind === 'private' ? 'private' : 'public'"
-                color="link"
-                density="compact"
-                class="mb-new-chat__radio"
-                @update:model-value="emit('change', { kind: 'public' })"
-              />
-              <v-icon icon="$language" size="18" class="mb-new-chat__kind-icon" />
-              <span class="mb-new-chat__kind-text">
-                <span class="mb-new-chat__kind-name">Public</span>
-                <span class="mb-new-chat__kind-line">{{ KIND_MEANS.public(homeName) }}</span>
-              </span>
-            </label>
-            <label class="mb-new-chat__kind" :class="{ 'mb-new-chat__kind--chosen': choice.kind === 'private' }">
-              <v-radio
-                name="mb-new-chat-kind"
-                value="private"
-                :model-value="choice.kind === 'private' ? 'private' : 'public'"
-                color="link"
-                density="compact"
-                class="mb-new-chat__radio"
-                @update:model-value="emit('change', { kind: 'private' })"
-              />
-              <v-icon icon="$lock" size="18" class="mb-new-chat__kind-icon" />
-              <span class="mb-new-chat__kind-text">
-                <span class="mb-new-chat__kind-name">Private</span>
-                <span class="mb-new-chat__kind-line">{{ KIND_MEANS.private() }}</span>
-              </span>
-            </label>
-          </div>
-          <p class="mb-new-chat__fixed">You can't change this once the room has started.</p>
-          <p v-if="choice.continuing" class="mb-new-chat__continuing" role="status">
-            <v-icon icon="$forkRight" size="16" />
-            <span>{{ continuedBot?.name || "The bot" }} comes along, and its note for the others is ready to send.</span>
-          </p>
-
-          <v-text-field
-            id="mb-new-chat-name"
-            label="Name"
-            ref="nameInput"
-            class="mb-new-chat__name"
-            :model-value="choice.name"
-            maxlength="80"
-            aria-required="true"
-            placeholder="For example, Kitchen renovation"
-            persistent-placeholder
-            :error-messages="choice.problem || undefined"
-            :aria-invalid="Boolean(choice.problem)"
-            variant="outlined" density="comfortable" hide-details="auto"
-            @update:model-value="emit('change', { name: $event })"
+    <div v-if="choice" class="mb-new-chat__fields">
+      <div v-if="!amazing" class="mb-new-chat__kinds" role="radiogroup" aria-label="Who can open it">
+        <label class="mb-new-chat__kind" :class="{ 'mb-new-chat__kind--chosen': choice.kind !== 'private' }">
+          <v-radio
+            name="mb-new-chat-kind"
+            value="public"
+            :model-value="choice.kind === 'private' ? 'private' : 'public'"
+            color="link"
+            density="compact"
+            class="mb-new-chat__radio"
+            @update:model-value="emit('change', { kind: 'public' })"
           />
-        </div>
-        <div class="mb-ctemp__foot">
-          <MercbotPill :disabled="starting" @click="emit('close')">Cancel</MercbotPill>
-          <MercbotPill v-pending="starting" type="submit" tone="dark">
-            {{ starting ? "Creating…" : "Create room" }}
-          </MercbotPill>
-        </div>
-      </form>
+          <v-icon icon="$language" size="18" class="mb-new-chat__kind-icon" />
+          <span class="mb-new-chat__kind-text">
+            <span class="mb-new-chat__kind-name">Public</span>
+            <span class="mb-new-chat__kind-line">{{ KIND_MEANS.public(homeName) }}</span>
+          </span>
+        </label>
+        <label class="mb-new-chat__kind" :class="{ 'mb-new-chat__kind--chosen': choice.kind === 'private' }">
+          <v-radio
+            name="mb-new-chat-kind"
+            value="private"
+            :model-value="choice.kind === 'private' ? 'private' : 'public'"
+            color="link"
+            density="compact"
+            class="mb-new-chat__radio"
+            @update:model-value="emit('change', { kind: 'private' })"
+          />
+          <v-icon icon="$lock" size="18" class="mb-new-chat__kind-icon" />
+          <span class="mb-new-chat__kind-text">
+            <span class="mb-new-chat__kind-name">Private</span>
+            <span class="mb-new-chat__kind-line">{{ KIND_MEANS.private() }}</span>
+          </span>
+        </label>
+      </div>
+      <p v-if="!amazing" class="mb-new-chat__fixed">You can't change this once the room has started.</p>
+      <p v-if="choice.continuing" class="mb-new-chat__continuing" role="status">
+        <v-icon icon="$forkRight" size="16" />
+        <span>{{ continuedBot?.name || "The bot" }} comes along, and its note for the others is ready to send.</span>
+      </p>
+
+      <v-text-field
+        id="mb-new-chat-name"
+        label="Name"
+        autofocus
+        class="mb-new-chat__name"
+        :model-value="choice.name"
+        maxlength="80"
+        aria-required="true"
+        placeholder="For example, Kitchen renovation"
+        persistent-placeholder
+        :error-messages="choice.problem || undefined"
+        :aria-invalid="Boolean(choice.problem)"
+        variant="outlined" density="comfortable" hide-details="auto"
+        @update:model-value="emit('change', { name: $event })"
+      />
+      <template v-if="amazing">
+        <MercbotRoomDoors :kind="choice.kind" :home-name="homeName" @pick="emit('change', { kind: $event })" />
+        <p class="mb-new-chat__fixed">Mercbot comes in with you. You can't change the door once the room has started.</p>
+      </template>
     </div>
-  </v-dialog>
+    <template #actions>
+      <MercbotPill :disabled="starting" @click="close">Cancel</MercbotPill>
+      <MercbotPill v-pending="starting" type="submit" tone="dark">
+        {{ starting ? "Creating…" : "Create room" }}
+      </MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
-<style scoped src="./MercbotChangeTemplateDialog.css"></style>
 <style scoped>
-/* A choice and a name: as tall as it needs, not the size of a gallery. */
-.mb-new-chat:not(.mb-ctemp--phone) {
-  width: min(560px, calc(100vw - 48px));
-  height: auto;
-}
-
-.mb-new-chat__body {
-  display: flex;
-  flex-direction: column;
-}
-
 .mb-new-chat__fields {
   display: flex;
   flex-direction: column;
@@ -217,5 +202,4 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
   flex: none;
   margin: -8px 0 0 -8px;
 }
-
 </style>

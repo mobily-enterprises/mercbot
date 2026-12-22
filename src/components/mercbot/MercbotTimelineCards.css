@@ -74,39 +74,6 @@
   overflow-wrap: anywhere;
 }
 
-.mb-choice__change {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 12px 0 0;
-}
-
-.mb-choice__change-label {
-  margin: 4px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-/* A long text scrolls inside its box rather than making the card pages long. */
-.mb-choice__change-text {
-  max-height: 200px;
-  margin: 0;
-  overflow-y: auto;
-  padding: 8px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  font-size: 14px;
-  line-height: 20px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.mb-choice__change-text--none,
-.mb-choice--answered .mb-choice__change-text {
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
 .mb-choice--answered .mb-choice__badge,
 .mb-choice__option--picked .mb-choice__badge {
   border-color: var(--mb-choice);
@@ -427,6 +394,22 @@
   color: rgb(var(--v-theme-on-surface-variant));
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Amazing mode's one-account card: the account line under the app's name, across the card. */
+.mb-connect--line {
+  flex-wrap: wrap;
+}
+
+.mb-connect__line {
+  flex: 1 0 100%;
+}
+
+/* Not now beside Connect. */
+.mb-connect__actions {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
 }
 
 /* The card's app is connected now: no button, a quiet done mark in its place. */

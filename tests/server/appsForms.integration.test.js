@@ -110,7 +110,7 @@ test("a field's checks: min, max, pattern and unique", async (context) => {
 
   await context.test("a check that doesn't fit its field is refused", async () => {
     assert.deepEqual(await refusal(registry.addField(person, "members", { key: "nick", type: "text", min: 3 }, options)),
-      badCheck("A text field can't have a min: only number, money and date fields do."), "min on text");
+      badCheck("A text field can't have a min: only number, money, date, duration and time fields do."), "min on text");
     assert.deepEqual(await refusal(registry.addField(person, "members", { key: "code", type: "text", pattern: "(a+)+" }, options)),
       badCheck("A text field pattern: a repeated group can't itself repeat or have alternatives (it can take very long to check): write it without the outer repeat."), "a slow pattern");
     assert.deepEqual(await refusal(registry.addField(person, "members", { key: "vip", type: "yesno", unique: true }, options)),

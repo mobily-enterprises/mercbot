@@ -95,6 +95,14 @@ test("routes that prove themselves pass without the key; nothing else that looks
   assert.equal(refused({ method: "POST", url: hook, origin: `http://${OWN}` }), null, "from Mercbot's page, with the key");
 });
 
+test("a draft screen's picture page passes without the key, to its ticket's check; nothing else of a home's pages does", () => {
+  // The server's own browser opens it (D-334), with no cookie yet: its one-time ticket proves it (pictureTickets.js).
+  assert.equal(refused({ url: "/w/home/apps/notes/main?version=draft&in=picture&draft=7&ticket=t", cookie: "" }), null);
+  for (const url of ["/w/home/apps/notes/main?version=draft", "/w/home/apps/notes/main?in=pictures", "/w/home/apps/notes/main#in=picture", "/api/w/home/apps?in=picture"]) {
+    assert.equal(refused({ url, cookie: "" }), 401, url);
+  }
+});
+
 test("there's no sign-in, registration, sign-out, password, members or invitations to reach", () => {
   const own = `http://${OWN}`;
   for (const [method, url] of [

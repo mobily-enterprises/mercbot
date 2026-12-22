@@ -2,6 +2,7 @@
 // list-detail (a screen opened from a list shows beside that list) and the supporting pane (a screen's secondary
 // content, `supporting`, beside it), and the screen's actions in the top app bar (`actions`). Pure, for AppFrame,
 // AppScreenPane and AppBarActions.
+import { someStep } from "@local/apps/shared";
 import { belowTop } from "./appNavigation.js";
 
 /** The part holding a screen's secondary content: a pane beside it on an expanded window, under it otherwise. */
@@ -140,9 +141,7 @@ export function listPaneParts(screen, { detailFab }) {
 export const partsIn = (part) => (Array.isArray(part?.node?.content) ? part.node.content : []).map((node, index) => ({ node, path: `${part.path}/content/${index}` }));
 
 /** Whether steps put a record away (`markObsolete`, an `if`'s branches included): a destructive action. */
-export function destructive(steps) {
-  return (Array.isArray(steps) ? steps : []).some((step) => Boolean(step?.markObsolete) || Boolean(step?.if && (destructive(step.if.then) || destructive(step.if.else))));
-}
+export const destructive = (steps) => someStep(steps, (step) => Boolean(step.markObsolete));
 
 /**
  * A screen's bar actions as the top app bar shows them: the first `count` (two; one in a compact window) that aren't

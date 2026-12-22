@@ -21,14 +21,19 @@ import { workRefusals } from "./accountApi.js";
  *   onComputer: (news: { chatId: string, control: string | null }) => void,
  *   onRooms: () => void,
  *   onRoom: (chatId: string, chat: object | null) => void,
- *   archived: ReturnType<typeof import("./useArchivedChats.js").useArchivedChats> | null
+ *   archived: ReturnType<typeof import("./useArchivedChats.js").useArchivedChats> | null,
+ *   onNudge: (news: { chatId: string, open: import("./openTarget.js").OpenAsked, line: string, homeId: string }) => void,
+ *   onConnected: () => void
  * }} options `onDropped` hears of a chat gone for this person, after it's off the list; `onComputer` of who has a
  *   chat's computer now (a person's id, or null for its leader); `onRoom` of one chat as it is now after its news (null
  *   once it's gone), which the public rooms the person isn't in take in or out (chatDirectory.js withFadedRoom);
  *   `onRooms` of each connection, the first too, so those rooms are read again whole; `archived` the person's archived
- *   chats, read again when one of theirs is archived, unarchived or deleted, and counted again with each list read
+ *   chats, read again when one of theirs is archived, unarchived or deleted, and counted again with each list read;
+ *   `onNudge` of Mercbot asking this person's pages to open what they asked for (go_to, show_card; openTarget.js);
+ *   `onConnected` of each connection (a reconnection too) before its catch-up reads anything, so what it catches up on
+ *   calls without ringing (amazing mode's waiting model, useWaitingMarks.js resume)
  */
-export function useChatEvents({ store, work, team, onDropped, onComputer, onRooms, onRoom, archived }) {
+export function useChatEvents({ store, work, team, onDropped, onComputer, onRooms, onRoom, archived, onNudge, onConnected }) {
   let events = null;
   const { current: here, load: loadHomes } = useHomes();
   // Counts each chat's computer news (chat id → n), so an open computer panel reads it again.
@@ -146,6 +151,7 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
     // connection later, slow on a loaded server), so news written meanwhile was never heard (2026-12-08).
     events = openStream(homePath("/bot-events"), {
       open: () => {
+        onConnected();
         catchUpAll().catch(() => {});
       },
       working: onWorking,
@@ -159,6 +165,12 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       // as a refused request is, so a page part that shows why (extensions.js) reads again. Another home's isn't this page's.
       refused: (event) => {
         if (store.knowsChat(String(JSON.parse(event.data).chatId))) workRefusals.value += 1;
+      },
+      // Mercbot taking this person somewhere or opening a card for them, told to their own pages alone (plan items 19,
+      // 37): a page in another of their homes leaves it; this home's acts on it by the nudge rule (openTarget.js).
+      nudge: (event) => {
+        const news = JSON.parse(event.data);
+        if (here.value && String(news.homeId) === String(here.value.id)) onNudge(news);
       },
       // A chat made, renamed, archived, unarchived or deleted, or its members changed: told to its people and to anyone
       // just taken out of it, and a public room's to everyone in the home, whose faded rooms change with it. That one chat

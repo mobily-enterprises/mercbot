@@ -23,7 +23,8 @@ export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, detailsOpen, detailsWidth, dockOpen = false, dockWidth = 0 }) {
+// In amazing mode (D-322) the shell draws no sidebar and no details: the chat has the window, whatever Classic left open.
+export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, detailsOpen, detailsWidth, dockOpen = false, dockWidth = 0, amazing = false }) {
   if (isPhoneWidth(viewportWidth)) {
     return {
       phone: true,
@@ -40,8 +41,8 @@ export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, det
   }
   const railForced = viewportWidth < RAIL_FORCED_BELOW;
   const isCompact = railForced || compact;
-  const sidebar = isCompact ? RAIL_WIDTH : clamp(sidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX);
-  const detailsVisible = detailsOpen && viewportWidth - sidebar - DETAILS_MIN >= CHAT_MIN;
+  const sidebar = amazing ? 0 : isCompact ? RAIL_WIDTH : clamp(sidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX);
+  const detailsVisible = !amazing && detailsOpen && viewportWidth - sidebar - DETAILS_MIN >= CHAT_MIN;
   const details = detailsVisible
     ? clamp(viewportWidth - sidebar - CHAT_MIN, DETAILS_MIN, clamp(detailsWidth, DETAILS_MIN, DETAILS_MAX))
     : 0;

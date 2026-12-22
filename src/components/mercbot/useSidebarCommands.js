@@ -82,7 +82,11 @@ export function useSidebarCommands({
     hide: async ({ chatId }) => {
       await place(chatId, { hidden: true });
       const title = titleOf(chatId);
-      withUndo(`${title ? `${title} is hidden` : "Hidden"} from the sidebar: it's under Hidden chats.`, () => place(chatId, { hidden: false }));
+      // Amazing mode has no sidebar: there it's under Put away, in Go to a room (MercbotRoomPicker.vue).
+      const where = shellPreferences.mode === "amazing"
+        ? `${title ? `${title} is put away` : "Put away"}: it's under Put away in Go to a room.`
+        : `${title ? `${title} is hidden` : "Hidden"} from the sidebar: it's under Hidden chats.`;
+      withUndo(where, () => place(chatId, { hidden: false }));
     },
     show: ({ chatId }) => place(chatId, { hidden: false }),
     mute: ({ chatId }) => place(chatId, { muted: true }),

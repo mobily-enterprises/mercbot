@@ -86,6 +86,19 @@ async function toldOfLine(notices, people, chatId) {
 }
 
 /**
+ * The person has read `chat` up to a message. When that ends something waiting there for them (unread, or a mention),
+ * every page of theirs hears it (`tell`, change "read"), as it does a chat marked read or unread (changePlace), so the
+ * marks, calls and count their other devices show for it go at once (the waiting model's "seen"); reading a chat
+ * already read tells no one.
+ */
+async function readUpTo({ chats, tell }, chat, messageId, me, options) {
+  const before = await chats.place(chat.id, options);
+  await chats.markRead(chat.id, isId(messageId) ? String(messageId) : null, options);
+  if (before && (before.unread || before.mentioned_at != null)) await tell([me], chat.id, "read");
+  return { ok: true };
+}
+
+/**
  * A bot taken out of a chat (botLeaves), answering whether it was in it: when it was, the chat says who took it out,
  * "Pat removed Ada.", in the same transaction, its name read under the chat's lock before it goes, and before the lines
  * its going writes (a lead that passed, routines that moved or wait).
@@ -139,6 +152,19 @@ async function joinedNews({ chats, notices }, chatId, home) {
   const news = [{ type: "chat", chatId, change: "members" }, { type: "messages", chatId }];
   return notices.publishMany("bots", news.map((event) => ({ keys: inIt, event })))
     .catch((error) => console.warn("Telling people someone joined the home failed; they see it on their next read.", error));
+}
+
+/**
+ * The bots a new room is made with: those picked and, when asked for (Amazing!'s New room, the plan's item 13), the
+ * home's main bot, Mercbot, who is in every room made there unless he's archived; each once.
+ * @param {import("./types.js").BotRecords} records
+ * @param {Iterable<string>} bots
+ * @param {boolean} withMainBot
+ * @param {object} options
+ */
+async function roomBots(records, bots, withMainBot, options) {
+  const main = withMainBot ? await records.directory.liveMainBot(options) : null;
+  return [...new Set([...bots, ...(main ? [main.id] : [])].map(String))];
 }
 
 /**
@@ -398,16 +424,18 @@ export function createChatMembers({ records, notices, computer, systemContext, p
    * the same transaction: "<Name> started this room.", an event line that counts as its activity and that no bot
    * answers or judges (only a person's text message starts a reply). A room a bot's card starts (start_room, D-122) has
    * that bot's brief (`opening`) as its next message, in the same transaction; the route never passes one.
-   * @param {{ kind?: string, title?: string, people?: string[], bots?: string[] }} room
+   * Amazing!'s New room asks for the home's main bot too (`withMainBot`, the plan's item 13: roomBots).
+   * @param {{ kind?: string, title?: string, people?: string[], bots?: string[], withMainBot?: boolean }} room
    * @param {object} options
    * @param {{ opening?: { botId: string, botName: string, text: string, mentions?: Array<{ id: string, name: string }> } | null }} [made]
    */
-  async function create({ kind, title, people = [], bots = [] } = {}, options, { opening = null } = {}) {
+  async function create({ kind, title, people = [], bots = [], withMainBot = false } = {}, options, { opening = null } = {}) {
     const name = String(title ?? "").trim().slice(0, 80);
     if (!name) throw new BotsError(400, "Give the room a name.", { code: "bots_chat_needs_title" });
     await blocking.refuseIfAnyBlocked([...people], options);
+    const seated = await roomBots(records, bots, withMainBot === true, options);
     const chat = await chats.withTransaction(options, async (txOptions) => {
-      const made = await chats.create({ kind, title: name, people: [...people].map(String), bots: [...bots].map(String) }, txOptions);
+      const made = await chats.create({ kind, title: name, people: [...people].map(String), bots: seated }, txOptions);
       const maker = personOf(txOptions);
       const makerName = (await chats.names([maker], txOptions)).get(String(maker)) || "Someone";
       const text = `${makerName} started this room.`;
@@ -622,6 +650,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     if (!(await chats.updatePlace(chat.id, fields, options))) {
       throw new BotsError(404, "You aren't in this chat.", { code: "bots_chat_not_in" });
     }
+    if (fields.unread !== undefined) await tell([String(personOf(options))], chat.id, "read");
     return get(chat.id, options);
   }
 
@@ -631,12 +660,9 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return String((await chats.sections.owned(String(sectionId), options)).id);
   }
 
-  /** The person has read a chat up to a message. */
-  async function markRead(chatId, messageId, options) {
-    const chat = await openChat(chatId, options);
-    await chats.markRead(chat.id, isId(messageId) ? String(messageId) : null, options);
-    return { ok: true };
-  }
+  /** The person has read a chat up to a message (readUpTo). */
+  const markRead = async (chatId, messageId, options) =>
+    readUpTo({ chats, tell }, await openChat(chatId, options), messageId, String(personOf(options)), options);
 
   /**
    * The person started or stopped typing in a chat: everyone else in it hears it at once (a `typing` event { chatId,

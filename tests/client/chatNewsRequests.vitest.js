@@ -72,7 +72,8 @@ async function openPage() {
     onComputer: () => {},
     onRooms: async () => { rooms.value = (await chatsApi.publicRooms()).chats.map(toChatRow); },
     onRoom: (chatId, chat) => { rooms.value = withFadedRoom(rooms.value, chatId, chat); },
-    archived: useArchivedChats({ store, count: 0 })
+    archived: useArchivedChats({ store, count: 0 }),
+    onConnected: () => {}
   });
   await streamsOpened();
   return { chats, rooms, events: FakeEvents.opened.at(-1) };

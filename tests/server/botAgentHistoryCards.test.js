@@ -100,6 +100,12 @@ test("a connect card the person connected from reads as connected, for its task"
   ]);
 });
 
+test("a connect card the person turned down reads as not now, not to be offered again unless asked", () => {
+  assert.deepEqual(read("connect", { app: "Gmail", task: "find the invoice", status: "declined" }), [
+    { role: "assistant", content: "(Card to connect Gmail shown; the person said not now, so don't offer it again unless they ask.)" }
+  ]);
+});
+
 test("a connect card with no task reads as nothing", () => {
   assert.deepEqual(read("connect", { app: "Gmail", status: "pending" }), []);
 });

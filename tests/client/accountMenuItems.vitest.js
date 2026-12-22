@@ -45,6 +45,7 @@ const inPlaceMenu = vi.hoisted(() => async () => {
 vi.mock("vuetify/components/VMenu", async () => ({ VMenu: await inPlaceMenu() }));
 
 const { default: MercbotAccountMenu } = await import("../../src/components/mercbot/MercbotAccountMenu.vue");
+const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
 
 const PROPS = { displayName: "Anna Rossi", initials: "AR" };
 const item = (title, place, more = {}) => ({ title, icon: "$info", place, run: () => {}, ...more });
@@ -69,13 +70,13 @@ describe("the items a copy adds to the account menu", () => {
     const { html } = await opened();
     expect(rows(html)).toEqual([
       "Spending", "Switch account", "Help and support", "Help centre", "Take the apps tour", "Keyboard shortcuts", "About Mercbot", "Report abuse",
-      "Your account", "Settings", "divider", "Sign out"
+      "Your account", "Settings", "Amazing! mode", "divider", "Sign out"
     ]);
   });
 
   it("has no divider at the foot when the copy adds nothing there", async () => {
     const { html } = await opened();
-    expect(rows(html)).toEqual(["Spending", "Help and support", "Help centre", "Take the apps tour", "Keyboard shortcuts", "About Mercbot", "Your account", "Settings"]);
+    expect(rows(html)).toEqual(["Spending", "Help and support", "Help centre", "Take the apps tour", "Keyboard shortcuts", "About Mercbot", "Your account", "Settings", "Amazing! mode"]);
   });
 
   it("asks whether the person sees an item once, the first time the menu opens, and shows it when they do", async () => {
@@ -149,6 +150,15 @@ describe("Mercbot's own items of the account menu", () => {
     const { drawn, setup } = await opened({ onSettings: settings });
     pressOf(drawn, "VListItem", "Settings")();
     expect([settings.mock.calls, setup.menuOpen]).toEqual([[[]], false]);
+  });
+
+  // Amazing mode is always one press away from Classic (D-322; the owner: "it must be always possible to switch").
+  it("Amazing! mode switches this device to Amazing mode and closes the menu", async () => {
+    shellPreferences.mode = "classic";
+    const { drawn, setup } = await opened();
+    pressOf(drawn, "VListItem", "Amazing! mode")();
+    expect([shellPreferences.mode, setup.menuOpen]).toEqual(["amazing", false]);
+    shellPreferences.mode = "";
   });
 
   // On a computer the Spending row opens its box beside it under the pointer, and a click on the row itself opens

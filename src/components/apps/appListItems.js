@@ -1,24 +1,23 @@
 // A Material 3 list's items (D-167): the pure pieces AppList draws them with. An item has one meaning for a tap: it
-// opens (`onOpen`), or, in a checklist without one, it ticks; its leading checkbox and its trailing button or menu run
-// their own steps and never open it.
+// opens (`onOpen`), or, in a checklist without one, it ticks; its leading checkbox and its trailing button, menu or switch
+// run their own steps and never open it.
 
-import { checkboxUndo } from "@local/apps/shared";
+import { checkboxUndo, someStep } from "@local/apps/shared";
 
 /**
- * How many lines an item has, by what the list gives: a title, then an overline and supporting text. `overline` says
- * whether the overline counts: a row's that says nothing ("" for a to-do without subtasks) isn't drawn, so its item is a
- * line shorter.
+ * How many lines an item has, by what the list gives: a title, then an overline and supporting text. `overline` and
+ * `supporting` say whether the row's own overline and supporting text count: a row's that says nothing ("" for a to-do
+ * without subtasks, a note left empty) isn't drawn, so its item is a line shorter.
  */
-export function lineCount(node, overline = node.overline !== undefined) {
+export function lineCount(node, overline = node.overline !== undefined, supporting = node.supporting !== undefined) {
   // A life indicator's words start the second line (D-171), with the supporting text or without.
-  const count = 1 + (overline ? 1 : 0) + (node.supporting !== undefined || node.life ? 1 : 0);
+  const count = 1 + (overline ? 1 : 0) + (supporting || node.life ? 1 : 0);
   return ["one", "two", "three"][count - 1];
 }
 
 /** Whether a list's open goes to another screen, so its items end in a chevron. */
 export function opensScreen(node) {
-  const goes = (steps) => (Array.isArray(steps) ? steps : []).some((step) => step?.go || (step?.if && (goes(step.if.then) || goes(step.if.else))));
-  return goes(node.onOpen);
+  return someStep(node.onOpen, (step) => Boolean(step.go));
 }
 
 /**
@@ -63,7 +62,10 @@ export function initialsOf(value, count = 2) {
   return String(value ?? "").split(/\s+/u).map((word) => /[\p{L}\p{N}]/u.exec(word)?.[0]).filter(Boolean).slice(0, count).join("").toUpperCase();
 }
 
-/** The list parts among `nodes`, inside rows, grids and other parts too, never inside a dialog or a supporting pane. */
+/**
+ * The list parts among `nodes`, inside rows, grids and other parts too, never inside a dialog, a supporting pane or tabs
+ * (each tab's parts are under its `tabs`, never its `content`).
+ */
 function listsAmong(nodes) {
   return (Array.isArray(nodes) ? nodes : []).flatMap((part) => {
     if (!part || typeof part !== "object" || part.type === "dialog" || part.type === "supporting") return [];
@@ -72,27 +74,41 @@ function listsAmong(nodes) {
 }
 
 /**
- * Whether a list without a leading control keeps the leading slot (24 px), so its words line up with another list's
- * that has one: only another in the same section of the same pane (D-170 amended). A screen's supporting part is a pane
- * of its own, and a section title (a text part of size "title", alone or in a row) starts a section, whose words start on the keyline
- * under it; two lists in one section read as one column, so theirs line up.
+ * The leading slot a list without a leading control keeps, so its words line up with another list's that has one: its
+ * width, 40 beside an avatar or a life ring, 24 beside an icon or a checkbox, else 0. Only another in the same section of
+ * the same container counts (D-170 amended): a dialog is a container of its own, as a screen's supporting part is a pane
+ * of its own and a tab a page of its own, and the screen outside them is one more; a section title (a text part of size "title", alone or in a row)
+ * starts a section, whose words start on the keyline under it; two lists in one section read as one column, so theirs
+ * line up.
  * @param {any} node The list.
  * @param {string} path Its place in the screen ("content/2/content/1": the third part's second).
  * @param {any[]} content The screen's content.
+ * @returns {0 | 24 | 40}
  */
 export function keepsLeadingSlot(node, path, content) {
-  if (node?.leading || node?.life || !Array.isArray(content)) return false;
-  const [top, inner] = [...String(path).matchAll(/content\/(\d+)/gu)].map((found) => Number(found[1]));
-  const supporting = content[top]?.type === "supporting";
-  const pane = supporting ? content[top].content || [] : content;
-  const at = supporting ? inner : top;
+  if (node?.leading || node?.life || !Array.isArray(content)) return 0;
+  // Its container's parts, and the place among them of the part that holds it: the deepest dialog, supporting pane or
+  // tab on its path, else the screen's content.
+  let pane = content;
+  let at = null;
+  let holder = { content };
+  let within = "";
+  for (const [, key, index] of String(path).matchAll(/(\w+)\/(\d+)/gu)) {
+    const parts = holder?.[key];
+    if (!Array.isArray(parts)) break;
+    if (at === null || (key === "content" && (["dialog", "supporting"].includes(holder.type) || within === "tabs"))) [pane, at] = [parts, Number(index)];
+    [holder, within] = [parts[Number(index)], key];
+  }
+  if (at === null) return 0;
   // A section title, alone or in a row or grid beside its section's own buttons.
   const titled = (part) => (part?.type === "text" && part.size === "title") || (["row", "grid"].includes(part?.type) && (part.content || []).some(titled));
   let start = at;
   while (start > 0 && !titled(pane[start - 1])) start -= 1;
   let end = at + 1;
   while (end < pane.length && !titled(pane[end])) end += 1;
-  return listsAmong(pane.slice(start, end)).some((other) => other !== node && (other.leading || other.life));
+  const others = listsAmong(pane.slice(start, end)).filter((other) => other !== node && (other.leading || other.life));
+  if (others.some((other) => other.life || other.leading?.avatar)) return 40;
+  return others.length ? 24 : 0;
 }
 
 /**

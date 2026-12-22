@@ -604,7 +604,7 @@ const SHARED_ALREADY = "Everyone in the home can open that page already.";
 const SHARE_OPTIONS = Object.freeze(["Share it", "Keep it in this chat"]);
 
 /** Which of the bot's folders a path is in: "chat", "bot" or "shared", or null outside them. */
-const folderOf = (given) => /^\/files\/(chat|bot|shared)(?:\/|$)/u.exec(String(given ?? ""))?.[1] ?? null;
+export const folderOf = (given) => /^\/files\/(chat|bot|shared)(?:\/|$)/u.exec(String(given ?? ""))?.[1] ?? null;
 /** The folder itself a path is in: "/files/chat". */
 const folderRoot = (given) => `/files/${folderOf(given)}`;
 // The bot's folders as its card names them, from the bot.

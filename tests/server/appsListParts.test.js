@@ -214,7 +214,7 @@ test("a step that would change a script's row itself is refused, saying to run a
   const refusal = (kind) => `a script's row isn't a record this screen can change with "${kind}": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`;
   assert.deepEqual(messages(scriptRows({
     onRowClick: [{ update: { record: "=row", set: { done: true } } }],
-    rowActions: [{ type: "button", label: "Remove", do: [{ markObsolete: { record: "=row" } }] }],
+    rowActions: [{ type: "button", label: "Remove", confirm: "Remove it?", do: [{ markObsolete: { record: "=row" } }] }],
     swipe: { label: "Remove", do: [{ notify: "Gone" }], undo: [{ if: { when: "=true", then: [{ create: { table: "items", values: { name: "=row.item" } } }] } }] }
   }), { scripts }), [
     `screens.list.content[0].onRowClick: ${refusal("update")}`,
@@ -249,6 +249,8 @@ test("a step that would change a totals query's row is refused at saving, saying
     return definition;
   };
   const refusal = (kind) => `a totals query's row is a group worked out from its records, not a record this screen can change with "${kind}": hand its key to a script instead, as { "runScript": { "script": "<action>", "input": { "key": "=row.key" } } }.`;
+  // Putting a record away at a tap, which can't ask first, is refused for that too (screenShape.js checkPutsAway).
+  const neverAsks = 'puts a record away at a tap, which can\'t ask first: use a button or ⋮ menu item with "confirm" for it, such as { "type": "button", "label": "Remove", "confirm": "Remove this item?", "do": [its steps] }.';
   const chips = { type: "chips", rows: "=data.byAisle", label: "=row.key", selected: "=row.key == state.aisle" };
   assert.deepEqual(messages(grouped({ ...chips, do: [{ set: { state: "aisle", value: "=row.key" } }] }), { scripts }), [], "a chip that sets the screen's state is fine");
   assert.deepEqual(messages(grouped({ ...chips, do: [{ update: { record: "=row", set: { done: true } } }] }), { scripts }), [
@@ -256,10 +258,11 @@ test("a step that would change a totals query's row is refused at saving, saying
   ]);
   const list = { type: "list", rows: "=data.byAisle", title: "=row.key", empty: "Nothing yet." };
   assert.deepEqual(messages(grouped({ ...list, onOpen: [{ markObsolete: { record: "=row" } }] }), { scripts }), [
-    `screens.list.content[0].onOpen: ${refusal("markObsolete")}`
+    `screens.list.content[0].onOpen: ${refusal("markObsolete")}`,
+    `screens.list.content[0].onOpen: ${neverAsks}`
   ]);
   // A table of a totals query's groups is refused for its columns too (a table compares figures); its tap so.
   const table = { type: "table", rows: "=data.byAisle", columns: [{ label: "Aisle", value: "=row.key" }], empty: "Nothing yet." };
   const tapped = messages(grouped({ ...table, onRowClick: [{ markObsolete: { record: "=row" } }] }), { scripts }).filter((line) => line.includes("onRowClick:"));
-  assert.deepEqual(tapped, [`screens.list.content[0].onRowClick: ${refusal("markObsolete")}`]);
+  assert.deepEqual(tapped, [`screens.list.content[0].onRowClick: ${refusal("markObsolete")}`, `screens.list.content[0].onRowClick: ${neverAsks}`]);
 });

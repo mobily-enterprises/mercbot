@@ -10,7 +10,9 @@ import { jobOf, templateOf } from "./botTemplate.js";
 import { botNotesToolsFor } from "./botNotes.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
+import { GETTING_TO_KNOW, gettingToKnowLines, gettingToKnowTools } from "./gettingToKnow.js";
 import { leaderIn } from "./records/leader.js";
+import { personsCall, refused } from "./roomTools.js";
 import { toneLine, turnTone } from "@local/homes/tones";
 
 /**
@@ -290,6 +292,12 @@ function elsewhereLine(leader, seat) {
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which the state note says (D-276)
  * @param {{ handOff: (seat: object, brief: string) => Promise<{ chatId: string, title: string }> }} dependencies.makingApps
  *   each person's Making apps chat (makingApps.js), where a main bot that is the Builder too hands an app asked for
+ * @param {object | null} [dependencies.chats] Classic's chats (chatMembers.js), which a person's own turn changes rooms
+ *   through, as them (roomTools.js)
+ * @param {object | undefined} dependencies.botChanges Classic's bot changes, which its manage makes as them (hireTools.js)
+ * @param {((userId: string) => Promise<object[]>) | undefined} dependencies.homesOf the person's homes, for go_to
+ * @param {import("@local/notices/server/types").Notices | undefined} dependencies.notices tells the person's own pages to
+ *   open what go_to and show_card name (placeTools.js)
  */
 export function createBotTurns({
   records,
@@ -311,7 +319,11 @@ export function createBotTurns({
   requests,
   cards,
   tones,
-  makingApps
+  makingApps,
+  chats = null,
+  botChanges,
+  homesOf,
+  notices
 }) {
   /**
    * Passwords and secrets' values from the home's vault, blanked out of a reply (D-263): a bot may read one on a page,
@@ -571,6 +583,10 @@ export function createBotTurns({
       ...(draftedShown.length ? [draftedAppsLine(draftedShown)] : []),
       ...(!leads ? [elsewhereLine(lead, seat)] : builds ? [buildingLine(homeBots, seat)] : computerLines(status, seat)),
       ...(buildersRole && !builds ? [buildersRoleLine(homeBots, seat)] : []),
+      // Amazing mode's welcome (D-322): getting to know the person, with no script, until the bot says it's done.
+      ...(seat.chat.onboarding_step === GETTING_TO_KNOW
+        ? gettingToKnowLines({ botName: seat.name, firstName: String(present?.people?.[0]?.name || "").split(/\s+/u)[0] })
+        : []),
       `- Waiting for their approval: ${approvals.length ? approvals.join("; ") : "nothing"}.`,
       `- Secure form: ${
         history.some((message) => message.kind === "secure_form" && message.body.status === "pending" && String(message.authorBotId) === String(seat.id))
@@ -724,6 +740,10 @@ export function createBotTurns({
     const isBuilder = builder?.id === String(seat.id) && !actsAsMain;
     const builds = buildsApps(seat, { isBuilder, mainBuilder, personsTurn, routineRun });
     const buildersRole = isBuilder && !builds;
+    // The person the turn works for, as their own call with their role's say over the home (roomTools.js personsCall):
+    // what manage's room, member and file actions and the home's tone change through, never the model's reader, which
+    // holds no role's permissions.
+    const asPerson = personsCall({ systemContext, records, homeId: seat.workspace_id, userId: seat.user_id });
     const run = buildTools({
       call,
       records,
@@ -771,6 +791,44 @@ export function createBotTurns({
         // "" when the Vault's values can't be read: nothing is asked then (D-263).
         withoutSecrets: (text) => secrets.text(text, "")
       }),
+      // Rooms, their members and files changed as the person, through Classic's own chats (roomTools.js).
+      roomChanges: chats ? {
+        chats,
+        asPerson
+      } : null,
+      // The person's own preferences and the home's tone, which manage changes (assistantTools.js): what their device
+      // said it uses this turn, and the home's tone as this call reads it and the person changes it (owners alone).
+      assistant: {
+        device: { timeZone, language },
+        tones: { homeTone: () => tones.homeTone(call), changeHomeTone: async (tone) => tones.changeHomeTone(tone, await asPerson()) },
+        // go_to and show_card (placeTools.js): the person's homes, and their own pages told to open a place or a card.
+        homes: homesOf,
+        nudge: notices
+          ? (event) => notices.publishEach("bots", [String(seat.user_id)], { ...event, homeId: String(seat.workspace_id) })
+          : null,
+        // Bots changed as the person (hireTools.js).
+        bots: botChanges
+      },
+      // Getting to know the person (D-322): renaming itself, the home's tone, and saying it's done, in that chat alone.
+      gettingToKnowTools: seat.chat.onboarding_step === GETTING_TO_KNOW && !turn.viaBot ? gettingToKnowTools({
+        rename: async ({ name }) => {
+          await records.bots.update(seat.id, { name }, call);
+          return { status: `You're called ${name} now.` };
+        },
+        changeTone: async ({ tone }) => {
+          // As the person, whose role says whether they may; refused in words, as Settings would.
+          try {
+            await tones.changeHomeTone(tone, await asPerson());
+          } catch (error) {
+            return refused(error);
+          }
+          return { status: `The home's tone is ${tone} now.` };
+        },
+        done: async () => {
+          await records.chats.moveOnboarding(String(seat.chat_id), GETTING_TO_KNOW, null, call);
+          return { status: "Done getting to know them: help them as usual from now on." };
+        }
+      }) : {},
       botNotesTools: botNotesToolsFor({
         records,
         seat,

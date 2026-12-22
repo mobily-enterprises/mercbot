@@ -122,6 +122,16 @@ test("a bot is told that with no calendar account connected, or Calendar named, 
   ));
 });
 
+// Connecting accounts happens in the chat, one service's card at a time: asked to connect "an account", the bot asks
+// which with a few likely apps to tap, then shows that one's card (2026-12-21).
+test("a bot asked to connect an account without naming the app asks which with a few to tap, then shows that one's card alone", () => {
+  assert.ok(instructionsFor().includes(
+    "When they ask to connect an account without saying which app, ask which with ask_with_options (one pick), offering up to five " +
+      "likely apps named as Connect accounts lists them (such as Gmail, Google Calendar and Outlook), then call suggest_connect for the " +
+      "one they pick, with connecting it as the task. Show one connect card at a time, never several."
+  ));
+});
+
 // A member whose home's only calendar account is someone else's is offered the home's Calendar app too, as the choice
 // that needs no one's account (2026-12-18).
 test("a bot asked about \"my\" calendar when the only calendar account isn't the person's offers the home's Calendar app among the choices", () => {

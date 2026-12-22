@@ -123,6 +123,22 @@ describe("an app's form pressed while it's wrong", () => {
     expect([wordsIn(html, /class="v-messages__message"/u), ran]).toEqual([["Name is required"], []]);
   });
 
+  // Money typed in units is kept in whole cents exactly as written, half a cent rounding away from zero both ways: a
+  // float's 1.005 * 100 is 100.49999…, which once lost the cent.
+  it("keeps money typed in units as its exact cents, half a cent away from zero", async () => {
+    const saved = [];
+    for (const typed of ["1.005", "-12.345", "12"]) {
+      const { ran, screen, node } = adding({});
+      await rendered(AppForm, { node, path: "content/0" }, async (setup) => {
+        setup.draft.name = "Sam";
+        setup.draft.amount = typed;
+        await setup.submit("content/0/buttons/0/do");
+      }, { provide: { [APP_SCREEN_KEY]: screen } });
+      saved.push(ran[0][1].formValues.amount);
+    }
+    expect(saved).toEqual([101, -1235, 1200]);
+  });
+
   it("runs a button that sends nothing of the form, whatever its words say about the form", async () => {
     const { ran, screen, node } = adding({ label: "Start over", do: [{ notify: "Cleared the form." }] });
     await rendered(AppForm, { node, path: "content/0" }, (setup) => setup.submit("content/0/buttons/0/do"), { provide: { [APP_SCREEN_KEY]: screen } });

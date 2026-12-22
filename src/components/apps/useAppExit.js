@@ -15,13 +15,15 @@ import { tellParent } from "./appEmbed.js";
  * `finish`, which replaces the open entry, so the browser's Back from where it lands never goes into the app's screens.
  * An app's screens below its top level don't claim the arrow (`closes` false, D-167): there it is the shell's Up.
  * An app kept open (`embed`, D-185, D-202) closes there instead: on its own screen above the bar it goes back to the
- * chats and stays open, beside the chats it closes (the page around it decides).
+ * chats and stays open, on amazing mode's stage it puts the stage away (`name`, the app's, says what), still open, and
+ * beside the chats it closes (the page around it decides).
  * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in BotApp Center.
  * @param {object} [options]
  * @param {() => boolean} [options.closes] Whether the arrow is the close now; always, unless it says.
  * @param {{ mode: string, on: string, slug: string }} [options.embed] Where the app runs (appEmbed.js embedMode), and its slug
+ * @param {() => string} [options.name] The app's name, once it's read
  */
-export function useAppExit(app = () => "", { closes = () => true, embed = { mode: "", on: "", slug: "" } } = {}) {
+export function useAppExit(app = () => "", { closes = () => true, embed = { mode: "", on: "", slug: "" }, name = () => "" } = {}) {
   const paths = usePaths();
   // The person looking, so a chat named after its people leaves them out ("Anna and Chef", not "you, Anna and Chef").
   const { context: placementContext } = useWebPlacementContext();
@@ -39,8 +41,13 @@ export function useAppExit(app = () => "", { closes = () => true, embed = { mode
     const name = await chatsApi.get(chatId).then((answer) => (answer?.chat ? chatTitle(answer.chat, me.value) : ""), () => "");
     if (place.value.chatId === chatId) chatName.value = name;
   }, { immediate: true });
-  const embeddedLabel = embed.mode === "panel" ? (embed.on === "layer" ? "Back to chats" : "Close") : "";
-  const label = computed(() => embeddedLabel || exitLabel(place.value, chatName.value));
+  // An app kept open names its close for what the page around it does with it.
+  const embeddedLabel = () => {
+    if (embed.mode !== "panel") return "";
+    if (embed.on === "stage") return `Put ${name() || "the app"} away`;
+    return embed.on === "layer" ? "Back to chats" : "Close";
+  };
+  const label = computed(() => embeddedLabel() || exitLabel(place.value, chatName.value));
 
   const leave = () => {
     if (embed.mode === "panel") return tellParent({ action: "close", slug: embed.slug });

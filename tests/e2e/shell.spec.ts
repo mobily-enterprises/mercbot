@@ -532,8 +532,9 @@ test("picking the chat already shown names it in place, adding no history entry,
   await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
 });
 
-// A long chat opens on its newest 100 messages; scrolling up brings the older ones above, a page at a time, in order
-// and each once. Its 230 messages, the person's and Otto's in turn, are written straight to the database.
+// A long chat opens on its newest 100 messages, reading no older page until the person scrolls up (its newest drawn first
+// and the rest put in above a few a frame, 2a94a71b, is no scroll up); scrolling up brings the older ones above, a page at
+// a time, in order and each once. Its 230 messages, the person's and Otto's in turn, are written straight to the database.
 test("a long chat opens on its newest messages, and scrolling up brings the older ones in order", async ({ page }) => {
   const otto = await botNamed(page, "Otto", HOME_OF());
   const made = await makeChat(page, { title: `Long chat ${Date.now().toString(36)}`, bots: [String(otto.id)] }, HOME_OF());
@@ -545,11 +546,16 @@ test("a long chat opens on its newest messages, and scrolling up brings the olde
   const written = await seedLines(knex, { chatId: String(made.id), userId: String(made.madeBy), botId: String(otto.id), count: 230, text: (line) => `Line ${line}` });
   const ours = new Set(written);
   const shown = async () => (await shell.chat(page).locator("[data-message-id]").evaluateAll((items) => items.map((item) => item.getAttribute("data-message-id")))).filter((id) => ours.has(String(id)));
+  const olderPages: string[] = [];
+  page.on("request", (request) => {
+    if (/\/messages\?(.*&)?before=/u.test(request.url())) olderPages.push(request.url());
+  });
 
   await openShell(page, "", HOME_OF());
   await shell.chatRow(page, made.title).click();
   await expect(shell.chat(page).getByText("Line 230", { exact: true })).toBeVisible();
-  expect(await shown()).toEqual(written.slice(-100));
+  await expect.poll(shown).toEqual(written.slice(-100));
+  expect(olderPages, "opening reads no older page").toEqual([]);
 
   // Scrolled up with the wheel over the messages, as a person scrolls, until every older page is in.
   await shell.chat(page).getByText("Line 230", { exact: true }).hover();
@@ -667,7 +673,10 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
   await cards.nth(1).getByRole("button", { name: "Authorize" }).click();
   const step = page.getByRole("dialog", { name: "Connect Google Drive to Mercbot" });
   await expect(step).toContainText("A Google window opens so you can pick the account.");
-  await expect(step).toContainText(`Everyone in ${homeName}, and their bots, can use the account you connect.`);
+  // A Drive says its bots reach the whole Drive, not just Mercbot's folder (D-111, 2b810be3).
+  await expect(step).toContainText(
+    `Everyone in ${homeName}, and their bots, can find, read and change files anywhere in this Drive, not just Mercbot's folder. Keep a private Drive in a home of your own.`
+  );
   await expect(step.getByRole("radio")).toHaveCount(0);
   await expect(step.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
   await step.getByRole("textbox", { name: "Label for the new account (optional)" }).fill("Card");

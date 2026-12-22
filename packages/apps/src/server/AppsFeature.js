@@ -15,6 +15,9 @@ import { withPlatformSearch } from "./platformTables.js";
 import { TABLE_RESOURCES } from "./tableResources.js";
 import { loadTables } from "./tables.js";
 import { webAccessColumn } from "./webAccess.js";
+import { createPictureTickets, pictureTicketHook } from "./pictureTickets.js";
+import { createScreenPictures } from "./screenPictures.js";
+import { drawDraftScreen } from "./draftPictures.js";
 
 // Apps (D-35, docs/apps-design.md): mini-apps built by bots on one AnyAPI database per home (D-36).
 const AppsFeature = defineFeature({
@@ -22,9 +25,10 @@ const AppsFeature = defineFeature({
   domain: "apps",
   // The apps tables (tableResources.js), with the filters platformTables.js declares; the runtime tables are AnyAPI's.
   owns: withPlatformSearch(TABLE_RESOURCES),
-  // The watch loop, due scripts, the pruning of scripts' old runs and finished app jobs, and the sweep of unused practice
-  // copies of drafts run over every home; a deleted account's homes' records go with it (D-314).
-  systemScope: "check app watches, run due scripts, prune old script runs and finished app jobs, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned",
+  // The watch loop, due scripts, date fields' due reminders, the pruning of scripts' old runs, finished app jobs and past
+  // reminders, and the sweep of unused practice copies of drafts run over every home; a deleted account's homes' records go
+  // with it (D-314).
+  systemScope: "check app watches, run due scripts, send date fields' due reminders, prune old script runs, finished app jobs and past reminders, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -117,6 +121,7 @@ const AppsFeature = defineFeature({
         prune: async () => {
           await apps.scripts.prune();
           await jobs.prune({ context: systemContext("prune finished app jobs") });
+          await apps.reminders.prune();
           await apps.practices.sweep();
         },
         // The scripts' due jobs, then the layers' links whose turn has come (D-254), each its own part: each may leave
@@ -134,7 +139,14 @@ const AppsFeature = defineFeature({
       await apps.scripts.close();
       catalogue.close();
     });
-    registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue });
+    // Draft screens as pictures (D-334): drawn by this server's own browser, whose page a one-time ticket signs in.
+    const tickets = createPictureTickets();
+    const pictures = Object.freeze({ ...createScreenPictures({ env }), tickets });
+    // drawDraft(ctx, ask) is a draft's screen drawn whole (draftPictures.js), for app_try's look as for the route.
+    const drawDraft = (ctx, ask) => drawDraftScreen({ apps: apps.apps, screenPictures: pictures, server: fastify.server }, ctx, ask);
+    const screenPictures = Object.freeze({ ...pictures, drawDraft });
+    fastify.addHook("onRequest", pictureTicketHook(tickets));
+    registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue, screenPictures });
     registerProposalRoutes(http, { appsRuntime: apps });
     refuseBodyType(fastify);
     return {
@@ -149,6 +161,10 @@ const AppsFeature = defineFeature({
         // An app's picture and colour (D-141): set(actor, app, { icon, color }, options).
         icons: apps.icons,
         practices: apps.practices,
+        // Draft screens as pictures (D-334): available(), draw({ url, width }), the one-time tickets their pages sign in
+        // with (pictureTickets.js: issue({ cookie, path, draft }) and take) and drawDraft(ctx, { home, slug, screen,
+        // params, width, cookie }), a draft's screen drawn whole (draftPictures.js).
+        screenPictures,
         // The home's layers (D-255): stateLine(options), the bots' line about linked calendars and address books;
         // calendarChoices(ctx, userId) and linkCalendar(ctx, userId, chosen), a calendar linked from a chat; and
         // forgetAccount(homeId, { pluginId, label }), what was kept through a connected account that goes (D-315).
@@ -165,6 +181,8 @@ const AppsFeature = defineFeature({
         publishDraft: apps.publishDraft,
         watches: apps.watches,
         scripts: apps.scripts,
+        // Date fields' reminders (D-334): runDue(), which the background loop runs every minute, and prune().
+        reminders: apps.reminders,
         // The home's time zone for its apps (D-140), which "today" is in: zoneOf(options).
         homeZone: apps.homeZone,
         installTemplate: apps.installTemplate,

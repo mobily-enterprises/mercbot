@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, ref } from "vue";
-import { ICON_PATHS } from "./appRuntime.js";
+import { ICON_PATHS, sendingBox } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A quick-add box (D-165): one line that adds on Enter. Its `onEnter` steps run on the server with what was typed as
@@ -9,7 +9,8 @@ import { APP_SCREEN_KEY } from "./screenKeys.js";
 // box. Bound to a screen value (`bind`), it keeps that value as it types, as any box does. It is Material 3's outlined
 // text field with a leading add icon, in the look's field shape; only a search is the pill-shaped search bar (AppNode).
 // While its own steps run it shows its loading line; another part's steps never disable it. Its `hint` is Material 3's
-// helper text under it (an example of what to type) and its `suffix` the unit after it.
+// helper text under it (an example of what to type) and its `suffix` the unit after it. A value the server refused says
+// why under the box, in place of its hint, and keeps what was typed until the person types again.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true }
@@ -27,6 +28,7 @@ const text = computed({
   }
 });
 const adding = ref(false);
+const problem = ref("");
 
 // Suggestions: the list's records as the server answered the search for what's typed, at most six, while something is
 // typed that isn't one of them yet. The box searches its list on the server as the list's own search box does, which is
@@ -51,6 +53,7 @@ const suggestions = computed(() => {
 let searching = null;
 function typing(next) {
   text.value = next;
+  problem.value = "";
   if (!list.value) return;
   clearTimeout(searching);
   searching = setTimeout(() => runtime.browse(list.value, { search: String(next || "").trim() }), 250);
@@ -62,7 +65,7 @@ async function add() {
   if (!typed || adding.value) return;
   adding.value = true;
   try {
-    const result = await runtime.run(`${props.path}/onEnter`, { typed });
+    const result = await runtime.run(`${props.path}/onEnter`, { typed, refused: (words) => (problem.value = words) });
     if (result) {
       text.value = "";
       clearTimeout(searching);
@@ -84,15 +87,7 @@ const pick = (title) => {
       :label="runtime.evaluate(node.label)"
       :prepend-inner-icon="ICON_PATHS[node.icon] || '$add'"
       :loading="adding"
-      :hint="node.hint || undefined"
-      :persistent-hint="Boolean(node.hint)"
-      :suffix="node.suffix || undefined"
-      density="comfortable"
-      variant="outlined"
-      :hide-details="!node.hint"
-      autocomplete="off"
-      enterkeyhint="done"
-      class="app-input"
+      v-bind="sendingBox(node, problem)"
       @update:model-value="typing"
       @keydown.enter.prevent="add"
     />

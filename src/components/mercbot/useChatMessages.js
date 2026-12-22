@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { chatsApi } from "./chatsApi.js";
 import { toChatRow } from "./chatDirectory.js";
 import { namedText } from "./mentions.js";
+import { movesPlayed } from "./morph.js";
 
 const previewOf = (message) => {
   if (message.kind === "choice") return message.body.question;
@@ -86,11 +87,14 @@ export function useChatMessages({ chats, currentChatId }) {
 
   // A chat's newest page replaces the messages shown, apart from those the page added while the read was on its way
   // (a message sent before the chat had loaded, its reply, a "Couldn't get a reply." line), which the read couldn't
-  // know: they stay after it.
+  // know: they stay after it. A page that comes back while a move plays (Mercbot's flight into a room, morph.js) goes
+  // on the page once it has landed: the doors and the picture first, the chat behind them, as drawing it mid-flight took
+  // a long frame on a slow phone (plan item 14). With nothing playing (Classic has no flight), at once.
   function reloadMessages(chatId) {
     return inTurn(chatId, async () => {
       const shown = new Set((messagesByChat.value[chatId] || []).map((message) => message.id));
       const { messages, cursor, more } = await chatsApi.messages(chatId);
+      await movesPlayed();
       const read = new Set(messages.map((message) => message.id));
       const added = (messagesByChat.value[chatId] || []).filter((message) => !shown.has(message.id) && !read.has(message.id));
       messagesByChat.value = { ...messagesByChat.value, [chatId]: [...messages, ...added] };

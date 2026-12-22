@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
 import { loadBuilderBot } from "./builderBot.js";
 import { useRoute, useRouter } from "vue-router";
 import { useWebPlacementContext } from "@jskit-ai/shell-web/client/placement";
@@ -9,17 +9,24 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotChatPanel from "./MercbotChatPanel.vue";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import extensions from "./extensions.js";
+import MercbotAppBubbles from "./MercbotAppBubbles.vue";
 import MercbotAppDock from "./MercbotAppDock.vue";
 import MercbotAppSwitcher from "./MercbotAppSwitcher.vue";
 import MercbotDrawer from "./MercbotDrawer.vue";
+import MercbotAmazingHeader from "./MercbotAmazingHeader.vue";
+import MercbotStageHost from "./MercbotStageHost.vue";
+import { stageScreenTeleport } from "./stage.js";
+import MercbotPageView from "./MercbotPageView.vue";
 import MercbotNewChat from "./MercbotNewChat.vue";
+import MercbotRoomPicker from "./MercbotRoomPicker.vue";
 import MercbotAppDevice from "./MercbotAppDevice.vue";
 import MercbotInstallSection from "./MercbotInstallSection.vue";
 import MercbotAppsTour from "./tour/MercbotAppsTour.vue";
 import MercbotSidebar from "./MercbotSidebar.vue";
 import { buildSidebarModel, railOrder, toChatRow, withFadedRoom } from "./chatDirectory.js";
 import { BOT_COLOURS } from "@/theme/palettes.js";
-import { botFace, computerLine, connectingBotName, isDirect, leaderLine, leaderOf, readersLine } from "./chatView.js";
+import { botFace, chatTitle as roomTitle, computerLine, connectingBotName, leaderLine, leaderOf, readersLine } from "./chatView.js";
+import { chatDetailsOf } from "./useChatDetails.js";
 import { initialsOf, workingFaces } from "./messageAuthors.js";
 import { chatsApi } from "./chatsApi.js";
 import { followOpenChat } from "./chatPlace.js";
@@ -29,13 +36,18 @@ import { showHomeShortcuts } from "./phoneShortcuts.js";
 import { showWidgetSummary, widgetSummary } from "./phoneWidget.js";
 import { runsInNativeApp } from "./nativeApp.js";
 import { followChatWork } from "./phoneActivities.js";
-import { useHomes, useInvitations } from "./homesApi.js";
+import { homeChanges, useHomes, useInvitations } from "./homesApi.js";
 import { DETAILS_MIN, DOCK_MIN } from "./shellGeometry.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
 import { serverAddress } from "./serverAddress.js";
 import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds, createNotices } from "./shellChat.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import { useAmazingShell } from "./useAmazingShell.js";
+import { unnamedChatShown } from "./amazingPlaces.js";
+import { useWhileAway } from "./useWhileAway.js";
+import { useOffline } from "./useOffline.js";
+import { interrupt } from "./morph.js";
 import { useAppDock } from "./useAppDock.js";
 import { useOpenApp } from "../apps/useOpenApps.js";
 import { useChatEvents } from "./useChatEvents.js";
@@ -53,6 +65,7 @@ import { useLiveView } from "./useLiveView.js";
 import { useNewBot } from "./useNewBot.js";
 import { useOnboarding } from "./useOnboarding.js";
 import { useOpenPage } from "./useOpenPage.js";
+import { usePreferenceLines } from "./preferencesFromLine.js";
 import { usePaletteRunner } from "./usePaletteRunner.js";
 import { useTypeAhead } from "./typeAhead.js";
 import { followUnlistedChat, useShellAddress } from "./useShellAddress.js";
@@ -80,6 +93,10 @@ const props = defineProps({
 // details), closed until the person opens them (shellPreferences.detailsOpen), and the Invite, Shortcuts, About and
 // connect-explainer dialogs.
 const MercbotDetailsPanel = defineAsyncComponent(() => import("./MercbotDetailsPanel.vue"));
+const MercbotRoomCard = defineAsyncComponent(() => import("./MercbotRoomCard.vue"));
+const MercbotAmazingCards = defineAsyncComponent(() => import("./MercbotAmazingCards.vue"));
+const MercbotWhileAway = defineAsyncComponent(() => import("./MercbotWhileAway.vue"));
+const MercbotAccountsCards = defineAsyncComponent(() => import("./MercbotAccountsCards.vue"));
 const MercbotConnectExplainer = defineAsyncComponent(() => import("./MercbotConnectExplainer.vue"));
 const MercbotInviteDialog = defineAsyncComponent(() => import("./MercbotInviteDialog.vue"));
 const MercbotShortcutsDialog = defineAsyncComponent(() => import("./MercbotShortcutsDialog.vue"));
@@ -91,6 +108,8 @@ const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/M
 const MercbotNewBotDialog = defineAsyncComponent(() => import("./MercbotNewBotDialog.vue"));
 const MercbotSearchPalette = defineAsyncComponent(() => import("./MercbotSearchPalette.vue"));
 const MercbotSettingsDialog = defineAsyncComponent(() => import("./MercbotSettingsDialog.vue"));
+// Settings in amazing mode: a card of drawn section tiles, each section a card under it (plan item 33).
+const MercbotSettingsCards = defineAsyncComponent(() => import("./MercbotSettingsCards.vue"));
 
 const chats = ref(props.initialChats.map(toChatRow));
 const sections = ref(props.initialSections);
@@ -119,19 +138,8 @@ function reportFailure(message, cause) {
   errorRuntime.report({ source: "mercbot.chat", message: saidByServer(cause, message), cause, intent: "action-feedback", severity: "error" });
 }
 
-// Offline, as the browser says (its online and offline events): a small notice says so until the connection is back;
-// the chat's news and sends recover by themselves then (useChatEvents, useChatActions).
-const offline = ref(typeof navigator !== "undefined" && navigator.onLine === false);
-const followConnection = () => { offline.value = navigator.onLine === false; };
-onMounted(() => {
-  window.addEventListener("online", followConnection);
-  window.addEventListener("offline", followConnection);
-  followConnection();
-});
-onBeforeUnmount(() => {
-  window.removeEventListener("online", followConnection);
-  window.removeEventListener("offline", followConnection);
-});
+// Offline, as the browser says: a small notice says so until the connection is back (useOffline.js).
+const offline = useOffline();
 
 // Inside a phone app, its shortcuts open the home the person is in, its Files and its Apps (phoneShortcuts.js). A tapped
 // one is opened by JSKIT's mobile runtime, which listens from the app's start: the shell listening too would open its
@@ -249,8 +257,13 @@ onBeforeUnmount(() => clearInterval(workTimer));
 
 const openable = (id) => (id ? chats.value.find((chat) => chat.id === id) || null : null);
 // When the home's people and bots didn't load, the person's chats still open: the latest one in use, as the list has it.
-const firstOpenable = () => visualOrder.value.find(openable) ||
-  (sidebarModel.value.members === "failed" ? latestInUse() : "");
+// In amazing mode it's Mercbot's own chat instead (amazingPlaces.js unnamedChatShown), as soon as his bot is known.
+function firstOpenable() {
+  const failed = sidebarModel.value.members === "failed";
+  const first = visualOrder.value.find(openable) || (failed ? latestInUse() : "");
+  const mainBotId = (team.bots.value || []).find((bot) => bot.isMain)?.id ?? null;
+  return failed ? first : unnamedChatShown({ amazing: shellPreferences.mode === "amazing", chats: chats.value, mainBotId, firstInList: first });
+}
 const latestInUse = () => chats.value
   .filter((chat) => !chat.visiting && !chat.archivedAt && !chat.hidden)
   .reduce((latest, chat) => (!latest || (chat.lastActivityAt || "") > (latest.lastActivityAt || "") ? chat : latest), null)?.id || "";
@@ -317,22 +330,13 @@ followUnlistedChat({
 const { joinShown } = useRoomJoin({ currentChat, store, reportFailure });
 
 // The page loads the person's chats in use (hidden ones too): a draft of a chat neither in it nor archived is forgotten.
-const { drafts, currentDraft } = useDrafts({
+// The sidebar shows every chat's draft but the open one's, which is in its message box (useDrafts.js othersDrafts).
+const { drafts, currentDraft, othersDrafts: sidebarDrafts } = useDrafts({
   currentChatId,
   listed: {
     chatIds: props.initialChats.map((chat) => String(chat.id)),
     archivedAmong: async (chatIds) => (await chatsApi.archived({ ids: chatIds })).chats.map((chat) => String(chat.id))
   }
-});
-// The drafts the sidebar shows: every chat's but the open one's, whose draft is in its message box and never on its row
-// (MercbotChatList previewText). The same object while only the open chat's draft changes, so typing a message doesn't
-// redraw the sidebar and its rows with each key.
-const sidebarDrafts = computed((before) => {
-  const open = currentChatId();
-  const others = Object.fromEntries(Object.entries(drafts.value).filter(([chatId]) => chatId !== open));
-  const same = before && Object.keys(before).length === Object.keys(others).length &&
-    Object.entries(others).every(([chatId, text]) => before[chatId] === text);
-  return same ? before : others;
 });
 const currentMessages = computed(() => (currentChat.value ? messagesByChat.value[currentChat.value.id] || [] : []));
 const botName = (botId) => team.botById(botId)?.name || "";
@@ -397,6 +401,8 @@ const loadThrough = (messageId) => store.loadThrough(currentChatId(), messageId)
   .catch((error) => reportFailure("Older messages didn't load.", error));
 
 const { themePreference, setTheme } = useShellTheme({ accentColor, reportFailure });
+// A preference change Mercbot made when the person asked is applied here as Settings would, with an Undo on its line.
+usePreferenceLines({ me: () => me.value, chatId: currentChatId, messages: currentMessages, theme: { preference: themePreference, set: setTheme } });
 
 // Opening a chat with unread messages puts the "new" divider above the first of them. It stays for this visit and is
 // gone the next time the chat is opened.
@@ -424,7 +430,9 @@ const { computerNews } = useChatEvents({
   onComputer,
   onRooms: loadPublicRooms,
   onRoom: (chatId, chat) => { publicRooms.value = withFadedRoom(publicRooms.value, chatId, chat); },
-  archived
+  archived,
+  // What a connection catches up on (a reconnect's above all) calls without ringing (amazing mode, plan item 17).
+  onNudge: (news) => amazingNudge(news), onConnected: () => waiting.resume()
 });
 
 // Someone else took over the computer this person had open in control: the live view goes back to watching, and says so.
@@ -463,8 +471,16 @@ const { onboardingTiming, chooseName } = useOnboarding({ currentChat, store, foc
 
 const {
   appsOpen, appsSkillId, appsAppId, appsPage, explainerOpen, explainerPlugin, explainerBusy, explainerProblem,
-  openApp, openSkill, openSkills, explainConnect, continueConnect
+  openApp, openSkill, openSkills, explainConnect, continueConnect, connectFromCard
 } = useConnectApps({ reportFailure, currentChat });
+/** Not now on a connect card: it closes for good, its bot reading that the person said no. @param {object} card */
+function declineConnect(card) {
+  const chatId = currentChatId();
+  return chatsApi.declineConnectCard(chatId, card.id).then(
+    ({ messages }) => messages.forEach((message) => store.replaceMessage(chatId, message)),
+    (error) => reportFailure("That card didn't close. Try again.", error)
+  );
+}
 
 /** A bot's face as a chat has it, else as the home's bots have it. */
 function chatBotFace(chatId, botId) {
@@ -547,6 +563,31 @@ provide(MERCBOT_CHAT_KEY, Object.freeze({
 const openAddBots = (screen) => (screen === "teams" ? openTeams() : openNewBot("", "start"));
 const { send, retry, react, answerChoice, settleDraft, answerSecureForm, endVoiceConversation, discuss, stopWork, cancelRequest, copyToClipboard, copyMessage, copyPicture } =
   useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me: () => me.value, drafts });
+// Amazing mode (D-322, useAmazingShell.js): the home's main bot above the chat, its places, its one menu and its cards.
+const { amazing, amazingBot, placeCards, amazingMenu, menuOpen, amazingPlace, amazingRoom, amazingDen, amazingMood, amazingAct, roomCardOpen, roomCardTab, accountsOpen, cards: amazingCards, closeCard, openFind, waiting, pocket, roomsOpen, pickableRooms, layers, announced, stayHere, stage, putOnStage, putStageAway, askAboutStage, appsStaged, onNudge: amazingNudge } = useAmazingShell({
+  team, chats, publicRooms, me, manages, archived, currentChat, currentChatId, addressedChatId, moodByChat, work, chatPanel, keepDirectChat, selectChat, reportFailure,
+  invitations: { ...useInvitations(), changed: homeChanges }, messagesByChat, markRead: markSeen, homes: { list: homes, current: currentHomeEntry, theme: themePreference },
+  open: { newChat: openNewChat, invite: () => { inviteOpen.value = true; }, settings: (section) => openSettings(section), find: () => { findOpen.value = true; },
+    search: (query = "") => { paletteOpen.value = true; paletteTyped.text = query; }, command: (entry) => runCommand(entry), computer: openLive, stop: stopWork, send, home: (slug) => openHome(slug),
+    theme: () => setTheme(themePreference.value === "dark" ? "light" : "dark"), account: () => ACTIONS.account(), help: () => openHelp(),
+    page: showPage, botApp: (app) => openBotApp(app), member: openMember, details: showDetails, apps: () => openAppsHome(), connectApps: () => ACTIONS.connectApps(), found: (entry) => runPaletteEntry(entry) },
+  connect: { busy: explainerBusy, problem: explainerProblem, fromCard: connectFromCard },
+  stage: { page: openPage, closePage, live: liveFull, minimiseLive, closeLive, draft: currentDraft, focusComposer, appShown: () => dock.state.active, app: { shown: () => dock.onShow.value, hide: dock.openApps.hide, open: dock.openApps.open } }
+});
+// While you were away (amazing mode, plan item 20, useWhileAway.js): back on this device after 8 hours or more, Mercbot's
+// own chat opens with a card of what waits: the shell's one waiting model's rooms (useAmazingShell.js, useWaitingMarks.js).
+const whileAway = useWhileAway({
+  amazing, place: amazingPlace, rooms: waiting.rooms, chats, me, allSeen: waiting.allSeen,
+  load: {
+    plugins: () => import("./pluginsApi.js").then(({ pluginsApi }) => pluginsApi.installed()),
+    apps: () => import("../apps/appsApi.js").then(({ appsApi }) => appsApi.list()),
+    tasks: () => import("./botsApi.js").then(({ botsApi }) => botsApi.recurringTasks())
+  }
+});
+// One way out (layerStack.js): another chat or page opened takes the history over from the layers still open (the stage
+// among them, useAmazingStage.js). A move Mercbot announced stays refused once the person starts typing.
+watch(() => route.fullPath, () => layers.navigated());
+watch(currentDraft, (draft) => draft && stayHere());
 // A complete request left from outside the shell (Explore the differences) is sent as its chat opens, an app in its
 // frame asking for the chat open already too.
 const { sendWaiting } = useSendFromOutside({ currentChatId, addressedChatId: () => addressedChatId.value, send });
@@ -578,7 +619,10 @@ async function openPerson(userId) {
 // staying in the bar (D-202, amended 2026-12-12).
 function selectChat(id) {
   drawerOpen.value = false;
-  dock.openApps.hide();
+  // In amazing mode the apps open stay open as the person moves around (plan-review gap 2), and a move still playing
+  // finishes first, so the next one starts from where things really are (morph.js).
+  if (shellPreferences.mode === "amazing") interrupt();
+  else dock.openApps.hide();
   if (id.startsWith("person:")) return openPerson(id.slice(7));
   if (id.startsWith("bot:")) return openDirect(id.slice(4));
   // An open page closes too (D-74), and so does a member's card, so choosing the chat shown goes back to it. Choosing a
@@ -638,31 +682,18 @@ function beginNewChat() {
 function messageMember(member) {
   return member.kind === "bot" ? openDirect(String(member.bot.id)) : openPerson(String(member.person.id));
 }
+// What amazing mode's cards (the Room card, MercbotAmazingCards.vue) tell the shell, as Classic's details are answered.
+const amazingCardsDo = { command: (entry) => runCommand(entry), "open-page": (page) => showPage(page), "open-chat": selectChat, message: messageMember,
+  changed: (bot) => team.updateBot(bot), failure: (error) => reportFailure("That didn't work. Try again.", error), notify: (...said) => notify(...said),
+  messages: (changed) => showChanged(changed), "edit-routine": (routine) => editRoutine(routine), "open-computer": (target) => openLive(target) };
 
-// The details beside what's shown: the card of a member the address names (from Chat details, an archived bot in Bots,
-// the palette); in a direct chat, its bot's card with this chat's computer, or the other person's card; in a room,
-// Chat details.
-function memberOf(key) {
-  const [kind, id] = String(key || "").split(":");
-  const bot = kind === "bot" ? team.botById(id) : null;
-  if (bot) return { kind: "bot", bot };
-  const person = kind === "person" ? team.personById(id) : null;
-  return person ? { kind: "person", person } : null;
-}
-const details = computed(() => {
-  const member = memberOf(memberKey.value);
-  if (member) return { member, chat: null };
-  const chat = currentChat.value;
-  if (!chat) return null;
-  const bot = isDirect(chat) ? team.botById(chat.directBotId) : null;
-  if (bot) return { member: { kind: "bot", bot }, chat };
-  const person = chat.directPerson ? team.personById(chat.directPerson.userId) : null;
-  return person ? { member: { kind: "person", person }, chat } : { member: null, chat };
-});
+// The details beside what's shown (useChatDetails.js chatDetailsOf).
+const details = computed(() => chatDetailsOf(memberKey.value, currentChat.value, team));
 
 const paths = usePaths();
 const ACTIONS = {
-  search: () => { paletteOpen.value = true; },
+  // Ctrl+K: the search palette, or in amazing mode the Find card (plan item 39).
+  search: () => { if (amazing.value) openFind(); else paletteOpen.value = true; },
   newBot: openNewBot,
   newChat: beginNewChat,
   connectApps: () => { appsOpen.value = true; },
@@ -689,9 +720,9 @@ const openHome = (slug) => {
 };
 // The help centre in a tab of its own; searched for `search` (?q=) when the palette found nothing for it.
 const openHelp = (search = "") => window.open(`${paths.page("/", { surface: "help" })}${search ? `?q=${encodeURIComponent(search)}` : ""}`, "_blank", "noopener");
-// BotApp Center, and its Create an app as BotApp Center starts one (startApp), found in the palette; both read when chosen,
-// as BotApp Center isn't the chats' to load.
-const openAppsHome = () => router.push(paths.page("/apps"));
+// BotApp Center (on the stage in amazing mode), and its Create an app as BotApp Center starts one (startApp), found in
+// the palette; both read when chosen, as BotApp Center isn't the chats' to load.
+const openAppsHome = () => putOnStage({ kind: "apps" }) || router.push(paths.page("/apps"));
 async function startApp() {
   try {
     const [{ appsApi }, intro] = await Promise.all([import("../apps/appsApi.js"), import("../apps/appsIntro.js")]);
@@ -732,8 +763,8 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
          open chat or page, so the conversation keeps the screen, and over the chat's shape while the first chat can't be
          told yet (membersLoading), so the bar the chat opens under is there from the start and nothing jumps. -->
     <MercbotInstallSection :compact="Boolean(currentChat || openPage || membersLoading)" />
-    <div class="mb-shell__frame" :class="{ 'mb-shell__frame--phone': geometry.phone }">
-      <MercbotDrawer v-model:open="drawerOpen" :phone="geometry.phone">
+    <div class="mb-shell__frame" :class="{ 'mb-shell__frame--phone': geometry.phone, 'mb-shell__frame--amazing': amazing }">
+      <MercbotDrawer v-if="!amazing" v-model:open="drawerOpen" :phone="geometry.phone">
         <MercbotSidebar
           :model="sidebarModel"
           :sections="sections"
@@ -768,7 +799,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         />
       </MercbotDrawer>
       <!-- On a phone a chat's own header has the drawer's button (plan 4.6); an empty list shows this one. -->
-      <div v-if="geometry.phone && !openPage && !currentChat" class="mb-shell__menu">
+      <div v-if="geometry.phone && !openPage && !currentChat && !amazing" class="mb-shell__menu">
         <MercbotIconButton icon="$menu" :label="menuLabel" tone="surface" @click="drawerOpen = true" />
         <span v-if="otherNews || invitedLine" class="mb-shell__menu-dot" aria-hidden="true" />
       </div>
@@ -777,6 +808,27 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       <div class="mb-shell__column">
         <!-- Over the chat, below its header, never moving the page or taking a click; the composer stays clear. -->
         <div v-if="offline" class="mb-shell__offline" role="status">You're offline. Mercbot reconnects by itself when you're back.</div>
+        <MercbotAmazingHeader
+          v-if="amazing"
+          :bot="amazingDen || amazingBot"
+          :den="Boolean(amazingDen)"
+          :state="amazingMood"
+          v-model:menu-open="menuOpen"
+          :menu="amazingMenu"
+          :manages="manages" :pocket="pocket"
+          :working="amazingRoom ? speakersByChat[amazingRoom.id] || [] : []"
+          :room="amazingRoom" :chat-read="Boolean(currentChat && messagesByChat[currentChat.id])"
+          :room-title="amazingRoom ? roomTitle(amazingRoom, me) : ''"
+          :me="me" :own-chat="!amazingRoom && !amazingDen && currentChat ? String(currentChat.id) : ''" :computer-shown="liveFull ? liveFull.chatId : ''"
+          @act="amazingAct"
+        />
+        <!-- A move Mercbot starts himself, announced for a moment first, with the way to refuse it (layerStack.js). -->
+        <div v-if="amazing && announced" class="mb-shell__announced">
+          <div class="mb-shell__announced-chip" role="status">
+            <span>{{ announced.line }}</span>
+            <button type="button" class="mb-shell__stay" @click="stayHere">Stay here</button>
+          </div>
+        </div>
         <div class="mb-shell__row">
           <MercbotChatPanel
             ref="chatPanel"
@@ -795,7 +847,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             :load-older="loadOlder"
             :find-older="findOlder"
             :load-through="loadThrough"
-            :page="openPage"
+            :page="amazing ? null : openPage"
             :status="status"
             :status-mood="statusMood"
             :status-bots="statusBots"
@@ -807,6 +859,8 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             :find-open="findOpen"
             :me="me"
             :has-chats="chats.length > 0"
+            :bare="amazing"
+            :card-place="placeCards"
             @open-page="showPage"
             @close-page="closePage"
             @new-chat="beginNewChat()"
@@ -843,6 +897,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             @discuss="discuss"
             @choose="chooseName"
             @connect="explainConnect"
+            @decline-connect="declineConnect"
           >
             <template #notice>
               <component :is="part.component" v-for="(part, at) in noticeParts" :key="at" :pulse="currentMessages.length" @open-settings="openSettings" />
@@ -894,6 +949,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             @open-computer="openLive"
           />
         </div>
+        <MercbotAppBubbles v-if="amazing" :dock="dock" :me="me" :phone="geometry.phone" :beside-width="dockShown && geometry.dockVisible ? geometry.dockWidth : 0" @center="openAppsHome" />
         <MercbotAppSwitcher
           v-if="dock.state.apps.length || dock.pressed.value"
           :apps="dock.state.apps"
@@ -905,7 +961,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :computer="!geometry.phone"
           :receiving="barReceiving"
           :beside-width="dockShown && geometry.dockVisible ? geometry.dockWidth : 0"
-          :opening="dock.pressed.value"
+          :opening="dock.pressed.value" :bubbles="amazing" :staged="appsStaged"
           @show="$event ? dock.openApps.show($event) : dock.openApps.hide()"
           @press="dock.press"
           @let-go="dock.openApps.letGo"
@@ -915,31 +971,42 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           @go="goFromApp"
           @beside="dock.openApps.beside"
         />
+        <!-- Amazing mode's stage (P9): BotApp Center, My data, files, the open page and the full live view, over the chat. -->
+        <MercbotStageHost v-if="amazing" v-bind="stage" @close="putStageAway" @ask="askAboutStage" @put="putOnStage">
+          <MercbotPageView
+            v-if="openPage" :key="`${openPage.chatId || ''}:${openPage.botId}:${openPage.path}`" staged v-bind="openPage" :home-name="homeName" :me="me"
+            @close="closePage" @toast="(...said) => chatPanel?.showToast(...said)" @failure="reportFailure('That didn\'t work. Try again.', $event)"
+          />
+        </MercbotStageHost>
       </div>
-      <!-- A chat's computer: full screen, or minimised (D-185) to a card at the chat's top right, placed in this frame. -->
-      <MercbotLiveView
-        v-if="liveView"
-        :key="liveView.chatId"
-        :style="liveCorner"
-        :minimised="liveView.minimised"
-        :corner="peekCorner"
-        :bot="liveBot"
-        :chat-id="liveView.chatId"
-        :whose="liveWhose"
-        :in-control="liveView.inControl"
-        :archived="Boolean(openable(liveView.chatId)?.archivedAt)"
-        :handover="Boolean(liveView.handover)"
-        :teach="Boolean(liveView.teach)"
-        @taught="finishTeaching"
-        @failure="reportFailure('That didn\'t work. Try again.', $event)"
-        @close="closeLive"
-        @minimise="minimiseLive"
-        @move="movePeek"
-        @restore="restoreLive"
-        @take-over="takeOver({ chatId: liveView.chatId })"
-        @hand-back="handBack()"
-        @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
-      />
+      <!-- A chat's computer: full screen (in amazing mode moved onto the stage, so its screen stays connected), or minimised
+           (D-185) to a card at the chat's top right, placed in this frame. -->
+      <Teleport :to="stageScreenTeleport(amazing && Boolean(liveFull)).to" :disabled="stageScreenTeleport(amazing && Boolean(liveFull)).disabled">
+        <MercbotLiveView
+          v-if="liveView"
+          :staged="amazing && Boolean(liveFull)"
+          :key="liveView.chatId"
+          :style="liveCorner"
+          :minimised="liveView.minimised"
+          :corner="peekCorner"
+          :bot="liveBot"
+          :chat-id="liveView.chatId"
+          :whose="liveWhose"
+          :in-control="liveView.inControl"
+          :archived="Boolean(openable(liveView.chatId)?.archivedAt)"
+          :handover="Boolean(liveView.handover)"
+          :teach="Boolean(liveView.teach)"
+          @taught="finishTeaching"
+          @failure="reportFailure('That didn\'t work. Try again.', $event)"
+          @close="closeLive"
+          @minimise="minimiseLive"
+          @move="movePeek"
+          @restore="restoreLive"
+          @take-over="takeOver({ chatId: liveView.chatId })"
+          @hand-back="handBack()"
+          @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
+        />
+      </Teleport>
     </div>
 
     <MercbotViewViewer v-if="foundFile?.kind === 'view'" :slug="foundFile.path" :title="foundFile.name" @close="foundFile = null" />
@@ -959,7 +1026,9 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @notify="notify"
       @failure="reportFailure"
     />
-    <MercbotSettingsDialog
+    <!-- Settings: Classic's dialog, or in amazing mode its cards in the chat, driven alike. -->
+    <component
+      :is="amazing ? MercbotSettingsCards : MercbotSettingsDialog"
       v-if="settingsOpened"
       v-model="settingsOpen"
       v-model:section="settingsSection"
@@ -990,8 +1059,26 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :typed="paletteTyped"
       @run="runPaletteEntry"
     />
+    <MercbotRoomCard
+      v-if="amazing && currentChat" :open="roomCardOpen" :tab="roomCardTab" :chat="currentChat" :messages="messagesByChat[currentChat.id] || []" :me="me"
+      :home-name="homeName" :manages="manages" :computer-news="computerNews" :team-bots="team.bots.value || []" :people="team.people.value || []" :chats="chats"
+      :mood="moodByChat[currentChat.id] || 'idle'" v-on="amazingCardsDo" @close="roomCardOpen = false"
+    />
+    <MercbotAmazingCards
+      v-if="amazing" :cards="amazingCards" :close="closeCard" :chat="currentChat" :me="me" :home-name="homeName" :manages="manages"
+      :team-bots="team.bots.value || []" :people="team.people.value || []" :chats="chats" :public-rooms="publicRooms" v-on="amazingCardsDo" @go="openHome" @act="amazingAct"
+    />
+    <!-- Your accounts as cards (amazing mode): the menu's Connect an account opens it; Classic keeps Connect accounts' window. -->
+    <MercbotAccountsCards v-if="amazing" :open="accountsOpen" @close="accountsOpen = false" />
+    <MercbotRoomPicker v-if="amazing" v-model="roomsOpen" :places="pickableRooms" :sections="sections" :attic-more="Boolean(archived.more.value)" @pick="selectChat" @command="runCommand" />
+    <MercbotWhileAway
+      v-if="amazing && whileAway.open.value" :open="whileAway.open.value" :summary="whileAway.summary.value" @close="whileAway.close()" @go="selectChat"
+      @more="roomsOpen = true" @account="openApp" @apps="openAppsHome()" @routine="(chatId) => (chatId ? selectChat(chatId) : openSettings('recurring-tasks'))"
+      @all-seen="whileAway.markAllSeen()"
+    />
     <MercbotNewChat
       :choice="newChat"
+      :amazing="amazing"
       :bots="team.activeBots.value"
       :home-name="homeName"
       :starting="starting"
@@ -1032,8 +1119,10 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :problem="explainerProblem"
       @continue="continueConnect"
     />
-    <!-- The apps tour (D-278): once the person's welcome is over, or replayed from Help. -->
+    <!-- The apps tour (D-278): once the person's welcome is over, or replayed from Help; never in amazing mode (D-322),
+         whose shell has none of the sidebar and bar it points at, and gone if the person switches to it mid-tour. -->
     <MercbotAppsTour
+      v-if="!amazing"
       :home="homeSlug"
       :phone="geometry.phone"
       :welcome-step="currentChat?.onboardingStep || ''"

@@ -141,12 +141,12 @@ describe("a chip's icon", () => {
 });
 
 describe("a section title's icon", () => {
-  it("sits on a 32px tonal tile in secondary-container, 12px before the words", async () => {
+  it("sits plainly beside the words in primary, 12px before them, with no tile", async () => {
     const html = await part({ type: "text", value: "Coming up", size: "title", icon: "calendar" });
     expect(drawings(html)).toEqual([await glyph("calendar")]);
     expect(words(html)).toBe("Coming up");
-    const tile = rule(stylesOf("components/apps/AppNode.vue"), ".app-heading__tile");
-    expect([tile.width, tile.height, tile["border-radius"], tile.background, tile.color]).toEqual(["32px", "32px", "8px", role("secondary-container"), role("on-secondary-container")]);
+    expect(html).not.toContain("app-heading__tile");
+    expect(rule(stylesOf("components/apps/AppNode.vue"), ".app-heading__icon").color).toBe(role("primary"));
     expect(rule(stylesOf("components/apps/AppNode.vue"), ".app-heading").gap).toBe("12px");
   });
   it("is none without an icon, and the title is as it was", async () => {

@@ -24,17 +24,18 @@
   },
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@jskit-ai/database-runtime": "0.1.327",
-    "@jskit-ai/kernel": "0.2.61",
-    "@jskit-ai/resource-core": "0.1.252",
-    "@jskit-ai/resource-runtime": "0.2.98",
+    "@jskit-ai/database-runtime": "0.1.329",
+    "@jskit-ai/kernel": "0.2.62",
+    "@jskit-ai/resource-core": "0.1.253",
+    "@jskit-ai/resource-runtime": "0.2.100",
     "@local/account": "0.1.0",
     "@local/homes": "0.1.0",
     "@local/notices": "0.1.0",
-    "@marcbachmann/cel-js": "8.0.0",
+    "@mobily-enterprises/cel-js": "8.0.0-fork.1",
     "knex": "^3.3.0",
     "postcss": "8.5.32",
     "postcss-selector-parser": "7.1.6",
+    "puppeteer-core": "25.16.0",
     "quickjs-emscripten-core": "0.32.0"
   },
   "jskit": {

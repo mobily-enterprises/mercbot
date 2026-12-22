@@ -1,9 +1,11 @@
 // readable-check: allow no-transaction-reader - infrastructure: an upgrade's copy reports its taken unique values in the AnyAPI write's own transaction (the audit_events handle's), as the data gate writes
 import { PAGE_MAX } from "../shared/index.js";
 import { CASELESS_TYPES, uniqueKey } from "../shared/fieldChecks.js";
+import { isMultiple, valuesIn } from "../shared/multiple.js";
 import { ownerFieldOf } from "../shared/tableAccess.js";
 import { uniqueViolationOf } from "./anyapi.js";
 import { GateError } from "./validate.js";
+import { togetherTakenIn } from "./uniqueTogether.js";
 
 /**
  * The record checks that need more than the record: a person field holds someone in the home now (read once per
@@ -32,16 +34,17 @@ export function createRecordChecks({ people }) {
   }
 
   /**
-   * A person field set holds someone who is in the home now; with `before` (an update), only the ones it changes, so a
-   * record keeps a member who has left until someone sets another.
+   * A person field set holds someone who is in the home now, each of a field holding several (D-334); with `before` (an
+   * update), only the ones it changes, so a record keeps a member who has left until someone sets another.
    */
   async function checkPeople(ctx, table, values, before = null) {
-    const kept = (field) => before && String(before[field.id] ?? "") === String(values[field.id]);
-    const given = table.fields.filter((field) => field.type === "person" && values[field.id] && !kept(field));
+    const held = (field) => new Set(before ? valuesIn(field, before[field.id]).map(String) : []);
+    const added = (field) => valuesIn(field, values[field.id]).map(String).filter((id) => !held(field).has(id));
+    const given = table.fields.filter((field) => field.type === "person" && values[field.id] && added(field).length);
     if (!given.length) return;
     const members = await membersOf(ctx);
     for (const field of given) {
-      if (!members.has(String(values[field.id]))) {
+      if (added(field).some((id) => !members.has(id))) {
         throw new GateError(400, `${field.label}: must be someone in this home.`, {
           code: "apps_value_person_unknown",
           params: { field: field.label }
@@ -115,9 +118,10 @@ export function createRecordChecks({ people }) {
    * field and PAGE_MAX values, whatever the rows, in `txOptions`' transaction when given. Only a report: the database
    * refuses a record that gets in first meanwhile, as it does every save (uniqueRefusal). Rows changing records (a file's
    * changes) give them as stored in `before`, by index: a record among them isn't another record taking a value, and of
-   * two rows giving one value, the one whose record holds it already keeps it.
+   * two rows giving one value, the one whose record holds it already keeps it. The table's fields unique together
+   * (D-334) are told the same way (togetherTakenIn), unless `together` is false.
    */
-  async function uniqueTakenIn(api, table, rows, txOptions = null, { before = [] } = {}) {
+  async function uniqueTakenIn(api, table, rows, txOptions = null, { before = [], together = true } = {}) {
     const refused = [];
     const own = new Set(before.map((record) => String(record.id)));
     // On a personal table each person's values are their own (D-145): the rows are checked by their owner, a group each
@@ -159,14 +163,19 @@ export function createRecordChecks({ people }) {
         }
       }
     }
+    if (together) refused.push(...(await togetherTakenIn(api, table, rows, txOptions, { before })));
     return refused.sort((a, b) => a.index - b.index);
   }
 
-  /** A page's person values as { id, label }: one read of names and one of who's in the home, whatever the page. */
+  /**
+   * A page's person values as { id, label }, each of a field holding several (D-334): one read of names and one of who's
+   * in the home, whatever the page.
+   */
   async function labelPeople(ctx, table, records) {
     // The member's name, or "Former member" for someone who has left.
     const personFields = table.fields.filter((entry) => entry.type === "person");
-    const memberIds = [...new Set(records.flatMap((record) => personFields.map((field) => record[field.id])).filter(Boolean).map(String))];
+    const held = records.flatMap((record) => personFields.flatMap((field) => valuesIn(field, record[field.id])));
+    const memberIds = [...new Set(held.filter(Boolean).map(String))];
     // Their names and who is a member now, read together.
     const both = () => Promise.all([people.names(memberIds, ctx.options), people.activeIds(ctx.options)]);
     const [named, active] = memberIds.length ? await both() : [new Map(), []];
@@ -175,7 +184,8 @@ export function createRecordChecks({ people }) {
       for (const field of personFields) {
         const id = record[field.id];
         if (!id) continue;
-        record[field.id] = { id: String(id), label: current.has(String(id)) ? (named.get(String(id)) ?? "Someone") : "Former member" };
+        const labelled = (each) => ({ id: String(each), label: current.has(String(each)) ? (named.get(String(each)) ?? "Someone") : "Former member" });
+        record[field.id] = isMultiple(field) ? valuesIn(field, id).map(labelled) : labelled(id);
       }
     }
   }

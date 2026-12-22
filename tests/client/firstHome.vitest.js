@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { buttonNamed, keepsFocus, rendered, textOf } from "./ssrRendered.js";
 
-// A person's first home, made by them as Mercbot first opens (D-295, MercbotFirstHome.vue): its address first, said in
-// bold to be for good and shown as JSKIT keeps it, then its name, which can be renamed, then the person's own name, which
-// the welcome greets them by (D-304); Create home saves that name, then makes the home there. The homes and profile
+// A person's first home, made by them as Mercbot first opens (D-295, MercbotFirstHome.vue), as a conversation (D-322): a
+// big Mercbot asks one question at a time, the person's own name first, which the welcome greets them by (D-304), then
+// Amazing! or Classic while this device hasn't chosen, then the home's name, which can be renamed, then its web address,
+// started from the name, said in bold to be for good and shown as JSKIT keeps it; Create home saves that name, then
+// makes the home there. The homes and profile
 // routes are stand-ins that record what they were asked, the home answered as JSKIT would make it; the person is the
 // signed-in user the page's context holds.
 const stand = vi.hoisted(() => ({ asked: [], answer: null, taken: [], calls: [], merged: [], user: null }));
@@ -33,6 +35,7 @@ vi.mock("@jskit-ai/shell-web/client/placement", async () => {
 });
 const { default: MercbotFirstHome } = await import("../../src/components/mercbot/MercbotFirstHome.vue");
 const { toHomeSlug } = await import("../../src/components/mercbot/homeAddress.js");
+const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
 
 /** The screen for someone whose homes are `homes`, after `drive`: its words, HTML, and the homes it said `made`. */
 async function screen(drive = () => {}, { homes = [], answer = null, taken = [], user = { displayName: "Sam Smith", email: "sam@example.test" } } = {}) {
@@ -42,21 +45,61 @@ async function screen(drive = () => {}, { homes = [], answer = null, taken = [],
   return { ...shown, made, asked: stand.asked };
 }
 
-/** What the person types: an address and a name. */
+/** What the person types: an address and a name, at the last question. */
 const typed = (address, name) => (setup) => {
   setup.address = address;
   setup.name = name;
+  setup.step = "address";
 };
+/** The one field label the screen shows now, by its id. */
+const labelsIn = (html) => [...html.matchAll(/<label class="v-label v-field-label[^"]*"[^>]*for="([^"]+)">(?:<!--[^>]*-->)*([^<]+)/gu)].map(([, id, words]) => [id, words]);
 
 describe("a person's first home", () => {
-  it("asks its address first, saying in bold that it can't be changed, then its name, which can be renamed", async () => {
-    const { html, text } = await screen();
-    expect(textOf(html.match(/<h1[^>]*>[\s\S]*?<\/h1>/u)[0])).toBe("Make your home");
-    const labels = [...html.matchAll(/<label class="v-label v-field-label[^"]*"[^>]*for="([^"]+)">(?:<!--[^>]*-->)*([^<]+)/gu)].map(([, id, words]) => [id, words]);
-    expect(labels).toEqual([["mb-first-home-address", "Web address"], ["mb-first-home-name", "Home name"], ["mb-first-home-person", "Your name"]]);
+  it("has a big Mercbot ask the person's name first, one question at a time", async () => {
+    const { html } = await screen();
+    expect(textOf(html.match(/<h1[^>]*>[\s\S]*?<\/h1>/u)[0])).toBe("Hi! I'm Mercbot. What should I call you?");
+    expect(labelsIn(html)).toEqual([["mb-first-home-person", "Your name"]]);
+    expect(buttonNamed(html, "Next")).toEqual({ type: "submit", class: "mb-set-pill mb-set-pill--dark mb-first-home__button" });
+  });
+
+  it("asks Amazing! or Classic next while this device hasn't chosen, then the home's name, then its web address from it", async () => {
+    shellPreferences.mode = "";
+    const asked = [];
+    await screen((setup) => {
+      setup.person = "Sam Smith";
+      setup.next();
+      asked.push([setup.step, setup.said.ask]);
+      shellPreferences.mode = "amazing";
+      setup.next();
+      asked.push([setup.step, setup.said.ask]);
+      setup.name = "The Smiths";
+      setup.next();
+      asked.push([setup.step, setup.said.ask, setup.address]);
+    });
+    expect(asked).toEqual([
+      ["mode", "Nice to meet you, Sam! How do you want to use me?"],
+      ["name", "What shall we call your home?"],
+      ["address", "And its web address?", "the-smiths"]
+    ]);
+  });
+
+  it("doesn't ask Amazing! or Classic where this device chose, and Back goes to the question before", async () => {
+    shellPreferences.mode = "classic";
+    const steps = [];
+    await screen((setup) => {
+      setup.next();
+      steps.push(setup.step);
+      setup.back();
+      steps.push(setup.step);
+    });
+    expect(steps).toEqual(["name", "person"]);
+  });
+
+  it("says the web address is for good at its question, as JSKIT keeps it", async () => {
+    const { html, text } = await screen(typed("", "Smith family"));
+    expect(labelsIn(html)).toEqual([["mb-first-home-address", "Web address"]]);
     expect(html).toMatch(/<p class="mb-home-address__warning"><i class="[^"]*" [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This web address can't be changed later\.<\/strong><\/p>/u);
     expect(text).toContain("Use lowercase letters, numbers and hyphens.");
-    expect(text).toContain("You can rename it any time in Settings.");
     expect(buttonNamed(html, "Create home")).toEqual({ type: "submit", class: "mb-set-pill mb-set-pill--dark mb-first-home__button" });
   });
 
@@ -106,7 +149,7 @@ describe("a person's first home", () => {
       typed("smiths", "   ")(state);
       await state.make();
     });
-    expect([setup.nameProblem, asked]).toEqual(["A home needs a name.", []]);
+    expect([setup.nameProblem, setup.step, asked]).toEqual(["A home needs a name.", "name", []]);
   });
 
   it("says the address the home got when another home had the one asked for, and goes there only with Go to home", async () => {
@@ -176,6 +219,6 @@ describe("a person's first home", () => {
       typed("smiths", "Smith family")(state);
       await state.make();
     }, { user: { displayName: "kim", email: "kim@example.test" } });
-    expect([setup.personProblem, stand.calls, asked]).toEqual(["Say what your bots should call you.", [], []]);
+    expect([setup.personProblem, setup.step, stand.calls, asked]).toEqual(["Say what your bots should call you.", "person", [], []]);
   });
 });

@@ -5,7 +5,7 @@ import { appsApi, errorText } from "./appsApi.js";
 import { useOpenApp, useOpenApps } from "./useOpenApps.js";
 
 /** The page's news that the home's apps changed, on which the sidebar reads them again. */
-const APPS_CHANGED = "mercbot:apps-changed";
+export const APPS_CHANGED = "mercbot:apps-changed";
 
 /**
  * Tells the page the home's apps changed: one pinned, renamed, removed or brought back, its picture or its update, a view

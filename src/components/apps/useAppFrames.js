@@ -16,9 +16,10 @@ export const frameKey = (app) => `${app.slug}:${app.asked || 0}`;
  * press; opened, it is the same app at the same address, so the same frame, and let go, its frame goes (Speed pass).
  * @param {{ apps: object[], live: string[], homeBase: string, pressed?: object | null }} props the open apps, the slugs
  *   kept loaded, `/w/<home>`, the app pressed (its entry as it will open) or none
- * @param {{ on?: string, emit: Function }} options `on` "layer" for the layer above the bar; `emit` the component's,
- *   which gets the app's close button as "hide" in the layer, which goes back to the chats and keeps it open, and as
- *   "close" (slug) beside the chats, which closes it; "go" (path) for a place in Mercbot outside the app, such as Ask Builder's
+ * @param {{ on?: string, onStage?: () => boolean, emit: Function }} options `on` "layer" for the layer above the bar;
+ *   `onStage` whether that layer is on amazing mode's stage now (its frames made again there, told so: "stage"); `emit` the component's, which gets the app's close button as "hide" in the layer and on the stage, which goes back to
+ *   the chats (puts the stage away) and keeps it open, and as "close" (slug) beside the chats, which closes it; Mercbot
+ *   tapped in the header of an app on the stage as "ask" (slug), which also puts the stage away; "go" (path) for a place in Mercbot outside the app, such as Ask Builder's
  *   chat; and "told" (slug, change) for a screen or a title. `shown(slug)` says whether an app's frame shows: each
  *   frame is told as that changes, and as it says it's ready, so a hidden one re-reads nothing until it shows (useLiveData).
  *
@@ -28,10 +29,12 @@ export const frameKey = (app) => `${app.slug}:${app.asked || 0}`;
  * (appUpdates.js). A frame shown again reads the home's apps once, so news that never came (its stream was down)
  * keeps it on the version before no longer than that.
  */
-export function useAppFrames(props, { on = "", emit, shown = () => true }) {
+export function useAppFrames(props, { on = "", onStage = () => false, emit, shown = () => true }) {
+  const where = () => (onStage() ? "stage" : on);
   const sources = reactive({});
-  // The `asked` each frame was made for.
+  // The `asked` each frame was made for, and where it was told it is.
   const madeFor = {};
+  const madeOn = {};
   // The live version each frame said it loaded (null for a draft's preview, or while it loads), and the newest live
   // version heard of each app.
   const loadedOf = {};
@@ -46,18 +49,19 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
     const apps = props.apps.map((app) => (app.slug === press.slug ? press : app));
     return { apps: apps.some((app) => app.slug === press.slug) ? apps : [...apps, press], live: [...props.live, press.slug] };
   };
-  watch(() => [props.live, props.apps, props.pressed, withPressed().apps.map((app) => shown(app.slug))], () => {
+  watch(() => [where(), props.live, props.apps, props.pressed, withPressed().apps.map((app) => shown(app.slug))], () => {
     const { apps, live } = withPressed();
     const here = new Map(apps.map((app) => [app.slug, app]));
     for (const slug of Object.keys(sources)) {
-      if (!live.includes(slug) || !here.has(slug) || (here.get(slug).asked || 0) !== madeFor[slug]) forget(slug);
+      if (!live.includes(slug) || !here.has(slug) || (here.get(slug).asked || 0) !== madeFor[slug] || madeOn[slug] !== where()) forget(slug);
     }
     for (const app of apps) {
       if (!live.includes(app.slug) || sources[app.slug]) continue;
       if (letGo.has(app.slug) && !shown(app.slug) && props.pressed?.slug !== app.slug) continue;
       letGo.delete(app.slug);
-      sources[app.slug] = embeddedAddress(`${props.homeBase}${app.path}`, "panel", on);
+      sources[app.slug] = embeddedAddress(`${props.homeBase}${app.path}`, "panel", where());
       madeFor[app.slug] = app.asked || 0;
+      madeOn[app.slug] = where();
     }
   }, { immediate: true, deep: true });
   const framed = computed(() => withPressed().apps.filter((app) => sources[app.slug]));
@@ -118,7 +122,12 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
           forget(slug);
           letGo.add(slug);
         }
-      } else if (message.action === "close") emit(on === "layer" ? "hide" : "close", slug);
+      } else if (message.action === "close") {
+        // Kept open where it shows on a screen of its own (the layer, the stage); Mercbot asked from its header on the
+        // stage (`ask`) puts the stage away too, and starts the composer.
+        if (message.ask === true && where() === "stage") emit("ask", slug);
+        else emit(["layer", "stage"].includes(where()) ? "hide" : "close", slug);
+      }
       else if (message.action === "go") emit("go", message.path);
       else if (message.action === "at") emit("told", slug, { path: String(message.path || "") });
       else emit("told", slug, { name: message.name, icon: message.icon, color: message.color, picture: message.picture });

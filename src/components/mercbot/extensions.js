@@ -2,7 +2,8 @@
 // Every entry has the component that shows it, or what it does, and, when it isn't for everyone, `visible`: an async
 // function answering whether the person sees it. Its screen asks it as below; a failed answer hides the entry until the
 // next time.
-// - settingsSections: Settings sections, each { value, title, icon, component, visible, after }. One whose `value` is
+// - settingsSections: Settings sections, each { value, title, icon, component, visible, after, art } (`art`: a drawing
+//   Mercbot's own names, or a component of the copy's own for its tile in amazing mode's Settings card). One whose `value` is
 //   one of Mercbot's own sections takes that section's place (Mercbot's own shows while it's hidden); the others are
 //   listed right after the section `after` names, else after Mercbot's own. Settings asks each section's `visible` once,
 //   the first time it opens; one with `visible` also opens by name, by its address (?settings=<value>) and from the
@@ -57,6 +58,12 @@
 //   `visible` once when the sidebar opens; the component gets `homeName` and renders the + itself, with its own dialog
 //   (the + is `<v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="...">`, as Rooms' and
 //   Bots' are). Without one, People has no +.
+// - amazingPocket: tiles at the foot of Mercbot's pocket in amazing mode (his one menu, MercbotPocket.vue), each
+//   { title, component, visible, art }. The pocket asks `visible` as it shows; picked, the shell shows the component
+//   as a card (MercbotAmazingCards.vue), open through its v-model, passing on its `failure`. `art`, when given, is the
+//   tile's drawing, a component with no props drawn in a 64px square as Mercbot's own (MercbotMenuArt.vue); without it,
+//   the tile has Mercbot's drawing for a copy's own. The copy's Sign out is its
+//   `accountMenu` "foot" items, which the pocket shows as well.
 // - reportProblem: what Report a problem does where a chat's computer is taking longer than usual to start, or didn't
 //   (D-280): a function given the report's words (the chat, the step it was at, the time since it began and what it
 //   failed with), such as a copy's feedback form opened with them; null for Mercbot's own, which opens its help on a
@@ -68,6 +75,14 @@
 //   `ask`, meter.js refuseWork), an async function given { code }, the ask's code; once it resolves the card says it's
 //   done and the bot tries again, and if it throws the card stays open, saying it didn't go through. Mercbot refuses no
 //   work this way, so its own does nothing; a copy without one answers the card at once (MercbotAskCard.vue).
+// - amazingSetup: whether amazing mode brings a home's owners and admins the setup cards in Mercbot's chat (Pick apps,
+//   Pick your crew: MercbotSetupCards.vue, plan item 13), once per device, while the home has no bot but its main one;
+//   true for Mercbot's own. A copy whose own setup takes their place leaves it out, or says false. The menu's Add apps and
+//   bots and Mercbot's show_card setup bring them again, to whoever runs the home.
+// - amazingSetupCards: a copy's own cards after the setup cards, each { title, component, visible }: once the person
+//   presses Done on the setup cards, the shell shows the first whose `visible` answers yes (one without it always does),
+//   as the pocket's `amazingPocket` cards show: the component as a card, open through its v-model, passing on its
+//   `failure`. Mercbot's own has none.
 export default {
   settingsSections: [],
   templateParts: [],
@@ -85,8 +100,11 @@ export default {
   pageActions: [],
   messageCards: [],
   peopleActions: [],
+  amazingPocket: [],
   reportProblem: null,
   creditSection: "usage",
   answerAsk: async () => {},
-  introSlides: true
+  introSlides: true,
+  amazingSetup: true,
+  amazingSetupCards: []
 };

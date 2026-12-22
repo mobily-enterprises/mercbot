@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
 import MercbotPasteButton from "./MercbotPasteButton.vue";
@@ -9,6 +9,8 @@ import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { afterStateChange, computerApi, useComputerStream } from "./computerApi.js";
 import { cornerAfterKey, cornerAt } from "./livePeek.js";
+import { CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST, cardTray } from "./chatCardHost.js";
+import { NO_LAYERS, swipeCloser, useLayer } from "./layerStack.js";
 
 // Live view of a chat's computer, its whole desktop (D-13, D14, D16, D-197): the computer belongs to the chat, and
 // anyone who can open the chat can watch it, take it over and hand it back. Taking over and handing back are the
@@ -28,7 +30,10 @@ const props = defineProps({
   // Shrunk to a small live picture beside the chats (D-185): the same view, so the screen stays connected.
   minimised: { type: Boolean, default: false },
   // Which corner of the chats the small picture sits in (livePeek.js PEEK_CORNERS).
-  corner: { type: String, default: "top-right" }
+  corner: { type: String, default: "top-right" },
+  // Full size on amazing mode's stage (MercbotStage.vue): in the stage rather than over the whole page, under its bar,
+  // which names it and shrinks it, and with its tray for the cards.
+  staged: { type: Boolean, default: false }
 });
 const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure", "minimise", "restore", "move"]);
 
@@ -61,6 +66,26 @@ const dragStyle = computed(() => (dragged.value ? { transform: `translate(${drag
 
 const active = ref(true);
 const root = ref(null);
+
+/**
+ * Amazing mode's cards (chatCardHost.js): full size, the view covers the chat (and on a phone it's the only thing in full
+ * screen), so it has a tray of its own, a sheet at its foot, where a form opened from it (Paste into the computer, Report
+ * a problem) or while it's open comes up as a card. Minimised, the chat shows, and cards go there. Classic has none.
+ * @type {import("./chatCardHost.js").ChatCardHost}
+ */
+const cards = inject(CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST);
+const putTray = cardTray(cards);
+// One way out (layerStack.js): its tray is a card-tray layer while the view is full size, under the cards in it; closed
+// from the top (a swipe down from the sheet's top edge) the view shrinks, as Back does. Escape goes to a card open in
+// the tray first (onKey).
+let trayElement = null;
+function placeTray(element) {
+  trayElement = element;
+  putTray(element);
+}
+const layers = cards.layers || NO_LAYERS;
+useLayer("tray", () => Boolean(cards.on?.value) && !props.minimised && !props.staged, () => emit("minimise"), { entry: false, stack: layers });
+const swipe = swipeCloser(layers, { edge: true });
 const screen = ref(null);
 
 // On a phone (D-201) the computer takes the whole screen, sideways: its desktop is wide. Where the browser allows it
@@ -171,6 +196,8 @@ const timer = computed(() => `${Math.floor(elapsed.value / 60)}:${String(elapsed
 function onKey(event) {
   // Minimised, the keys are the chats' again.
   if (event.key !== "Escape" || props.minimised) return;
+  // A card open in the tray is over the view: Escape is the card's (the shell's layers close it).
+  if (trayElement?.querySelector(".mb-dialog-card")) return;
   event.preventDefault();
   event.stopPropagation();
   // While the screen isn't showing, there's nothing to hand back: Escape closes the view.
@@ -205,7 +232,7 @@ onBeforeUnmount(() => {
     with-background
     ref="root"
     class="mb-live"
-    :class="{ 'mb-live--mini': minimised, [`mb-live--${corner}`]: minimised, 'mb-live--phone': phone && !minimised }"
+    :class="{ 'mb-live--mini': minimised, [`mb-live--${corner}`]: minimised, 'mb-live--phone': phone && !minimised, 'mb-live--staged': staged && !minimised }"
     :style="minimised ? dragStyle : {}"
     :role="minimised ? 'region' : 'dialog'"
     aria-label="This chat's computer"
@@ -234,6 +261,11 @@ onBeforeUnmount(() => {
         <v-icon icon="$close" size="18" />
       </button>
     </div>
+    <template v-else-if="staged">
+      <button type="button" class="mb-live__icon mb-live__collapse" aria-label="Close the live view" title="Close" @click="emit('close')">
+        <v-icon icon="$collapseContent" size="18" />
+      </button>
+    </template>
     <template v-else>
       <p class="mb-live__title">
         <span class="mb-live__name">This chat's computer</span>
@@ -333,6 +365,14 @@ onBeforeUnmount(() => {
         </template>
       </template>
     </v-theme-provider>
+
+    <div
+      v-if="cards.on?.value && !minimised && !staged"
+      :ref="placeTray"
+      class="mb-live__cards"
+      @touchstart.passive="swipe.start($event, $event.currentTarget.getBoundingClientRect())"
+      @touchend="swipe.end"
+    />
   </v-theme-provider>
 </template>
 
@@ -342,6 +382,12 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 2400;
   background: rgb(var(--v-theme-surface));
+}
+
+/* On the stage: inside it, under its bar, rather than over the whole page. */
+.mb-live--staged {
+  position: absolute;
+  z-index: auto;
 }
 
 .mb-live__title {
@@ -524,6 +570,28 @@ onBeforeUnmount(() => {
   box-shadow: var(--mb-shadow-popover);
   color: rgb(var(--v-theme-on-surface));
   transform: translateX(-50%) translateY(50%);
+}
+
+/* Amazing mode's cards while the view is full size: a sheet rising from its foot over the screen and its controls, as
+   tall as its cards up to most of the view, scrolling past that; nothing at all while it holds none. */
+.mb-live__cards {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 3;
+  width: min(560px, 100%);
+  max-height: 80%;
+  padding: 0 16px max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.mb-live__cards:has(.mb-dialog-card) {
+  border-radius: 28px 28px 0 0;
+  background: rgb(var(--v-theme-surface-container));
+  box-shadow: var(--mb-shadow-popover);
+  pointer-events: auto;
 }
 
 .mb-live__label {

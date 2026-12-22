@@ -58,6 +58,7 @@
 }
 
 .mb-ctemp__close {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -70,6 +71,17 @@
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+/* Drawn 24px on a computer, it takes a 48px touch centred on it (the head is 55px tall). */
+.mb-ctemp__close::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%);
 }
 
 .mb-ctemp__close:hover {
@@ -86,6 +98,18 @@
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* Change template on the shared dialog frame: the picker with its steps sliding over it, a gallery's height, edge to edge
+   in the frame's body, whether it's a dialog or a card in the chat; on a phone, the screen under the head. */
+.mb-ctemp__stage {
+  position: relative;
+  height: min(600px, calc(100vh - 104px));
+  margin: -12px calc(-1 * var(--mb-tbrowse-gutter)) -24px;
+}
+
+.mb-ctemp__stage--phone {
+  height: calc(100dvh - 64px);
 }
 
 /* The templates, and at their foot the ways to make one: Make a new template, and here Start from this bot. */

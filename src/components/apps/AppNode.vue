@@ -8,15 +8,18 @@ import AppEmpty from "./AppEmpty.vue";
 import AppField from "./AppField.vue";
 import AppPictureFailed from "./AppPictureFailed.vue";
 import { groupRows } from "./appLists.js";
-import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import AppConfirm from "./AppConfirm.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import { isCalculated, progressPercent, wordsOf } from "@local/apps/shared";
+import { BOUND_BOXES, FIGURE_TYPES, headingOrder, isCalculated, progressPercent, referencedLook, wordsOf } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, cappedText, dayText, emptyOf, groupLabel, isDay, listProblem, readProblem, recordSource, refersToRemovedField, showValue } from "./appRuntime.js";
+import { appGlyph } from "./appGlyph.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { TONE_COLOURS, TONE_ICONS, namedColourStyle } from "./appColours.js";
+import { renderAppText } from "@/components/mercbot/richText.js";
+import { valueChipLook } from "./appColours.js";
+import { destructive } from "./appPanes.js";
 import { useTheme } from "vuetify";
 
 // Chart.js loads only on screens that show a chart.
@@ -31,16 +34,27 @@ const AppTimeline = defineAsyncComponent(() => import("./AppTimeline.vue"));
 const AppViewPart = defineAsyncComponent(() => import("./AppViewPart.vue"));
 // A quick-add box (D-165) loads only on screens that have one.
 const AppQuickAdd = defineAsyncComponent(() => import("./AppQuickAdd.vue"));
+// A box setting one stored value (`value` and `onSave`) loads only on screens that have one.
+const AppSaveInput = defineAsyncComponent(() => import("./AppSaveInput.vue"));
+// A box keeping a date, a yes/no or a choice in a screen value (D-334), alike.
+const AppStateInput = defineAsyncComponent(() => import("./AppStateInput.vue"));
 // Material 3's list and filter chips (D-167) load only on screens that show one.
 const AppList = defineAsyncComponent(() => import("./AppList.vue"));
 const AppChips = defineAsyncComponent(() => import("./AppChips.vue"));
 // A select (D-283): a menu of a query's rows, for choosing among more than chips hold.
 const AppSelect = defineAsyncComponent(() => import("./AppSelect.vue"));
+// A segmented button (Material 3): one of two to five options chosen on a screen, kept in a screen value.
+const AppSegmented = defineAsyncComponent(() => import("./AppSegmented.vue"));
 const AppCards = defineAsyncComponent(() => import("./AppCards.vue"));
 const AppGallery = defineAsyncComponent(() => import("./AppGallery.vue"));
 const AppFeed = defineAsyncComponent(() => import("./AppFeed.vue"));
 // The notice, header and focus parts (a finished screen's banner, record head and one focal tile) load only where used.
 const AppNotice = defineAsyncComponent(() => import("./AppNotice.vue"));
+// A callout and a block of code (D-334), alike.
+const AppCallout = defineAsyncComponent(() => import("./AppCallout.vue"));
+const AppCode = defineAsyncComponent(() => import("./AppCode.vue"));
+// A timer (D-334), alike.
+const AppTimer = defineAsyncComponent(() => import("./AppTimer.vue"));
 const AppCalendars = defineAsyncComponent(() => import("./AppCalendars.vue"));
 const AppAddressBooks = defineAsyncComponent(() => import("./AppAddressBooks.vue"));
 const AppHeader = defineAsyncComponent(() => import("./AppHeader.vue"));
@@ -67,14 +81,28 @@ const classes = computed(() => [`app-node--${props.node.type}`, ...String(props.
 const form = inject(APP_FORM_KEY, NO_APP_FORM);
 /** @type {import("vue").Ref<HTMLElement | null>} Where a FAB floats: the frame's layer over the window, outside the app's area (D-168). */
 const layer = inject(APP_LAYER_KEY, ref(null));
-// A chip whose tone names a colour ("Orange", appColours.js) is filled with that colour's tonal pair.
+// A chip whose tone names a colour ("Orange", appColours.js) is filled with that colour's tonal pair, one naming a tone
+// is coloured by it with its icon: the look a table's chip column and a list row's chip share (appColours.js chipLook).
+// Without a tone, a chip of a choice field ("=data.job.status", "=row.status") takes its value's own look (D-334).
 const vuetifyTheme = useTheme();
-const namedChip = (node) => namedColourStyle(value(node.tone), vuetifyTheme.current.value.dark);
+const chipPartLook = computed(() => {
+  const source = recordSource(runtime, props.node.value) ?? props.scope;
+  const tone = props.node.tone === undefined ? undefined : value(props.node.tone);
+  return valueChipLook(tone, referencedLook(props.node.value, source.table, source.record), vuetifyTheme.current.value.dark);
+});
 // A text part's size on Mercbot's type scale (docs/ui-style.md, section 2): a page's title, a section's (Material 3's
-// title-medium, its own style below), and reading text. Its `app-text--<size>` class is the size's name for the app's
-// own CSS, whatever the scale's class.
-const sizes = { headline: "mb-text-22", title: "", body: "mb-text-14" };
-const textClasses = (size = "body") => [`app-text--${size}`, sizes[size]].filter(Boolean);
+// title-medium, its own style below, drawn as a heading), reading text, and small text (Material 3's body-small, its own
+// style below) for a figure's label or a caption. Its `app-text--<size>` class is the size's name for the app's own CSS,
+// whatever the scale's class.
+const sizes = { headline: "mb-text-22", title: "", body: "mb-text-14", small: "" };
+// A muted text (D-334) is the quieter on-surface-variant, at any size: a time, an aside.
+const textClasses = (size = "body") => [`app-text--${size}`, sizes[size], props.node.tone === "muted" ? "app-text--muted" : ""].filter(Boolean);
+// A text in Markdown (D-334) is reading text drawn by the chat's renderer, held to an app's safe subset (richText.js).
+const markdownHtml = computed(() => (props.node.type === "text" && props.node.format === "markdown"
+  ? renderAppText(shown(props.node.value, props.scope, fieldSource.value?.record, fieldSource.value?.table))
+  : ""));
+// A section's title is a heading (h2: the bar's title is the page's h1); other text runs on in its line.
+const textTag = computed(() => (props.node.size === "title" ? "h2" : "span"));
 
 const value = (setting, scope = props.scope) => runtime.evaluate(setting, scope);
 const visible = computed(() => props.node.showIf === undefined || value(props.node.showIf) === true);
@@ -121,6 +149,29 @@ const browsing = computed(() => props.node.type === "table" && Boolean(screenQue
 const list = computed(() => runtime.lists?.[queryName.value] || { page: 1, sort: "", search: "", total: null });
 const pageSize = computed(() => screenQuery.value?.limit ?? 100);
 const pages = computed(() => (list.value.total ? Math.ceil(list.value.total / pageSize.value) : 1));
+// A column of figures (a number, money or date field) ends on its right edge in digits of one width, its heading too, so
+// they read down the column; a chip is a status, never a figure. Worked out once for the table, however many cells ask.
+const figureColumns = computed(() => {
+  const fields = runtime.queryTable(queryName.value)?.fields || [];
+  return new Set(columns.value.filter((column) => {
+    const key = column.display === "chip" ? null : FIELD_REFERENCE.exec(String(column.value || ""))?.[1];
+    const field = key && fields.find((entry) => entry.key === key);
+    return Boolean(field && FIGURE_TYPES.has(field.type));
+  }));
+});
+// A table column's chip takes its tone as the chip part does, from its words or a formula of the row, else from its
+// value's own look (D-334): each chip cell's look is worked out once a change of the screen's data, however often the
+// cell asks for it.
+function columnLookOf(column, record) {
+  const scope = rowScope(record);
+  const tone = column.tone === undefined ? undefined : value(column.tone, scope);
+  return valueChipLook(tone, referencedLook(column.value, scope.table, record), vuetifyTheme.current.value.dark);
+}
+const columnLooks = computed(() => {
+  const chips = columns.value.filter((column) => column.display === "chip");
+  return new Map(chips.length ? rows.value.map((record) => [record, new Map(chips.map((column) => [column, columnLookOf(column, record)]))]) : []);
+});
+const columnLook = (column, record) => columnLooks.value.get(record)?.get(column) ?? columnLookOf(column, record);
 function sortKeyOf(column) {
   const key = FIELD_REFERENCE.exec(String(column.value || ""))?.[1];
   const field = key && runtime.queryTable(queryName.value)?.fields.find((entry) => entry.key === key && !entry.obsolete);
@@ -160,16 +211,26 @@ const grandTotalText = computed(() => {
 const percent = computed(() => progressPercent(value(props.node.value), props.node.max === undefined ? 100 : value(props.node.max)));
 
 const stateName = computed(() => String(props.node.bind || "").split(".")[1]);
+// A number box keeps a number, and an emptied one keeps nothing (null), never a 0 the person didn't type; the screen's
+// formulas and the server read that as where the value starts (appRuntime.js values, runtime.js pageValues).
+const numberOf = (next) => (next === "" || next === null || next === undefined ? null : Number(next));
 const inputValue = computed({
   get: () => runtime.state?.[stateName.value],
   set: (next) => {
-    if (runtime.state) runtime.state[stateName.value] = props.node.inputType === "number" ? Number(next || 0) : (next ?? "");
+    if (runtime.state) runtime.state[stateName.value] = props.node.inputType === "number" ? numberOf(next) : (next ?? "");
   }
 });
 
-// A button with `confirm` (D-140) asks "Are you sure?" in its own words first. While its steps run the button pressed is
-// pending (v-pending): it keeps the keyboard's place and takes no second press, and nothing else fades or stops, as a
-// disabled one would for the moment the steps take.
+// A button's emphasis as Material 3's button styles: filled, tonal and text; a button that says none is text. Filled is in
+// primary; tonal in secondary, which JSKIT's material layer draws as Material 3's tonal button, secondary-container with
+// on-secondary-container (Vuetify's own colour, primary, would make it primary-container).
+const BUTTON_VARIANTS = { primary: "flat", secondary: "tonal", subtle: "text" };
+const BUTTON_COLOURS = { primary: "primary", secondary: "secondary" };
+
+// A button with `confirm` (D-140) asks "Are you sure?" in its own words first, in Material 3's basic dialog (AppConfirm),
+// its confirmation in error when the steps put a record away. While its steps run the button pressed is pending
+// (v-pending): it keeps the keyboard's place and takes no second press, and nothing else fades or stops, as a disabled
+// one would for the moment the steps take.
 const confirming = ref(false);
 const pressing = ref(false);
 const pressButton = () => (props.node.confirm ? (confirming.value = true) : press());
@@ -196,15 +257,18 @@ const emptyState = computed(() => {
 });
 
 // Totals or a chart with no groups: why, when its read was refused or failed (D-220), else that there's nothing yet.
-const totalsProblem = computed(() => readProblem(runtime, queryName.value)?.text || "");
+const totalsRead = computed(() => readProblem(runtime, queryName.value));
+// Empty totals' icon (Material 3's empty state, as a list's): money for totals of money, else a leaderboard of counts.
+const totalsIcon = computed(() => (measureField.value?.type === "money" ? ICON_PATHS.money : appGlyph("leaderboard")));
 
-// A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field.
+// A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field,
+// and a date's bands in their own order (headingOrder).
 const groups = computed(() => {
   if (!props.node.groupBy) return [{ heading: null, rows: rows.value }];
   return groupRows(rows.value, (record) => {
     const heading = shown(props.node.groupBy, rowScope(record), record, rowScope(record).table);
     return heading === "—" ? "" : heading;
-  });
+  }, headingOrder(props.node.groupBy));
 });
 // A row's swipe (D-165), also its button for a mouse or keyboard: its steps on the row, then its label with Undo for
 // 5 seconds, which runs its undo steps on the same row.
@@ -264,21 +328,23 @@ function undoSwipe() {
 
     <template v-else-if="node.type === 'text'">
       <v-skeleton-loader v-if="fieldSource && isLoading(fieldSource.name)" type="heading" width="240" />
-      <!-- A section's title with its icon on a small tonal tile (D-177, amended), as Material 3's section headers. -->
-      <span v-else-if="node.icon && ICON_PATHS[node.icon]" class="app-heading" :class="textClasses(node.size)">
-        <span class="app-heading__tile" aria-hidden="true"><v-icon :icon="ICON_PATHS[node.icon]" size="18" /></span>
+      <!-- eslint-disable-next-line vue/no-v-html -- markdown-it escapes raw HTML (html: false) and links only https, mailto and tel -->
+      <div v-else-if="node.format === 'markdown'" :class="['app-markdown', ...textClasses(node.size === 'small' ? 'small' : 'body')]" v-html="markdownHtml" />
+      <!-- A section's title is a heading (h2: the bar's title is the page's h1), and its icon, when it has one, sits
+           plainly beside its words in the primary colour, as Material 3's section headers: never on a tinted tile. -->
+      <component :is="textTag" v-else-if="node.icon && ICON_PATHS[node.icon]" class="app-heading" :class="textClasses(node.size)">
+        <v-icon :icon="ICON_PATHS[node.icon]" size="24" class="app-heading__icon" aria-hidden="true" />
         <span>{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</span>
-      </span>
-      <span v-else :class="textClasses(node.size)">{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</span>
+      </component>
+      <component :is="textTag" v-else :class="textClasses(node.size)">{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</component>
     </template>
 
     <v-chip
       v-else-if="node.type === 'chip'"
-      size="small"
-      :color="namedChip(node) ? undefined : TONE_COLOURS[value(node.tone)]"
-      :style="namedChip(node)"
-      :prepend-icon="TONE_ICONS[value(node.tone)]"
-      :variant="namedChip(node) ? 'flat' : 'tonal'"
+      :color="chipPartLook.color"
+      :style="chipPartLook.style"
+      :prepend-icon="chipPartLook.icon"
+      :variant="chipPartLook.variant"
     >
       {{ value(node.value) }}
     </v-chip>
@@ -302,8 +368,8 @@ function undoSwipe() {
       </MercbotTooltip>
       <v-btn
         v-else
-        :color="node.emphasis === 'primary' ? 'primary' : undefined"
-        :variant="node.emphasis === 'primary' ? 'flat' : 'text'"
+        :color="BUTTON_COLOURS[node.emphasis]"
+        :variant="BUTTON_VARIANTS[node.emphasis] || 'text'"
         :prepend-icon="ICON_PATHS[node.icon]"
         :disabled="value(node.disabled) === true"
         v-pending="pressing || form.waitingFor.value === `${path}/do`"
@@ -312,17 +378,19 @@ function undoSwipe() {
       >
         {{ form.waitingFor.value === `${path}/do` ? "Waiting for the file…" : value(node.label) }}
       </v-btn>
-      <MercbotConfirmDialog
+      <AppConfirm
         v-if="node.confirm"
         v-model="confirming"
         :title="String(value(node.confirm) ?? '')"
         :confirm-label="String(value(node.label) ?? 'OK')"
-        :danger="false"
+        :danger="destructive(node.do)"
         @confirm="press()"
       />
     </template>
 
+    <AppSaveInput v-else-if="node.type === 'input' && node.onSave" :node="node" :path="path" />
     <AppQuickAdd v-else-if="node.type === 'input' && node.onEnter" :node="node" :path="path" />
+    <AppStateInput v-else-if="node.type === 'input' && BOUND_BOXES[node.inputType]" :node="node" :path="path" :scope="scope" />
 
     <div v-else-if="node.type === 'input' && node.icon === 'search'" role="search" class="app-search-bar">
       <v-text-field v-model="inputValue" v-bind="searchBar" :label="value(node.label)" type="search" />
@@ -358,7 +426,7 @@ function undoSwipe() {
       <v-table hover class="app-table">
         <thead>
           <tr>
-            <th v-for="column in columns" :key="column.label" :aria-sort="sortMark(column) === '▲' ? 'ascending' : sortMark(column) === '▼' ? 'descending' : undefined">
+            <th v-for="column in columns" :key="column.label" :class="{ 'app-table__figure': figureColumns.has(column) }" :aria-sort="sortMark(column) === '▲' ? 'ascending' : sortMark(column) === '▼' ? 'descending' : undefined">
               <button v-if="sortKeyOf(column)" type="button" class="app-sort" @click="sortBy(column)">{{ column.label }} <span aria-hidden="true">{{ sortMark(column) }}</span></button>
               <template v-else>{{ column.label }}</template>
             </th>
@@ -387,7 +455,7 @@ function undoSwipe() {
               @keydown.enter.self="openRow(record)"
               @swipe="swipeRow(record)"
             >
-              <td v-for="column in columns" :key="column.label">
+              <td v-for="column in columns" :key="column.label" :class="{ 'app-table__figure': figureColumns.has(column) }">
                 <AppPictureFailed
                   v-if="pictureOf(column.value, record, rowScope(record).table)?.failed"
                   :name="pictureOf(column.value, record, rowScope(record).table).name"
@@ -404,7 +472,15 @@ function undoSwipe() {
                   class="bg-surface-container-low"
                   @error="pictureFailed(pictureOf(column.value, record, rowScope(record).table).path)"
                 />
-                <v-chip v-else-if="column.display === 'chip'" size="small" variant="tonal">{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</v-chip>
+                <v-chip
+                  v-else-if="column.display === 'chip'"
+                  :color="columnLook(column, record).color"
+                  :style="columnLook(column, record).style"
+                  :prepend-icon="columnLook(column, record).icon"
+                  :variant="columnLook(column, record).variant"
+                >
+                  {{ shown(column.value, rowScope(record), record, rowScope(record).table) }}
+                </v-chip>
                 <template v-else>{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</template>
               </td>
               <td v-if="rowButtons" class="app-actions-cell text-right text-no-wrap">
@@ -466,13 +542,14 @@ function undoSwipe() {
       <template v-if="isLoading(queryName)">
         <v-skeleton-loader v-for="index in 3" :key="index" type="text" />
       </template>
-      <div v-else-if="!rows.length" class="text-on-surface-variant">{{ totalsProblem || "Nothing to count yet." }}</div>
+      <AppEmpty v-else-if="!rows.length" :icon="totalsRead?.icon || totalsIcon" :text="totalsRead?.text || value(node.empty) || 'Nothing to count yet.'" />
       <div v-for="item in rows" v-else :key="String(item.key)" class="mb-3">
         <div class="d-flex justify-space-between">
           <span>{{ groupLabel(groupField, item) }} <span class="text-on-surface-variant">· {{ item.count }}</span></span>
           <strong>{{ totalText(item) }}</strong>
         </div>
-        <v-progress-linear :model-value="(Math.abs(item.total ?? item.count) / maxTotal) * 100" color="primary" rounded height="6" />
+        <!-- Material 3's linear indicator: a 4px track with rounded ends, as the progress part's. -->
+        <v-progress-linear :model-value="(Math.abs(item.total ?? item.count) / maxTotal) * 100" color="primary" rounded height="4" />
       </div>
       <!-- Totals answer their 100 largest groups (a period's newest) only (D-164, amended 2026-12-12): past them, they say so. -->
       <p v-if="list.capped && rows.length && !isLoading(queryName)" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ cappedText(screenQuery) }}</p>
@@ -482,7 +559,7 @@ function undoSwipe() {
     <v-card v-else-if="node.type === 'chart'" flat class="pa-4">
       <div v-if="node.label" class="mb-3">{{ value(node.label) }}</div>
       <v-skeleton-loader v-if="isLoading(queryName)" type="image" height="260" />
-      <div v-else-if="!rows.length" class="text-on-surface-variant">{{ totalsProblem || "No data yet." }}</div>
+      <AppEmpty v-else-if="!rows.length" :icon="totalsRead?.icon || ICON_PATHS.chart" :text="totalsRead?.text || value(node.empty) || 'No data yet.'" />
       <AppChart v-else :kind="node.kind || 'bar'" :label="String(value(node.label) ?? '')" :rows="rows" :field="groupField" :measure-field="measureField" :measure="node.measure || 'count'" />
       <p v-if="list.capped && rows.length && !isLoading(queryName)" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ cappedText(screenQuery) }}</p>
       <div v-if="grandTotalText && !isLoading(queryName)" class="d-flex justify-space-between mt-2"><span>Total</span><strong>{{ grandTotalText }}</strong></div>
@@ -493,7 +570,8 @@ function undoSwipe() {
         <span>{{ value(node.label) ?? "" }}</span>
         <strong>{{ percent }}%</strong>
       </div>
-      <v-progress-linear :model-value="percent" color="primary" bg-color="surface-container-highest" bg-opacity="1" rounded height="12" :aria-label="String(value(node.label) ?? 'Progress')" />
+      <!-- Material 3's linear indicator: a 4px track with rounded ends. -->
+      <v-progress-linear :model-value="percent" color="primary" bg-color="surface-container-highest" bg-opacity="1" rounded height="4" :aria-label="String(value(node.label) ?? 'Progress')" />
     </div>
 
     <AppViewPart v-else-if="node.type === 'view'" :node="node" :path="path" :scope="scope" />
@@ -503,7 +581,8 @@ function undoSwipe() {
     <AppTimeline v-else-if="node.type === 'timeline'" :node="node" :path="path" />
 
     <div v-else-if="node.type === 'tabs'">
-      <v-tabs v-model="runtime.dialogs[path]" color="primary" class="mb-4">
+      <!-- On a phone, four tabs or fewer are Material 3's fixed tabs, sharing the window's width equally. -->
+      <v-tabs v-model="runtime.dialogs[path]" color="primary" :grow="isCompact && node.tabs.length <= 4" class="mb-4">
         <v-tab v-for="(tab, index) in node.tabs" :key="tab.title" :value="index">{{ tab.title }}</v-tab>
       </v-tabs>
       <v-window v-model="runtime.dialogs[path]">
@@ -523,7 +602,11 @@ function undoSwipe() {
     <AppFeed v-else-if="node.type === 'feed'" :node="node" :path="path" />
     <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
     <AppSelect v-else-if="node.type === 'select'" :node="node" :path="path" />
+    <AppSegmented v-else-if="node.type === 'segmented'" :node="node" :path="path" />
     <AppNotice v-else-if="node.type === 'notice'" :node="node" :scope="scope" />
+    <AppCallout v-else-if="node.type === 'callout'" :node="node" :path="path" :scope="scope" />
+    <AppCode v-else-if="node.type === 'code'" :node="node" :scope="scope" />
+    <AppTimer v-else-if="node.type === 'timer'" :node="node" :scope="scope" />
     <AppCalendars v-else-if="node.type === 'calendars'" :node="node" :path="path" />
     <AppAddressBooks v-else-if="node.type === 'address_books'" :node="node" :path="path" />
     <AppHeader v-else-if="node.type === 'header'" :node="node" :scope="scope" />
@@ -549,6 +632,15 @@ function undoSwipe() {
 <style scoped>
 .app-node {
   display: contents;
+}
+/* A button keeps its own width (Material 3's buttons hug their label): the wrapper is no box, so in a column (a
+   dialog's body, a screen's parts, a tab) the button is the column's own item, which would stretch it across. In a row
+   it sits as the row aligns its items. */
+.app-node--button > .v-btn {
+  align-self: flex-start;
+}
+.app-row > .app-node--button > .v-btn {
+  align-self: auto;
 }
 .app-input {
   max-width: 360px;
@@ -591,21 +683,43 @@ function undoSwipe() {
   font-size: 16px;
   line-height: 24px;
   font-weight: 600;
+  margin: 0;
+}
+.app-text--small {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+.app-text--muted {
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+/* Markdown's paragraphs and lists keep the reading text's rhythm: 8px between blocks, none after the last. */
+.app-markdown :deep(:is(p, ul, ol, pre)) {
+  margin: 0 0 8px;
+}
+.app-markdown :deep(:is(p, ul, ol, pre):last-child) {
+  margin-bottom: 0;
+}
+.app-markdown :deep(:is(ul, ol)) {
+  padding-left: 24px;
+}
+.app-markdown :deep(a) {
+  color: rgb(var(--v-theme-primary));
+}
+.app-markdown :deep(:not(pre) > code) {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgb(var(--v-theme-surface-container-high));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  font-size: 0.9em;
 }
 .app-heading {
   display: inline-flex;
   align-items: center;
   gap: 12px;
 }
-.app-heading__tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: rgb(var(--v-theme-secondary-container));
-  color: rgb(var(--v-theme-on-secondary-container));
+.app-heading__icon {
+  color: rgb(var(--v-theme-primary));
 }
 .app-clickable {
   cursor: pointer;
@@ -616,6 +730,10 @@ function undoSwipe() {
 }
 .app-actions-column {
   width: 1%;
+}
+.app-table__figure {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 /* A table in a compact window (a record's lines: date, category, what, amount, Edit, Remove): each cell keeps its words
    on one line rather than wrapping them word by word, the table scrolls sideways in its own box, and its row actions stay

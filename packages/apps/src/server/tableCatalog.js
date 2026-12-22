@@ -192,7 +192,10 @@ export function createTableCatalog({ registry, gate }) {
     return tables.find((table) => !table.obsolete && table.key === key) || null;
   };
 
-  /** Makes `entry`'s table, or adds the fields an existing one lacks; answers whether it made it. */
+  /**
+   * Makes `entry`'s table, or adds the fields an existing one lacks; answers whether it made it and the table as it is
+   * now: the one it made or found, with the fields it added, read again only after a change it can't follow.
+   */
   async function ensureFields(ctx, entry) {
     const { actor, options } = ctx;
     const self = (field) => field.type === "link" && field.target === entry.key;
@@ -202,14 +205,17 @@ export function createTableCatalog({ registry, gate }) {
       // A link to itself waits until the table is there. One its template keeps each person's own is made so (D-145).
       const fields = entry.fields.filter((field) => !self(field));
       const personal = entry.personal === true ? { personal: true } : {};
-      made = await registry.createTable(actor, { key: entry.key, label: entry.label, fields, ...personal }, options)
-        .then(() => true, (error) => {
+      const created = await registry.createTable(actor, { key: entry.key, label: entry.label, fields, ...personal }, options)
+        .catch((error) => {
           // Another bot made it a moment ago: reuse theirs.
-          if (error?.code === "apps_table_key_taken") return false;
+          if (error?.code === "apps_table_key_taken") return null;
           throw error;
         });
-      existing = await liveByKey(entry.key, options);
+      made = Boolean(created);
+      existing = created ?? (await liveByKey(entry.key, options));
     }
+    // Read again only after a change this can't follow: a field another bot added meanwhile, or a choice added.
+    let stale = false;
     // The fields it lacks, added together (registry.js addFields); when another bot added one of them a moment ago, each
     // of the rest on its own, reusing theirs.
     const lacking = entry.fields.filter((wanted) => !existing.fields.some((have) => !have.obsolete && have.key === wanted.key));
@@ -217,16 +223,28 @@ export function createTableCatalog({ registry, gate }) {
       if (error?.code !== "apps_field_key_taken") throw error;
       return true;
     };
-    if (lacking.length && (await registry.addFields(actor, entry.key, lacking, options).then(() => false, takenMeanwhile))) {
-      for (const field of lacking) await registry.addField(actor, entry.key, field, options).catch(takenMeanwhile);
+    if (lacking.length) {
+      const added = await registry.addFields(actor, entry.key, lacking, options).catch((error) => {
+        takenMeanwhile(error);
+        return null;
+      });
+      if (added) {
+        existing = { ...existing, fields: [...existing.fields, ...added] };
+      } else {
+        stale = true;
+        for (const field of lacking) await registry.addField(actor, entry.key, field, options).catch(takenMeanwhile);
+      }
     }
     // A choice the catalog has that a field made before it lacks (a layer's new provider) is added; none is taken away.
     for (const wanted of entry.fields.filter((field) => field.type === "choice" && field.choices?.length)) {
       const have = existing.fields.find((field) => !field.obsolete && field.key === wanted.key && field.type === "choice");
       const missing = have && wanted.choices.some((choice) => !(have.options?.choices || []).includes(choice));
-      if (missing) await registry.addChoices(actor, have.id, wanted.choices, options);
+      if (missing) {
+        stale = true;
+        await registry.addChoices(actor, have.id, wanted.choices, options);
+      }
     }
-    return made;
+    return { made, table: stale ? await liveByKey(entry.key, options) : existing };
   }
 
   /**
@@ -240,12 +258,13 @@ export function createTableCatalog({ registry, gate }) {
     const entry = CATALOG.get(key);
     if (!entry) throw new RegistryError(404, `There's no shared table "${key}".`, { code: "apps_catalog_table_unknown", params: { key: String(key) } });
     for (const need of needsOf(entry)) await ensureTable(ctx, need, made);
-    if (await ensureFields(ctx, entry)) {
+    const ensured = await ensureFields(ctx, entry);
+    if (ensured.made) {
       made.push(entry.key);
       const seedCtx = { ...ctx, via: ctx.via || { kind: "catalog", table: entry.key } };
       for (const row of entry.seed || []) await gate.create(seedCtx, entry.key, row);
     }
-    return { table: await liveByKey(entry.key, ctx.options), made };
+    return { table: ensured.table, made };
   }
 
   /**
@@ -278,8 +297,9 @@ export function createTableCatalog({ registry, gate }) {
       });
     }
     const wanted = { key, label, extends: baseTable.key, fields: [link, ...fields.filter((field) => field.key !== link.key)] };
-    if (await ensureFields(ctx, wanted)) made.push(key);
-    return { table: await liveByKey(key, ctx.options), made };
+    const ensured = await ensureFields(ctx, wanted);
+    if (ensured.made) made.push(key);
+    return { table: ensured.table, made };
   }
 
   /**
@@ -298,8 +318,9 @@ export function createTableCatalog({ registry, gate }) {
     }
     const made = [];
     for (const target of needsOf(own).filter((key) => CATALOG.has(key))) await ensureTable(ctx, target, made);
-    if (await ensureFields(ctx, own)) made.push(own.key);
-    return { table: await liveByKey(own.key, ctx.options), made };
+    const ensured = await ensureFields(ctx, own);
+    if (ensured.made) made.push(own.key);
+    return { table: ensured.table, made };
   }
 
   return Object.freeze({

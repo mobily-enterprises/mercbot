@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, inject, onMounted, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRoute } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
@@ -11,7 +11,7 @@ import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { linksOf } from "./tableLinks.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { accessOf, changeWithinRead, isCalculated, isPersonal, isPrivate, isRollup } from "@local/apps/shared";
+import { accessOf, changeWithinRead, isCalculated, isLookup, isPersonal, isPrivate, isRollup, isSequence, remindWords, sequenceValue } from "@local/apps/shared";
 import { FIELD_TYPE_WORDS, changedBy, showValue, whenText as when } from "./appRuntime.js";
 import { exportTable, importProblemsLead, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
@@ -19,6 +19,7 @@ import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotMenu from "../mercbot/MercbotMenu.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
+import { NO_STAGE, STAGE_KEY, tableOnStage } from "../mercbot/stage.js";
 import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
 
 // One table as a spreadsheet (D-35): search, sort, pages, add and edit records, mark obsolete
@@ -27,6 +28,12 @@ import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
 const route = useRoute();
 const paths = usePaths();
 const key = computed(() => String(route.params.table || ""));
+/**
+ * On amazing mode's stage (MercbotStage.vue, plan item 22), whose × and Back are the way out: a linked table opens there
+ * in this one's place, never on its own page.
+ * @type {import("../mercbot/stage.js").StageHost}
+ */
+const stage = inject(STAGE_KEY, NO_STAGE);
 
 const table = ref(null);
 const tables = ref([]);
@@ -97,9 +104,12 @@ const links = computed(() => {
 // Calculated fields (D-78) are worked out on every read, not stored: the database can't search, sort, filter or
 // group by them, which the table and its Fields say in a line, rather than leaving a column that doesn't sort.
 const calculated = computed(() => fields.value.filter(isCalculated));
+// A lookup (D-334) is filled in from the linked record as records are read: the database can't sort by it either.
+const unsorted = (field) => isCalculated(field) || isLookup(field);
 /**
  * A field in the table's field list, under its name: its type in words (a link names the table it links to), and what a
- * calculated field or a roll-up works out. Never its stored key or the type's code.
+ * calculated field or a roll-up works out, the number a sequence starts from, or whom a date and time reminds (D-334), by
+ * their names. Never its stored key or the type's code.
  */
 function fieldWords(field) {
   const rollup = field.options?.rollup;
@@ -107,7 +117,13 @@ function fieldWords(field) {
     ? ` · calculated: ${field.options.formula}`
     : isRollup(field)
       ? ` · ${rollup.measure}${rollup.field ? ` of ${rollup.field}` : ""} of linked ${rollup.from}${rollup.where ? ` where ${rollup.where.slice(1)}` : ""}`
-      : "";
+      : isSequence(field)
+        ? ` · from ${sequenceValue(field, field.options?.start ?? 1)}`
+        : isLookup(field)
+          ? ` · ${field.options.field} of the record ${field.options.link} links to`
+          : field.options?.remind
+            ? ` · ${remindWords(tableEntry.value, field.options.remind, (person) => person.label)}`
+            : "";
   const target = field.type === "link" ? tables.value.find((entry) => entry.id === field.options?.target)?.label : "";
   const type = target ? `Link to ${target}` : FIELD_TYPE_WORDS[field.type] || field.type;
   return `${type}${worked}`;
@@ -115,7 +131,7 @@ function fieldWords(field) {
 const calculatedNames = computed(() => calculated.value.map((field) => field.label).join(", "));
 const headers = computed(() => [
   // A calculated field (D-78) isn't stored, so the database can't sort by it.
-  ...fields.value.map((field) => ({ title: field.label, key: field.id, sortable: !isCalculated(field) })),
+  ...fields.value.map((field) => ({ title: field.label, key: field.id, sortable: !unsorted(field) })),
   { title: "", key: "actions", sortable: false, align: "end", width: 1 }
 ]);
 const fail = (error) => notify(errorText(error, "That didn't work."), "error");
@@ -291,7 +307,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
 <template>
   <div class="apps-table">
     <header class="apps-table__bar">
-      <ShellUpButton />
+      <ShellUpButton v-if="!stage.on" />
       <h1 class="apps-table__title">{{ table?.label }}</h1>
       <v-chip v-if="isPrivate(tableEntry)" size="x-small" variant="tonal" prepend-icon="$lock" class="ml-2" data-testid="apps-table-private">Private</v-chip>
       <!-- Each person's own (D-145): everyone here sees only the records that are theirs. -->
@@ -330,7 +346,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <div v-if="links.length" class="d-flex flex-wrap align-center ga-4 mb-3" data-testid="apps-table-links">
         <span v-for="[label, list] in links" :key="label" class="d-inline-flex flex-wrap align-center ga-1">
           <span class="mb-text-12 text-on-surface-variant">{{ label }}</span>
-          <v-chip v-for="linked in list" :key="linked.id" :to="paths.page(`/apps/data/${linked.key}`)" size="small" variant="tonal">{{ linked.label }}</v-chip>
+          <v-chip v-for="linked in list" :key="linked.id" :to="stage.on ? undefined : paths.page(`/apps/data/${linked.key}`)" size="small" variant="tonal" @click="stage.on && stage.open(tableOnStage(linked))">{{ linked.label }}</v-chip>
         </span>
       </div>
       <p v-if="calculated.length" class="text-on-surface-variant mb-3" data-testid="apps-table-calculated-note">

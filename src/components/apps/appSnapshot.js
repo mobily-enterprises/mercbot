@@ -8,20 +8,22 @@ import { isFileField, showValue } from "@local/apps/shared";
 
 // The parts whose words are what the screen shows (AppNode's data-app-type), read as the person sees them: a record's
 // head and focal tile too (library.js record), whose words (a lesson's "0 of 4" right answers) its values don't hold.
-const SHOWN = ["header", "focus", "text", "chip", "field", "totals", "progress", "board", "calendar", "timeline"].map((type) => `[data-app-type="${type}"]`).join(", ");
+const SHOWN = ["header", "focus", "text", "chip", "field", "totals", "progress", "timer", "board", "calendar", "timeline"].map((type) => `[data-app-type="${type}"]`).join(", ");
 
 const typedText = (value) => (Array.isArray(value) ? value.join(", ") : value && typeof value === "object" ? value.name || "" : String(value ?? ""));
 
 /**
  * One form as it is now (AppForm's entry in the runtime): each field shown with what's typed in it, whole, and whether
  * that's saved yet; a field the screen marks `private` is left out (and named, so the record open leaves it out too).
- * @param {{ table: object | null, record: object | null, creating: boolean, entries: Array<{ field: string, def: object,
+ * @param {{ table: object | null, record: object | null, creating: boolean, free: boolean, entries: Array<{ field: string, def: object,
  *   private?: boolean }>, draft: Record<string, unknown>, toInput: (field: object, value: unknown) => unknown }} form
  */
-export function formOnScreen({ table, record, creating, entries, draft, toInput }) {
+export function formOnScreen({ table, record, creating, free, entries, draft, toInput }) {
   const saved = (entry) => typedText(toInput(entry.def, record?.[entry.field]));
+  // A form of its own fields (D-334) asks for values no record keeps.
+  const about = free ? "filling in a form of its own fields, which saves no record" : creating ? `adding to ${table?.label ?? ""}` : `editing ${table?.label ?? ""} #${record?.id ?? ""}`;
   return {
-    about: creating ? `adding to ${table?.label ?? ""}` : `editing ${table?.label ?? ""} #${record?.id ?? ""}`,
+    about,
     fields: entries.filter((entry) => !entry.private && !isFileField(entry.def)).map((entry) => ({
       // The form's own name for it, as it shows it.
       label: entry.label || entry.def.label,

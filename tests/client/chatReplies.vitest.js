@@ -34,6 +34,7 @@ function pageWith() {
   const store = {
     messagesByChat: ref({ 7: [{ id: "100", kind: "text", role: "user", authorUserId: "1", authorBotId: null, body: { text: "Yes, see you at seven." } }] }),
     updateChat: (chat) => updated.push(chat),
+    knowsChat: () => true,
     appendMessages: (_chatId, messages) => appended.push(...messages),
     replaceMessage: () => {}
   };
@@ -106,6 +107,7 @@ function actionsFor(chat) {
   const store = {
     messagesByChat: ref({}),
     updateChat: () => {},
+    knowsChat: () => true,
     appendMessages: () => {},
     replaceMessage: () => {},
     removeMessage: () => {}
@@ -155,7 +157,7 @@ describe("sending", () => {
     for (const chat of [chatOf({ people: [KIM] }), chatOf()]) {
       const { work } = pageWith();
       const shown = [];
-      const store = { messagesByChat: ref({}), updateChat: () => {}, appendMessages: (_chatId, messages) => shown.push(...messages), replaceMessage: () => {}, removeMessage: () => {} };
+      const store = { messagesByChat: ref({}), updateChat: () => {}, knowsChat: () => true, appendMessages: (_chatId, messages) => shown.push(...messages), replaceMessage: () => {}, removeMessage: () => {} };
       const actions = useChatActions({
         currentChat: ref(chat), store, work: { ...work, requestReply: async () => {} },
         reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1"
@@ -193,7 +195,7 @@ describe("a card answered just before another chat opens", () => {
     const currentChat = ref(chatOf({ onboardingStep: "name" }));
     const actions = useChatActions({
       currentChat,
-      store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
+      store: { messagesByChat: ref({}), updateChat: () => {}, knowsChat: () => true, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
       work: { playMood: () => {}, requestReply: async (chatId, options) => asked.push([chatId, options]) },
       reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1"
     });
@@ -211,7 +213,7 @@ describe("a reply after a card's answer that failed", () => {
     try {
       const { work, appended } = pageWith();
       const removed = [];
-      const store = { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: (_chatId, id) => removed.push(id) };
+      const store = { messagesByChat: ref({}), updateChat: () => {}, knowsChat: () => true, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: (_chatId, id) => removed.push(id) };
       const actions = useChatActions({ currentChat: ref(chatOf({ people: [KIM] })), store, work, reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1" });
       chatsApi.answer.mockResolvedValue({ messages: [] });
       chatsApi.reply.mockRejectedValueOnce({ status: 409 }).mockResolvedValue({ messages: [] });

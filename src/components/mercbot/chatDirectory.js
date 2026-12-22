@@ -1,7 +1,7 @@
 // The sidebar's arrangement (D-112, plan 4.1, D-135, D-207): the person's pinned chats with people and bots, then Rooms
 // (the home's everyone chat first, then the pinned rooms), People and Bots. Pure, so the layout rules are testable.
-const byActivity = (a, b) => (b.lastActivityAt || "").localeCompare(a.lastActivityAt || "") || Number(b.id) - Number(a.id);
-const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
+export const byActivity = (a, b) => (b.lastActivityAt || "").localeCompare(a.lastActivityAt || "") || Number(b.id) - Number(a.id);
+export const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
 
 // People and Bots show every entry up to this many; past it, an entry goes under "N more" only when it was added (a
 // person joined, a bot made) and last talked with more than RECENT_MS ago, so a new bot or person always shows.

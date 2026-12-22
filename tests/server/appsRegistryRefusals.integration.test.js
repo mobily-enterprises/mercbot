@@ -16,7 +16,7 @@ test("the registry's refusals", async (context) => {
     await assert.rejects(registry.addField(person, "clients", { key: "colour", type: "colour" }, options), {
       statusCode: 400,
       code: "apps_field_type_unknown",
-      message: 'Field type "colour" isn\'t one of: text, email, phone, choice, link, number, money, date, yesno, person, url, longtext, tags, datetime, file, image.'
+      message: 'Field type "colour" isn\'t one of: text, email, phone, choice, link, number, money, date, yesno, person, url, longtext, tags, datetime, file, image, sequence, lookup.'
     });
   });
 

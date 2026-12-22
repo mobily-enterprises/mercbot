@@ -529,6 +529,24 @@ export const personBlockResource = defineTableResource({
   }
 });
 
+/** chat_invites
+ * the room an invitation into the home brings its person into (J10, chatInviteRepository.js): one row an invitation
+ * (JSKIT's workspace_invites), the room it was sent from and who sent it, the home's (as chat_people are), gone once
+ * its person joined the room
+ */
+export const chatInviteResource = defineTableResource({
+  name: "chatInvites",
+  tableName: "chat_invites",
+  ownership: "workspace",
+  schema: {
+    conversationId: { type: "id", required: true, search: true },
+    createdAt: { type: "dateTime" },
+    inviteId: { type: "id", required: true, search: true },
+    invitedBy: { type: "id", required: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   botResource,
@@ -553,5 +571,6 @@ export const TABLE_RESOURCES = Object.freeze([
   roomsMemoryQueueResource,
   pushQueueResource,
   botThoughtResource,
-  personBlockResource
+  personBlockResource,
+  chatInviteResource
 ]);

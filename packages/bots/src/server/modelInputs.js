@@ -110,9 +110,10 @@ export const MODEL_INPUTS = Object.freeze([
   },
   {
     file: "packages/bots/src/server/botWriting.js",
-    calls: { generateOnce: 3 },
-    path: "A new bot's greeting and first question, teaching a skill by demonstration (short one-shots, each with its own " +
-      "text), answerAsBot (a copy's template descriptions: Mercbot's instructions, then the bot's notes, under its key)",
+    calls: { generateOnce: 4 },
+    path: "A new bot's greeting and first question, a new home's first hello in Amazing mode (D-322), teaching a skill by " +
+      "demonstration (short one-shots, each with its own text), answerAsBot (a copy's template descriptions: Mercbot's " +
+      "instructions, then the bot's notes, under its key)",
     reads: "the bot's instructions and the words its caller hands it",
     reach: "none",
     start: { own: "answer-as-bot" }

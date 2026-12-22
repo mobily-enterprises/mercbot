@@ -20,6 +20,7 @@ import { SIGN_IN_CODE_ACTIONS } from "./signInCodes.js";
 import { SEDNA_ACTIONS } from "./sednaActions.js";
 import { FILE_ACTIONS } from "./fileTools.js";
 import { ROOM_ACTIONS } from "./roomTools.js";
+import { BOT_CARD_ACTIONS } from "./hireTools.js";
 import { TABLE_ACTIONS, tableCtx } from "./tableTools.js";
 import { LAYER_ACTIONS } from "./layerTools.js";
 import { COMMAND_ACTIONS } from "./commandTools.js";
@@ -477,6 +478,8 @@ export const ACTIONS = {
   ...FILE_ACTIONS,
   // A room a bot proposed, started only once its person said yes on its card (D-122).
   ...ROOM_ACTIONS,
+  // A bot archived, or knowledge added to one, only once its person said yes on its card (manage, hireTools.js).
+  ...BOT_CARD_ACTIONS,
   // A one-to-one extension or a new field of the home's tables, only once its person said yes on its card (D-130).
   ...TABLE_ACTIONS,
   ...LAYER_ACTIONS,

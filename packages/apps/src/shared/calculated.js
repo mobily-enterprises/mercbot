@@ -1,5 +1,8 @@
 import { callsIn, cycleFrom, fieldsIn, tableFormulaToIds, tableFormulaToNames } from "./definitions.js";
 import { BUILT_IN_FUNCTIONS, TEXT_MAX, celSchema, checkFormula, environmentFor, formulaValue, isFormula, plainValue } from "./formulas.js";
+import { movesByNames } from "./choiceMoves.js";
+import { isLookup, lookupByNames } from "./lookups.js";
+import { remindByNames } from "./reminders.js";
 
 // Calculated fields (D-78): a field of a table whose value is a formula over the same record's other
 // fields, written with their names bare, like a filter ("=price * quantity"). Its type (number,
@@ -33,8 +36,22 @@ export const isRollup = (field) => Boolean(field?.options?.rollup);
 /** How a roll-up totals its linked records. */
 export const ROLLUP_MEASURES = ["sum", "count", "min", "max"];
 
-/** Whether a field's value is worked out rather than typed in: calculated or a roll-up. */
-export const isWorkedOut = (field) => isCalculated(field) || isRollup(field);
+/**
+ * Whether a field is a sequence (D-334): a stored text the data gate gives each new record of its table, the next number
+ * of the field's own counter with its prefix ("INV-1001"); nobody types it in, nor changes it afterwards.
+ */
+export const isSequence = (field) => field?.type === "sequence";
+
+/**
+ * A sequence field's number `number` as its records hold it: its prefix (none by default), then the number, padded with
+ * zeros to its width (`pad`, none by default).
+ * @param {{ options?: { prefix?: string, pad?: number } }} field
+ * @param {number} number
+ */
+export const sequenceValue = (field, number) => `${field.options?.prefix ?? ""}${String(number).padStart(field.options?.pad ?? 0, "0")}`;
+
+/** Whether a field's value is worked out rather than typed in: calculated, a roll-up, a sequence or a lookup (D-334). */
+export const isWorkedOut = (field) => isCalculated(field) || isRollup(field) || isSequence(field) || isLookup(field);
 
 /**
  * A roll-up's settings by names, as the Builder writes them and people read them: the table it totals (`from`), that
@@ -73,12 +90,16 @@ export const calculatedFormulas = (table) =>
 export const formulaByNames = (table, field) => (isCalculated(field) ? tableFormulaToNames(field.options.formula, table) : null);
 
 /**
- * A field as a browser or a bot gets it: a calculated field's formula by names, as it was written, and a roll-up's
- * settings by names (with the home's `tables`).
+ * A field as a browser or a bot gets it: a calculated field's formula by names, as it was written, a roll-up's or a
+ * lookup's settings by names (with the home's `tables`), a choice's moves with their stamps' fields by names and a date
+ * and time's reminder with its person field by name (D-334).
  */
 export function fieldByNames(table, field, tables = [table]) {
   if (isCalculated(field)) return { ...field, options: { ...field.options, formula: formulaByNames(table, field) } };
   if (isRollup(field)) return { ...field, options: { ...field.options, rollup: rollupByNames(tables, field) } };
+  if (field.options?.moves?.stamp) return { ...field, options: { ...field.options, moves: movesByNames(table, field) } };
+  if (isLookup(field)) return { ...field, options: lookupByNames(tables, table, field) };
+  if (field.options?.remind) return { ...field, options: { ...field.options, remind: remindByNames(table, field.options.remind) } };
   return field;
 }
 
@@ -220,6 +241,9 @@ export function checkCalculated(table, field) {
   }
   const { formula, errors } = tableFormulaToIds(source, table);
   if (errors.length) return { error: errors[0] };
+  // A lookup is filled in after a record's calculated fields are worked out (D-334), so a formula would read it empty.
+  const looked = idsUsed(formula).map((id) => table.fields.find((entry) => entry.id === id)).find(isLookup);
+  if (looked) return { error: `a calculated field can't use the lookup ${looked.key} yet: lookups are filled in after calculated fields are worked out.` };
   const result = checkFormula(celSchema(table), source);
   if (result.error) {
     const called = /^found no matching overload for '(\w+)\(/u.exec(result.error)?.[1];

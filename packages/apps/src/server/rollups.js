@@ -1,7 +1,8 @@
 // readable-check: allow no-transaction-reader - infrastructure: roll-ups (D-140) are written in the AnyAPI runtime tables of a home, in the transaction of the write they follow, which AnyAPI takes as its own Knex transaction
 import { tableFormulaToNames } from "../shared/definitions.js";
-import { PAGE_MAX, calculatedFormulas, celSchema, isRollup, storedFieldIds } from "../shared/index.js";
-import { compileWhere, planToIds } from "../shared/where.js";
+import { PAGE_MAX, calculatedFormulas, celSchema, isCalculated, isRollup, storedFieldIds } from "../shared/index.js";
+import { calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
+import { groupedTotals } from "./anyapi.js";
 
 // Roll-up fields (D-140): a number or money field holding the sum, count, smallest or largest of a field across the
 // records of another table that link to its record (an invoice's total of its lines, an event's sign-ups), maybe only
@@ -10,7 +11,8 @@ import { compileWhere, planToIds } from "../shared/where.js";
 // or is now the changed record's, one grouped read, one read of those records and one write of those whose total
 // changed, however many records each totals and however many were written (an import's). A roll-up over roll-ups
 // follows on, at most DEPTH tables up. It is the system's value: no rules run on it and no audit entry is written, and
-// a visitor's sign-up changes its event's count as anyone's does.
+// a visitor's sign-up changes its event's count as anyone's does. A sum, smallest or largest may be of a calculated
+// amount the database works out (a line's quantity × price, D-334): the grouped read works out each record's in SQL.
 const DEPTH = 3;
 
 /** The roll-ups over `tableId`'s records, grouped by the table they're on, the link and the filter: one read a group. */
@@ -65,15 +67,55 @@ export const rollupStarts = (table) => Object.fromEntries(
   table.fields.filter((field) => !field.obsolete && isRollup(field) && emptyValue(field) !== null).map((field) => [field.id, 0])
 );
 
-const measureOf = ({ options: { rollup } }) => (rollup.measure === "count" ? { count: "*" } : { [rollup.measure]: rollup.field });
+const amounts = new WeakMap();
+
+/** A calculated field of `child` as an expression the database works out, by field ids, or null (where.js calculatedOrder). */
+const amountExpr = (child, field) => calculatedOrder(field, celSchema(child), calculatedFormulas(child), storedFieldIds(child));
+
+/** Whether a roll-up can add up `field`, a calculated number or money field of `child`: the database works it out. */
+export const amountInDatabase = (child, field) => amountExpr(child, field) !== null;
+
+/**
+ * A calculated amount of `child` as the database works it out (where.js exprOf, by field ids), compiled once for each of
+ * the registry's frozen tables; nothing (SQL's null, which adds up to the empty value) when it can't be any more, as a
+ * formula using a removed field shows "—".
+ */
+function amountOf(child, field) {
+  const cache = amounts.get(child) || new Map();
+  amounts.set(child, cache);
+  if (!cache.has(field.id)) {
+    const expr = amountExpr(child, field);
+    cache.set(field.id, { expr: expr ?? { kind: "num", value: null }, cents: field.type === "money" });
+  }
+  return cache.get(field.id);
+}
+
+/** A roll-up's measure over `child`'s records: a count, or a stored field's id, or a calculated amount (amountOf). */
+function measureOf(child, { options: { rollup } }) {
+  if (rollup.measure === "count") return { count: "*" };
+  const measured = child.fields.find((field) => field.id === rollup.field);
+  return { [rollup.measure]: isCalculated(measured) ? amountOf(child, measured) : rollup.field };
+}
+
+/**
+ * `child`'s records grouped by `link`, with `measures`: through the record store's aggregate, or groupedTotals' own
+ * statement when one adds up a calculated amount, which the aggregate can't.
+ */
+function totalsOf(api, child, { link, measures, page, where }, trx) {
+  if (Object.values(measures).some((measure) => typeof Object.values(measure)[0] === "object")) {
+    return groupedTotals(api, child, { groupBy: link, measures, where, page }, trx);
+  }
+  return api.resources[child.id].aggregate(
+    { groupBy: [link], measures, queryParams: { sort: [link], page }, transaction: trx },
+    { where }
+  );
+}
 
 /** A group's totals for the records linking to `ids`: a Map of linked record id → its row of measures m0, m1… */
 async function totalsFor(api, child, group, ids, trx) {
-  const measures = Object.fromEntries(group.fields.map((field, index) => [`m${index}`, measureOf(field)]));
-  const { data = [] } = await api.resources[child.id].aggregate(
-    { groupBy: [group.link], measures, queryParams: { page: { size: ids.length } }, transaction: trx },
-    { where: linkedTo(child, group, ids) }
-  );
+  const measures = Object.fromEntries(group.fields.map((field, index) => [`m${index}`, measureOf(child, field)]));
+  const page = { size: ids.length };
+  const { data = [] } = await totalsOf(api, child, { link: group.link, measures, page, where: linkedTo(child, group, ids) }, trx);
   return new Map(data.map((row) => [String(row[group.link]), row]));
 }
 
@@ -152,13 +194,10 @@ export async function fillRollup(api, tables, parent, field, txOptions) {
     const data = { [field.id]: emptyValue(field) };
     await api.resources[parent.id].patchWhere({ all: true, data, transaction: trx }, { includeObsolete: true });
   }
-  const measures = { m0: measureOf(field) };
+  const measures = { m0: measureOf(child, field) };
   const where = group.where ? { plan: rollupWhere(child, group.where).plan, variables: {}, values: {} } : null;
   for (let number = 1; ; number += 1) {
-    const { data = [] } = await api.resources[child.id].aggregate(
-      { groupBy: [group.link], measures, queryParams: { sort: [group.link], page: { size: PAGE_MAX, number } }, transaction: trx },
-      { where }
-    );
+    const { data = [] } = await totalsOf(api, child, { link: group.link, measures, page: { size: PAGE_MAX, number }, where }, trx);
     const writes = data
       .filter((row) => row[group.link])
       .map((row) => ({ id: String(row[group.link]), [field.id]: valueOf(field, row, 0) }));

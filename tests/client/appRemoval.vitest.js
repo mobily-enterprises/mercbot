@@ -62,6 +62,12 @@ describe("what removing a field changes", () => {
     expect(fieldUseLine({ ...ticks, changes: [...ticks.changes, { screen: "list", kind: "tick", label: "list at content/2" }] })).toBe("Chores: on Today, 2 lists' ticks");
   });
 
+  it("says a row's switch that goes as a switch, and several as switches", () => {
+    const flips = { app: "Settings", version: "live", screens: { list: "Alerts" }, changes: [{ screen: "list", kind: "switch", label: "list at content/0" }], widened: [] };
+    expect([fieldUseLine(flips), fieldUseLine({ ...flips, changes: [...flips.changes, { screen: "list", kind: "switch", label: "list at content/1" }] })])
+      .toEqual(["Settings: on Alerts, a row's switch", "Settings: on Alerts, 2 rows' switches"]);
+  });
+
   it("says which screen's list will show more, by the screen's name", () => {
     expect(widenedLines(use, "Status")).toEqual(["CRM › Deals: a list there filters on Status. Without that condition, it will show more records."]);
   });

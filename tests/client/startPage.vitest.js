@@ -17,16 +17,12 @@ const { default: StartPage } = await import("../../src/pages/index.vue");
 
 describe("the start page for someone in no home", () => {
   // Nobody gets a home made for them (D-295, config/public.js): someone with none makes their first one here.
-  it("asks them to make their first home, its address first", async () => {
+  // It is a conversation (D-322, firstHome.vitest.js has each question): Mercbot asks the person's own name first.
+  it("asks them to make their first home, starting with their own name", async () => {
     stand.homes = [];
     // The homes route answers none: the page's own read of them decides.
     const { text } = await rendered(StartPage, {}, (setup) => setup.open());
-    expect(text).toBe(
-      "Make your home Your home is where you and your bots work. First, choose its web address. Web address Web address " +
-        "Use lowercase letters, numbers and hyphens. This web address can't be changed later. Home name Home name You can " +
-        "rename it any time in Settings. Your name Your name What your bots call you. You can change it any time in Your account. " +
-        "Create home"
-    );
+    expect(text).toBe("Hi! I'm Mercbot. What should I call you? Your name Your name What your bots call you. You can change it any time in Your account. Next 1 of 4");
   });
 
   it("goes into the home they made, carrying the address on", async () => {

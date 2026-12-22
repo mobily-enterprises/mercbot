@@ -140,7 +140,11 @@ test("Rooms memory: a bot's card shows what it remembers of its public rooms and
   // When it was made, as the page writes a moment in its language (useRoomsMemory.js madeLine).
   const madeAt = await page.evaluate((at) => new Intl.DateTimeFormat(navigator.language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at)), roomsMemory.madeAt);
   await expect(memory.getByText(`From its public rooms, made ${madeAt}. Never private chats.`, { exact: true })).toBeVisible();
-  await expect(memory.getByText(roomsMemory.text, { exact: true }), "what it remembers, as the server keeps it").toBeAttached();
+  // What it remembers, as the server keeps it, formatted as a reply is (26625d0c): the room's heading, then what was said.
+  const [room, remembered, ...more] = roomsMemory.text.split("\n");
+  expect([room, remembered.endsWith(said), more], "the server's memory: the room it's from, then what was said there").toEqual([`## Garden ${stamp}`, true, []]);
+  await expect(memory.getByRole("heading", { name: `Garden ${stamp}`, level: 2, exact: true })).toBeAttached();
+  await expect(memory.getByText(remembered, { exact: true }), "what it remembers, as the server keeps it").toBeAttached();
   // The card's link opens Settings at the home's common knowledge.
   await memory.getByRole("button", { name: `${bot.name} also knows the home's common knowledge` }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });

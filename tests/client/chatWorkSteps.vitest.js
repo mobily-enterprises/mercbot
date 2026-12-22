@@ -8,7 +8,7 @@ import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 vi.mock("../../src/components/mercbot/chatsApi.js", async (importOriginal) => ({ ...(await importOriginal()), chatsApi: {} }));
 
 function workIn() {
-  const store = { updateChat: vi.fn(), messagesByChat: ref({ 4: [] }) };
+  const store = { updateChat: vi.fn(), knowsChat: () => true, messagesByChat: ref({ 4: [] }) };
   const work = useChatWork({ store });
   return { work, steps: () => work.stepsByChat.value["4"] || {} };
 }
@@ -49,5 +49,28 @@ describe("each working bot's own step", () => {
       }
     ]);
     expect(steps()).toEqual({ 7: "Reading the menu", 8: "" });
+  });
+});
+
+describe("the status line in the chat list", () => {
+  /** The shell's messages as far as the work touches them: the chats the page has, and the rows it was given. */
+  function workWith(known) {
+    const rows = [];
+    const store = { updateChat: (row) => rows.push(row), knowsChat: (chatId) => known.includes(String(chatId)), messagesByChat: ref({}) };
+    return { work: useChatWork({ store }), rows };
+  }
+
+  it("shows a working bot's step as the preview of a chat the page has", () => {
+    const { work, rows } = workWith(["4"]);
+    work.setWork("4", "Reading the menu");
+    expect(rows).toEqual([{ id: "4", preview: "Reading the menu" }]);
+  });
+
+  it("adds no row for a chat the page hasn't read yet (one a bot's task just made), which its news brings whole", () => {
+    // A row of the step alone would stand in the list untitled and without its bot ("New room"), and a call from it, as
+    // the work ends, would say so (amazing mode, J4: an app's button asking a bot works in a chat made for the task).
+    const { work, rows } = workWith(["4"]);
+    work.setWork("9", "Reading the menu");
+    expect([rows, work.workByChat.value["9"]]).toEqual([[], "Reading the menu"]);
   });
 });

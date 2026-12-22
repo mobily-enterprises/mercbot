@@ -1,6 +1,6 @@
 # Amazing mode: Mercbot takes you everywhere
 
-**Status: specs and constraints agreed with the owner (D-322, 2026-12-20). Nothing built yet.** "Amazing mode" is a
+**Status: specs and constraints agreed with the owner (D-322, 2026-12-20). Built since; where this file and the code differ, D-331 and D-333 (`decisions.md`) and `genesis/program/application/amazing-mode.md` say what holds (tapping things with a peek first, one `manage` tool, the quiet corner, room invitations).** "Amazing mode" is a
 working name. It is built one step at a time, each step tried and accepted by the owner in Preview before the next
 starts; how, and every step in detail, is in `docs/amazing-mode-steps.md`. This file holds the specs, the constraints
 every step keeps, and ideas for building it; the ideas may change as the steps teach us, the specs and constraints only

@@ -69,8 +69,10 @@ export function createBotRepository({ resources, workspaces, homeTemplates }) {
     await lockHome(txOptions);
     const found = await main(txOptions);
     if (found) return { main: found, made: false };
-    const { name, color, template } = MAIN_BOT;
-    const columns = { made_by: madeBy, name, color, is_main: true, library_template: template, template_since: new Date().toISOString() };
+    const { name, color, shape, template } = MAIN_BOT;
+    const columns = {
+      made_by: madeBy, name, color, shape, is_main: true, library_template: template, template_since: new Date().toISOString()
+    };
     return { main: await create(columns, txOptions), made: true };
   }
 

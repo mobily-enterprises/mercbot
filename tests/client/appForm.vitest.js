@@ -256,7 +256,7 @@ describe("a form's field with a hint and a suffix", () => {
     expect(/\.app-form :deep\(\.v-input \+ \.v-input\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("margin-top: 8px;");
   });
 
-  it("shows a yes/no field's hint under its switch", async () => {
+  it("shows a yes/no field's hint under its checkbox", async () => {
     const html = await render([{ field: "framed", label: "Open once bought", hint: "Like fruit" }]);
     expect(/<div class="v-messages__message"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("Like fruit");
   });
@@ -269,10 +269,10 @@ describe("a form's field with a hint and a suffix", () => {
     expect(/\.app-form :deep\(\.app-form__hinted\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-bottom: 8px;");
   });
 
-  // A switch's label starts on the form's keyline; Vuetify insets its message line 16px, as a text field's sits inside
-  // its outline. A switch has no outline, so its hint starts under its label.
-  it("starts a switch's hint under its label", () => {
-    expect(/\.app-form :deep\(\.v-switch \.v-input__details\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-inline: 0;");
+  // A checkbox's box starts on the form's keyline; Vuetify insets its message line 16px, as a text field's sits inside
+  // its outline. A checkbox has no outline, so its hint starts under its box.
+  it("starts a checkbox's hint under its box", () => {
+    expect(/\.app-form :deep\(\.v-checkbox \.v-input__details\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-inline: 0;");
   });
 
   // Vuetify sets a message at 12px/12px inside a box that hides what overflows it: a hint that wrapped to a second line
@@ -414,5 +414,39 @@ describe("a form adding a record with a preset field", () => {
     expect(html).toContain('value="2026-12-03"');
     await calls.form.submit("content/0/buttons/0/do");
     expect(runs).toEqual([{ dish: null, day: "2026-12-03", meal: "Dinner" }]);
+  });
+});
+
+// A form adding a record into a table whose fields have defaults (D-334): each field starts at its default (a value, or a
+// formula worked out as the screen's are), a preset goes over it, and a field from before defaults (no `default` in its
+// options) starts empty.
+describe("a form adding a record with fields that have defaults", () => {
+  it("starts each field at its default, a preset over it, and one without a default empty", async () => {
+    const jobs = {
+      id: "t5",
+      key: "jobs",
+      label: "Jobs",
+      fields: [
+        { key: "title", label: "Title", type: "text", options: {} },
+        { key: "opened", label: "Opened", type: "date", options: { default: "=today()" } },
+        { key: "status", label: "Status", type: "choice", options: { choices: ["New", "Done"], default: "New" } },
+        { key: "hours", label: "Hours", type: "number", options: { default: 2 } }
+      ]
+    };
+    const runs = [];
+    const adding = {
+      ...runtime,
+      queryTable: () => jobs,
+      tableNamed: () => jobs,
+      evaluate: (setting) => (setting === "=today()" ? "2026-12-22" : setting),
+      run: async (steps, options) => {
+        runs.push(options.formValues);
+        return { created: [{ table: "jobs", id: "9" }] };
+      }
+    };
+    const node = { type: "form", table: "jobs", fields: ["title", "opened", "status", "hours"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "jobs", values: "=form.values", preset: { hours: 3 } } }] }] };
+    await renderForm(node, adding);
+    await calls.form.submit("content/0/buttons/0/do");
+    expect(runs).toEqual([{ title: null, opened: "2026-12-22", status: "New", hours: 3 }]);
   });
 });

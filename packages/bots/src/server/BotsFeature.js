@@ -12,6 +12,7 @@ import { createAppMessages } from "./appMessages.js";
 import { botsMeter, createChatModel } from "./model.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { useAddedSkills } from "./skills.js";
+import { useAddedActions } from "./assistantTools.js";
 import { createWarmUps } from "./warmUp.js";
 
 // Bots, their conversations and their background work (D-8).
@@ -38,11 +39,13 @@ const BotsFeature = defineFeature({
     // The home's tone (D-276): every chat turn's state note says it, the welcome chat sets it, Team shows each bot's.
     tones: "mercbot.homes.tones"
   },
-  // The templates links open, beside Mercbot's own, and skills beside Mercbot's: a copy built on Mercbot may keep them
-  // and add them (types.js TemplateLinks and AddedSkill).
+  // The templates links open, beside Mercbot's own, skills beside Mercbot's, and actions of manage beside its own (what
+  // the person asks Mercbot to tell them): a copy built on Mercbot may keep them and add them (types.js TemplateLinks,
+  // AddedSkill and AddedAction).
   optional: {
     templateLinks: "mercbot.template-links",
     addedSkills: "mercbot.added-skills",
+    addedActions: "mercbot.added-actions",
     // The app's configuration: whether its AI providers' prompt caches are kept warm (`aiWarmUp`, D-274).
     config: "runtime.config"
   },
@@ -77,6 +80,7 @@ const BotsFeature = defineFeature({
    * @param {import("./types.js").HomeTones} capabilities.tones the home's tone (D-276)
    * @param {import("./types.js").TemplateLinks | null} capabilities.templateLinks
    * @param {ReadonlyArray<import("./types.js").AddedSkill> | null} capabilities.addedSkills
+   * @param {ReadonlyArray<import("./types.js").AddedAction> | null} capabilities.addedActions
    * @param {{ aiWarmUp?: { enabled?: boolean } } | null} capabilities.config the app's configuration
    */
   async setup({
@@ -99,9 +103,11 @@ const BotsFeature = defineFeature({
     tones,
     templateLinks,
     addedSkills,
+    addedActions,
     config
   }) {
     useAddedSkills(addedSkills ?? []);
+    useAddedActions(addedActions ?? []);
     const model = createChatModel(env);
     // A copy whose AI isn't set up starts no bot work, and each bot says why (botsMeter).
     const botMeter = botsMeter(meter, env);

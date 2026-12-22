@@ -109,7 +109,7 @@ test("the Builder is refused a free list of a table's records on a screen it cha
   // A screen the draft leaves as it was keeps its free parts.
   assert.deepEqual(messages(free, { before: structuredClone(free) }), []);
   // A list whose rows come from a script, or whose steps do more than open a record, is the library's to leave be.
-  const scripted = app([{ type: "list", rows: "=data.all", title: "=row.name", trailing: { button: { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }] } }, empty: "None." }], { all: { from: "items" } });
+  const scripted = app([{ type: "list", rows: "=data.all", title: "=row.name", trailing: { button: { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }, { notify: "Removed." }] } }, empty: "None." }], { all: { from: "items" } });
   assert.deepEqual(messages(scripted, { before: null }), []);
 });
 
@@ -129,6 +129,8 @@ test("a piece's search is refused when its title isn't a text field, since the b
   assert.deepEqual(messages(app([piece({ title: "=row.aisle", search: "Find an item" })])), []);
 });
 
+const FILTER_WORDS = 'is the field its filter chips narrow the records by, or a list of them, each a choice, text, link, person, yes/no or tags field of its table, such as "status" or ["status", "owner"].';
+
 // D-196: filter chips are part of the piece, so a list is narrowed by a field without the Builder wiring chips, a screen
 // value and a filter by hand (it improvised a row of plain buttons and a text box instead).
 test("a piece's filter chips narrow its records by a field's values, one at a time, within its own filter and search", () => {
@@ -137,7 +139,7 @@ test("a piece's filter chips narrow its records by a field's values, one at a ti
   assert.deepEqual(screen.content[1], {
     type: "chips",
     rows: "=data.items_status_values",
-    label: "=row.key",
+    label: '=(row.key == null || row.key == "" ? "None" : row.key) + " · " + string(row.count)',
     selected: "=state.items_status == row.key",
     do: [{ set: { state: "items_status", value: '=state.items_status == row.key ? "" : row.key' } }],
     // Only with two values to choose between, or one picked, so it can be unpicked (D-198).
@@ -153,11 +155,10 @@ test("a piece's filter chips narrow its records by a field's values, one at a ti
   assert.deepEqual(messages(app([piece({ kind: "board", column: "status", filter: "aisle" })])), [], "a board narrows too");
   assert.deepEqual(messages(app([piece({ filter: "nothing" })])), [
     `${at}.filter: items has no field "nothing".`,
-    `${at}.filter: is the field its filter chips narrow the records by, one chip a value: a choice, text or link field of its table, such as "status".`
+    `${at}.filter: ${FILTER_WORDS}`
   ], "a field it hasn't");
-  for (const filter of ["qty", "done", "twice"]) {
-    assert.deepEqual(messages(app([piece({ filter })])),
-      [`${at}.filter: is the field its filter chips narrow the records by, one chip a value: a choice, text or link field of its table, such as "status".`], filter);
+  for (const filter of ["qty", "twice"]) {
+    assert.deepEqual(messages(app([piece({ filter })])), [`${at}.filter: ${FILTER_WORDS}`], filter);
   }
 });
 
@@ -263,7 +264,7 @@ test("a record page's own actions go in its top bar before Edit and Remove, thei
   assert.deepEqual([bar[0].do, bar[0].showIf], [[{ update: { record: "=data.item", set: { done: true } } }], "=data.item.done != true"]);
   assert.deepEqual(toIds(definition({ actions }), tables).errors, []);
   assert.deepEqual(messages(definition({ actions: [{ label: "Watered", icon: "done" }] })), [
-    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 4, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).'
+    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 4, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…", "confirm"?: "Mark it watered?", "undo"?: [steps] }: what a person does to this record (Edit and Remove come by themselves).'
   ]);
 });
 
@@ -276,7 +277,7 @@ test("a record page takes 4 actions of its own in its bar, never 5", () => {
   assert.deepEqual(messages(definition(four)), []);
   assert.deepEqual(expandApp(definition(four), tables).screens.item.content.find((part) => part.type === "actions").content.map((button) => button.label), ["Paid", "Packed", "Shipped", "Delivered", "Edit", "Remove"]);
   assert.deepEqual(messages(definition([...four, step("Lost")])), [
-    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 4, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).',
+    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 4, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…", "confirm"?: "Mark it watered?", "undo"?: [steps] }: what a person does to this record (Edit and Remove come by themselves).',
     "screens.item.content[2].content: a top app bar holds at most 6 actions: two show as icons, the rest in its overflow menu."
   ]);
 });

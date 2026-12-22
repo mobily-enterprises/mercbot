@@ -1,5 +1,7 @@
 import { isWorkedOut } from "./calculated.js";
-import { isFileField } from "./formulas.js";
+import { isFileField, fieldAsShown, showValue } from "./formulas.js";
+import { durationText } from "./durations.js";
+import { isMultiple, valuesIn } from "./multiple.js";
 
 // A table's records as a spreadsheet's cells and back (D-35), for the Data tab's CSV and Excel files and the bots' bulk
 // actions: export writes a cell for each value, import matches a sheet's headers to fields and keys its rows by field id,
@@ -16,15 +18,22 @@ export const IMPORT_LIMITS = Object.freeze({ rows: 10000, bytes: 20 * 1024 * 102
 // link as the linked record's title (the import looks titles up again), a file or picture as its name.
 export function toCell(field, value, excel) {
   if (value === null || value === undefined || value === "") return null;
+  field = fieldAsShown(field); // a lookup as the field it shows (D-334)
   // A person by name too (the import reads it back by name), tags as "a, b", a moment as a real date and time in Excel.
+  // Several (D-334) comma-separated, as the import reads them back.
+  if (isMultiple(field)) return valuesIn(field, value).map((each) => toCell({ ...field, options: { ...field.options, multiple: false } }, each, excel)).join(", ") || null;
   if (field.type === "link" || field.type === "person") return typeof value === "object" ? value.label : String(value);
   if (field.type === "tags") return Array.isArray(value) ? value.join(", ") : String(value);
   // Excel shows a moment's time too (its cells have no zone: UTC, as the import reads them back).
   if (field.type === "datetime") return excel ? { value: new Date(value), type: Date, format: "yyyy-mm-dd hh:mm" } : value;
   if (isFileField(field)) return value?.name ?? null;
   if (field.type === "money") return value / 100;
+  // A duration as people say it ("1 h 30 m"), which the import reads back (D-334).
+  if (field.type === "duration") return durationText(value);
   if (field.type === "date") return excel ? new Date(`${value}T00:00:00Z`) : value;
   if (field.type === "yesno") return excel ? Boolean(value) : value ? "Yes" : "No";
+  // A colour by its name as shown ("Orange"), which the import reads back in any case.
+  if (field.type === "colour") return showValue(field, value);
   return value;
 }
 
@@ -43,9 +52,11 @@ export function matchColumns(table, header) {
   return { columns, ignored, calculated, missing };
 }
 
-// An Excel date as the field takes it: a date and time as its instant, a date as its day.
+// An Excel date as the field takes it: a date and time as its instant, a date as its day, a time of day as its "HH:MM"
+// (Excel keeps a time as a moment of its first day, with no zone: UTC, as the import reads it).
 const cellText = (cell, field) => {
   if (!(cell instanceof Date)) return cell;
+  if (field.type === "time") return cell.toISOString().slice(11, 16);
   return field.type === "datetime" ? cell.toISOString() : cell.toISOString().slice(0, 10);
 };
 

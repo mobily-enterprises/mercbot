@@ -8,6 +8,10 @@ instead of the live ones, so Save works in a preview without touching the live a
 - Main: `packages/apps/src/server/practice.js`
 - `packages/apps/src/server/trial.js`
 - `packages/apps/src/server/phoneView.js`
+- `packages/apps/src/server/trialLook.js`
+- `packages/apps/src/server/screenPictures.js`
+- `packages/apps/src/server/pictureTickets.js`
+- `packages/apps/src/server/draftPictures.js`
 - `packages/apps/src/server/appTests.js`
 - `packages/apps/src/shared/appTests.js`
 - `packages/apps/src/shared/presses.js`
@@ -42,8 +46,10 @@ instead of the live ones, so Save works in a preview without touching the live a
   D-314, data.md).
 - `trial.tryScreen` backs the Builder's `app_try` (genesis/program/bots/app-tools.md): it runs a
   draft screen's queries on the copy and describes what it shows (text, fields, the first rows of a
-  table with their buttons, forms, totals, hidden parts and formula errors), optionally pressing a
-  button, by its path or label, with a row and form values first: what was saved, record by record,
+  table with their buttons, a list row's switch by the name a screen reader hears and whether it's on, forms,
+  totals, hidden parts and formula errors), optionally pressing a
+  button, by its path or label, with a row and form values first (a saving box's − and + as "<label> −" and
+  "<label> +", saving the value it shows moved by its step, `steppedValue` as the box does): what was saved, record by record,
   a refusal's message, effects and what was only reported. A button is pressed as the screen shows it (`asShown`,
   runtime.js, 2026-12-11): one its `disabled` turns off is refused, 409 `apps_button_disabled`, its form's `valid` and
   `changed` worked out as the browser's form works them out (required fields, a new record's presets, types and limits),
@@ -52,7 +58,29 @@ instead of the live ones, so Save works in a preview without touching the live a
   see it by its name and it fills the field, the record is made without it, and "attach <name> as its <field>" is listed
   with what was only reported; it is never saved as a file, which only an upload stores. It follows a `go` to the screen it ends on. Asked for
   `phone`, it adds what a 390 px phone shows of the screen, top to bottom (`phoneView.js`, D-283: chips past
-  `MOST_CHOICES` drawn as a select, and how strong the backdrop is, measured as the save check measures it).
+  `MOST_CHOICES` drawn as a select, and how strong the backdrop is, measured as the save check measures it). Asked
+  for `look` (`app_try`'s `look: true`, D-334, `trialLook.js`), it then has the screen it ended on, with its params,
+  drawn as a picture (`screenPictures.drawDraft`, below) and described by the Builder's model (`lookAtPicture`, recorded
+  for the home as the turn's work) to one fixed question: what shows top to bottom, anything cut off, overlapping,
+  crowded, unreadable or too small to tap, empty areas and what stands out first. The description is `look`, beside
+  `phone`, fenced as information only; a screen not drawn or a picture not looked at is said in words there, and the
+  rest of the tryout stands. The page signs in with the asking person's own cookies, which a bot's turn hasn't, so a
+  bot's look is refused in words, 503 `apps_picture_signin`, until a page can be signed in for it.
+- A draft screen as a picture (D-334): `POST …/apps/:slug/screen-picture` `{ screen?, params?, width? }` (width
+  320–1024, 390 unless given; 20 a minute) answers anyone in the home the draft screen (its home screen unless named)
+  as a PNG of the whole page at that width and at least 844 px high, light theme, on the practice copy as the preview
+  reads it, at most `PICTURE_BYTES` (1 MB: a longer page is cut, its top kept). No draft is 409 `apps_draft_missing`,
+  an unknown screen 404 `apps_screen_not_found`, someone outside the home JSKIT's 404. The server issues a one-time
+  ticket (`pictureTickets.js`: random, `TICKET_MS` 60 s, bound to the asking request's cookies, the page's path and
+  the draft's version) and opens `/w/<home>/apps/<slug>/<screen>?version=draft&in=picture&draft=<version>&ticket=…`
+  in a headless Chromium from its PATH, on its own loopback address. An `onRequest` hook answers every `in=picture`
+  page itself (403) unless it's a GET from this machine, not forwarded, with an unspent ticket for exactly that page
+  and version, which it spends and gives the browser the person's cookies with; the single-user gate lets that page
+  through to the hook (D-81). The browser reaches only that address (no other name resolves, every other request is
+  aborted, no service worker). One picture at a time a server, three waiting at most (429 `apps_picture_busy`), each
+  within `PICTURE_MS` (15 s, 504 `apps_picture_timeout`) of its browser's start, which is closed after each; a server
+  with no Chromium, or no loopback address (a Unix socket), answers 503 `apps_picture_unavailable`. The route and a
+  tryout's look draw through the same `drawDraftScreen` (`draftPictures.js`, `screenPictures.drawDraft(ctx, ask)`).
 
 - An app's saved tests (D-175, `appTests.js`) run on a practice copy of their own: `practices.forTest(tables, options)` makes
   an id `x_<start in base 36>_<random>` with no `app_practices` row, every table of the home marked copied (so it starts empty and

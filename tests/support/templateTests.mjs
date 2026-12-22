@@ -134,21 +134,83 @@ export async function templateBefore(name) {
 }
 
 /**
- * `before` as today's save check installs it, and the screens given a parent for that: every screen below the top level
- * (neither the home nor in the navigation, nor public or a view's copy) that names none sits under the home screen, as
- * D-211 asks of every inner screen and as every old home's screens were given it (5540b0c0). The installed app's versions
- * then lose those parents again (oldTemplateApp), as every old home holds them.
+ * `before` as today's save check installs it, and `restore`, which gives a version the install made back what was
+ * changed for that, as every old home holds it (oldTemplateApp). Two changes, each only what a later rule refuses:
+ * - every screen below the top level (neither the home nor in the navigation, nor public or a view's copy) that names no
+ *   parent sits under the home screen, as D-211 asks of every inner screen and as every old home's screens were given it
+ *   (5540b0c0);
+ * - a dialog's own buttons (D-330, Material 3): a button of a dialog's whose steps only close it is left out (the dialog
+ *   draws its own Cancel or Done), and one that is primary outside its form loses its emphasis. A button left out names
+ *   no field, only its dialog, so it goes back as it was written.
  * @param {object} before
  */
-function withParents(before) {
+function installable(before) {
   const held = structuredClone(before);
   const { home, navigation, screens } = held.definition;
+  const keys = []; // [path to an object, key, what it was, what it is to install (undefined: none)]
+  const removed = []; // [path to an array's part, the part]
   const top = new Set([home, ...(navigation?.items ?? []).map((item) => item?.screen)]);
-  const given = Object.entries(screens)
-    .filter(([key, screen]) => !top.has(key) && screen.public !== true && screen.copiedFrom === undefined && screen.parent === undefined)
-    .map(([key]) => key);
-  for (const key of given) screens[key].parent = home;
-  return { held, given };
+  for (const [key, screen] of Object.entries(screens)) {
+    if (!top.has(key) && screen.public !== true && screen.copiedFrom === undefined && screen.parent === undefined) keys.push([["screens", key], "parent", undefined, home]);
+    for (const [path, dialog] of dialogsIn(screen.content, ["screens", key, "content"])) dialogButtons(dialog.content, [...path, "content"], false, keys, removed);
+  }
+  const at = (definition, path) => path.reduce((node, step) => node[step], definition);
+  const set = (node, key, value) => {
+    if (value === undefined) delete node[key];
+    else node[key] = value;
+  };
+  // Keys first, on the parts' places as `before` has them; then the parts, last first, so no place moves before it's used.
+  const descending = (a, b) => compare(b[0], a[0]);
+  for (const [path, key, , value] of keys) set(at(held.definition, path), key, value);
+  for (const [path] of removed.sort(descending)) at(held.definition, path.slice(0, -1)).splice(path.at(-1), 1);
+  return {
+    held,
+    restore(definition) {
+      for (const [path, part] of removed.toSorted((a, b) => compare(a[0], b[0]))) at(definition, path.slice(0, -1)).splice(path.at(-1), 0, part);
+      for (const [path, key, was] of keys) set(at(definition, path), key, was);
+      return definition;
+    }
+  };
+}
+
+/** Orders two paths as their places come in a definition (a number before or after another at the same depth). */
+function compare(a, b) {
+  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
+    if (a[index] !== b[index]) return typeof a[index] === "number" && typeof b[index] === "number" ? a[index] - b[index] : String(a[index]).localeCompare(String(b[index]));
+  }
+  return a.length - b.length;
+}
+
+/** Every dialog in a list of parts, with its path, as the save check finds them (its parts' content and tabs). */
+function dialogsIn(nodes, path, found = []) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!node || typeof node !== "object") return;
+    if (node.type === "dialog") return void found.push([[...path, index], node]);
+    dialogsIn(node.content, [...path, index, "content"], found);
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => dialogsIn(tab?.content, [...path, index, "tabs", tabIndex, "content"], found));
+  });
+  return found;
+}
+
+// The names of a dialog's own buttons (checkDialogButtons): one so named that only closes it is left out with no steps too.
+const DIALOG_OWN_BUTTONS = new Set(["cancel", "close", "done", "back"]);
+
+/** A dialog's buttons as the save check reads them (outside its inner dialogs; a form's buttons are its form's). */
+function dialogButtons(nodes, path, inForm, keys, removed) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!node || typeof node !== "object" || node.type === "dialog") return;
+    const at = [...path, index];
+    if (node.type === "button") {
+      const steps = Array.isArray(node.do) ? node.do : [];
+      const named = DIALOG_OWN_BUTTONS.has(typeof node.label === "string" ? node.label.trim().toLowerCase() : "");
+      const onlyCloses = steps.every((step) => step && typeof step === "object" && Object.keys(step).join() === "closeDialog") && (named || steps.length > 0);
+      if (onlyCloses) removed.push([at, node]);
+      else if (node.emphasis === "primary" && !inForm) keys.push([at, "emphasis", "primary", undefined]);
+    }
+    dialogButtons(node.content, [...at, "content"], inForm, keys, removed);
+    dialogButtons(node.buttons, [...at, "buttons"], inForm || node.type === "form", keys, removed);
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => dialogButtons(tab?.content, [...at, "tabs", tabIndex, "content"], inForm, keys, removed));
+  });
 }
 
 /**
@@ -180,7 +242,7 @@ export async function oldTemplateApp(context, { key, slug, before, records, prep
   const ctx = await asOwner(home);
   const index = TEMPLATES.findIndex((template) => template.key === key);
   const now = TEMPLATES[index];
-  const { held, given } = withParents(before);
+  const { held, restore } = installable(before);
   TEMPLATES[index] = held;
   cleanup.after(() => { TEMPLATES[index] = now; });
   const { app, errors } = await home.apps.installTemplate(ctx, key);
@@ -190,10 +252,11 @@ export async function oldTemplateApp(context, { key, slug, before, records, prep
     throw new Error(`The ${key} template as it was doesn't install today: ${errors.slice(0, 3).map((entry) => `${entry.path}: ${entry.message}`).join(" ")}${more}`);
   }
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  // Its draft and live versions as the home holds them: without the parents given only so it installs (withParents).
+  // Its draft and live versions as the home holds them: without what was changed only so it installs (installable).
   const appId = (await home.apps.apps.find(app.slug, home.options)).id;
-  for (const screen of given) {
-    await knex("app_versions").where({ app_id: appId }).update({ definition: knex.raw("definition #- ?::text[]", [`{screens,${screen},parent}`]) });
+  for (const version of await knex("app_versions").where({ app_id: appId }).select("id", "definition")) {
+    const definition = typeof version.definition === "string" ? JSON.parse(version.definition) : version.definition;
+    await knex("app_versions").where({ id: version.id }).update({ definition: JSON.stringify(restore(definition)) });
   }
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   return {

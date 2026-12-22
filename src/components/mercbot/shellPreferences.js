@@ -2,7 +2,7 @@ import { reactive, watch } from "vue";
 
 // Per-device shell choices that survive reloads: the sidebar, the details panel, the accent, the microphone, the
 // language, the time zone, the voice, the width of the app beside the chats, the sidebar's sections folded in each home, whether the first-time notice about
-// public rooms was dismissed here, whether BotApp Center's "Create an app" explanation was read here, and whether the
+// public rooms was dismissed here, how many rooms were entered here, whether BotApp Center's "Create an app" explanation was read here, when this device was last seen, and whether the
 // account's time zone and each home's apps' zone were checked here against the person's (browserTimeZone.js).
 const STORAGE_KEY = "mercbot.shell";
 const DEFAULTS = Object.freeze({
@@ -30,7 +30,19 @@ const DEFAULTS = Object.freeze({
   appsIntroSeen: false,
   accountZoneChecked: false,
   // The homes, by slug, whose apps' time zone this device's owner or admin checked.
-  homeZonesChecked: {}
+  homeZonesChecked: {},
+  // How this person uses Mercbot on this device (amazing mode, D-322): "amazing" or "classic", "" until the setup asks.
+  mode: "",
+  // How many times a room was entered on this device (amazing mode, morph.js), counted until entering one takes the
+  // short version.
+  roomEntries: 0,
+  // How many times Mercbot said "tap me" on this device (amazing mode, amazingMenu.js), on his first appearances.
+  mercbotTapHints: 0,
+  // Whether a room's things glinted in turn here already, showing what can be tapped (amazing mode, firstLookHints.js).
+  firstLookSeen: false,
+  // When this device was last seen (ms), noted while the page is in sight (amazing mode's While you were away,
+  // useWhileAway.js); 0 before its first visit.
+  lastSeen: 0
 });
 
 function readStored() {
@@ -65,7 +77,12 @@ export const shellPreferences = reactive({
   publicNoticeSeen: stored.publicNoticeSeen === true,
   appsIntroSeen: stored.appsIntroSeen === true,
   accountZoneChecked: stored.accountZoneChecked === true,
-  homeZonesChecked: stored.homeZonesChecked && typeof stored.homeZonesChecked === "object" && !Array.isArray(stored.homeZonesChecked) ? stored.homeZonesChecked : {}
+  homeZonesChecked: stored.homeZonesChecked && typeof stored.homeZonesChecked === "object" && !Array.isArray(stored.homeZonesChecked) ? stored.homeZonesChecked : {},
+  mode: ["amazing", "classic"].includes(stored.mode) ? stored.mode : DEFAULTS.mode,
+  roomEntries: Number.isInteger(stored.roomEntries) && stored.roomEntries > 0 ? stored.roomEntries : DEFAULTS.roomEntries,
+  mercbotTapHints: Number.isInteger(stored.mercbotTapHints) && stored.mercbotTapHints > 0 ? stored.mercbotTapHints : DEFAULTS.mercbotTapHints,
+  firstLookSeen: stored.firstLookSeen === true,
+  lastSeen: Number.isFinite(stored.lastSeen) && stored.lastSeen > 0 ? stored.lastSeen : DEFAULTS.lastSeen
 });
 
 // The language and time zone in use: the chosen ones, or the browser's.

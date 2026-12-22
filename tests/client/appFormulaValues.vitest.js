@@ -54,9 +54,9 @@ describe("a screen's formulas over its records", () => {
     const html = await render(runtime);
     expect(html).toContain("Item 100 in Perth");
     expect(html).toContain("99 left");
-    // The screen's 100 records once, then each row's own record four times: for its title, its supporting line (asked
-    // whether it says anything, then shown) and the row its swipe would be sent with.
-    expect(counts.records).toBe(ROWS + ROWS * 4);
+    // The screen's 100 records once, then each row's own record three times: for its title, its supporting line (worked
+    // out once, however often the row asks for it) and the row its swipe would be sent with.
+    expect(counts.records).toBe(ROWS + ROWS * 3);
   });
 
   it("build them again once the screen's records change, and show the new ones", async () => {

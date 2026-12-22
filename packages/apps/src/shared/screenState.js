@@ -1,16 +1,25 @@
 // A screen's own values (its `state`, D-35): text, a number, yes or no, or a list of texts, what a multiple select keeps
-// ticked (D-283, amended 2026-12-16): ["Cats", "Dogs"], an empty list for nothing ticked. The browser, the server's
+// ticked (D-283, amended 2026-12-16): ["Cats", "Dogs"], an empty list for nothing ticked; or a date, what a date box
+// keeps (D-334, screenInputs.js): "YYYY-MM-DD" text, as a date field's, "" for none, and text to formulas. The browser, the server's
 // runtime and a Builder's try all read a declared value's type, its start and what it may hold from here.
 
 /** Each type a screen value is declared with, as formulas see it. */
-export const STATE_TYPES = Object.freeze({ string: "string", double: "double", bool: "bool", list: "list<string>" });
+export const STATE_TYPES = Object.freeze({ string: "string", double: "double", bool: "bool", list: "list<string>", date: "string" });
+
+/** Whether `value` is a date as a date screen value holds one: a real day written "YYYY-MM-DD" ("2026-02-30" isn't). */
+export function isStateDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const day = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
+}
 
 /** A declared screen value's type as formulas see it; an unknown one is text. */
 export const stateType = (def) => STATE_TYPES[def?.type] ?? "string";
 
-/** Whether `value` is one a screen value of `def`'s type holds: a list holds texts only. */
+/** Whether `value` is one a screen value of `def`'s type holds: a list holds texts only, a date a date or "". */
 export function stateHolds(def, value) {
   const type = stateType(def);
+  if (def?.type === "date") return value === "" || isStateDate(value);
   if (type === "double") return typeof value === "number" && Number.isFinite(value);
   if (type === "bool") return typeof value === "boolean";
   if (type === "list<string>") return Array.isArray(value) && value.every((item) => typeof item === "string");

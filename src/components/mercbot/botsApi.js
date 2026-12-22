@@ -31,7 +31,8 @@ export const botsApi = {
   list: () => request("/bots"),
   // One bot as Bots lists it: { bot }.
   bot: (botId) => request(`/bots/${botId}`),
-  search: (query) => request(`/search?q=${encodeURIComponent(query)}`),
+  // `only: "files"` searches made things and views alone (the Find card's), no routines or messages.
+  search: (query, { only = null } = {}) => request(`/search?q=${encodeURIComponent(query)}${only ? `&only=${encodeURIComponent(only)}` : ""}`),
   // The "/" picker's skills in a chat: Mercbot's pickable ones, and the person's own only in a Private chat whose one
   // person they are (the server decides); without a chat, Mercbot's only.
   skills: (chatId = null, q = "") => request(`/bot-skills?${new URLSearchParams({ ...(chatId ? { chat: String(chatId) } : {}), q })}`),

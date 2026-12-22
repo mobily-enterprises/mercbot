@@ -4,6 +4,7 @@ import { plainMentions } from "./mentions.js";
 import { BotsError } from "./botsError.js";
 import { templateChipOf } from "./botTemplate.js";
 import { BOT_SHAPES } from "./botShapes.js";
+import { STARTER_APP_BOTS } from "@local/apps/server/starterApps";
 
 /**
  * A bot as the Team page lists it (D-112: a member of the home, as a person is), from a row of records.bots: its look,
@@ -19,6 +20,8 @@ export function toBot(row) {
     color: row.color,
     shape: cloudShape(row.shape),
     isMain: Boolean(row.is_main),
+    // A starter app's own bot (D-277: Planner, Calendar's), not one the person added: setup still counts the home as new.
+    starter: STARTER_APP_BOTS.includes(row.library_template),
     madeBy: row.made_by == null ? null : String(row.made_by),
     // Its template's chip and whether it has additions of its own, with their first line (D-98).
     template: templateChipOf(row),

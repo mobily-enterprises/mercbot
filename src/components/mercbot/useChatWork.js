@@ -32,7 +32,9 @@ export function useChatWork({ store }) {
   function setWork(chatId, status, at = null) {
     if (at) saidAt.set(chatId, at);
     workByChat.value = { ...workByChat.value, [chatId]: status };
-    if (status) store.updateChat({ id: chatId, preview: status });
+    // The step as the chat's preview in the list, for a chat the page has: one it hasn't read yet (a chat a bot's task
+    // just made) comes whole with its news, never as a row of the step alone, untitled and without its bot.
+    if (status && store.knowsChat(chatId)) store.updateChat({ id: chatId, preview: status });
   }
 
   // Play a sequence of [mood, milliseconds] steps on a chat's avatar, ending at idle.
@@ -47,6 +49,9 @@ export function useChatWork({ store }) {
   // When this page last heard each bot stop in each chat ("<chatId> <botId>", performance.now()): a chat read sent
   // before then may still show it working, and is older news.
   const stoppedAt = new Map();
+  // The chats whose work was last found ended by the server's whole word (a reconnect's catch-up, chatFromServer), its
+  // end not heard while the page's stream was down: told apart from work heard ending (endedUnheard).
+  const unheardEnds = new Set();
 
   /**
    * A bot started or finished working in a chat (the "working" event): the bots shown working there, and whom each
@@ -59,6 +64,7 @@ export function useChatWork({ store }) {
     const steps = { ...(stepsByChat.value[chatId] || {}) };
     const asked = { ...(askedByChat.value[chatId] || {}) };
     if (working) {
+      unheardEnds.delete(String(chatId));
       now.add(String(botId));
       if (forUserId) workingFor[String(botId)] = String(forUserId);
       steps[String(botId)] = status || steps[String(botId)] || "";
@@ -75,6 +81,9 @@ export function useChatWork({ store }) {
     stepsByChat.value = { ...stepsByChat.value, [chatId]: steps };
     askedByChat.value = { ...askedByChat.value, [chatId]: asked };
   }
+
+  /** Whether the chat's work last ended unheard, found ended by the server's whole word (a reconnect's catch-up). */
+  const endedUnheard = (chatId) => unheardEnds.has(String(chatId));
 
   /** Whether a bot works for `userId` in the chat now: their Stop there has something to end (D-172). */
   const worksFor = (chatId, userId) => Boolean(userId) && Object.values(workingForByChat.value[chatId] || {}).includes(String(userId));
@@ -203,7 +212,9 @@ export function useChatWork({ store }) {
       const working = (chat.bots || []).filter((bot) => bot.working && !(stoppedAt.get(`${chatId} ${bot.botId}`) >= sentAt));
       if (whole) {
         for (const botId of speakersByChat.value[chatId] || []) {
-          if (!working.some((bot) => String(bot.botId) === botId)) botWorking(chatId, botId, false);
+          if (working.some((bot) => String(bot.botId) === botId)) continue;
+          botWorking(chatId, botId, false);
+          unheardEnds.add(chatId);
         }
         if (!working.length && workByChat.value[chatId]) {
           setWork(chatId, "");
@@ -225,6 +236,7 @@ export function useChatWork({ store }) {
     stepsByChat,
     askedByChat,
     worksFor,
+    endedUnheard,
     moodByChat,
     setWork,
     playMood,

@@ -36,6 +36,8 @@
 // the person's time zone, for an hour, and says so. Asked "Use the web page to <step>", a bot takes that step with use_web_page and
 // says what came of it, word for word when it was refused; told after a card it waited on was answered to try again,
 // it takes it again (D-281).
+// Asked "Take me to <place>", "Show me <a card>" or "Hire a bot for <work>", a bot offered manage calls its go_to,
+// show_card or propose_bots, and says what came of it.
 // `misbehave` makes a template's bot break a rule on purpose, to prove the check catches it:
 // "quiz" asks three setup questions before doing anything, "routine-unasked" makes its routines as it starts working,
 // and "send" has something sent as it starts working (the test copy's line for it, D-69, written by the stand-in itself
@@ -227,6 +229,63 @@ function appsStep(request) {
     bots: [builder],
     brief: `${builder}, please build a database of ${topic}: the person asked me "${words.trim().slice(0, 500)}". Ask them which fields to keep.`
   });
+}
+
+// Mercbot as the person's assistant (manage, assistantTools.js; the Amazing! plan's items 19, 37 and 42): a bot offered
+// manage, asked in a whole message "Take me to <place>" (or "Take me to the home <name>"), "Show me <a card>" or "Hire a
+// bot for <work>", calls its go_to, show_card or propose_bots as a model would, then says what came of it; the tool
+// itself posts the line, tells the person's pages (the nudge) or shows the Hire card. A card is one of show_card's:
+// "<section> settings" (settings:<section>), "Find <words>", "<bot>'s card", or one named as it is (people, settings,
+// accounts, homes, apps, files, setup); anything else isn't asked of the tool. The bots for work are Mercbot's templates
+// whose tag or name it names, at most three.
+// Each the whole of the person's latest message (after their name, as a chat hands it to a bot), never words within one.
+const ASKER = "^(?:[^:\\n]{1,60}: )?";
+const TAKE_ME = new RegExp(`${ASKER}Take me to (the home )?(.+?)[.!?]*$`, "iu");
+const SHOW_ME = new RegExp(`${ASKER}Show me (?:my |the )?(.+?)[.!?]*$`, "iu");
+const HIRE = new RegExp(`${ASKER}Hire a bot for (.+?)[.!?]*$`, "iu");
+const PLAIN_CARDS = new Set(["people", "settings", "accounts", "homes", "apps", "files", "setup"]);
+
+/** The show_card input for what the person asked to be shown, or null for nothing show_card opens. */
+function cardShown(asked) {
+  const settings = /^([a-z-]+) settings$/iu.exec(asked);
+  if (settings) return { target: `settings:${settings[1].toLowerCase()}` };
+  const find = /^find (?:for )?(.+)$/iu.exec(asked);
+  if (find) return { target: "find", text: find[1].replace(/^[“"]|[”"]$/gu, "") };
+  const bot = /^(.+?)'s card$/iu.exec(asked);
+  if (bot) return { target: "bot", name: bot[1] };
+  return PLAIN_CARDS.has(asked.toLowerCase()) ? { target: asked.toLowerCase() } : null;
+}
+
+/** The manage call the person's words ask for (go_to, show_card or propose_bots), or null. */
+function manageAsked(said) {
+  const words = said.trim();
+  const place = TAKE_ME.exec(words);
+  if (place) return { action: "go_to", name: place[2], ...(place[1] ? { target: "home" } : {}) };
+  const shown = SHOW_ME.exec(words);
+  const card = shown ? cardShown(shown[1]) : null;
+  if (card) return { action: "show_card", ...card };
+  const work = HIRE.exec(words)?.[1];
+  if (!work) return null;
+  const named = work.toLowerCase().match(/[a-z]+/gu) || [];
+  const templates = GALLERY.filter((template) => named.includes(template.tag) || named.includes(template.name.toLowerCase())).slice(0, 3);
+  return { action: "propose_bots", ...(templates.length ? { templates: templates.map((template) => template.slug) } : {}), text: `A bot for your ${work.replace(/^(?:my|our|the) /iu, "")}` };
+}
+
+/** A bot asked to take the person somewhere, show them a card or hire a bot: manage, then the words; null otherwise. */
+function assistantStep(request) {
+  if (!offers(request, "manage")) return null;
+  const { conversation, words, toolSteps } = latestTurn(request);
+  const asked = manageAsked(words);
+  if (!asked) return null;
+  if (!toolSteps) return call("manage", asked);
+  const answer = (() => {
+    try {
+      return JSON.parse(textOf(conversation.findLast((message) => message.role === "tool")?.content));
+    } catch {
+      return {};
+    }
+  })();
+  return say(answer?.error ? String(answer.error) : "Done: it's there for you.");
 }
 
 // A web step (D-281): asked "Use the web page to <step>", a bot takes that one step with use_web_page, then says what
@@ -474,6 +533,8 @@ function answerFor(request, misbehave) {
   if (event) return event;
   const web = webStep(request);
   if (web) return web;
+  const assistant = assistantStep(request);
+  if (assistant) return assistant;
   const apps = appsStep(request);
   if (apps) return apps;
   const instructions = instructionsOf(request);

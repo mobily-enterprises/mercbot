@@ -1,4 +1,5 @@
 // An app's screens in the shell's navigation (D-167, D-168). Pure, for AppFrame and AppNavigation.
+import { ME, evaluateFormula } from "@local/apps/shared";
 import { navigationParts } from "./appLists.js";
 
 /**
@@ -43,6 +44,29 @@ export function sameScreenStep(shown, screen) {
  * refuses one), it lists the screens the navigation marks `settings: true`.
  */
 export const SETTINGS = "settings";
+
+/**
+ * The definition with only the navigation items for the person using it: an item's `showIf` works out from `me` alone
+ * (their id, name and role in the home), and one that doesn't come out true, or has no `me` to read (a visitor), isn't
+ * one of their destinations. Items with no showIf, as in every app saved before it, are everyone's. Each of the
+ * navigation's answers below reads the definition this gives.
+ * @param {any} definition
+ * @param {{ id: string, name: string, role: string } | null} me
+ */
+export function navigationFor(definition, me) {
+  const items = definition?.navigation?.items;
+  if (!Array.isArray(items) || !items.some((item) => item?.showIf !== undefined)) return definition;
+  const shows = (item) => {
+    if (item?.showIf === undefined) return true;
+    if (!me) return false;
+    try {
+      return evaluateFormula({ me: ME }, String(item.showIf), { me }) === true;
+    } catch {
+      return false;
+    }
+  };
+  return { ...definition, navigation: { ...definition.navigation, items: items.filter(shows) } };
+}
 
 /** The navigation's everyday destinations and Settings screens of an app's definition. */
 const partsOf = (definition) => navigationParts(Array.isArray(definition?.navigation?.items) ? definition.navigation.items : []);

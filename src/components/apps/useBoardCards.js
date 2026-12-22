@@ -58,6 +58,8 @@ export function useBoardCards(props, runtime) {
     const value = runtime.evaluate(setting, runtime.rowScope(props.node.rows, record));
     return value === undefined || value === null || value === "" ? "" : String(value);
   };
+  /** A setting's words on a card (its title's, subtitle's, chip's): "" when it says nothing for this record. */
+  const wordsOf = words;
   const titleOf = (record) => words(props.node.title, record) || `#${record.id}`;
   const subtitleOf = (record) => (props.node.subtitle ? words(props.node.subtitle, record) : "");
   /** The day a card's date or start (`key`) is on, in the home's time zone; "" without one. */
@@ -72,5 +74,5 @@ export function useBoardCards(props, runtime) {
     dragged.value = null;
     return record;
   };
-  return { queryName, table, cards, loading, partial, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped };
+  return { queryName, table, cards, loading, partial, shownNote, fieldOf, wordsOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped };
 }

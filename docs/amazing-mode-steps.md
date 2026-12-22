@@ -1,6 +1,6 @@
 # Amazing mode: how it is built, step by step
 
-**Status: agreed with the owner (D-322, 2026-12-20). Nothing built yet.** The specs and constraints are in
+**Status: agreed with the owner (D-322, 2026-12-20). Built since; where this file and the code differ, D-331 and D-333 (`decisions.md`) and `genesis/program/application/amazing-mode.md` say what holds (tapping things with a peek first, one `manage` tool, the quiet corner, room invitations).** The specs and constraints are in
 `docs/amazing-mode-design.md`; read it whole before any step. This file says how the work goes and what each step
 does. Line numbers are from 2026-12-20 and drift: find the code by name. Anything marked *(unverified)* is checked
 first by the step that needs it.

@@ -980,7 +980,7 @@
             "type": "records",
             "kind": "list",
             "from": "cal_event_details",
-            "name": "details",
+            "name": "detail",
             "where": "=event == params.id",
             "label": "Event details",
             "icon": "notes",
@@ -1067,17 +1067,8 @@
                 "content": [
                   {
                     "type": "button",
-                    "label": "Keep it",
-                    "do": [
-                      {
-                        "closeDialog": "remove"
-                      }
-                    ]
-                  },
-                  {
-                    "type": "button",
                     "label": "Remove",
-                    "emphasis": "primary",
+                    "emphasis": "secondary",
                     "icon": "close",
                     "do": [
                       {

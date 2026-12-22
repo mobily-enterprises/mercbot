@@ -8,13 +8,16 @@ import { buildAppTools, manyRecords } from "./appTools.js";
 import { botGateCtx, createBulkData } from "./bulkData.js";
 import { writeScriptRound } from "./scriptWriter.js";
 import { buildBotRequestTools } from "./botRequestTools.js";
-import { buildCardTools } from "./cardTools.js";
+import { buildCardTools, buildSuggestReplies } from "./cardTools.js";
 import { buildCodingTools } from "./codingTools.js";
 import { buildCommandTools } from "./commandTools.js";
 import { buildConnectorTools, linkMessage } from "./connectorTools.js";
 import { buildDraftTools } from "./draftTools.js";
 import { buildFileTools } from "./fileTools.js";
-import { buildRoomTools } from "./roomTools.js";
+import { buildRoomChanges, buildRoomTools } from "./roomTools.js";
+import { askerOf, buildAssistantTools } from "./assistantTools.js";
+import { buildPlaceActions, placeLookups } from "./placeTools.js";
+import { buildBotChanges } from "./hireTools.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
 import { botNotesToolsFor } from "./botNotes.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
@@ -32,7 +35,7 @@ import { buildMakingAppsTools } from "./makingApps.js";
 // never that it failed: a retry would do it twice.
 const STEP_MS = 2 * 60 * 1000;
 // Cards other than a file's, which a reply may call "the card below".
-const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view", "vault_item"]);
+const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view", "vault_item", "hire"]);
 
 // What a bot is told when it calls an action its home switched off, or a command on a server without the command line.
 const SWITCHED_OFF = "is switched off for this home in Connect accounts, so it wasn't done. Say so, and that an owner or admin can switch it back on there.";
@@ -70,7 +73,10 @@ function refusingSwitchedOff(tool, removed) {
  */
 export const PERSONS_OWN_TOOLS = Object.freeze([
   "read_further_back", "share_common_knowledge", "remember", "forget", "change_additions", "start_room", "invite_bot", "create_goal", "get_goal", "update_goal",
-  "start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding", "save_skill", "delete_skill"
+  "start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding", "save_skill", "delete_skill",
+  // Changing rooms, their members and files, the person's own preferences and their home's tone, as the person
+  // (assistantTools.js), and replies for them to tap (suggest_replies): only when they asked, in their own turn.
+  "manage", "suggest_replies"
 ]);
 
 /** The tools that set up a hand-over of the computer's screen, which a held computer's warning turn hasn't (D-153). */
@@ -104,6 +110,41 @@ function refusingOutsideTheirTurn(tool, { viaBot, appsVia, routineRun }) {
   const work = viaBot ? "work another bot asked for" : appsVia ? "an app's task" : routineRun ? "a routine's run" : "";
   if (!work || !(viaBot ? PERSONS_OWN_TOOLS : SKILL_CHANGES).includes(tool.id)) return;
   tool.execute = () => ({ error: notInTheirTurn(tool.id, work) });
+}
+
+/**
+ * Mercbot as the person's assistant in the app, in their own turn: help_search and manage (assistantTools.js), which
+ * changes their rooms, the rooms' members and files through Classic's own functions, as the person (`roomChanges`,
+ * roomTools.js), their own preferences and, for owners, the home's tone, with the same words in every home, what the
+ * device said it uses and the home's tone coming from the turn (botTurns.js); and the replies they can tap
+ * (suggest_replies, cardTools.js), theirs to send. A part of the person's own turn's start, which work another bot asked
+ * for and a chat inside an app send too (D-274): such work refuses manage and suggest_replies (PERSONS_OWN_TOOLS). A
+ * routine's run and an app's task have none. The welcome chat's own set_home_tone (gettingToKnow.js) sets the tone there,
+ * so manage doesn't offer it too. Its go_to and show_card (placeTools.js) tell the person's own pages (`assistant.nudge`),
+ * and its bot actions (hireTools.js) change bots through Classic's own (`assistant.bots`).
+ */
+function assistantOf(turn) {
+  const { call, post, seat, attempt, before, after, files, place, roomChanges, assistant, gettingToKnowTools, records, apps } = turn;
+  const look = roomChanges
+    ? placeLookups({ seat, call, records, files, apps, place, roomChanges, homesOf: assistant.homes ?? (async () => []) })
+    : null;
+  return {
+    ...buildAssistantTools({
+      post,
+      userId: String(seat.user_id),
+      rooms: buildRoomChanges({ seat, attempt, changes: roomChanges && { ...roomChanges, before, files, place } }),
+      device: assistant.device,
+      tones: assistant.tones ?? null,
+      homeTone: !Object.values(gettingToKnowTools).some((tool) => tool.id === "set_home_tone"),
+      places: buildPlaceActions({ seat, post, nudge: assistant.nudge ?? (async () => {}), look }),
+      bots: buildBotChanges({
+        seat, call, records, attempt, before, after, apps: apps.apps, person: roomChanges, bots: assistant.bots ?? null
+      }),
+      // What a copy adds to manage reads as the person who asked (useAddedActions).
+      asker: roomChanges ? askerOf(seat, roomChanges.asPerson) : null
+    }),
+    ...buildSuggestReplies({ after })
+  };
 }
 
 /**
@@ -263,6 +304,12 @@ const NOTHING_NEW_INPUT = z.object({});
  *   (D-153): it has no ask_for_help, nor open_on_screen
  * @param {(text: string) => Promise<string>} [options.withoutSecrets] a status line with the Vault's values blanked (D-263),
  *   "" when they can't be read: the line then isn't posted (botTurns.js withoutSecrets)
+ * @param {{ chats: object, asPerson: () => Promise<object> } | null} [options.roomChanges] the person's own turn's: Classic's
+ *   chats (chatMembers.js) and the person's own call (roomTools.js personsCall), which manage's room, member and file
+ *   actions change through; null where no turn changes rooms (a warm-up)
+ * @param {{ device?: { timeZone?: string, language?: string }, tones?: { homeTone: () => Promise<string>,
+ *   changeHomeTone: (tone: string) => Promise<unknown> } | null }} [options.assistant] the person's own turn's: what their
+ *   device said it uses, and the home's tone for this call (assistantTools.js)
  */
 export function buildTools({
   call,
@@ -303,7 +350,10 @@ export function buildTools({
   knowledgeTools = {},
   roomsMemoryTools,
   commonKnowledgeTools,
-  botNotesTools = {}
+  botNotesTools = {},
+  gettingToKnowTools = {},
+  assistant = {},
+  roomChanges = null
 }) {
   const homeId = String(seat.workspace_id);
   const userId = String(seat.user_id);
@@ -597,6 +647,9 @@ export function buildTools({
     : {};
   // A room with others the bot proposes on a card (D-122): only in the person's own turn, who answers it.
   const roomTools = theirOwnTurn ? buildRoomTools({ records, seat, call, attempt, builderId }) : {};
+  const assistantTools = theirOwnTurn
+    ? assistantOf({ call, post, seat, attempt, before, after, files, place, roomChanges, assistant, gettingToKnowTools, records, apps })
+    : {};
   Object.assign(
     tools,
     buildFileTools({
@@ -776,6 +829,7 @@ export function buildTools({
     // A change of many records of a shared table waits for the person's OK (D-311).
     many,
     scriptModel: (prompt) => writeScriptRound(model, prompt, meter),
+    model,
     // Everyone who can open this chat reads what the bot writes in it, so it uses only the private tables they all may (D-112).
     chatReaders: readersOfChat,
     builderOnly: builderTools
@@ -786,8 +840,8 @@ export function buildTools({
   // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then this kind of
   // chat's own, in one fixed order, those most kinds have first: the leader's (routines, the computer) and the command
   // line (the same words in every kind of chat), which a person's turn, a routine's run, an app's task and a goal round all
-  // have; then a person's turn's (memory and notes, planning, change_additions, start_room, goals, sign-ins and coding, which work
-  // another bot asked for offers and refuses: PERSONS_OWN_TOOLS); then a request's own and a routine's own. A warm-up
+  // have; then a person's turn's (memory and notes, planning, change_additions, start_room, the assistant, goals, sign-ins
+  // and coding, which work another bot asked for offers and refuses: PERSONS_OWN_TOOLS); then a request's and a routine's own. A warm-up
   // sends all of a person's turn's, or a routine's run's (sharedStartTools): each turn shares it through the command
   // line. Then, from most shared to least (D-274): the bot's layer, the same for that bot in every home (the Builder's
   // own tools, in its role's sets; a main bot that is the Builder too's hand-off to Making apps, after the whole start);
@@ -804,6 +858,7 @@ export function buildTools({
     planning,
     changeAdditions ? { changeAdditions } : {},
     roomTools,
+    assistantTools,
     asked.goalWork,
     signInTools,
     asked.requestWork,
@@ -812,7 +867,8 @@ export function buildTools({
     makingAppsTools,
     appCall ? { appCall } : {},
     homeTools,
-    knowledgeTools
+    knowledgeTools,
+    gettingToKnowTools
   );
   // A held computer's warning turn can't hand its screen over again (D-153), nor open a file there for the person to
   // work in, which is only ever done to hand it over.

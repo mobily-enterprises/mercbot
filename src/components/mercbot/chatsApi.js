@@ -1,5 +1,5 @@
 import { httpClient as client } from "./httpClient.js";
-import { currentLanguage, currentTimeZone } from "./shellPreferences.js";
+import { currentLanguage, currentTimeZone, shellPreferences } from "./shellPreferences.js";
 import { homeRoutes } from "./homeApi.js";
 
 // Client for the chat routes (D-112, packages/bots registerRoutes.js): the person's chat list, one chat, New room, its
@@ -99,7 +99,8 @@ export const chatsApi = {
   appChat: (appSlug) => post(`/apps/${encodeURIComponent(appSlug)}/chat`),
   // The person's welcome chat, their direct chat with the home's main bot, made once at their first visit (a new home's
   // main bot with it): { chat }.
-  welcome: () => post("/chats/welcome"),
+  // Amazing mode asks for its own welcome (D-322): the main bot getting to know the person.
+  welcome: () => post("/chats/welcome", shellPreferences.mode === "amazing" ? { style: "amazing" } : undefined),
   rename: (chatId, title) => patch(chat(chatId), { title }),
   // Whether the chat's bots join in when useful (D-115): its maker's and the home's owners' and admins'.
   setJoinIn: (chatId, botsJoinIn) => patch(chat(chatId), { botsJoinIn }),
@@ -113,6 +114,8 @@ export const chatsApi = {
   addPerson: (chatId, userId) => post(chat(chatId, "/people"), { userId }),
   // Invite's picks, people and bots at once: { chat }.
   addMembers: (chatId, { people = [], bots = [] }) => post(chat(chatId, "/members"), { people, bots }),
+  // What is pinned in a chat ({ items }): every bot's pins there, in one read (a room's notice board).
+  pinned: (chatId) => request(chat(chatId, "/pinned")),
   removePerson: (chatId, userId) => remove(chat(chatId, `/people/${encodeURIComponent(userId)}`)),
   addBot: (chatId, botId) => post(chat(chatId, "/bots"), { botId }),
   removeBot: (chatId, botId) => remove(chat(chatId, `/bots/${encodeURIComponent(botId)}`)),
@@ -158,6 +161,8 @@ export const chatsApi = {
   settleVaultCard: (chatId, messageId, data) => post(chat(chatId, `/vault-cards/${messageId}`), { data }),
   // The person started signing in from a connect card: the bot finishes its task once the app is connected.
   connectFromCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${messageId}`), where()),
+  // Not now on a connect card: it closes for good, and the bot reads that the person said no ({ messages, chat }).
+  declineConnectCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${messageId}/decline`), {}),
   settleDraft: (chatId, messageId, answer) => post(chat(chatId, `/drafts/${messageId}`), answer),
   // Discuss (D-115): a card proposed with the question ({ messages }), then each press on it ({ message }). Start, One
   // more round and Wrap up are given where the person is, as replies are.
@@ -188,6 +193,8 @@ export const ONBOARDING_TIMING = {
   settle: { delay: 2500, status: "Setting up your apps" },
   "await-nudge": { delay: 180000, status: "" },
   "intro-greet": { delay: 2500, status: "Typing" },
+  // Amazing mode's hello (D-322), written by the main bot as the chat opens.
+  "amazing-start": { delay: 800, status: "Typing" },
   "intro-ask": { delay: 1500, status: "Typing" },
   // After the home's tone is chosen on its card (purpose "home-tone"), the bot answers in it.
   "tone-set": { delay: 1500, status: "Typing" }

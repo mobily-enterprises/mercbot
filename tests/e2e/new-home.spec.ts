@@ -7,7 +7,7 @@ import { answered, cleanupAfterEach, connectTestDb, expect, openShell, pastIntro
 // good (D-295). Create home makes it and goes there, opening on the person's welcome chat with Mercbot, the home's
 // everyone chat (D-294), named after the home, the first row under Rooms (what a new home starts with is
 // welcomeChat.integration.test.js's). Screenshots light, dark and phone. The test deletes the home it makes. And someone
-// in no home makes their first one on Mercbot's first screen.
+// in no home makes their first one on Mercbot's first screen, one question at a time.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/new-home.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -91,14 +91,17 @@ test("New home asks only the name and the address, and the new home opens on the
 });
 
 // A person in no home yet (D-295): nobody gets a home made for them, so Mercbot's main address asks for their first
-// one, its address first, said in bold to be for good, then its name. The person's list of homes is answered empty
-// once, as for someone with none; the homes the screen makes are real, and the test deletes them. An address another
-// home has is said to be taken in place, and nothing is made.
-test("someone in no home makes their first one on Mercbot's first screen, its address first, and is told in place of an address taken", async ({ page }, testInfo) => {
+// one, as a conversation (D-322): a big Mercbot asks one question at a time, each field taking the keyboard as it shows.
+// First the person's own name, which their bots call them by (D-304), kept when it is already theirs; then Amazing! or
+// Classic while this browser hasn't chosen; then the home's name; last its web address, made from the name, said in bold
+// to be for good. The person's list of homes is answered empty once, as for someone with none; the homes the screen makes
+// are real, and the test deletes them. An address another home has is said to be taken in place, and nothing is made.
+test("someone in no home makes their first one on Mercbot's first screen, one question at a time, and is told in place of an address taken", async ({ page }, testInfo) => {
   const knex = connectTestDb();
   const stamp = Date.now().toString(36);
   const wanted = `first-${stamp}`;
   const made: string[] = [];
+  const next = page.getByRole("button", { name: "Next", exact: true });
   /** Mercbot's main address as someone in no home sees it: their homes read once as none. */
   async function startWithNoHome() {
     await page.route("**/api/workspaces", (route) => (route.request().method() === "GET"
@@ -106,8 +109,29 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
       : route.fallback()), { times: 1 });
     await page.goto("/");
     const screen = page.getByRole("main");
-    await expect(screen.getByRole("heading", { name: "Make your home" })).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "Hi! I'm Mercbot. What should I call you?" })).toBeVisible();
     return screen;
+  }
+  /** The questions before the web address answered on `screen`: the person's name, the mode if asked, `homeName`. */
+  async function upToTheAddress(screen: Locator, homeName: string) {
+    const person = screen.getByRole("textbox", { name: "Your name" });
+    await expect(person, "the person's name has the keyboard").toBeFocused();
+    if (!(await person.inputValue())) await person.fill("Pat Lee");
+    const first = (await person.inputValue()).trim().split(/\s+/u)[0];
+    await next.click();
+    const askedName = screen.getByRole("heading", { name: "What shall we call your home?" });
+    const askedMode = screen.getByRole("heading", { name: `Nice to meet you, ${first}! How do you want to use me?` });
+    await expect(askedName.or(askedMode).first()).toBeVisible();
+    if (await askedMode.isVisible()) await screen.getByRole("button", { name: /^Classic/u }).click();
+    await expect(askedName).toBeVisible();
+    const name = screen.getByRole("textbox", { name: "Home name" });
+    await expect(name, "the home's name has the keyboard").toBeFocused();
+    await name.fill(homeName);
+    await next.click();
+    await expect(screen.getByRole("heading", { name: "And its web address?" })).toBeVisible();
+    const address = screen.getByRole("textbox", { name: "Web address" });
+    await expect(address, "the address has the keyboard").toBeFocused();
+    return address;
   }
   /** Create home pressed on `screen`: the address JSKIT gave the home. */
   async function create(screen: Locator) {
@@ -125,8 +149,9 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
     await knex.destroy();
   });
   const screen = await startWithNoHome();
-  const address = screen.getByRole("textbox", { name: "Web address" });
-  await expect(address, "the address has the keyboard").toBeFocused();
+  const address = await upToTheAddress(screen, `First ${stamp}`);
+  // The web address starts from the home's name, as JSKIT keeps it.
+  await expect(address).toHaveValue(wanted);
   const forGood = screen.getByText("This web address can't be changed later.", { exact: true });
   await expect(forGood).toBeVisible();
   await expect(forGood).toHaveCSS("font-weight", "600");
@@ -136,10 +161,6 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
   await expect(where).toHaveText(`${new URL(page.url()).host}/w/${wanted}`);
   await expect(where.locator("strong")).toHaveText(wanted);
   expect(await where.evaluate((line) => line.getBoundingClientRect().height <= Number.parseFloat(getComputedStyle(line).lineHeight) + 1), "one line").toBe(true);
-  await screen.getByRole("textbox", { name: "Home name" }).fill(`First ${stamp}`);
-  // The person's own name, which their bots call them by (D-304), asked last; kept when it is already theirs.
-  const person = screen.getByRole("textbox", { name: "Your name" });
-  if (!(await person.inputValue())) await person.fill("Pat Lee");
   await shots(page, testInfo, "first-home", () => expect(screen.getByRole("button", { name: "Create home", exact: true })).toBeVisible());
   expect(await create(screen)).toBe(wanted);
   await expect(page).toHaveURL(new RegExp(`/w/${wanted}(?:[?#]|$)`, "u"));
@@ -148,9 +169,8 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
 
   // The same address again: the screen says it's taken, in place, and makes nothing.
   const again = await startWithNoHome();
-  await again.getByRole("textbox", { name: "Web address" }).fill(wanted);
-  await again.getByRole("textbox", { name: "Home name" }).fill(`Second ${stamp}`);
-  if (!(await again.getByRole("textbox", { name: "Your name" }).inputValue())) await again.getByRole("textbox", { name: "Your name" }).fill("Pat Lee");
+  const addressAgain = await upToTheAddress(again, `Second ${stamp}`);
+  await addressAgain.fill(wanted);
   const asked = answered(page, "GET", `/api/home-addresses/${wanted}`);
   await again.getByRole("button", { name: "Create home", exact: true }).click();
   expect(await (await asked).json()).toEqual({ slug: wanted, free: false });

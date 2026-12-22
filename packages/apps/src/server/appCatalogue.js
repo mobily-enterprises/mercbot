@@ -2,6 +2,9 @@ import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { checkApp } from "../shared/check.js";
 import { scriptWrites } from "../shared/listParts.js";
+import { splitChoices } from "../shared/choiceLooks.js";
+import { PREVIOUS_KEY, repeatByIds } from "../shared/repeats.js";
+import { uniqueTogetherByIds } from "../shared/uniqueTogether.js";
 import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { upgradesProblems } from "./dataUpgrades.js";
 import { sampleDayProblems } from "./sampleDays.js";
@@ -28,6 +31,13 @@ export function repositoryOf(config) {
   return { owner, name, address: `https://github.com/${owner}/${name}`, ref: String(config.appsCatalogue.ref || "main") };
 }
 
+/** A template field's choices as a field keeps them (registry.js validateField): words, and their looks by them. */
+function choicesOf(field) {
+  if (!Array.isArray(field.choices)) return { choices: field.choices };
+  const { values, looks } = splitChoices(field.choices);
+  return { choices: values, ...(Object.keys(looks).length ? { looks } : {}) };
+}
+
 /** The tables an app is checked on: the shared ones it uses with those they need, its own, as installing makes them. */
 export function templateTables(template) {
   const shared = catalogTablesUsed(template);
@@ -39,7 +49,11 @@ export function templateTables(template) {
   });
   const whose = { key: "whose", type: "person", options: { owner: true } };
   const ownTables = template.tables.filter((table) => !shared.has(table.key));
-  const own = [...sharedTables, ...ownTables.map((table) => (table.personal ? { ...table, fields: [...table.fields, whose] } : table))];
+  // A repeating table's Previous field (D-334), the link its repeat adds from each next record to the one it follows.
+  const previous = (table) => ({ key: PREVIOUS_KEY, type: "link", target: table.key });
+  const madeFields = (table) => [...table.fields, ...(table.personal ? [whose] : []), ...(table.repeat ? [previous(table)] : [])];
+  const made = (table) => (table.personal || table.repeat ? { ...table, fields: madeFields(table) } : table);
+  const own = [...sharedTables, ...ownTables.map(made)];
   return own.map((table) => ({
     id: `t_${table.key}`,
     key: table.key,
@@ -50,10 +64,12 @@ export function templateTables(template) {
       key: field.key,
       label: field.label || field.key,
       type: field.type,
+      // A field's choices as installing keeps them (D-334): their words, and each one's look beside them.
       options: {
         required: field.required,
-        choices: field.choices,
+        ...choicesOf(field),
         target: field.target && `t_${field.target}`,
+        ...(field.multiple ? { multiple: true } : {}),
         ...(field.unique ? { unique: true } : {}),
         ...(field.rollup ? { rollup: field.rollup } : {}),
         ...(field.options?.owner ? { owner: true } : {})
@@ -95,7 +111,24 @@ export async function templateProblems(template, { checkScript, runTests }, { li
     const knows = typeof libraryBots === "function" ? libraryBots : (slug) => libraryBots.has(slug);
     problems.push(...botsOf(template).filter((slug) => !knows(slug)).map((slug) => atApp(`its bot "${slug}" isn't in the library`)));
   }
+  // Each choice's look is one the platform draws (D-334), as installing the app would refuse it.
+  for (const table of template.tables) {
+    for (const field of Array.isArray(table?.fields) ? table.fields : []) {
+      const { problem } = splitChoices(field?.choices);
+      if (problem) problems.push({ where: `table ${table.key}, field ${field.key}`, message: problem });
+    }
+  }
   const tables = templateTables(template);
+  // A repeating table's repeat names its own fields (D-334), as installing the app would refuse it.
+  for (const table of template.tables.filter((entry) => entry?.repeat)) {
+    const { problem } = repeatByIds(table.repeat, tables.find((entry) => entry.key === table.key)?.fields || []);
+    if (problem) problems.push({ where: `table ${table.key}`, message: `its repeat: ${problem}` });
+  }
+  // A table's fields unique together name its own fields (D-334), as installing the app would refuse them.
+  for (const table of template.tables.filter((entry) => entry?.unique)) {
+    const { problem } = uniqueTogetherByIds(table.unique, tables.find((entry) => entry.key === table.key)?.fields || []);
+    if (problem) problems.push({ where: `table ${table.key}`, message: `its unique together: ${problem}` });
+  }
   // A sample with dates names the day it was written for, which installing moves them on from.
   const named = `${template.key}: `;
   const unnamed = (problem) => (problem.startsWith(named) ? problem.slice(named.length) : problem);

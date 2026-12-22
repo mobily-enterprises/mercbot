@@ -112,5 +112,15 @@ export function useDrafts({ currentChatId, listed = null }) {
     }
   });
 
-  return { drafts, currentDraft };
+  // The drafts the sidebar shows: every chat's but the open one's, whose draft is in its message box and never on its
+  // row (MercbotChatList previewText). The same object while only the open chat's draft changes, so typing a message
+  // doesn't redraw the sidebar and its rows with each key.
+  const othersDrafts = computed((before) => {
+    const open = currentChatId();
+    const others = Object.fromEntries(Object.entries(drafts.value).filter(([chatId]) => chatId !== open));
+    const same = before && Object.keys(before).length === Object.keys(others).length &&
+      Object.entries(others).every(([chatId, text]) => before[chatId] === text);
+    return same ? before : others;
+  });
+  return { drafts, currentDraft, othersDrafts };
 }

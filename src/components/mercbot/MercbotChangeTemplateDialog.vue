@@ -1,17 +1,18 @@
 <script setup>
-import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, ref, shallowRef, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import TemplateAvatar from "../templates/TemplateAvatar.vue";
 import TemplateBrowser from "../templates/TemplateBrowser.vue";
 import TemplateTested from "../templates/TemplateTested.vue";
 import { templatesApi } from "../templates/templatesApi.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
 import { saidByServer } from "./accountApi.js";
-import { useReturnFocus } from "./useReturnFocus.js";
+import { CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST } from "./chatCardHost.js";
 import { usePhone } from "./usePhone.js";
 
 // Change template (D-98): the picker (the home's own templates first, then Mercbot's library, as New bot shows them),
@@ -19,15 +20,15 @@ import { usePhone } from "./usePhone.js";
 // under the new template. Change template points the bot at it; the bot then says so and greets with the new template's
 // greeting, which asks nothing (D-203), in the person's chat with it. Escape on the confirm goes back to the picker. At the picker's foot, Make a new template
 // drafts one from a sentence, and Start from this bot drafts one from the bot itself (amended 20 November), on the draft
-// screen: Save and use makes it a template of the home's and points the bot at it, in one go. On a phone it fills the
-// screen, with its close, title and action in a bar at the top.
+// screen: Save and use makes it a template of the home's and points the bot at it, in one go. It's on the shared dialog
+// frame (MercbotDialogFrame.vue), which gives focus back as it closes and fills the screen on a phone; in amazing mode
+// it comes up in the chat as a card (plan item 35), its steps sliding over its picker there too.
 const props = defineProps({
   bot: { type: Object, required: true },
   // The bot's additions, which stay.
   additions: { type: String, default: "" }
 });
 const open = defineModel({ type: Boolean, default: false });
-useReturnFocus(open);
 const emit = defineEmits(["changed"]);
 
 const phone = usePhone();
@@ -152,8 +153,26 @@ async function change() {
   busy.value = false;
 }
 
+/**
+ * The chat's place for cards (chatCardHost.js), there only in amazing mode. As a dialog (Classic), a click outside it
+ * while a template is drafted leaves it open, as Classic's dialog always did (persistent while drafting): Vuetify says
+ * so (`click:outside`) just before it asks the frame to close. Its Close still closes, asking first over a draft not
+ * saved. As a card in the chat there's nothing outside to click.
+ * @type {import("./chatCardHost.js").ChatCardHost}
+ */
+const cards = inject(CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST);
+let clickedOutside = false;
+// Noted only for the close Vuetify asks for in the same moment: one it holds back (while busy) leaves nothing noted.
+function outsideClicked() {
+  clickedOutside = true;
+  queueMicrotask(() => { clickedOutside = false; });
+}
+const asDialog = computed(() => (cards.element.value ? {} : { "onClick:outside": outsideClicked }));
+
 function close() {
-  if (busy.value) return;
+  const outside = clickedOutside;
+  clickedOutside = false;
+  if (busy.value || (outside && drafting.value)) return;
   if (drafting.value && draftScreen.value?.dirty) leaving.value = () => { open.value = false; };
   else open.value = false;
 }
@@ -168,118 +187,107 @@ function onKeydown(event) {
 </script>
 
 <template>
-  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy || Boolean(drafting)" aria-labelledby="mb-ctemp-title" @update:model-value="close">
-    <div class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" @keydown="onKeydown">
-      <div class="mb-ctemp__head">
-        <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
-          <v-icon icon="$close" size="18" />
-        </button>
-        <h2 id="mb-ctemp-title" class="mb-ctemp__title">Change {{ bot.name }}'s template</h2>
-        <MercbotPill
-          v-if="phone && chosen"
-          v-pending="busy"
-          tone="dark"
-          :disabled="!canChange"
-          @click="change"
-        >
-          {{ busy ? "Changing…" : "Change" }}
-        </MercbotPill>
-        <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
-          <v-icon icon="$close" size="14" />
-        </button>
-      </div>
-
-      <div class="mb-ctemp__body">
-        <div class="mb-ctemp__picker" :class="{ 'mb-ctemp__picker--behind': chosen || drafting }" :inert="Boolean(chosen || drafting)">
-          <v-alert v-if="homeFailed" class="mb-ctemp__home-failed" type="error" variant="tonal" density="compact">
-            {{ homeFailed }}
-            <template #append><v-btn variant="text" size="small" @click="loadHome">Try again</v-btn></template>
-          </v-alert>
-          <TemplateBrowser ref="browser" class="mb-ctemp__browser" picking :home="home || []" @pick="pick" />
-          <div class="mb-ctemp__foot mb-ctemp__picker-foot">
-            <span class="mb-ctemp__hint">Nothing that fits?</span>
-            <MercbotPill @click="startDraft('from-bot')"><v-icon icon="$forkRight" size="16" /> Start from this bot</MercbotPill>
-            <MercbotPill @click="startDraft('new')"><v-icon icon="$editSquare" size="16" /> Make a new template</MercbotPill>
-          </div>
+  <MercbotDialogFrame
+    :open="open"
+    :title="`Change ${bot.name}'s template`"
+    :width="760"
+    :frame="{ class: 'mb-ctemp-frame', onKeydown }"
+    :persistent="busy"
+    v-bind="asDialog"
+    @close="close"
+  >
+    <!-- Classic's phone title bar: Change in reach above the long confirm (the dialog alone; a card has it at its foot). -->
+    <template #head-actions><MercbotPill v-if="phone && chosen" v-pending="busy" tone="dark" :disabled="!canChange" @click="change">{{ busy ? "Changing…" : "Change" }}</MercbotPill></template>
+    <div class="mb-ctemp__stage" :class="{ 'mb-ctemp__stage--phone': phone }">
+      <div class="mb-ctemp__picker" :class="{ 'mb-ctemp__picker--behind': chosen || drafting }" :inert="Boolean(chosen || drafting)">
+        <v-alert v-if="homeFailed" class="mb-ctemp__home-failed" type="error" variant="tonal" density="compact">
+          {{ homeFailed }}
+          <template #append><v-btn variant="text" size="small" @click="loadHome">Try again</v-btn></template>
+        </v-alert>
+        <TemplateBrowser ref="browser" class="mb-ctemp__browser" picking :home="home || []" @pick="pick" />
+        <div class="mb-ctemp__foot mb-ctemp__picker-foot">
+          <span class="mb-ctemp__hint">Nothing that fits?</span>
+          <MercbotPill @click="startDraft('from-bot')"><v-icon icon="$forkRight" size="16" /> Start from this bot</MercbotPill>
+          <MercbotPill @click="startDraft('new')"><v-icon icon="$editSquare" size="16" /> Make a new template</MercbotPill>
         </div>
-        <Transition name="mb-ctemp-step">
-          <div v-if="drafting" class="mb-ctemp__step">
-            <button type="button" class="mb-ctemp__step-link mb-ctemp__draft-back" :disabled="busy" @click="toPicker">
+      </div>
+      <Transition name="mb-ctemp-step">
+        <div v-if="drafting" class="mb-ctemp__step">
+          <button type="button" class="mb-ctemp__step-link mb-ctemp__draft-back" :disabled="busy" @click="toPicker">
+            <v-icon icon="$chevronLeft" size="16" /> All templates
+          </button>
+          <MercbotTemplateDraft
+            ref="draftScreen"
+            class="mb-ctemp__draft"
+            :purpose="drafting"
+            :bot="bot"
+            :additions="additions"
+            :home-tags="homeTags"
+            save-label="Save and use"
+            :saving="busy"
+            :save-error="problem"
+            :save-problems="saveProblems"
+            @save="saveDraft"
+          />
+        </div>
+      </Transition>
+      <Transition name="mb-ctemp-step">
+        <div v-if="chosen" class="mb-ctemp__step">
+          <div class="mb-ctemp__scroll">
+            <button ref="back" type="button" class="mb-ctemp__step-link" :disabled="busy" @click="toPicker">
               <v-icon icon="$chevronLeft" size="16" /> All templates
             </button>
-            <MercbotTemplateDraft
-              ref="draftScreen"
-              class="mb-ctemp__draft"
-              :purpose="drafting"
-              :bot="bot"
-              :additions="additions"
-              :home-tags="homeTags"
-              save-label="Save and use"
-              :saving="busy"
-              :save-error="problem"
-              :save-problems="saveProblems"
-              @save="saveDraft"
-            />
-          </div>
-        </Transition>
-        <Transition name="mb-ctemp-step">
-          <div v-if="chosen" class="mb-ctemp__step">
-            <div class="mb-ctemp__scroll">
-              <button ref="back" type="button" class="mb-ctemp__step-link" :disabled="busy" @click="toPicker">
-                <v-icon icon="$chevronLeft" size="16" /> All templates
-              </button>
-              <div v-if="loadFailed" class="mb-ctemp__state" role="alert">
-                <p>{{ loadFailed }}</p>
-                <MercbotPill @click="pick(chosen)">Try again</MercbotPill>
-              </div>
-              <div v-else-if="!detail" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the template">
-                <v-skeleton-loader type="list-item-avatar-two-line, paragraph" />
-              </div>
-              <template v-else>
-                <div class="mb-ctemp__who">
-                  <TemplateAvatar v-if="library" :template="detail" :size="56" />
-                  <span v-else class="mb-ctemp__home-face"><v-icon icon="$home" size="26" /></span>
-                  <div class="mb-ctemp__who-text">
-                    <h3 class="mb-ctemp__name">
-                      {{ library ? detail.name : detail.tag }}
-                      <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" named />
-                    </h3>
-                    <p class="mb-ctemp__by">
-                      {{ library ? `One of Mercbot's templates, by ${detail.creator}` : `Your home's template · ${detail.usedBy === 1 ? "used by 1 bot" : `used by ${detail.usedBy} bots`}` }}
-                      <TemplateTested v-if="library && detail.team" :template="detail" />
-                    </p>
-                  </div>
+            <div v-if="loadFailed" class="mb-ctemp__state" role="alert">
+              <p>{{ loadFailed }}</p>
+              <MercbotPill @click="pick(chosen)">Try again</MercbotPill>
+            </div>
+            <div v-else-if="!detail" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the template">
+              <v-skeleton-loader type="list-item-avatar-two-line, paragraph" />
+            </div>
+            <template v-else>
+              <div class="mb-ctemp__who">
+                <TemplateAvatar v-if="library" :template="detail" :size="56" />
+                <span v-else class="mb-ctemp__home-face"><v-icon icon="$home" size="26" /></span>
+                <div class="mb-ctemp__who-text">
+                  <h3 class="mb-ctemp__name">
+                    {{ library ? detail.name : detail.tag }}
+                    <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" named />
+                  </h3>
+                  <p class="mb-ctemp__by">
+                    {{ library ? `One of Mercbot's templates, by ${detail.creator}` : `Your home's template · ${detail.usedBy === 1 ? "used by 1 bot" : `used by ${detail.usedBy} bots`}` }}
+                    <TemplateTested v-if="library && detail.team" :template="detail" />
+                  </p>
                 </div>
-                <p class="mb-ctemp__description">{{ detail.description }}</p>
-                <p v-if="current" class="mb-ctemp__note mb-ctemp__note--now">This is {{ bot.name }}'s template now.</p>
+              </div>
+              <p class="mb-ctemp__description">{{ detail.description }}</p>
+              <p v-if="current" class="mb-ctemp__note mb-ctemp__note--now">This is {{ bot.name }}'s template now.</p>
 
-                <p class="mb-ctemp__label"><v-icon icon="$lock" size="13" /> Its instructions</p>
-                <div class="mb-ctemp__text">{{ detail.instructions }}</div>
-                <template v-if="detail.skills?.length">
-                  <p class="mb-ctemp__label">Its skills</p>
-                  <ul class="mb-ctemp__skills">
-                    <li v-for="skill in detail.skills" :key="skill.name"><strong>{{ skill.name }}</strong> {{ skill.description }}</li>
-                  </ul>
-                </template>
-
-                <p class="mb-ctemp__label">{{ bot.name }}'s additions stay</p>
-                <div class="mb-ctemp__text" :class="{ 'mb-ctemp__text--none': !additions }">{{ additions || "Nothing added." }}</div>
-                <p class="mb-ctemp__note">
-                  {{ additions ? `They now sit under ${detail.tag}, still for ${bot.name} alone, and you can change them in its Instructions.` : "" }}
-                  {{ bot.name }} keeps its name, look, chats and routines, and introduces itself with the new template in your chat with it.
-                </p>
+              <p class="mb-ctemp__label"><v-icon icon="$lock" size="13" /> Its instructions</p>
+              <div class="mb-ctemp__text">{{ detail.instructions }}</div>
+              <template v-if="detail.skills?.length">
+                <p class="mb-ctemp__label">Its skills</p>
+                <ul class="mb-ctemp__skills">
+                  <li v-for="skill in detail.skills" :key="skill.name"><strong>{{ skill.name }}</strong> {{ skill.description }}</li>
+                </ul>
               </template>
-            </div>
-            <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
-            <div v-if="!phone" class="mb-ctemp__foot">
-              <MercbotPill :disabled="busy" @click="toPicker">Back</MercbotPill>
-              <MercbotPill v-pending="busy" tone="dark" :disabled="!canChange" @click="change">
-                {{ busy ? "Changing…" : "Change template" }}
-              </MercbotPill>
-            </div>
+
+              <p class="mb-ctemp__label">{{ bot.name }}'s additions stay</p>
+              <div class="mb-ctemp__text" :class="{ 'mb-ctemp__text--none': !additions }">{{ additions || "Nothing added." }}</div>
+              <p class="mb-ctemp__note">
+                {{ additions ? `They now sit under ${detail.tag}, still for ${bot.name} alone, and you can change them in its Instructions.` : "" }}
+                {{ bot.name }} keeps its name, look, chats and routines, and introduces itself with the new template in your chat with it.
+              </p>
+            </template>
           </div>
-        </Transition>
-      </div>
+          <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
+          <div class="mb-ctemp__foot">
+            <MercbotPill :disabled="busy" @click="toPicker">Back</MercbotPill>
+            <MercbotPill v-pending="busy" tone="dark" :disabled="!canChange" @click="change">
+              {{ busy ? "Changing…" : "Change template" }}
+            </MercbotPill>
+          </div>
+        </div>
+      </Transition>
     </div>
     <MercbotConfirmDialog
       v-model="asking"
@@ -288,7 +296,7 @@ function onKeydown(event) {
       confirm-label="Leave"
       @confirm="leaving?.()"
     />
-  </v-dialog>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped src="./MercbotChangeTemplateDialog.css"></style>

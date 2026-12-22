@@ -107,3 +107,15 @@ describe("an account still on the default time zone", () => {
     expect(account.sent).toEqual(["Australia/Perth"]);
   });
 });
+
+describe("Settings → General's way of using Mercbot", () => {
+  it("offers Amazing! and Classic, as this device's choice, first under Appearance", async () => {
+    const { renderedWithPresses, pressOf } = await import("./ssrPresses.js");
+    const { drawn } = await renderedWithPresses(MercbotSettingsGeneral, {});
+    const selects = drawn.filter((each) => each.name === "MercbotSettingsSelect");
+    pressOf(drawn, "MercbotSettingsSelect", "How you use Mercbot", "onUpdate:modelValue")("classic");
+    expect([selects[0].props.label, selects[0].props.options.map((option) => option.label), shellPreferences.mode]).toEqual([
+      "How you use Mercbot", ["Amazing!", "Classic"], "classic"
+    ]);
+  });
+});

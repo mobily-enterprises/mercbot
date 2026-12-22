@@ -746,6 +746,7 @@ before the task that needs it.*
 The solid ball with two blinking eyes was too close to a competitor's trademarked look in the same
 industry. This supersedes the single solid-colour round body with its gloss and blinking, the
 fruit-like special shape, and every expression that moved the body or closed the eyes.
+*Amended 2026-12-21 (D-331): amazing mode's Mercbot closes his eyes while he sleeps, and only then.*
 - **Every bot is a cloud**, and nothing is ever a ball: no round shape is offered, defaults to,
   falls back to or survives in the data. There are 14 clouds, grown from two first designs, a
   domed cumulus and a four-puff cloud, and pushed far apart: cumulus, four-puff, long flat,
@@ -14056,9 +14057,11 @@ how it shows gets a second, much simpler form. The owner's decisions:
 - **Colleagues are called in by Mercbot** and show together with it.
 - **Talking with another person in amazing mode is always in a room with Mercbot,** visibly; a private chat between
   two people never has a bot (D-117).
+  *Amended 2026-12-21 (D-333): a chat between two people is drawn as a quiet corner, Mercbot outside it.*
 - **Drawn in code only:** no images, animation files or new dependency, accepting "nice" over "cartoon studio".
 - **D-44 is amended for amazing mode only:** the cloud may travel, lean, bounce and squash and stretch; the eyes stay
   as D-44 has them, never blinking, closing, squashing or narrowing, and nothing runs at rest.
+  *Amended 2026-12-21 (D-331): the eyes close while he sleeps, and only then.*
 - **D-117 is amended narrowly:** Mercbot in the person's chat with it may read the titles and purposes of that
   person's Private rooms where they are the only person, to take them back to one instead of making another.
 - **A simpler first run:** tappable choices and more questions from the bot, fewer menus; connecting an account
@@ -14162,6 +14165,9 @@ reply says so instead of "carrying on": "I've thought this through twice without
 on it in the background. Tell me to carry on, or ask for one change at a time, and I'll pick it up from here." The
 person's next message to the bot carries the goal on, as after any pause (`botChat.js`).
 
+A step cut by the output limit while still thinking counts as unfinished in JSKIT's own loop since `@jskit-ai/agent`
+0.1.14 (jskit-ai#521, 2026-12-21); mercbot's patch of 0.1.13 that did the same is gone (`tests/server/cutReplies.test.js`).
+
 Proved by `tests/server/goalStalls.test.js`.
 
 ## D-326 — The bots run DeepSeek V4.1 Flash's December release, 1214 (the owner, 2026-12-21)
@@ -14179,3 +14185,243 @@ misses the cache once.
 
 Proved by `tests/server/cost.test.js` and `tests/server/warmUp.test.js`.
 
+## D-327 — Live and draft are never guessed, and an app's Settings are found (the owner, 2026-12-21)
+
+In chat 180 the person published version 1 of an app; three seconds later the Builder saved the same app again as a
+draft, version 2, whose card never showed (the servers restarted mid-reply; not proven why). There was then a draft no
+Publish could reach, and the Builder, which could read only the draft and knew only "published, draft", first told the
+person to press a Publish that wasn't there, then made up a reason. The same app marked its settings screens with
+`settings: true` on the screens, where D-168 reads it on the navigation items; the save check let it through, and the
+app had no Settings to reach.
+
+Decided:
+- **The Builder reads the versions** (`builderTools.js`): app_get answers `versions` (the live number and when it was
+  published; the draft waiting and what it changes, if any) and reads the live version with `version: "live"`.
+- **No draft that is the live version again:** app_save_draft answers `unchanged`, saves nothing and posts no card when
+  the app has no draft and the definition is the live one.
+- **The live app says a draft waits** (`AppFrame.vue`): "A newer draft of <app> is waiting to be published", with Open
+  the draft, where it's tried and published, wherever its card is.
+- **A screen is a setting by its navigation item alone:** the save check refuses `settings` on a screen, saying to mark
+  its navigation item instead (`check.js`, `SETTINGS_ON_SCREEN`), so the Builder fixes it before the draft is saved. An
+  app already saved so has no Settings until it's saved again with its items marked.
+
+Proved by `tests/server/appsBotTools.integration.test.js` and `tests/server/appsCheck.test.js`.
+
+## D-328 — Cards carry buttons, five on the card at most (the owner, 2026-12-21)
+
+The owner asked for +10%, −10% and "In use on" on every account of an app, as buttons always in sight. A list item ends in
+one control (Material 3), so the Builder could only put them in a ⋮ menu. Material 3's shape for several actions on
+every item is a card with its buttons at its foot; the cards piece had none.
+
+Decided (`listParts.js` checkCardActions, `AppCards.vue`): cards, a records piece's or a cards part, take `actions`, 1 to
+10 buttons, each { label, icon, do, undo, showIf } as a list item's trailing button is (one that changes records by a
+script has its undo), run on the card's record (`runtime.js` stepsAt runs a card's button and its Undo). `onCard` is how
+many show on the card itself, 0 to 5, all up to five when it doesn't say; the rest are in the card's ⋮ menu. The
+Builder's skill recommends three on the card; the app decides. A press never opens the card; its Undo is the
+snackbar's.
+
+Proved by `tests/server/appsCheck.test.js` and `tests/client/appCards.vitest.js`.
+
+## D-329 — No installed package is patched in place (the owner, 2026-12-21)
+
+*Follows D-261, which once removed Mercbot's JSKIT patches when JSKIT released their fixes.*
+
+Mercbot changed three installed packages after every install with `patch-package`. The owner: fix them properly. Now
+none is, and `patch-package`, its `postinstall` and `patches/` are gone:
+- **`@jskit-ai/agent`:** a step cut by the output limit while still thinking counts as unfinished in JSKIT's own loop
+  since 0.1.14 (jskit-ai#521; D-325).
+- **Vite:** a "Bundling in progress" page that connected after the build's one reload message waited forever in
+  8.3.8; 8.4.4 reloads it once the build is current (vitejs/vite#24365). Mercbot is on 8.4.5
+  (`tests/server/viteFallbackReload.test.js`).
+- **cel-js:** its public API can't replace `string.matches()`'s RegExp or ask before `<` `<=` `>` `>=`, so the two
+  options (`useRegExpEngine`, `useOrderGuard`) come from `@mobily-enterprises/cel-js`, a fork of cel-js 8.0.0 published
+  on npm (repository `mobily-enterprises/cel-js`, released by Trusted Publishing, each version staged for the owner's
+  approval), offered upstream as marcbachmann/cel-js#124. Once a cel-js release carries them, Mercbot goes back to
+  `@marcbachmann/cel-js` and the fork is retired (`tests/server/celFork.test.js`).
+
+A dependency's bug is fixed in its own release, or in a published fork while its fix waits upstream, never in place
+(`tests/server/noPatchedPackages.test.js`).
+
+
+## D-330 — App screens follow Material 3 from parts that fit each job (the owner, 2026-12-21)
+
+*Amends D-167 (app parts as Material 3 draws them), D-170 (dialogs and bar actions) and D-177 (a section title's tile).*
+
+The owner's own app showed the Builder fighting the parts: a dialog with no way to close it, full-width filled
+buttons, a "+" quick add used to set a percentage, "+10% / −10%" as bare words and no switch for an on/off setting.
+The owner: give the Builder a part for every common job, drawn to Material 3, so it never has to invent one. So:
+- **New parts and settings:** a switch at a list row's end (a records piece's `"switch": "<yes/no field>"`), saved at
+  once with Undo; an input with `value` and `onSave` that shows one stored value and saves it, its refusal under it; a
+  `segmented` button choosing one of 2 to 5, named by its `label`; a form's `{ "heading" }`; text size `small`; a
+  table column chip's `tone`; `empty` on totals and charts; `"emphasis": "secondary"`, a tonal button.
+- **Dialogs:** a dialog without a form ends with Done, or Cancel when it asks a question its own button answers; a
+  button's `confirm` is Material 3's basic dialog, in `error` when it puts a record away. The save check refuses a
+  button of the Builder's own that only closes a dialog, the names Cancel, Close, Done and Back on one that does more,
+  and a primary button there but its form's.
+- **Putting a record away** asks first or offers Undo on its own path; a row's ⋮ menu items take `confirm`, and where
+  nothing can ask (a row's tap, a FAB, chips, a box's Enter, a switch) it is refused.
+- **Forms:** a yes/no field is a checkbox (it is saved later, with the form; a switch acts at once), a required
+  choice of 2 to 4 is a radio group, and a form with a required field starts with "* indicates required".
+- **Drawing:** chips 32px, outlined cards, 4px progress bars, right-aligned table figures, filter chips with their
+  counts, a row one line high when its supporting words are empty, a section title an `h2` with its icon plain beside
+  it (no tile), tabs filling a phone's width when there are four or fewer, buttons 40px whatever the look's density.
+- **The Builder's guide** has a "which part for which job" table and five worked examples, each passing the save check
+  (`tests/server/appsGuideParts.test.js`).
+
+Not in this decision: Material 3 date and time pickers, number steppers (added since, below), navigation badges and a money field's currency
+(there is no home currency yet).
+
+*Amended 2026-12-22:* a Builder redoing an app with these parts learned their fine print from refusals and kept a screen
+value only to make a list of a script's rows read again. A screen already reads every query again after a row's steps
+run, a script's rows too (`appRuntime.js run`, `tests/client/appRowStepsReread.vitest.js`), and now the tryout shows
+it: each row's switch with the name a screen reader hears ("In use: cli") and whether it's on (`trial.js`). The guide
+states each rule the save check holds a row's switch, checkbox and chip and a records piece's switch to, where the
+part is taught, with a worked example of switches over a script's rows; `tests/server/appsGuideParts.test.js` fails
+when a refusal states a rule the guide doesn't teach.
+
+*Amended 2026-12-22 (the owner):* a switch's `label` stays plain words; the platform's "label: row title" names each
+row's switch. A number stepper is now in this decision, the owner choosing it over the "+10% / −10%" pair the Builder
+missed on a phone: a saving number or money box takes `step` (a number above 0, refused anywhere else), drawn as − and
++ at its ends (`AppSaveInput.vue`); each tap saves the value minus or plus the step at once through the box's own save,
+so a refusal is said under it, and taps made while a save runs are saved together, as one, once it ends. The tryout
+says a box's step. Proved by `tests/client/appInputStep.vitest.js`, `tests/server/appsCheckInputSaves.test.js` and
+`tests/server/appsTrialOutline.test.js`, and in a browser by `tests/e2e/app-row-switch-step.spec.ts`: a script's row's
+switch with Undo, the segmented button narrowing its list, and the step's − and + saving at once.
+
+*Amended 2026-12-22 (the owner), after the Builder redid its app with these parts:* app_try presses a box's − and + as
+"<label> −" (or a typed "-") and "<label> +", each saving the value the box shows moved by its step, the box's own arithmetic
+(`steppedValue`), so a Builder tries the step end to end and an app's tests can keep it. The guide says what a script a
+row's switch, checkbox or button runs promises (it sets the state it's given, never flips it, so running it twice is
+safe, and says what happened) and, in the job table, that a row's end holds one control. The Builder renames a script
+with `script_rename` (`scriptRename.js`): saved under the new key, the draft's references moved, the old key gone when
+published. Proved by `tests/server/appsTrialOutline.test.js`, `tests/server/appsGuideParts.test.js` and
+`tests/server/appsScriptRename.integration.test.js`. Since: a tryout shows a box's `presses` ("Left −", "Left +"), so a Builder finds them as it finds a list's, and
+the guide has the switch's script to copy (set, already set, no direction refused, what happened said each time),
+whose own tests `appsGuideParts.test.js` runs in the script sandbox. And: a row's script refuses by throwing in the
+person's words, never by a notify, whose snackbar would offer Undo for nothing; `script_list` marks `unused` a
+button's, screen's or function script the draft names nowhere (`scriptReferences.js`, which `script_rename` moves
+references with), proved by `tests/server/appsScriptReferences.test.js` and `tests/server/appsBotTools.integration.test.js`.
+
+## D-331 — Mercbot's eyes close only while he sleeps, in amazing mode (the owner, 2026-12-21)
+
+*Amends D-44 for sleep only.* The owner, 21 Dec 2026: Mercbot's eyes may close only while he sleeps, in amazing mode;
+D-44's never-close rule holds everywhere else.
+
+Decided:
+- **He sleeps when left alone** (`MercbotAmazingHeader.vue`): 30 seconds with no input (pointer, key, touch, scroll,
+  focus), one timeout, he falls asleep: lids closed, the float swapped for a slow breath (4 s), dimmed to 92%, a "z"
+  rising and fading every 3 s for two minutes, and a room's own motion paused. Never while he answers, never within 30
+  seconds of something new he wrote (`lastBotMessageAt`). The next input, or a call (`wake`), wakes him with a 360 ms
+  stretch. Reduced motion: eyes closed, still, a "z" that stays; a hidden tab pauses him as everything else.
+- **Only a face given lids can close** (`MercbotAvatar.vue`): `lid` takes `"closed"`, the lids down over the whites and a
+  curve where each eye was; a face given no `lid`, every other bot's, never closes.
+- **Big again only at rest:** ten seconds after the chat was last used, his big size comes back only if the chat is at
+  its end and nothing is typed in the composer; otherwise he looks again after the next scroll or keystroke.
+- **Found asleep after time away** (`useWhileAway.js`, J15): someone back on the device after 8 hours or more finds him
+  asleep, and their first touch wakes him with the stretch.
+- **A den shows its bot as it is** (`den`): the header's face keeps that bot's own colour and shape.
+
+Proved by `tests/client/amazingHeaderSleep.vitest.js` and `tests/client/avatarLidClosed.vitest.js`.
+
+## D-332 — The person's own changes to the app are actions of one tool, `manage` (2026-12-21)
+
+Asking Mercbot to change a room, its bots and people, the bot's files, the home's bots, the person's own preferences or
+the home's tone, to take them somewhere or to open a card, would have added a tool for each, and a person's own turn
+would have passed the model's 128 tools a call (D-42). Decided, with the owner's leave to take the recommended answer:
+
+- **One tool, `manage`** (`packages/bots/src/server/assistantTools.js`), its `action` picking one change, each action
+  checked on its own (its required fields) and run as the person (`roomTools.js personsCall`) through the same
+  functions Classic's routes call, so Classic's rights decide and its refusals are said in words. `help_search` and
+  `suggest_replies` stay tools of their own. Only the person's own turn runs it: work another bot asked for offers it
+  and refuses it (`PERSONS_OWN_TOOLS`); a routine's run and an app's task don't offer it.
+- **Undo or a card:** what can be put back is done at once and said in a line with Undo; archiving, deleting, taking a
+  person out, deleting a file, archiving a bot and adding knowledge are cards the person presses; new bots come on a
+  Hire card whose Add is theirs.
+- **A copy adds actions, not tools** (`mercbot.added-actions`, `types.js AddedAction`): read-only actions run as the
+  person who asked, which spend none of the 128.
+
+Proved by `tests/server/turnToolCount.test.js` (every turn at or under 128), `tests/server/helpAndPreferenceTools.test.js`,
+`tests/server/roomTools.integration.test.js` and `tests/server/hireAndBotTools.integration.test.js`.
+
+## D-333 — Amazing mode at full parity: tapping things, peek first, one menu (the owner, 2026-12-21)
+
+Amazing mode (D-322) does everything Classic does. The owner's answers, 21 Dec 2026, and the recommended answers taken
+on the owner's leave where marked:
+
+- **Tapping things is the main way to act** (the owner: "Yes, tapping things is the main way"). Each place has a few
+  drawn things, each one idea wherever it's drawn: Mercbot is what you can do here, a door leaves or goes in, the TV
+  remote or screen is the computer, the filing cabinet the files, the clock the recurring tasks, the notice board
+  what's pinned, the lamp mutes, the name sign is the room's own card, "+" invites, a person or bot is their card, a
+  bubble is an app (`tappables.js`). They share one look (`MercbotTappable.vue`), are drawn above the people so a
+  figure never covers one, and Mercbot's menu lists everything they do, as the always-there backup.
+- **Peek first** (the owner: "Yes, peek first"): the first tap on a thing names it and offers its one or two actions
+  (`MercbotPeek.vue`); the second tap, or the peek's action, acts. A journey's taps count the peek.
+- **One menu, opened by tapping Mercbot** (the owner's idea): in every place; the pocket (homes, quick switches, what's
+  waiting) is part of that menu, not a second one; ☰ stays as a quiet backup, and Mercbot says "tap me" on his first
+  appearances on a device.
+- **Changes Mercbot makes for the person** (D-332): what can be put back is done straight away with Undo; deleting,
+  people, publishing, widening access and archiving are cards the person presses.
+- **A chat between two people is a quiet corner** (the owner), without Mercbot, who waits outside; it has no computer's
+  screen, since no bot's computer belongs there (recommended answer). Every other place has the screen slot.
+- **Settings is one card of drawn section tiles**; **app bubbles** are the home's pinned apps, the apps the person has
+  open and their own drafts (the owner).
+- **Back closes the topmost thing, never stepping through history itself** (recommended answer): JSKIT refuses
+  `history.back`, `pushState` and `replaceState` in app code, so each layer adds an entry through the router's own push
+  and replace (`layerStack.js`). A layer closed on the page leaves its entry for the next layer to reuse; with none
+  opened, one Back press may do nothing before Back leaves the page.
+- **Someone new invited from a room joins that room** (recommended answer): the room is kept beside the home's
+  invitation in Mercbot's own `chat_invites` (expand-only), since JSKIT's `workspace_invites` has no room and an app
+  never adds columns to a table it doesn't own. If the inviter has left the room by the time they join, they join the
+  home only.
+
+Proved by `tests/client/tappables.vitest.js`, `tests/client/layerStack.vitest.js`, `tests/client/mercbotPocket.vitest.js`,
+`tests/server/inviteIntoRoom.integration.test.js` and the browser journeys `tests/e2e/amazing-journeys-m1.spec.ts` to
+`amazing-journeys-m6.spec.ts`.
+
+## D-334 — Apps for anything: proper parts for the jobs Builders improvised, and the Builder looks at its screens (the owner, 2026-12-22)
+
+*Amends D-330 (parts for each job).*
+
+Builders redoing real apps kept improvising: formulas for a status's colour and a date's words, pairs of buttons with
+showIf for a workflow, a copy kept in sync by a rule, CSS faking a part, a screen value only to hold a row's id. They
+also couldn't see the screens they made. The owner: give them a proper part or setting for each of these jobs,
+enforced where the data is written, and let the Builder look at its screens. So:
+
+- **Choice fields** carry each value's look (tone, colour, icon), which chips, avatars, board columns and filter chips
+  use (`shared/choiceLooks.js`). They can declare their allowed **moves**, who may make each and a date stamped when
+  one is reached; the data gate refuses any other move in words (`shared/choiceMoves.js`). A records piece offers a
+  row the moves it's allowed (`"moves"`: a list's ⋮ menu, cards' buttons, a record page's actions), and button pairs
+  that only set such a field are refused (`shared/pieceMoves.js`).
+- **Field settings and types:** a `default` (a value or a formula such as `=today()`) filled in on create; `sequence`
+  numbers (a prefix and a start, never twice, `app_sequences`); `lookup`, a field of the linked record, read-only and
+  current; roll-ups of calculated amounts; `remind` on a date-and-time field (who, how long before), sent once by the
+  apps' background loop from `app_reminders`; `rating`, `duration`, `time`, `address` (a map link) and `colour` (the
+  palette); `multiple` on person and link fields, a list of ids.
+- **Table options**, in `app_tables.options`: `repeat` (a record done makes the next one, Undo takes it back),
+  `checks` across fields (refused in the check's words), `unique` lists of fields (one tick a habit a day) and
+  `noOverlap` (one room, one booking at a time). The last two hold under a transaction's advisory lock, so two saves at
+  once can't both get in.
+- **Formulas:** `dateWords` ("Today", "3 days late"), `dateBand` (Overdue, Today, This week, Later, Done) and a list
+  grouped in a band's order; `me.role` (owner, admin or member) for parts and navigation items.
+- **Screens:** Markdown text, muted text, `callout` and `code`; tappable phone numbers, emails and web addresses and
+  open, copy and share steps; a row's leading icon as a formula with a tone, and a status chip on cards, gallery and
+  board cards; boxes for a date, a date and time, a yes/no and a choice, and date screen values; a form of its own
+  fields that hands its values to its steps and saves no record; a dialog opened from a row sees that row; a record
+  page's and a card's own actions take `confirm` and Undo; a `timer` part; records pieces that reorder by an `order`
+  field (drag, or Move up and Move down), select several rows for one action (`select`), filter by several fields
+  (Mine, yes/no, tags), narrow by a date `period`, search the fields they name (`searchIn`) and offer `sorts`.
+- **The Builder looks at its screens:** the server draws a draft screen as a picture at phone width on the practice
+  copy, signed in as the person trying it, and refuses anyone else; `app_try` with `look` gives what a vision model
+  sees on it (`trialLook.js`). A Builder's own turn has no sign-in for the picture's page yet: until JSKIT gives a
+  server a one-off session for one person, its look answers so in words (`apps_picture_signin`).
+
+Stored definitions and field options from earlier releases load, draw and save unchanged. Proved by each part's own
+tests, among them `tests/server/appsChoiceLooks.test.js`, `appsChoiceMoves.integration.test.js`,
+`appsChoiceMovesPiece.test.js`, `appsFieldDefaults.integration.test.js`, `appsSequenceField.integration.test.js`,
+`appsLookupFields.integration.test.js`, `appsRepeating.integration.test.js`, `appsTableChecks.integration.test.js`,
+`appsUniqueTogether.integration.test.js`, `appsNoOverlap.integration.test.js`, `appsFieldReminders.integration.test.js`,
+`appsRatingField.test.js`, `appsDurationTimeFields.test.js`, `appsAddressColourFields.test.js`,
+`appsMultiLink.integration.test.js`, `appsScreenInputs.test.js`, `appsFreeForm.integration.test.js`,
+`appsTimerPart.test.js`, `appsReorder.test.js`, `appsSelectMany.integration.test.js`, `appsFilters.integration.test.js`,
+`appsFilterPeriod.integration.test.js`, `appsSearchAndSorts.integration.test.js`, `appsRecordActionsConfirm.test.js`,
+`appsRowStatus.test.js`, `appsScreenPicture.integration.test.js` and `appsTryLook.test.js`.

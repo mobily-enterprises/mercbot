@@ -1,5 +1,5 @@
 import { RE2JS } from "re2js";
-import { useRegExpEngine } from "@marcbachmann/cel-js";
+import { useRegExpEngine } from "@mobily-enterprises/cel-js";
 import { usePatternEngine } from "../shared/fieldChecks.js";
 
 // People's regular expressions run on the server on RE2's linear-time engine (re2js, a JavaScript port with no native

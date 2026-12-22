@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotTinyCloud from "./MercbotTinyCloud.vue";
-import { BOT_COLOURS, INTRO_SCENE, ONBOARDING_BLACK } from "@/theme/palettes.js";
+import { BOT_COLOURS, BRAND_ORANGE, INTRO_SCENE } from "@/theme/palettes.js";
 
 // First-run intro slides: Enter or → goes on, ← goes back. Its bots are tiny clouds with big manga eyes (D-229). Each slide is said as it comes ("Slide 2 of 3: …"); Previous,
 // pressed back to the first slide (which has none), gives its focus to Next instead of dropping it on the page. It is a
@@ -24,7 +24,8 @@ const previousButton = shallowRef(null);
 const promptIndex = ref(0);
 const demoVisible = ref(true);
 const labelsVisible = ref(false);
-const mainBot = { name: "Mercbot", color: ONBOARDING_BLACK };
+// The home's main bot in its orange, the logo's (mainBot.js MAIN_BOT, D-44), as a tiny cloud.
+const mainBot = { name: "Mercbot", color: BRAND_ORANGE };
 const PROMPTS = [
   "Sort out my inbox before Monday",
   "Find a time for lunch with Sam next week",

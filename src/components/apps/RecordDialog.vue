@@ -2,11 +2,13 @@
 import { computed, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { calculate, formulaRecord, isCalculated, isFileField, isRollup, isWorkedOut, limitProblem, showValue } from "@local/apps/shared";
+import { calculate, formulaRecord, idOfValue, isCalculated, isFileField, isLookup, isMultiple, isRollup, isSequence, isWorkedOut, limitProblem, showValue, typedTimeProblem, valuesIn } from "@local/apps/shared";
 import { appsApi, errorText } from "./appsApi.js";
 import { useLinkPickers } from "./linkPickers.js";
 import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, personChoices, storedOf } from "./fieldValues.js";
 import RecordFileField from "./RecordFileField.vue";
+import AppColourField from "./AppColourField.vue";
+import AppRating from "./AppRating.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import { saidByServer } from "../mercbot/accountApi.js";
@@ -72,15 +74,21 @@ const saving = ref(false);
 const problem = ref("");
 const fields = computed(() => (props.table?.fields || []).filter((field) => !field.obsolete && !isWorkedOut(field)));
 const calculatedFields = computed(() => (props.table?.fields || []).filter((field) => !field.obsolete && isCalculated(field)));
-// Calculated fields and roll-ups (D-140), shown as they are worked out, never typed in.
+// Calculated fields, roll-ups (D-140), sequence numbers and lookups (D-334), shown as they are worked out, never typed in.
 const workedOutFields = computed(() => (props.table?.fields || []).filter((field) => !field.obsolete && isWorkedOut(field)));
-const workedOut = (field) => (isRollup(field) ? (props.record?.[field.id] ?? null) : worked.value[field.key]);
-const workedHint = (field) =>
-  isRollup(field) ? `The ${field.options.rollup.measure} of the ${field.options.rollup.from} records linked to this one` : `Calculated: ${field.options.formula}`;
+const workedOut = (field) => (isRollup(field) || isSequence(field) || isLookup(field) ? (props.record?.[field.id] ?? null) : worked.value[field.key]);
+const workedHint = (field) => {
+  if (isRollup(field)) return `The ${field.options.rollup.measure} of the ${field.options.rollup.from} records linked to this one`;
+  if (isSequence(field)) return "Numbered by the app as each record is added";
+  if (isLookup(field)) return `Looked up: ${field.options.field} of the record ${field.options.link} links to`;
+  return `Calculated: ${field.options.formula}`;
+};
 const labelOf = (field) => field.label + (field.options?.required ? " *" : "");
 
 const toInput = (field, value) => {
   if (SHARED_TYPES.has(field.type)) return inputOf(field, value);
+  // A link holding several (D-334): its records' ids.
+  if (field.type === "link" && isMultiple(field)) return valuesIn(field, value).map(idOfValue);
   if (value === null || value === undefined) return field.type === "yesno" ? false : null;
   if (field.type === "money") return String(Number(value) / 100);
   if (field.type === "link") return value.id;
@@ -112,6 +120,7 @@ const problemOf = (field) => {
   if (field.options?.required && (value === null || value === "" || (Array.isArray(value) && !value.length))) return `${field.label} is required`;
   if (field.type === "email" && value && !EMAIL.test(value)) return "Enter a valid email";
   if (["number", "money"].includes(field.type) && value !== null && value !== "" && !Number.isFinite(Number(value))) return "Enter a number";
+  if (typedTimeProblem(field, value)) return typedTimeProblem(field, value);
   // The field's own min, max and pattern (D-140), as the server checks them.
   const limit = limitProblem(field, toStored(field, value));
   return limit ? `${field.label} ${limit}` : "";
@@ -182,10 +191,10 @@ async function save() {
       <template v-for="field in fields" :key="field.id">
         <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, which the dialog was given -->
         <v-select v-if="field.type === 'choice'" v-model="draft[field.id]" :items="field.options?.choices || []" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
-        <SelectField v-else-if="field.type === 'link'" v-model="draft[field.id]" :items="links.choices[field.id] || []" :loading="Boolean(links.loading[field.id])" searchable no-filter :label="labelOf(field)" :error-messages="problemOf(field) || links.problem(field.id)" variant="outlined" density="comfortable" clearable @update:search="(text) => links.search(field.id, text, draft[field.id])" />
+        <SelectField v-else-if="field.type === 'link'" v-model="draft[field.id]" :items="links.choices[field.id] || []" :loading="Boolean(links.loading[field.id])" searchable no-filter :multiple="isMultiple(field)" :chips="isMultiple(field)" :closable-chips="isMultiple(field)" :label="labelOf(field)" :error-messages="problemOf(field) || links.problem(field.id)" variant="outlined" density="comfortable" clearable @update:search="(text) => links.search(field.id, text, draft[field.id])" />
         <label v-else-if="field.type === 'yesno'" class="record-dialog__switch"><MercbotSwitch v-model="draft[field.id]" :label="field.label" />{{ field.label }}</label>
         <!-- readable-check: allow selection-field - data: the home's people come with the Data tab's tables, read once -->
-        <v-select v-else-if="field.type === 'person'" v-model="draft[field.id]" :items="personChoices(people, record?.[field.id])" item-title="name" item-value="id" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
+        <v-select v-else-if="field.type === 'person'" v-model="draft[field.id]" :items="personChoices(people, record?.[field.id])" item-title="name" item-value="id" :multiple="isMultiple(field)" :chips="isMultiple(field)" :closable-chips="isMultiple(field)" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
         <!-- readable-check: allow selection-field - data: a tags field's allowed tags are part of its table's definition, which the dialog was given -->
         <v-combobox v-else-if="field.type === 'tags'" v-model="draft[field.id]" :items="field.options?.choices || []" :label="labelOf(field)" :error-messages="problemOf(field)" multiple chips closable-chips variant="outlined" density="comfortable" />
         <RecordFileField
@@ -202,12 +211,15 @@ async function save() {
           @cancel="sending.stop?.abort()"
           @retry="save"
         />
-        <v-textarea v-else-if="field.type === 'longtext'" v-model="draft[field.id]" :label="labelOf(field)" :error-messages="problemOf(field)" auto-grow rows="3" variant="outlined" density="comfortable" />
+        <AppRating v-else-if="field.type === 'rating'" v-model="draft[field.id]" :field="field" :label="labelOf(field)" :error-messages="problemOf(field)" />
+        <v-textarea v-else-if="field.type === 'longtext' || field.type === 'address'" v-model="draft[field.id]" :label="labelOf(field)" :error-messages="problemOf(field)" :autocomplete="field.type === 'address' ? 'street-address' : undefined" auto-grow :rows="field.type === 'address' ? 2 : 3" variant="outlined" density="comfortable" />
+        <AppColourField v-else-if="field.type === 'colour'" v-model="draft[field.id]" :label="labelOf(field)" :error-messages="problemOf(field)" :required="Boolean(field.options?.required)" />
         <v-text-field
           v-else
           v-model="draft[field.id]"
           :type="TEXT_INPUT[field.type] || 'text'"
           :step="field.type === 'money' ? '0.01' : undefined"
+          :placeholder="field.type === 'duration' ? '1h30' : undefined"
           :label="labelOf(field)"
           :error-messages="problemOf(field)"
           variant="outlined"

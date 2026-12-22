@@ -113,7 +113,7 @@ test("the pieces' definitions are sound without their one mistake", () => {
 
 const PIECE_REFUSALS = [
   ["a record page on a screen not opened with an id is refused", page({}, {}), PIECE, 'a record page shows the record its screen opens with: give the screen "params": { "id": { "type": "string" } }.'],
-  ["a record page's setting it doesn't have is refused, listing its settings", page({ colour: "red" }), `${PIECE}.colour`, "isn't a setting of record. Settings: from, name, title, subtitle, image, focus, fields, chips, notices, actions, edit, remove."],
+  ["a record page's setting it doesn't have is refused, listing its settings", page({ colour: "red" }), `${PIECE}.colour`, "isn't a setting of record. Settings: from, name, title, subtitle, image, focus, fields, chips, notices, actions, moves, edit, remove."],
   ["a record page's focus without its label is refused", page({ focus: { value: "=row.qty" } }), `${PIECE}.focus`, 'is the page\'s one focal value: { "value": "=row.left", "label": "Left", "tone": "primary" | "warning" | "danger" | "neutral" or a formula }.'],
   ["a record page's Edit of no fields is refused", page({ edit: [] }), `${PIECE}.edit`, 'is false for no Edit, or the fields its Edit form asks for, each a name or { "field", "label"?, "hint"?, "suffix"? } (by default the table fields the page shows).'],
   ["a record page's Edit that is words is refused", page({ edit: "yes" }), `${PIECE}.edit`, 'is false for no Edit, or the fields its Edit form asks for, each a name or { "field", "label"?, "hint"?, "suffix"? } (by default the table fields the page shows).'],

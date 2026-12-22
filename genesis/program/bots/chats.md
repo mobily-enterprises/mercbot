@@ -15,6 +15,9 @@ opens, the home's everyone chat, and search across the chats a person can open.
 - `src/components/mercbot/MercbotBlockedPeople.vue`
 - `src/components/mercbot/useBlocks.js`
 - `packages/bots/src/server/chatInvites.js`
+- `packages/bots/src/server/roomInvites.js`
+- `packages/bots/src/server/records/chatInviteRepository.js`
+- `migrations/20270223120000_chat_invites.cjs`
 - `packages/bots/src/server/chatLeader.js`
 - `packages/bots/src/server/registerRoutes.js`
 - `packages/bots/src/server/botsService.js`
@@ -52,6 +55,8 @@ opens, the home's everyone chat, and search across the chats a person can open.
 - `src/components/mercbot/MercbotNewChat.vue`
 - `src/components/mercbot/useNewChat.js`
 - `src/components/mercbot/MercbotInviteDialog.vue`
+- `src/components/mercbot/roomInvitations.js`
+- `src/components/mercbot/MercbotInvitedFigure.vue`
 - `src/components/mercbot/MercbotChatDetails.vue`
 - `src/components/mercbot/MercbotChatList.vue`
 - `src/components/mercbot/MercbotChatPanel.vue`
@@ -333,6 +338,21 @@ statements however many, a line for each bot that reads only the latest messages
 `POST …/people {userId}` and `POST …/bots {botId}` add one the same way.
 Neither shows in a direct chat.
 
+**Someone new, invited from a room** (amazing mode, D-322; journey J10; `roomInvites.js`, `roomInvitations.js`): in a
+copy that turns home invitations on (`config/extensions.js`), Invite offers the room's own people who manage the home
+"Invite someone new by email". That sends the home's one invitation through JSKIT's own route, with its checks of who may
+invite and the copy's limits, then `POST …/chats/:chatId/invites {inviteId}` keeps which room it brings its person into
+(`chat_invites`: the home, the room, the invitation and who sent it, one row an invitation, each going with its home,
+room, invitation or inviter; JSKIT's `workspace_invites` has no room of its own). `GET …/chats/:chatId/invites` answers
+the room's invitations' ids (`{ inviteIds }`) to its people. Both need a room the caller can open (404 otherwise) and is
+one of the people of (403 `bots_chat_join_first`), never a direct chat or the everyone chat (409 `bots_chat_everyone`),
+and a POST without an invitation's id is 400 `bots_chat_invite_missing`. Once the person joins the home by that
+invitation, the home's change of people (`botsService.js` `homeChanged`, `joinInvitedRooms`) adds them to the room by
+the room's own Invite as the one who invited them, so the room says who added them and calls them in, and the row
+goes. If the inviter can't add them any more (they left the room, it went, someone blocked them) they join the home
+alone. Until they join, the room's picture shows them greyed with an envelope (`MercbotInvitedFigure.vue`): the room's
+invitations matched with the home's own list of those still open, which only its owners and admins read.
+
 **Chat details** (`MercbotChatDetails.vue`; a room: a chat with a bot shows its bot's card, a chat between two people
 the other person's). Its title,
 with a rename pencil for whoever may, "Public" or "Private" (" · Archived") and what that kind means; tabs "Chat",
@@ -368,6 +388,7 @@ it wakes and sleeps again).
 ## Proved by
 
 - `tests/server/chatMembers.integration.test.js`
+- `tests/server/inviteIntoRoom.integration.test.js` (someone invited from a room joins it, added by who invited them, once they join the home)
 - `tests/server/chatSections.integration.test.js`
 - `tests/server/botsQueryCounts.integration.test.js`
 - `tests/server/homeMemberReads.integration.test.js`

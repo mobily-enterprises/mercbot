@@ -95,8 +95,8 @@ describe("a tiny bot (D-229)", () => {
     });
     const pages = await Promise.all([0, 1, 2].map(slideHtml));
     expect(pages.map(clouds)).toEqual([
-      [["58", "#1C1C1C", 2]],
-      [["22", "#1C1C1C", 2]],
+      [["58", "#FD690F", 2]],
+      [["22", "#FD690F", 2]],
       [["74", "#FB2B3E", 2], ["74", "#13B7A2", 2], ["74", "#1E86FC", 2]]
     ]);
     expect(pages.some((page) => page.includes("mb-face"))).toBe(false);

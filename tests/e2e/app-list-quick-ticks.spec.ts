@@ -64,11 +64,14 @@ test("two things ticked one after the other on a shop's way round both end ticke
     await expect(box("Untick Milk")).toBeChecked();
     await expect(box("Tick Bread")).not.toBeChecked();
     await expect(main.locator(".app-list__item--done .app-list__title")).toHaveText(["Eggs", "Milk"]);
-    // And both were bought: their wants are done, Bread's isn't.
-    const { table, records } = await api.get("/app-data/tables/shopping_wants/records?size=50");
-    const doneField = table.fields.find((field: { key: string }) => field.key === "done").id;
-    const done = Object.fromEntries(Object.entries(wants).map(([name, id]) => [name, records.find((record: Record<string, unknown>) => String(record.id) === id)?.[doneField] === true]));
-    expect(done).toEqual({ Milk: true, Eggs: true, Bread: false });
+    // And both were bought: their wants are done, Bread's isn't. The list shows a tick at once, while its steps run on
+    // the server, so the records are read once Eggs' steps have had their answer.
+    const done = async () => {
+      const { table, records } = await api.get("/app-data/tables/shopping_wants/records?size=50");
+      const doneField = table.fields.find((field: { key: string }) => field.key === "done").id;
+      return Object.fromEntries(Object.entries(wants).map(([name, id]) => [name, records.find((record: Record<string, unknown>) => String(record.id) === id)?.[doneField] === true]));
+    };
+    await expect.poll(done).toEqual({ Milk: true, Eggs: true, Bread: false });
   } finally {
     await page.goto("about:blank");
   }

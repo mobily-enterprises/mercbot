@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import Fastify from "fastify";
-import { registerSecurityHeaders } from "@jskit-ai/kernel/server/http";
+import http from "node:http";
+import { registerSecurityHeaders, resolveSecurityHeaders } from "@jskit-ai/kernel/server/http";
+import { createSocketIoServer } from "@jskit-ai/realtime/server/runtime";
 import { config } from "../../config/server.js";
 
 // Every page and answer in staging and production carries Mercbot's Permissions-Policy (only the camera and microphone,
@@ -46,5 +48,20 @@ test("a production event stream its route takes over carries the same security h
   assert.deepEqual(
     [stream["content-type"], ...names.map((name) => stream[name])],
     ["text/event-stream", "max-age=31536000", answer["content-security-policy"], answer["permissions-policy"], "SAMEORIGIN", "nosniff"]
+  );
+});
+
+// Socket.IO answers on the HTTP server itself, outside Fastify's hooks; JSKIT's realtime provider hands it the same
+// security headers (createSocketIoServer's securityHeaders, from Mercbot's config), so a production long-polling refusal
+// carries HSTS like every other answer (CASA DAST, ZAP 10035 on /socket.io/, 22 Dec 2026).
+test("a production Socket.IO answer carries HSTS and the frame and feature policies, as every answer does", async (context) => {
+  const server = http.createServer();
+  const io = createSocketIoServer({ httpServer: server, securityHeaders: resolveSecurityHeaders({ config, env: { APP_ENV: "production" } }) });
+  context.after(() => new Promise((done) => { io.close(); server.close(() => done()); }));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const answer = await fetch(`http://127.0.0.1:${server.address().port}/socket.io/?EIO=4&transport=polling`);
+  assert.deepEqual(
+    [answer.status, answer.headers.get("strict-transport-security"), answer.headers.get("x-frame-options"), Boolean(answer.headers.get("permissions-policy"))],
+    [400, "max-age=31536000", "SAMEORIGIN", true]
   );
 });

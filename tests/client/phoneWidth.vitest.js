@@ -13,21 +13,19 @@ display.width = ref(1280);
 const SCREENS = [
   ["MercbotDialogFrame", { open: false, title: "Rename" }],
   ["MercbotSettingsDialog", {}],
-  ["MercbotNewChat", {}],
   ["MercbotAppsModal", {}],
   ["MercbotChangeTemplateDialog", { bot: { id: "7", name: "Chef" } }],
-  ["MercbotInviteDialog", {}],
-  ["MercbotNewHomeDialog", {}],
-  ["MercbotShortcutsDialog", {}],
   ["MercbotNewBotDialog", {}],
-  ["MercbotSettingsTemplates", {}],
-  ["MercbotKnowledgeSection", { bot: { id: "7", name: "Chef" }, tab: "knowledge" }],
-  ["MercbotVaultImport", {}]
+  ["MercbotSettingsTemplates", {}]
 ];
 
+// Each screen loaded once with the file (Settings takes most of a second the first time), so each test times only its own
+// work.
+const LOADED = Object.fromEntries(await Promise.all(SCREENS.map(async ([name]) => [name, (await import(`../../src/components/mercbot/${name}.vue`)).default])));
+
 describe("a phone", () => {
-  it.each(SCREENS)("is under 600px wide for %s, as the window's width changes", async (name, props) => {
-    const { default: screen } = await import(`../../src/components/mercbot/${name}.vue`);
+  it.each(SCREENS)("is under 600px wide for %s, as the window's width changes", (name, props) => {
+    const screen = LOADED[name];
     display.width.value = 599;
     const mounted = bareMount(screen, props);
     const seen = [mounted.setup.phone];

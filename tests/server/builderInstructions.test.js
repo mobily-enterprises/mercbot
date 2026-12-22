@@ -136,7 +136,7 @@ test("script_save asks for its key plainly, and a save without one says what to 
   assert.deepEqual(Object.keys(schema.properties).slice(0, 2), ["app", "key"]);
   assert.ok(schema.required.includes("key"));
   assert.ok(schema.properties.key.description.startsWith('The script\'s key, always given: a–z, 0–9 and _, such as "used_up". The same key saves over that script; a new one makes a new script.'), schema.properties.key.description);
-  assert.match(TOOLS.scriptSave.description, /Give app, key, kind, summary, code and tests/u);
+  assert.match(TOOLS.scriptSave.description, /Give app, key, kind, summary \(summary: one sentence, at most 300 characters; [^)]+\), code and tests/u);
   const without = TOOLS.scriptSave.inputSchema.safeParse({ app: "pantry-list", kind: "action", summary: "Used up", code: "async function main() { return {}; }", tests: [{ name: "a", input: {} }] });
   assert.deepEqual(without.error.issues.map((issue) => [issue.path.join("."), issue.message]), [
     ["key", 'key is missing: give the script\'s key, such as "used_up" (the one script_list shows, to save over it).']

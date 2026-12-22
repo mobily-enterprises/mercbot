@@ -1,12 +1,14 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, provide, reactive, ref, watch } from "vue";
-import { calculate, celSchema, isFileField, isRollup, isWorkedOut, limitProblem } from "@local/apps/shared";
+import { calculate, celSchema, centsOf, freeFormEntries, freeFormTable, idOfValue, isFileField, isFormHeading, isFreeForm, isLookup, isMultiple, isRollup, isSequence, isWorkedOut, limitProblem, readsForm, typedTimeProblem, valuesIn } from "@local/apps/shared";
 import AppNode from "./AppNode.vue";
 import { formulaRecord, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_DIALOG_KEY, APP_FORM_KEY, APP_SCREEN_KEY, NO_APP_DIALOG } from "./screenKeys.js";
-import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, personChoices, refreshedDraft, storedOf } from "./fieldValues.js";
+import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, linkItemsOf, personChoices, refreshedDraft, storedOf } from "./fieldValues.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import RecordFileField from "./RecordFileField.vue";
+import AppColourField from "./AppColourField.vue";
+import AppRating from "./AppRating.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { formOnScreen } from "./appSnapshot.js";
 import { mainButtonIndex } from "./appDialogs.js";
@@ -26,10 +28,15 @@ const props = defineProps({
 
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-// An edit form shows one record of a query; a create form (`table`) starts empty and adds one.
-const creating = computed(() => Boolean(props.node.table));
+// An edit form shows one record of a query; a create form (`table`) starts empty and adds one; a form of its own fields
+// (D-334, freeForms.js) starts empty too, hands what is typed to its buttons' steps and adds nothing.
+const free = computed(() => isFreeForm(props.node));
+const creating = computed(() => Boolean(props.node.table) || free.value);
 const queryName = computed(() => (creating.value ? null : runtime.referenced(props.node.record)));
-const table = computed(() => (creating.value ? runtime.tableNamed(props.node.table) : runtime.queryTable(queryName.value)));
+const table = computed(() => {
+  if (free.value) return freeFormTable(props.node);
+  return creating.value ? runtime.tableNamed(props.node.table) : runtime.queryTable(queryName.value);
+});
 const record = computed(() => (creating.value ? null : runtime.data[queryName.value]));
 const loading = computed(() => !creating.value && runtime.loading.has(queryName.value));
 // Why an edit form has no record: its read failed or its table is private (the runtime's `attention`), else it isn't
@@ -46,22 +53,33 @@ const draft = reactive({});
 // says so, and which Try again presses again.
 const attaching = reactive({ field: "", file: null, failed: "", problem: "", percent: null, stop: null, steps: "" });
 
-const entries = computed(() => (props.node.fields || [])
+// What the form draws, in order: its fields, and a long form's section headings among them ({ heading }), which are no field.
+const layout = computed(() => (free.value ? freeFormEntries(props.node) : props.node.fields || [])
   .map((entry) => (typeof entry === "string" ? { field: entry } : entry))
-  .filter((entry) => !refersToRemovedField(entry.field))
+  .filter((entry) => isFormHeading(entry) || !refersToRemovedField(entry.field))
   // A form may name a field its own way ({ field, label }), as an app does a shared table's general field.
   .map((entry) => {
+    if (isFormHeading(entry)) return entry;
     const def = table.value?.fields.find((field) => field.key === entry.field);
     return { ...entry, def: def && entry.label ? { ...def, label: entry.label } : def };
   })
-  .filter((entry) => entry.def && !(isFileField(entry.def) && !(creating.value ? runtime.filesOnNew : runtime.attachesFiles))));
+  .filter((entry) => isFormHeading(entry) || (entry.def && !(isFileField(entry.def) && !(creating.value ? runtime.filesOnNew : runtime.attachesFiles)))));
+const entries = computed(() => layout.value.filter((entry) => !isFormHeading(entry)));
 // A create form's chosen files and pictures, by field: they go onto the record once its button has made it.
 const pending = reactive({});
 
-// A link field's picker: the record it links to now, and the records it can be set to, read through the screen's
-// runtime (a page of 100, or those whose title has what was typed), so a visitor sees only what they may read. A read
-// that failed says so under the field (`failed`) until the next one answers.
+// A link field's picker: the record it links to now (each, for a field holding several, D-334), and the records it can
+// be set to, read through the screen's runtime (a page of 100, or those whose title has what was typed), so a visitor
+// sees only what they may read. A read that failed says so under the field (`failed`) until the next one answers.
 const links = reactive({ now: {}, choices: {}, loading: {}, failed: {} });
+const nowItems = (key) => {
+  const held = [].concat(links.now[key] ?? []);
+  if (!Array.isArray(draft[key])) return held;
+  // A field holding several: the records picked since too, so a search keeps each chip's title.
+  const picked = new Set(draft[key].map(String));
+  const kept = [...held, ...(links.choices[key] || [])].filter((item) => picked.has(item.value));
+  return kept.filter((item, index) => kept.findIndex((other) => other.value === item.value) === index);
+};
 const linkProblem = (key) => (links.failed[key] ? "The records to pick from couldn't load. Type to search again." : "");
 const searching = {};
 // Each field's searches in order: only the last one's answer shows, whichever answers last.
@@ -77,12 +95,11 @@ async function findLinks(key, text = "") {
     try {
       const items = await runtime.linkChoices(props.path, key, text);
       if (turn !== asked[key]) return;
-      const now = links.now[key];
-      links.choices[key] = now && !items.some((item) => item.value === now.value) ? [now, ...items] : items;
+      links.choices[key] = [...nowItems(key).filter((now) => !items.some((item) => item.value === now.value)), ...items];
       links.failed[key] = false;
     } catch {
       if (turn === asked[key]) {
-        links.choices[key] = links.now[key] ? [links.now[key]] : [];
+        links.choices[key] = nowItems(key);
         links.failed[key] = true;
       }
     } finally {
@@ -90,12 +107,14 @@ async function findLinks(key, text = "") {
     }
   }, text ? 300 : 0);
 }
-const linkItems = (key) => links.choices[key] || (links.now[key] ? [links.now[key]] : []);
+const linkItems = (key) => links.choices[key] || nowItems(key);
 
-// Values as typed: money in units, links as the linked record's id. `typedValue` only works it out (for comparing, as
-// `changed` does); `toInput` is for a value going into the draft, and notes a link's record for its picker.
+// Values as typed: money in units, links as the linked record's id (a list of them, for a field holding several).
+// `typedValue` only works it out (for comparing, as `changed` does); `toInput` is for a value going into the draft, and
+// notes a link's records for its picker.
 const typedValue = (field, value) => {
   if (SHARED_TYPES.has(field.type)) return inputOf(field, value);
+  if (field.type === "link" && isMultiple(field)) return valuesIn(field, value).map(idOfValue);
   if (value === null || value === undefined) return field.type === "yesno" ? false : "";
   if (field.type === "money") return String(Number(value) / 100);
   if (field.type === "link") return String(value.id);
@@ -103,26 +122,35 @@ const typedValue = (field, value) => {
 };
 const toInput = (field, value) => {
   if (field.type === "link" && value !== null && value !== undefined) {
-    links.now[field.key] = { value: String(value.id), title: String(value.label ?? `#${value.id}`) };
+    links.now[field.key] = isMultiple(field) ? linkItemsOf(field, value) : linkItemsOf(field, value)[0];
   }
   return typedValue(field, value);
 };
 const toStored = (field, value) => {
   if (SHARED_TYPES.has(field.type)) return storedOf(field, value);
-  if (field.type === "money") return value === "" || value === null ? null : Math.round(Number(value) * 100);
+  if (field.type === "money") return value === "" || value === null ? null : centsOf(value) ?? Math.round(Number(value) * 100);
   if (field.type === "number") return value === "" || value === null ? null : Number(value);
+  if (field.type === "link" && isMultiple(field)) return storedOf(field, value);
   if (field.type === "link") return value === "" || value === null || value === undefined ? null : String(value);
   return value === "" ? null : value;
 };
 
 const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
+// What a worked-out field's hint says it is: a roll-up, a sequence or a lookup (D-334), or a calculated field.
+const workedHint = (def) => {
+  if (isRollup(def)) return "Adds up the records linked to this one";
+  if (isSequence(def)) return "Numbered as the record is added";
+  return isLookup(def) ? "From the linked record" : "Calculated";
+};
 
 // A create form's remembered fields ({ field, remember: true }): each starts at the value the last record was added with,
 // kept on this device for the app's table, so a channel picked once stays picked across reloads. A link with nothing
 // remembered starts at the only record it can link to, when there's one (D-241): a home's one to-do list. Signing out
 // forgets them (D-284).
 const rememberedKey = (entry) => `${APP_FORM_KEYS}${runtime.slug}.${table.value?.key}.${entry.field}`;
-const remembering = () => (creating.value && typeof window !== "undefined" ? entries.value.filter((entry) => entry.remember === true && typedIn(entry)) : []);
+// A link holding several (D-334) isn't remembered: its records' titles aren't kept with it.
+const remembers = (entry) => entry.remember === true && typedIn(entry) && !(entry.def.type === "link" && isMultiple(entry.def));
+const remembering = () => (creating.value && typeof window !== "undefined" ? entries.value.filter(remembers) : []);
 /** A remembered link with nothing remembered: the only record it can link to, once its choices answer, unless typed. */
 async function onlyChoice(entry) {
   const items = await runtime.linkChoices(props.path, entry.field, "").catch(() => []);
@@ -164,7 +192,7 @@ function keep() {
 // the server keeps what they typed there. A link's preset (a record's page, "=params.id") isn't shown in its picker,
 // which has no title for it: left empty, the server gives it.
 const presets = computed(() => {
-  if (!creating.value) return {};
+  if (!props.node.table) return {}; // an edit form, or a form of its own fields, adds no record to preset
   const steps = (list) => (list || []).flatMap((step) => (step?.if ? [...steps(step.if.then), ...steps(step.if.else)] : [step]));
   const adding = (props.node.buttons || []).flatMap((button) => steps(button?.do))
     .filter((step) => step?.create?.table === props.node.table && step.create.values === "=form.values");
@@ -178,6 +206,19 @@ function preset() {
   }
 }
 
+// A create form's fields start at their defaults (D-334): a value, or a formula of today(), now() and me worked out as the
+// screen's own are, so the person sees what the record will get and can change it. A presets' value goes over it; a link
+// has none, and a formula the screen can't work out (me on a public screen) is left to the server.
+function defaults() {
+  if (!creating.value) return;
+  for (const entry of entries.value) {
+    const fallback = entry.def?.options?.default;
+    if (!typedIn(entry) || entry.def.type === "link" || fallback === undefined || fallback === null) continue;
+    const value = runtime.evaluate(fallback);
+    if (value !== undefined && value !== null) draft[entry.field] = toInput(entry.def, value);
+  }
+}
+
 // A new record's empty fields aren't wrong yet: their problems show once the person has typed there.
 const touched = reactive(new Set());
 function reset(next = record.value) {
@@ -185,6 +226,7 @@ function reset(next = record.value) {
   for (const key of Object.keys(pending)) delete pending[key];
   for (const key of Object.keys(draft)) delete draft[key];
   for (const field of table.value?.fields || []) draft[field.key] = toInput(field, next?.[field.key]);
+  defaults();
   preset();
   recall();
 }
@@ -261,10 +303,11 @@ function formRecord(asFormulas) {
 }
 const worked = computed(() => formRecord(false));
 
+// In a dialog opened with its row (D-334), the form's formulas read that row too, as the server's do.
 function formScope(valid = true, changed = false) {
   return {
-    variables: { form: { ...celSchema(table.value), valid: "bool", changed: "bool", values: "map" } },
-    values: { form: { ...formRecord(true), valid, changed, values: storedValues() } }
+    variables: { ...props.scope.variables, form: { ...celSchema(table.value), valid: "bool", changed: "bool", values: "map" } },
+    values: { ...props.scope.values, form: { ...formRecord(true), valid, changed, values: storedValues() } }
   };
 }
 
@@ -272,8 +315,23 @@ function formScope(valid = true, changed = false) {
 // changes, and only for a field that has one: never again for each field asked.
 const fieldScope = computed(() => formScope());
 const shown = (entry) => entry.showIf === undefined || runtime.evaluate(entry.showIf, fieldScope.value) === true;
-const required = (entry) => entry.def.options?.required || (entry.required !== undefined && runtime.evaluate(entry.required, fieldScope.value) === true);
+/** Whether the heading at `index` of the layout has a field shown under it, before the next heading: else it isn't drawn. */
+const headsAField = (index) => {
+  const after = layout.value.slice(index + 1);
+  const next = after.findIndex(isFormHeading);
+  return (next === -1 ? after : after.slice(0, next)).some(shown);
+};
+// A yes/no is never missing, as the server holds it (unticked is no), so it shows no mark and makes no "* indicates
+// required".
+const required = (entry) => entry.def.type !== "yesno" && Boolean(entry.def.options?.required || (entry.required !== undefined && runtime.evaluate(entry.required, fieldScope.value) === true));
 const labelOf = (entry) => entry.def.label + (required(entry) ? " *" : "");
+// A choice that must be made among two to four is Material 3's radio group, every choice in sight; one that may be left
+// empty keeps the select, which can be cleared (a radio can't be unset), as does one with more choices than a glance
+// takes, and one a formula requires, which would turn from one into the other as the person types.
+const asRadios = (entry) => {
+  const count = entry.def.type === "choice" ? (entry.def.options?.choices || []).length : 0;
+  return count >= 2 && count <= 4 && (entry.def.options?.required === true || entry.required === true);
+};
 const problem = (entry) => {
   if (isWorkedOut(entry.def)) return "";
   const value = draft[entry.field];
@@ -281,11 +339,14 @@ const problem = (entry) => {
   if (required(entry) && blank) return `${entry.def.label} is required`;
   if (entry.def.type === "email" && value && !EMAIL.test(value)) return "Enter a valid email";
   if (["number", "money"].includes(entry.def.type) && value !== "" && value !== null && !Number.isFinite(Number(value))) return "Enter a number";
+  if (typedTimeProblem(entry.def, value)) return typedTimeProblem(entry.def, value);
   // The field's own min, max and pattern (D-140), as the server checks them.
   const limit = limitProblem(entry.def, toStored(entry.def, value));
   return limit ? `${entry.def.label} ${limit}` : "";
 };
 const valid = computed(() => entries.value.filter(shown).every((entry) => !problem(entry)));
+// A form with a field that must be filled in says what its mark means first (Material 3's text fields).
+const marksRequired = computed(() => !props.node.readOnly && entries.value.some((entry) => shown(entry) && typedIn(entry) && required(entry)));
 const shownProblem = (entry) => (creating.value && !touched.has(entry.field) ? "" : problem(entry));
 const changed = computed(() => entries.value.some((entry) => String(draft[entry.field] ?? "") !== String(typedValue(entry.def, record.value?.[entry.field]) ?? "")));
 const buttonScope = computed(() => formScope(valid.value, changed.value));
@@ -300,6 +361,7 @@ const onScreen = () => formOnScreen({
   table: table.value,
   record: record.value,
   creating: creating.value,
+  free: free.value,
   entries: entries.value.filter(shown),
   draft,
   toInput: typedValue
@@ -318,7 +380,7 @@ const card = ref(null);
 /** The button whose steps are `steps` (`<path>/buttons/<n>/do`), or null. */
 const buttonOf = (steps) => (props.node.buttons || [])[Number(/\/buttons\/(\d+)\/do$/u.exec(String(steps))?.[1] ?? -1)] ?? null;
 /** Whether a button's steps send what the form holds (`form.values`, a field of `form`): those wait for a right form. */
-const sendsForm = (steps) => /\bform\.[A-Za-z_]/u.test(JSON.stringify(buttonOf(steps)?.do ?? []));
+const sendsForm = (steps) => readsForm(buttonOf(steps)?.do);
 /** A form pressed while wrong: every field's problem shows, and the first wrong field takes the focus. */
 async function showProblems() {
   for (const entry of entries.value) if (shown(entry)) touched.add(entry.field);
@@ -333,8 +395,11 @@ async function submit(steps) {
   // A button sending a wrong form runs nothing, and says what's wrong where it is.
   if (!valid.value && sendsForm(steps)) return showProblems();
   Object.assign(attaching, { failed: "", problem: "", steps });
-  const result = await runtime.run(steps, { formValues: storedValues() });
-  if (!result || !creating.value) return;
+  // Pressed with the id of the row its dialog was opened with (D-334), if any, as a row's own buttons are.
+  const row = props.scope.record && props.scope.table ? (props.scope.record.id ?? null) : null;
+  const result = await runtime.run(steps, { formValues: storedValues(), row });
+  // A form of its own fields keeps what was typed: a report's period stays for the next one.
+  if (!result || !creating.value || free.value) return;
   // The record this form's button made, and the files chosen for it, each put on once it exists.
   const made = (result.created || []).find((entry) => entry.table === table.value?.key && entry.files);
   const chosen = Object.entries(pending).filter(([field, file]) => file && made?.files.includes(field));
@@ -365,8 +430,16 @@ const inBar = computed(() => (dialog.takesMain ?? dialog.fullscreen).value && ma
 // In a dialog, full screen or not, the fields sit straight on the dialog's surface (Material 3): the form has no card of
 // its own there, tinted and inset inside the dialog's.
 const inDialog = dialog !== NO_APP_DIALOG;
+// Only what this form offered is taken back: a second form in the dialog with no main action of its own (a picture
+// beside the title, saved as it changes) leaves the first one's at the dialog's foot.
+let offering = false;
+const takeBack = () => {
+  if (offering) dialog.offer(null);
+  offering = false;
+};
 watch(inBar, (offered) => {
-  if (!offered) return dialog.offer(null);
+  if (!offered) return takeBack();
+  offering = true;
   const button = props.node.buttons[mainIndex.value];
   const steps = `${props.path}/buttons/${mainIndex.value}/do`;
   dialog.offer(reactive({
@@ -377,7 +450,7 @@ watch(inBar, (offered) => {
     press: () => submit(steps)
   }));
 }, { immediate: true });
-onBeforeUnmount(() => dialog.offer(null));
+onBeforeUnmount(takeBack);
 provide(APP_FORM_KEY, {
   busy: fileGoingUp,
   // The button whose new record waits for its file, which says so.
@@ -407,14 +480,19 @@ provide(APP_FORM_KEY, {
     <template v-else>
       <!-- While a new record's file goes up, what was typed waits with it: Cancel on its card stays enabled. A record of
            a table the person may only read shows its values, which they can't change (appReadOnly.js). -->
+      <p v-if="marksRequired" class="app-form__required">* indicates required</p>
       <v-defaults-provider :defaults="fileGoingUp && creating ? { global: { disabled: true } } : node.readOnly ? { global: { readonly: true } } : {}">
-        <template v-for="entry in entries" :key="entry.field">
-          <template v-if="shown(entry)">
+        <template v-for="(entry, index) in layout" :key="entry.field ?? `heading-${index}`">
+          <!-- A long form's section heading (Material 3's title-small subheader) over the fields after it, when one shows. -->
+          <template v-if="isFormHeading(entry)">
+            <h3 v-if="headsAField(index)" class="app-form__heading">{{ entry.heading }}</h3>
+          </template>
+          <template v-else-if="shown(entry)">
             <v-text-field
               v-if="isWorkedOut(entry.def)"
               :model-value="showValue(entry.def, worked[entry.field])"
               :label="entry.def.label"
-              :hint="isRollup(entry.def) ? 'Adds up the records linked to this one' : 'Calculated'"
+              :hint="workedHint(entry.def)"
               persistent-hint
               readonly
               variant="outlined"
@@ -432,6 +510,9 @@ provide(APP_FORM_KEY, {
               item-value="id"
               :label="labelOf(entry)"
               :error-messages="shownProblem(entry)"
+              :multiple="isMultiple(entry.def)"
+              :chips="isMultiple(entry.def)"
+              :closable-chips="isMultiple(entry.def)"
               @update:model-value="touched.add(entry.field)"
               variant="outlined"
               density="comfortable"
@@ -453,17 +534,39 @@ provide(APP_FORM_KEY, {
               density="comfortable"
             />
             <v-textarea
-              v-else-if="entry.def.type === 'longtext'"
+              v-else-if="entry.def.type === 'longtext' || entry.def.type === 'address'"
               v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :label="labelOf(entry)"
               :error-messages="shownProblem(entry)"
+              :autocomplete="entry.def.type === 'address' ? 'street-address' : undefined"
               @update:model-value="touched.add(entry.field)"
               auto-grow
-              rows="3"
+              :rows="entry.def.type === 'address' ? 2 : 3"
               variant="outlined"
               density="comfortable"
             />
+            <!-- A colour field (D-334) is the palette's swatches, one picked. -->
+            <AppColourField
+              v-else-if="entry.def.type === 'colour'"
+              v-model="draft[entry.field]"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry) || ''"
+              :required="Boolean(entry.def.options?.required)"
+              :readonly="Boolean(node.readOnly)"
+              @update:model-value="touched.add(entry.field)"
+            />
+            <v-radio-group
+              v-else-if="asRadios(entry)"
+              v-bind="helper(entry)"
+              v-model="draft[entry.field]"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              color="primary"
+              @update:model-value="touched.add(entry.field)"
+            >
+              <v-radio v-for="item in entry.def.options.choices" :key="item" :label="item" :value="item" />
+            </v-radio-group>
             <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, read with the form -->
             <v-select
               v-else-if="entry.def.type === 'choice'"
@@ -505,13 +608,38 @@ provide(APP_FORM_KEY, {
               @cancel="attaching.stop?.abort()"
               @retry="retry(entry)"
             />
-            <v-switch v-else-if="entry.def.type === 'yesno'" v-model="draft[entry.field]" v-bind="helper(entry)" :label="entry.def.label" color="primary" inset :hide-details="!entry.hint" :class="entry.hint ? '' : 'mb-4'" />
+            <!-- A rating (D-334) is its stars, tapped to rate and tapped again to clear. -->
+            <AppRating
+              v-else-if="entry.def.type === 'rating'"
+              v-model="draft[entry.field]"
+              :field="entry.def"
+              :label="labelOf(entry)"
+              :hint="entry.hint ? String(entry.hint) : ''"
+              :error-messages="shownProblem(entry)"
+              @update:model-value="touched.add(entry.field)"
+            />
+            <!-- A yes/no value is Material 3's checkbox, the box then its label: the form saves it later, with its button,
+                 where a switch would say it took effect at once. Unticked is an answer, so it never shows the required mark. -->
+            <v-checkbox
+              v-else-if="entry.def.type === 'yesno'"
+              v-model="draft[entry.field]"
+              v-bind="helper(entry)"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              color="primary"
+              :hide-details="!entry.hint && !shownProblem(entry)"
+              :class="entry.hint ? '' : 'mb-4'"
+              @update:model-value="touched.add(entry.field)"
+            />
             <SelectField
               v-else-if="entry.def.type === 'link'"
               v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :items="linkItems(entry.field)"
               :loading="Boolean(links.loading[entry.field])"
+              :multiple="isMultiple(entry.def)"
+              :chips="isMultiple(entry.def)"
+              :closable-chips="isMultiple(entry.def)"
               searchable
               no-filter
               :clearable="!entry.def.options?.required"
@@ -530,6 +658,7 @@ provide(APP_FORM_KEY, {
               v-model="draft[entry.field]"
               :type="TEXT_INPUT[entry.def.type] || 'text'"
               :step="entry.def.type === 'money' ? '0.01' : undefined"
+              :placeholder="entry.def.type === 'duration' ? '1h30' : undefined"
               :label="labelOf(entry)"
               :error-messages="shownProblem(entry)"
               @update:model-value="touched.add(entry.field)"
@@ -571,9 +700,31 @@ provide(APP_FORM_KEY, {
 .app-form :deep(.v-input__details) {
   overflow: visible;
 }
-/* A switch has no outline for its message line to sit inside: its hint starts under its label, on the form's keyline. */
-.app-form :deep(.v-switch .v-input__details) {
+/* A checkbox has no outline for its message line to sit inside: its hint starts under its box, on the form's keyline. */
+.app-form :deep(.v-checkbox .v-input__details) {
   padding-inline: 0;
+}
+/* A radio group's label and its hint, likewise, start on the form's keyline with its first radio. */
+.app-form :deep(.v-radio-group .v-input__details) {
+  padding-inline: 0;
+}
+/* A section heading: Material 3's title-small subheader, 16px above it (none at the form's top) and 8px under it. */
+.app-form__heading {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+.app-form__heading:first-child {
+  margin-top: 0;
+}
+/* "* indicates required": body-small in the muted colour, over the first field. */
+.app-form__required {
+  margin: 0 0 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .app-form__missing {
   margin: 0 0 8px;

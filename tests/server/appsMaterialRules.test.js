@@ -39,7 +39,7 @@ test("a FAB beside a primary button outside a form is refused: the FAB is the sc
   const fab = { type: "fab", label: "Add an item", icon: "add", do: [{ openDialog: "add" }] };
   const dialog = { type: "dialog", key: "add", content: [{ type: "text", value: "Add" }] };
   assert.deepEqual(messages(app([{ type: "button", label: "Share", emphasis: "primary", do: [{ notify: "Shared" }] }, fab, dialog])), [
-    'screens.list.content[0].emphasis: the screen\'s FAB is its one main action (Material 3): leave emphasis out here, or make it "subtle".'
+    'screens.list.content[0].emphasis: the screen\'s FAB is its one main action (Material 3): leave emphasis out here, or make it "secondary" or "subtle".'
   ]);
   assert.deepEqual(messages(app([{ type: "button", label: "Share", emphasis: "subtle", do: [{ notify: "Shared" }] }, fab, dialog])), []);
   // A form's own Save is the form's main action, in its dialog or on its page.

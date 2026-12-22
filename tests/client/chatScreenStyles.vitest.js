@@ -81,7 +81,6 @@ describe("shape: the radius of what it is (section 4)", () => {
     ["MercbotVoiceMemo.vue", ".mb-memo", "16px"],
     ["MercbotLiveView.vue", ".mb-live--mini", "12px"],
     ["MercbotChangeTemplateDialog.css", ".mb-ctemp__close", "8px"],
-    ["MercbotKnowledgeSection.css", ".mb-kedit__close", "8px"],
     ["MercbotPlanReview.vue", ".mb-plan__bot", "12px"],
     ["MercbotTemplateTag.vue", ".mb-ttag", "8px"],
     ["MercbotHomeSwitcher.vue", ".mb-home", "8px"],
@@ -220,6 +219,13 @@ describe("the composer floats on its own surface (sections 5 and 6; the person, 
     expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__dock").bottom).toBe("12px");
     expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__loading-composer").bottom).toBe("12px");
   });
+  it("never hides what has the focus: the chat scrolls a focused message or card clear of the bands, the box and the apps' row", () => {
+    expect(template("MercbotChatPanel.vue")).toMatch(/'--mb-chat-dock': `\$\{dockHeight\}px`/u);
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__scroller")).toMatchObject({
+      "scroll-padding-top": "64px",
+      "scroll-padding-bottom": "calc(var(--mb-chat-dock, 96px) + 24px + var(--mb-bubbles-row, 0px))"
+    });
+  });
   it("has a band behind it, solid to its middle and fading out above", () => {
     expect(template("MercbotChatPanel.vue")).toMatch(/class="mb-chat__fade mb-chat__fade--bottom"/u);
     expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__fade--bottom")).toMatchObject({
@@ -235,7 +241,8 @@ describe("the composer floats on its own surface (sections 5 and 6; the person, 
 describe("a page open over the chat ends above the composer (the coordinator's 390px finding)", () => {
   it("sets its own foot above the dock rather than scrolling under it", () => {
     const page = template("MercbotPageView.vue");
-    expect(page).toMatch(/class="mb-page-view"[^>]*:style="\{ bottom: `\$\{bottom \+ 20\}px` \}"/u);
+    // On amazing mode's stage (plan item 22) the composer isn't under it: it ends at the stage's foot.
+    expect(page).toMatch(/class="mb-page-view"[^>]*:style="\{ bottom: staged \? 0 : `\$\{bottom \+ 20\}px` \}"/u);
     expect(page).not.toMatch(/paddingBottom/u);
   });
 });
@@ -256,7 +263,7 @@ describe("keyboard focus (section 10)", () => {
     ["MercbotCallBar.vue", ".mb-call__button:focus-visible"],
     ["MercbotFileViewer.vue", ".mb-viewer__switch button:focus-visible"],
     ["MercbotFileViewer.vue", ".mb-viewer__tabs button:focus-visible"],
-    ["MercbotKnowledgeSection.css", ".mb-kedit__close:focus-visible"],
+    ["MercbotChangeTemplateDialog.css", ".mb-ctemp__close:focus-visible"],
     ["MercbotKnowledgeSection.css", ".mb-knowledge__link:focus-visible"],
     ["MercbotRoomsMemorySection.css", ".mb-memory__link:focus-visible"],
     ["MercbotRequestCard.vue", ".mb-request__more:focus-visible"],
@@ -277,12 +284,13 @@ describe("keyboard focus (section 10)", () => {
   });
 });
 
-// Quality pass: the knowledge editor's close, drawn 24px on a desktop, takes a 48px touch centred on it.
-describe("the knowledge editor's close", () => {
+// Quality pass: the shared dialog frame's close (the knowledge editor's among them), drawn 24px on a desktop, takes a
+// 48px touch centred on it.
+describe("the dialog frame's close", () => {
   it("takes a 48px target round its 24px icon button", () => {
-    const css = stylesOf("MercbotKnowledgeSection.css");
-    const target = rule(css, ".mb-kedit__close::before");
-    expect([rule(css, ".mb-kedit__close").position, target.width, target.height, target.transform])
+    const css = stylesOf("MercbotChangeTemplateDialog.css");
+    const target = rule(css, ".mb-ctemp__close::before");
+    expect([rule(css, ".mb-ctemp__close").position, target.width, target.height, target.transform])
       .toEqual(["relative", "48px", "48px", "translate(-50%, -50%)"]);
   });
 });

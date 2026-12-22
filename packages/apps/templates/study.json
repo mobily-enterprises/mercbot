@@ -4590,7 +4590,7 @@
                 "type": "button",
                 "label": "Read it again",
                 "icon": "hourglass",
-                "emphasis": "primary",
+                "emphasis": "secondary",
                 "do": [
                   {
                     "update": {
@@ -4633,7 +4633,7 @@
                 "type": "button",
                 "label": "Put it away",
                 "icon": "close",
-                "emphasis": "primary",
+                "emphasis": "secondary",
                 "do": [
                   {
                     "update": {
@@ -5299,7 +5299,7 @@
                 "type": "button",
                 "label": "Put it away",
                 "icon": "close",
-                "emphasis": "primary",
+                "emphasis": "secondary",
                 "do": [
                   {
                     "runScript": {
@@ -5660,20 +5660,6 @@
                   {
                     "field": "picture",
                     "label": "Picture beside its title"
-                  }
-                ]
-              },
-              {
-                "type": "row",
-                "content": [
-                  {
-                    "type": "button",
-                    "label": "Done",
-                    "do": [
-                      {
-                        "closeDialog": "lesson_picture"
-                      }
-                    ]
                   }
                 ]
               }

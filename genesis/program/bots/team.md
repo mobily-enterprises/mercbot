@@ -46,6 +46,8 @@ under `/api/w/:workspaceSlug`, for a member of the home; a bot of another home a
 **Reading the home's bots** (`botList.js`): `GET …/bots` lists the home's bots, archived ones too, each as the sidebar's
 Bots and a bot's card show it
 (`toBot`: its look, `isMain`, `madeBy`, its template's chip, whether it has additions and their first line,
+whether it is a starter app's own bot (`starter`: Planner, Calendar's, D-277, by its `library_template`; setup on the
+page counts a home whose only other bots are these as new, as the server's own onboarding check does),
 when it was made (`createdAt`, which keeps a new bot out of the sidebar's "N more") and `archivedAt`), with who made
 it (`madeByName`, "you" for the person), who archived it, whether it builds the home's apps (`isBuilder`) and whether the person may archive and unarchive it (`canArchive`), and its tone: four reads (the Builder, the bots, the
 home's tone, the names) whatever the number of bots. `GET …/bots/:botId` answers one bot the same way (`{ bot }`). Everyone in the home hears a `bot` event

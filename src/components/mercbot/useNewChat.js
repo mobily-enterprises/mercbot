@@ -1,6 +1,7 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { chatsApi } from "./chatsApi.js";
 import { saidByServer } from "./accountApi.js";
+import { shellPreferences } from "./shellPreferences.js";
 
 /**
  * New room (plan 4.3, D15): Public (the default) or Private, and its name, which it needs. Create makes the room with
@@ -15,10 +16,12 @@ import { saidByServer } from "./accountApi.js";
  *   store: import("../../types.js").ChatMessages,
  *   showChat: (chatId: string) => Promise<unknown>,
  *   onMade: (chat: import("../../types.js").Chat) => void,
- *   reportFailure: import("../../types.js").ReportFailure
- * }} options
+ *   reportFailure: import("../../types.js").ReportFailure,
+ *   amazing?: import("vue").Ref<boolean>
+ * }} options `amazing`, whether amazing mode shows: there Mercbot comes into every new room (plan item 13, G-8), the
+ *   server seating the home's main bot as it makes it (`withMainBot`)
  */
-export function useNewChat({ currentChat, currentDraft, store, showChat, onMade, reportFailure }) {
+export function useNewChat({ currentChat, currentDraft, store, showChat, onMade, reportFailure, amazing = computed(() => shellPreferences.mode === "amazing") }) {
   // { kind: "public" | "private", name, problem, continuing? } while New room is open, else null: `problem` what the
   // server said of the name, `continuing` ({ chatId, botId }) the direct chat it carries on.
   const newChat = ref(null);
@@ -63,7 +66,9 @@ export function useNewChat({ currentChat, currentDraft, store, showChat, onMade,
     starting.value = true;
     let made;
     try {
-      made = await chatsApi.create({ kind: choice.kind, title, people: [], bots: choice.continuing ? [choice.continuing.botId] : [] });
+      made = await chatsApi.create({
+        kind: choice.kind, title, people: [], bots: choice.continuing ? [choice.continuing.botId] : [], ...(amazing.value ? { withMainBot: true } : {})
+      });
     } catch (error) {
       // What the server says of the name (its own sentence, by the shared rule) shows under it, with what the person
       // typed meanwhile kept; anything else, as a failure.

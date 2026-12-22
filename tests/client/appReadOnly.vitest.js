@@ -56,3 +56,25 @@ describe("a table the person may only read", () => {
     expect(walk(person.content).length).toBe(walk(definition.screens.person.content).length);
   });
 });
+
+describe("a saving box and a row's switch on a table the person may only read", () => {
+  const screens = {
+    person: {
+      params: { id: { type: "string" } },
+      data: { person: { record: "family", id: "=params.id" }, all: { from: "family" } },
+      content: [
+        { type: "input", label: "Name", value: "=data.person.name", onSave: [{ update: { record: "=data.person", set: { name: "=input.value" } } }] },
+        { type: "list", rows: "=data.all", title: "=row.name", trailing: { switch: { checked: "=row.here", do: [{ update: { record: "=row", set: { here: "=!row.here" } } }] } } }
+      ]
+    }
+  };
+  const seen = () => forWhatTheyMayChange({ home: "person", screens }, [{ key: "family", canChange: false }]).screens.person;
+
+  it("hides the box that would save the record", () => {
+    expect(seen().content[0].showIf).toBe("=false");
+  });
+
+  it("takes the switch off the list's rows", () => {
+    expect(seen().content[1].trailing).toBeUndefined();
+  });
+});

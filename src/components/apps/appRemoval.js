@@ -45,6 +45,7 @@ const CHANGE_WORDS = {
   total: ["a total", "totals"],
   headings: ["a list's headings", "lists' headings"],
   tick: ["a list's tick", "lists' ticks"],
+  switch: ["a row's switch", "rows' switches"],
   swipe: ["a row's swipe", "rows' swipes"],
   "quick add": ["a quick-add box", "quick-add boxes"],
   send: ["a message a form sends", "messages forms send"]

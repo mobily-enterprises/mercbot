@@ -2,25 +2,24 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { pieceLine, pieceProgress, useBotKnowledge } from "./useBotKnowledge.js";
-import { useReturnFocus } from "./useReturnFocus.js";
-import { usePhone } from "./usePhone.js";
 
 // A bot's Knowledge (D-107), on its card's Details under its Instructions: what it knows, in every chat it's in. One
 // sentence, then each piece of text or file with its size and whether it's always in mind or searched first (a book
 // is read and got ready in the background, with its progress, and says what to do when it fails), a summary of what
 // it adds to each message, and Add text and Add file for its maker and the home's owners and admins. A piece opens in
-// an editor the size of the app's other dialogs, which fills the screen on a phone. Closing the editor over text typed
-// and not yet added, or changes not yet saved, asks first (`discarding`): only Discard lets them go.
+// an editor on the shared dialog frame (MercbotDialogFrame.vue), the width of the app's other galleries, which fills the
+// screen on a phone and in amazing mode comes up in the chat as a card (plan item 35). Closing the editor over text
+// typed and not yet added, or changes not yet saved, asks first (`discarding`): only Discard lets them go.
 const props = defineProps({
   bot: { type: Object, required: true },
   tab: { type: String, required: true }
 });
 const emit = defineEmits(["failure"]);
 
-const phone = usePhone();
 const { known, loadFailed, pieces, summary, adding, editor, removing, load, openNew, openPiece, saveEditor, addFiles, confirmRemove, retry } =
   useBotKnowledge({
     bot: () => props.bot,
@@ -48,7 +47,6 @@ function discard() {
   discarding.value = false;
   editor.value = null;
 }
-useReturnFocus(editorOpen);
 const editorChars = computed(() => [...(editor.value?.text || "")].length);
 const editorTitle = computed(() => (editor.value?.id ? editor.value.title || "Knowledge" : `Add text to ${props.bot.name}'s knowledge`));
 // The opened piece's name as it was, so a renamed one counts as changed.
@@ -135,50 +133,48 @@ function chooseFiles(event) {
       <p v-else class="mb-knowledge__note">Only the person who made {{ bot.name }} and the home's owners and admins change what it knows.</p>
     </template>
 
-    <v-dialog v-model="editorOpen" width="auto" :fullscreen="phone" :persistent="Boolean(editor?.saving)" aria-labelledby="mb-kedit-title">
-      <div v-if="editor" class="mb-kedit" :class="{ 'mb-kedit--phone': phone }">
-        <div class="mb-kedit__head">
-          <button v-if="phone" type="button" class="mb-kedit__close" aria-label="Close" :disabled="editor.saving" @click="editorOpen = false">
-            <v-icon icon="$close" size="18" />
-          </button>
-          <h2 id="mb-kedit-title" class="mb-kedit__title">{{ editorTitle }}</h2>
-          <button v-if="!phone" type="button" class="mb-kedit__close" aria-label="Close" :disabled="editor.saving" @click="editorOpen = false">
-            <v-icon icon="$close" size="14" />
-          </button>
-        </div>
-        <div class="mb-kedit__body">
-          <label for="mb-kedit-name" class="mb-kedit__label">Name</label>
-          <v-text-field
-            id="mb-kedit-name"
-            ref="titleField"
-            v-model="editor.title"
-            class="mb-kedit__input"
-            maxlength="80"
-            :placeholder="editor.id ? '' : 'Such as Price list or Staff handbook'"
-            :disabled="!canChange || editor.saving"
-            variant="outlined" density="comfortable" hide-details="auto"
-          />
-          <label for="mb-kedit-text" class="mb-kedit__label mb-kedit__label--text">{{ editor.kind === "file" ? "Its text, read from the file" : "Text" }}</label>
-          <v-skeleton-loader v-if="editor.loading" type="paragraph" class="mb-knowledge__skeleton mb-kedit__loading" aria-busy="true" aria-label="Loading the text" />
-          <v-textarea
-            v-else
-            id="mb-kedit-text"
-            ref="textField"
-            v-model="editor.text"
-            class="mb-kedit__input mb-kedit__text"
-            :readonly="editor.kind === 'file' || !canChange"
-            :disabled="editor.saving"
-            placeholder="Paste or type what it should know: a price list, opening hours, a manual, a whole book."
-            rows="8" variant="outlined" density="comfortable" hide-details="auto"
-          />
-          <p class="mb-kedit__hint">
-            <template v-if="editor.kind === 'file'">From {{ editor.filePath }}. To change it, add the changed file.</template>
-            <template v-else>
-              {{ editorChars.toLocaleString() }} characters. Up to {{ inMindLimit }} in all are always in mind; longer text is searched first.
-            </template>
-          </p>
-        </div>
-        <div class="mb-kedit__foot">
+    <MercbotDialogFrame
+      :open="editorOpen"
+      :title="editorTitle"
+      :width="760"
+      :frame="{ class: 'mb-kedit' }"
+      :persistent="Boolean(editor?.saving)"
+      @close="editorOpen = false"
+    >
+      <div v-if="editor" class="mb-kedit__body">
+        <label for="mb-kedit-name" class="mb-kedit__label">Name</label>
+        <v-text-field
+          id="mb-kedit-name"
+          ref="titleField"
+          v-model="editor.title"
+          class="mb-kedit__input"
+          maxlength="80"
+          :placeholder="editor.id ? '' : 'Such as Price list or Staff handbook'"
+          :disabled="!canChange || editor.saving"
+          variant="outlined" density="comfortable" hide-details="auto"
+        />
+        <label for="mb-kedit-text" class="mb-kedit__label mb-kedit__label--text">{{ editor.kind === "file" ? "Its text, read from the file" : "Text" }}</label>
+        <v-skeleton-loader v-if="editor.loading" type="paragraph" class="mb-knowledge__skeleton" aria-busy="true" aria-label="Loading the text" />
+        <v-textarea
+          v-else
+          id="mb-kedit-text"
+          ref="textField"
+          v-model="editor.text"
+          class="mb-kedit__input"
+          :readonly="editor.kind === 'file' || !canChange"
+          :disabled="editor.saving"
+          placeholder="Paste or type what it should know: a price list, opening hours, a manual, a whole book."
+          rows="12" variant="outlined" density="comfortable" hide-details="auto"
+        />
+        <p class="mb-kedit__hint">
+          <template v-if="editor.kind === 'file'">From {{ editor.filePath }}. To change it, add the changed file.</template>
+          <template v-else>
+            {{ editorChars.toLocaleString() }} characters. Up to {{ inMindLimit }} in all are always in mind; longer text is searched first.
+          </template>
+        </p>
+      </div>
+      <template #actions>
+        <template v-if="editor">
           <p v-if="editor.problem" class="mb-kedit__problem" role="alert">{{ editor.problem }}</p>
           <MercbotPill :disabled="editor.saving" @click="editorOpen = false">{{ canChange ? "Cancel" : "Close" }}</MercbotPill>
           <MercbotPill
@@ -190,9 +186,9 @@ function chooseFiles(event) {
           >
             {{ editor.saving ? "Saving…" : editor.id ? "Save" : "Add" }}
           </MercbotPill>
-        </div>
-      </div>
-    </v-dialog>
+        </template>
+      </template>
+    </MercbotDialogFrame>
 
     <MercbotConfirmDialog
       v-model="discarding"

@@ -85,6 +85,11 @@ const THEMES = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" }
 ];
+// How this person uses Mercbot on this device (amazing mode, D-322; plan item 6): the setup's first question, changed here.
+const MODES = [
+  { value: "amazing", label: "Amazing!" },
+  { value: "classic", label: "Classic" }
+];
 const ACCENTS = [
   { value: "bot", label: "Bot colour" },
   { value: "black", label: "Black" }
@@ -161,6 +166,13 @@ onMounted(async () => {
 
     <p class="mb-set-group">Appearance</p>
     <div class="mb-set-card">
+      <div class="mb-set-row">
+        <span class="mb-set-row__text">
+          <span class="mb-set-row__label">How you use Mercbot</span>
+          <span class="mb-set-row__description">Amazing! is Mercbot taking you places; Classic has everything in view.</span>
+        </span>
+        <MercbotSettingsSelect v-model="shellPreferences.mode" label="How you use Mercbot" :options="MODES" :width="180" />
+      </div>
       <div class="mb-set-row">
         <span class="mb-set-row__text"><span class="mb-set-row__label">Theme</span></span>
         <MercbotSettingsSelect v-model="themeValue" label="Theme" :options="THEMES" :width="180" />

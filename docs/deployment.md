@@ -39,7 +39,7 @@ Releases are numbered `MAJOR.MINOR.PATCH` (D-289), starting at 0.2.0. A person's
   and wallpaper (D-23); `npm run tools:install` unpacks them when the system lacks them, the host's way (the
   hosting script, D-68). Bots' Chrome is the toolbox's own, in gVisor (D-47).
 - `npm run deploy:prepare` (`npm ci --include=dev`, then `npm run tools:install` with its store in
-  the home's cache), then `npm run build`. The install reapplies the patches in `patches/`. `mercbot upgrade` does
+  the home's cache), then `npm run build`. `mercbot upgrade` does
   both for a new release, beside the one that runs.
 - `npm run tools:install` (part of `deploy:prepare`): the office apps bots make files with (D-20), rclone for people's
   own storage, Piper for voice memos, all pinned and checksummed, into `.tools/`. No root needed.

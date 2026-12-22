@@ -18,7 +18,9 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   // Why the server refused the last Add (an address that isn't the app's, D-265), said in the step, or "": the fields
   // keep what was typed, to put right and Add again.
-  problem: { type: String, default: "" }
+  problem: { type: String, default: "" },
+  // Its way out's words: Cancel, or Not now in a bot's connect card, where it turns the card down (MercbotConnectLine.vue).
+  cancelLabel: { type: String, default: "Cancel" }
 });
 const emit = defineEmits(["add", "cancel"]);
 
@@ -78,7 +80,7 @@ function submit() {
     <MercbotConnectShared :plugin="plugin" :home-name="homeName" />
     <p class="mb-add-account__note">{{ step.note }}</p>
     <div class="mb-add-account__actions">
-      <MercbotPill @click="emit('cancel')">Cancel</MercbotPill>
+      <MercbotPill @click="emit('cancel')">{{ cancelLabel }}</MercbotPill>
       <MercbotPill v-pending="busy" type="submit" tone="dark">{{ step.submit }}</MercbotPill>
     </div>
   </form>

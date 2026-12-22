@@ -1,6 +1,10 @@
+import { durationMinutes, durationText, idOfValue, isMultiple, timeOfDay, valuesIn } from "@local/apps/shared";
+
 // The new field types as the forms hold them while someone types (D-130): a person as their id, picked from the home's
-// people; tags as a list of words; a date and time in the reader's own zone, as a datetime-local input takes it.
-// Each form converts its other types itself; these are the same in both.
+// people, or a list of ids for a person field holding several (D-334); tags as a list of words; a date and time in the
+// reader's own zone, as a datetime-local input takes it; a duration as people say it ("1 h 30 m", D-334), sent as its
+// minutes, and a time of day as a time input's "14:30". Each form converts its other types itself; these are the same
+// in both.
 
 const pad = (number) => String(number).padStart(2, "0");
 
@@ -18,32 +22,41 @@ export function localDateTime(value) {
 }
 
 /** Whether a field is one of the types these conversions handle. */
-export const SHARED_TYPES = new Set(["person", "tags", "datetime", "url", "longtext"]);
+export const SHARED_TYPES = new Set(["person", "tags", "datetime", "url", "longtext", "duration", "time"]);
 
 /**
- * The people a person field picks from: the home's, and the one the record holds when they've left the home (shown as
- * the record reads them, "Former member"), so the field shows them rather than their id.
+ * The people a person field picks from: the home's, and those the record holds who have left the home (shown as the
+ * record reads them, "Former member"), one or each of a list (D-334), so the field shows them rather than their ids.
  */
 export function personChoices(people, value) {
-  if (!value || typeof value !== "object" || people.some((person) => person.id === value.id)) return people;
-  return [...people, { id: value.id, name: value.label }];
+  const gone = [].concat(value ?? []).filter((each) => each && typeof each === "object" && !people.some((person) => person.id === each.id));
+  return gone.length ? [...people, ...gone.map((each) => ({ id: each.id, name: each.label }))] : people;
 }
+
+/** A link's records as a picker's items ({ value, title }): the one it holds, or each of a field holding several (D-334). */
+export const linkItemsOf = (field, value) => valuesIn(field, value).filter((each) => each && typeof each === "object")
+  .map((each) => ({ value: String(each.id), title: String(each.label ?? `#${each.id}`) }));
 
 /** A stored value of one of those types as the form holds it. */
 export function inputOf(field, value) {
+  if (isMultiple(field)) return valuesIn(field, value).map(idOfValue);
   if (field.type === "person") return value && typeof value === "object" ? value.id : (value ?? null);
   if (field.type === "tags") return Array.isArray(value) ? [...value] : [];
   if (field.type === "datetime") return localDateTime(value);
+  if (field.type === "duration") return value === null || value === undefined || value === "" ? "" : durationText(value);
   return value ?? "";
 }
 
 /** What the form holds for one of those types, as the server takes it; empty is null. */
 export function storedOf(field, value) {
-  if (field.type === "tags") return Array.isArray(value) && value.length ? value.map(String) : null;
+  if (field.type === "tags" || isMultiple(field)) return Array.isArray(value) && value.length ? value.map(String) : null;
   if (field.type === "datetime") {
     const moment = value ? new Date(value) : null;
     return moment && !Number.isNaN(moment.getTime()) ? moment.toISOString() : null;
   }
+  // Words that are no duration or time go as typed, which the form names as wrong first (typedTimeProblem).
+  if (field.type === "duration" && value !== "" && value !== null && value !== undefined) return durationMinutes(value) ?? value;
+  if (field.type === "time" && value) return timeOfDay(value) ?? value;
   return value === "" || value === undefined ? null : value;
 }
 
@@ -51,7 +64,7 @@ export function storedOf(field, value) {
 export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 /** The input type of a text-like field, by its type. */
-export const TEXT_INPUT = Object.freeze({ email: "email", date: "date", number: "number", money: "number", phone: "tel", url: "url", datetime: "datetime-local" });
+export const TEXT_INPUT = Object.freeze({ email: "email", date: "date", number: "number", money: "number", phone: "tel", url: "url", datetime: "datetime-local", time: "time" });
 
 /**
  * A form's values when its record is read again, as a live screen does when a job or someone else changes it (D-144):

@@ -137,9 +137,11 @@ function whyItFailed(thrown, actionId) {
  *   the bot a room's brief is for answers it there (botReplies.js), once start_room made the room (D-122)
  * @param {import("@local/apps/server/types").Apps} dependencies.apps the home's tables, which table_extend and
  *   table_field_add change once approved (D-130)
+ * @param {{ archiveBot: Function, addKnowledge: Function } | undefined} dependencies.botChanges Classic's bot changes
+ *   (botArchive.js, botKnowledge.js), which archive_bot's and add_knowledge's cards make once approved (hireTools.js)
  */
 export function createBotCards({
-  records, account, env, computer, integrations, requests, files, seats, chats, onboarding, answerBrief, apps
+  records, account, env, computer, integrations, requests, files, seats, chats, onboarding, answerBrief, apps, botChanges
 }) {
   const { messages, work } = records;
   const chatOf = async (chatId, options) => (await chats.get(String(chatId), options)).chat;
@@ -277,6 +279,8 @@ export function createBotCards({
               // for answers it there.
               chats,
               answerBrief,
+              // A bot archived, or given knowledge, as the person who said yes (manage's cards, hireTools.js).
+              botChanges,
               // The home's tables (D-130): table_extend and table_field_add change them from this card.
               apps,
               // Everyone who can open the card's chat, whose reads the action's records keep to (D-112).

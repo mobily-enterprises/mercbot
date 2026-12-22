@@ -1,8 +1,11 @@
 import { computed, inject, reactive } from "vue";
+import { useTheme } from "vuetify";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
+import { headingOrder } from "@local/apps/shared";
 import { groupRows } from "./appLists.js";
 import { FIELD_REFERENCE, dayText, emptyOf, isDay, showValue } from "./appRuntime.js";
 import { initialOf } from "./appListItems.js";
+import { rowChip } from "./appColours.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // What the parts that show a query's rows share (AppList, AppChips, and the library's record parts, D-177: cards, gallery
@@ -58,13 +61,25 @@ export function useRecordPart(props) {
   }
   const pictureFailed = (picture) => failed.add(picture.path);
 
+  // A card's or a tile's status chip (D-334), as a list row's: its words and look, worked out once a change of the
+  // screen's data, however often the card asks for it; null on a row it says nothing for, or a part with none.
+  const theme = useTheme();
+  const chips = computed(() => new Map(props.node.chip ? rows.value.map((record) => [record, rowChip(props.node.chip, said(props.node.chip.value, record), {
+    evaluate: runtime.evaluate,
+    scope: rowScope(record),
+    record,
+    dark: theme.current.value.dark
+  })]) : []));
+  const chipOf = (record) => chips.value.get(record) ?? null;
+
   const groups = computed(() => {
     if (!props.node.groupBy) return [{ heading: null, rows: rows.value }];
-    // An empty field shows as a dash; as a heading it is no value, so its rows go last under Other.
+    // An empty field shows as a dash; as a heading it is no value, so its rows go last under Other. A date's bands come
+    // in their own order (headingOrder).
     return groupRows(rows.value, (record) => {
       const heading = shown(props.node.groupBy, record);
       return heading === "—" ? "" : heading;
-    });
+    }, headingOrder(props.node.groupBy));
   });
   const rowKey = (record, index) => (record?.id === undefined || record?.id === null ? `place:${index}` : `row:${record.id}`);
 
@@ -87,5 +102,5 @@ export function useRecordPart(props) {
 
   const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty));
 
-  return { runtime, queryName, rows, loading, list, hasMore, rowScope, sentRow, shown, said, pictureOf, pictureFailed, initialOf, groups, rowKey, opens, isPending, run, tapItem, empty };
+  return { runtime, queryName, rows, loading, list, hasMore, rowScope, sentRow, shown, said, pictureOf, pictureFailed, chipOf, initialOf, groups, rowKey, opens, isPending, run, tapItem, empty };
 }

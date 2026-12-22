@@ -19,6 +19,8 @@ function runtimeFor({ rows = ROWS, loading = [], table = { fields: [] } } = {}) 
     finish: () => finish(),
     data: { shops: rows },
     loading: new Set(loading),
+    screen: { data: { shops: { from: "shops" } } },
+    queryTable: () => table,
     referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
     rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table }),
     evaluate: (setting, scope = {}) => {

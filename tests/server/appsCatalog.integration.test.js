@@ -3,7 +3,7 @@ import test from "node:test";
 import { isPersonal } from "../../packages/apps/src/shared/tableAccess.js";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.js";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 
 // A home's shared tables from the catalog (D-130), on the test database: each is made once with the tables it needs
 // first, seeded only when made, and reused after; a home's own table of the same key keeps everything and gains only
@@ -200,4 +200,41 @@ test("making a shared table, or finding it made, costs the same queries in a hom
   const many = await cost("apps-catalog-cost-many", 40);
   assert.deepEqual(many, few, `40 tables: ${JSON.stringify(many)}; 3 tables: ${JSON.stringify(few)}`);
   assert.equal(few.kept, 0, "a home's tables as this server keeps them");
+});
+
+test("making a table costs the same statements whatever its fields and links, and a shared table's chain reads the home's tables once for each table", async (context) => {
+  const { registry, ctx, person, catalog, home } = await setup(context, "apps-catalog-cost-tables", { context });
+  // Every statement, the transactions' own and AnyAPI's registration among them, but a server's upkeep (queryCount.mjs).
+  const counted = (work) => queriesDuring(home.knex, work);
+  await registry.createTable(person, { key: "places_seen", fields: [{ key: "name", type: "text" }] }, home.options);
+  const table = (key, texts, links) => ({
+    key,
+    fields: [
+      ...Array.from({ length: texts }, (_, at) => ({ key: `t${at}`, type: "text" })),
+      ...Array.from({ length: links }, (_, at) => ({ key: `l${at}`, type: "link", target: "places_seen" }))
+    ]
+  });
+  const few = await counted(() => registry.createTable(person, table("few_fields", 1, 1), home.options));
+  const many = await counted(() => registry.createTable(person, table("many_fields", 12, 4), home.options));
+  assert.equal(many, few, `a table of 16 fields, 4 of them links, took ${many} statements; one of 2 fields, ${few}`);
+
+  // One shared table, then a chain of five, one of them made already: the home's tables are read once for each table
+  // ensured, whatever it makes or completes, never again after each change to see it.
+  const homeReads = /^select [\s\S]* from "app_tables" where "app_tables"\."workspace_id" = \$1 order by/u;
+  const reads = async (work) => (await statementsDuring(home.knex, work, homeReads)).length;
+  const one = await reads(() => catalog.ensureTable(ctx, "departments"));
+  const chain = { made: [] };
+  const five = await reads(async () => Object.assign(chain, await catalog.ensureTable(ctx, "todos")));
+  assert.deepEqual(chain.made, ["todo_lists", "organisations", "contacts", "todos"], "departments was made already");
+  assert.equal(five, one * 5, `the chain's 5 tables read the home's tables ${five} times; one table, ${one}`);
+});
+
+test("a table asking for more links than a table holds is refused in words, however many name the same table", async (context) => {
+  const { registry, person, home } = await setup(context, "apps-catalog-many-links", { context });
+  await registry.createTable(person, { key: "places_seen", fields: [{ key: "name", type: "text" }] }, home.options);
+  const links = Array.from({ length: 60 }, (_, at) => ({ key: `l${at}`, type: "link", target: "places_seen" }));
+  await assert.rejects(registry.createTable(person, { key: "trips", fields: links }, home.options), {
+    name: "RegistryError",
+    message: 'Table "trips" has no room for another link: a table holds 5 links at most, removed ones included.'
+  });
 });

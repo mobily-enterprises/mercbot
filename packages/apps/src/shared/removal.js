@@ -1,11 +1,11 @@
-import { Environment } from "@marcbachmann/cel-js";
+import { Environment } from "@mobily-enterprises/cel-js";
 import { balanced } from "./where.js";
 import { rowStepPlaces } from "./listParts.js";
 
 // Removing a field from an app (D-35). Definitions are stored by ids, so every use of the field is
 // found exactly. Columns, form fields and any part whose formulas use the field are removed; in a
 // list's filter only the condition on that field goes (the list then shows more — reported as
-// `widened`), and of a list ticked by it only the tick; sort, group and measure settings on it are
+// `widened`), and of a list ticked or switched by it only the tick or switch; sort, group and measure settings on it are
 // dropped. Returns the new definition and what changed, by screen, in the order found.
 const parser = new Environment({ unlistedVariablesAreDyn: true });
 
@@ -109,9 +109,15 @@ export function removeFieldFromApp(definition, fieldId) {
         delete node.leading;
         note("tick", `${node.type} at ${path}/${index}`);
       }
+      // So does a list's switch whose state reads it: the row's end held only the switch, so `trailing` goes with it.
+      const toggle = node.type === "list" && node.trailing?.switch ? JSON.stringify(node.trailing) : "";
+      if (mentions(toggle, fieldId) || usesDropped(toggle)) {
+        delete node.trailing;
+        note("switch", `${node.type} at ${path}/${index}`);
+      }
       const own = Object.entries(node).filter(
         ([key]) => !["content", "rowActions", "buttons", "tabs", "columns", "fields", "edit", "do", "onRowClick", "onClick", "onOpen", "onSubmit", "swipe",
-          "onEnter", "groupBy"].includes(key)
+          "onEnter", "onSave", "groupBy"].includes(key)
       );
       // Any other setting holding the field (a formula, or one inside a page's focus) takes its part.
       const shown = ([, value]) => (typeof value === "string" ? value : JSON.stringify(value ?? null));
@@ -178,6 +184,13 @@ export function removeFieldFromApp(definition, fieldId) {
         if (!node.bind) return false;
         delete node.onEnter;
         delete node.suggest;
+      }
+      // A box saving one stored value whose steps used only the field would save nothing: it goes (its value, which
+      // shows the field, takes it with the rest of its settings above).
+      if (Array.isArray(node.onSave)) node.onSave = without(node.onSave);
+      if (node.onSave && !node.onSave.length) {
+        note("part", `${node.type} at ${path}/${index}`);
+        return false;
       }
       if (node.rowActions) node.rowActions = nodes(node.rowActions, `${path}/${index}/rowActions`);
       if (node.buttons) node.buttons = nodes(node.buttons, `${path}/${index}/buttons`);

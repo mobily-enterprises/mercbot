@@ -7,7 +7,8 @@ import { BotsError } from "./botsError.js";
 import { cloudShape } from "./botRows.js";
 import { listInWords } from "@local/account/list-in-words";
 import { greetingWith, templateOf } from "./botTemplate.js";
-import { writeFirstQuestion, writeGreeting } from "./botWriting.js";
+import { writeAmazingHello, writeFirstQuestion, writeGreeting } from "./botWriting.js";
+import { GETTING_TO_KNOW } from "./gettingToKnow.js";
 import { isModelFailure, loggedFailure } from "./modelFailures.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { GENERAL } from "./templates.js";
@@ -178,6 +179,18 @@ export const ONBOARDING_STEPS = {
     messages: [text({ text: "Whenever you're ready, the Gmail card above is still there to connect." })]
   }),
 
+  // Amazing mode's welcome (D-322): the main bot says hello in its own words, then the chat is its conversation, getting
+  // to know the person (gettingToKnow.js), with no more script.
+  "amazing-start": async ({ firstName, bot, model }) => {
+    let hello = "";
+    try {
+      hello = model ? await writeAmazingHello(model, bot, firstName) : "";
+    } catch (error) {
+      console.warn(`Bot ${bot.id}'s hello is the standard one: ${standardBecause(error)}`);
+    }
+    return { next: GETTING_TO_KNOW, messages: [text({ text: hello || `Hi ${firstName}! I've just moved in, and I'm here to help with anything.` })] };
+  },
+
   // A bot's first chat with a person (a bot made with New bot or opened from Team, or the main bot meeting someone new):
   // a bot on one of the templates greets with its template's greeting, which asks nothing (D-203); any other
   // with a generated greeting, then a generated first question.
@@ -265,7 +278,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
    * "start"; a home that has one greets a newcomer at "intro-greet". A home without its everyone chat gets it here too
    * (D-294). Answers the welcome chat as the chat list shows it.
    */
-  async function welcome(options) {
+  async function welcome(options, { amazing = false } = {}) {
     const { chat, made, everyone } = await retryLostInsertRace(options, () => store.withTransaction(options, async (txOptions) => {
       // The one way the main bot is made (bots.ensureMain), here or when its home first needs a Builder (D-169).
       const { main, made } = await bots.ensureMain(txOptions, { madeBy: personOf(txOptions) });
@@ -279,7 +292,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
       // The home's first person starts its setup, also when a Builder they asked for made the main bot before they
       // opened this: it was made for them, and they've no chat with it yet.
       const first = made || (String(main.made_by ?? "") === String(personOf(txOptions)) && !(await store.directWith(main.id, txOptions)));
-      const chat = await store.direct(main.id, txOptions, { onboardingStep: first ? "start" : "intro-greet" });
+      const chat = await store.direct(main.id, txOptions, { onboardingStep: first ? (amazing ? "amazing-start" : "start") : "intro-greet" });
       if ((await messages.latestId(chat.id, txOptions)) === null) {
         await messages.append(chat.id, [{ kind: "timestamp", role: "system", body: { at: new Date().toISOString() } }], txOptions);
       }

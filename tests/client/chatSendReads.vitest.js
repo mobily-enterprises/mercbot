@@ -65,7 +65,8 @@ async function openChat() {
     onComputer: () => {},
     onRooms: () => {},
     onRoom: () => {},
-    archived: useArchivedChats({ store, count: 0 })
+    archived: useArchivedChats({ store, count: 0 }),
+    onConnected: () => {}
   });
   await store.loadMessages("4");
   return { chats, store, working, events: FakeEvents.opened.at(-1) };

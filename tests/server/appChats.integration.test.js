@@ -104,14 +104,15 @@ test("Ask Builder: the app's one chat with the Builder", async (context) => {
 
 // A home whose owners haven't chosen a Builder has its main bot, its first, as the Builder (the owner, 23 Nov: "The first
 // bot should automatically be the builder"); a Builder chosen in Settings wins over it, and a home without a main bot
-// gets one, made then (D-169, the owner on a home without a Builder: "This should be impossible.").
+// gets one, made then (D-169, the owner on a home without a Builder: "This should be impossible."), in Mercbot's orange
+// (its logo's look, 6ed35208).
 test("a home's main bot is its Builder until another is chosen", async (context) => {
   const { knex, home, addBot } = await homeWithBots(context, "apps-main-builder");
   const { workspaceId, userId, options, apps: { apps } } = home;
   const person = { type: "person", id: userId, name: "Pat" };
   const made = await apps.builder(options);
   const main = await knex("bots").where({ workspace_id: workspaceId }).first("id", "name", "color", "is_main", "library_template", "made_by");
-  assert.deepEqual(made, { id: String(main.id), name: "Mercbot", color: "#1C1C1C" }, "no main bot: it's made, and builds");
+  assert.deepEqual(made, { id: String(main.id), name: "Mercbot", color: "#FD690F" }, "no main bot: it's made, and builds");
   assert.deepEqual([main.is_main, main.library_template, String(main.made_by)], [true, "general", userId], "as the welcome chat makes it");
   const other = await addBot("Bea");
   assert.deepEqual(await apps.builder(options), made, "the main bot builds");

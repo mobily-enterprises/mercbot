@@ -8,6 +8,8 @@ everything they read or write goes through the data gate, audited as the script.
 
 - Main: `packages/apps/src/server/scripts.js`
 - `packages/apps/src/server/scriptChecks.js`
+- `packages/apps/src/server/scriptRename.js`
+- `packages/apps/src/shared/scriptReferences.js`
 - `packages/apps/src/server/scriptPool.js`
 - `packages/apps/src/server/scriptWorker.js`
 - `packages/apps/src/server/webAccess.js`
@@ -134,7 +136,12 @@ everything they read or write goes through the data gate, audited as the script.
   the Logic tab's Turn off, whose refusal the app's snackbar says in its words while the scripts stay on show; scripts
   that couldn't load say so in the tab with Try again): a switched-off rule stops checking saves, a switched-off button or
   data script says so in place, and a job stops running. The Builder removes one with
-  `script_remove` when the person agrees.
+  `script_remove` when the person agrees, and renames one with `script_rename` (`scripts.rename`, `scriptRename.js`):
+  saved under the new key as it is, the draft's references moved to it (a query's or a button's `script`, a
+  function's calls in formulas), the old key removed in the draft and gone when published; a key that isn't one is
+  400 `apps_script_key_invalid`, one already used 409 `apps_script_key_taken`. `script_list` marks `unused` a button's,
+  screen's or function script the draft names nowhere (`scriptReferences.js` `usesScript`, the same walk the rename
+  moves references with); rules and jobs run by themselves and are never marked.
 - Runs are kept (`app_script_runs`, last 200 per script; the hourly prune reads and deletes the older ones 1,000 a
   statement, at most 50 such batches a sweep, `pruneRuns`) with time, calls, error and log, a row per run; a save records its rules' runs at once, an import (`beforeSaveEach`'s `flush`) records
   all of its rows' rule runs together once the rows are checked, a dry or failed import's too;

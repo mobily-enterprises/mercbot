@@ -1,8 +1,10 @@
+import { isMultiple } from "../shared/multiple.js";
 import { isFenced } from "./visitorAccess.js";
 
 /**
  * A record's related records (D-130): the records of the home's tables that link to it, grouped by table and link
- * field, the first page of each with its count. A contact shows their to-dos, events, deals and pipeline details. Each
+ * field, the first page of each with its count. A contact shows their to-dos, events, deals and pipeline details, and the
+ * meetings whose link holding several names them among others (D-334). Each
  * group is one read through the gate, so a visitor's fence holds and the cost follows the tables that link here, never
  * how many records do.
  * @param {object} dependencies the data gate's own reads
@@ -35,7 +37,8 @@ export function createRelatedRecords({ tableAs, canRead, read }) {
       .filter(listed);
     // Each group's read, all started together: none waits for another.
     const found = await Promise.all(links.map(({ other, field }) => {
-      const where = { plan: { kind: "compare", op: "=", field: { name: field.id }, value: "record" }, variables: { record: "string" }, values: { record: String(id) } };
+      const plan = isMultiple(field) ? { kind: "has", field: { name: field.id }, value: "record" } : { kind: "compare", op: "=", field: { name: field.id }, value: "record" };
+      const where = { plan, variables: { record: "string" }, values: { record: String(id) } };
       return read(ctx, other.id, { where, page: { size } });
     }));
     return links.flatMap(({ other, field }, index) => (!found[index].total ? [] : [{

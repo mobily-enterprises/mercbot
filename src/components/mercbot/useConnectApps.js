@@ -80,9 +80,14 @@ export function useConnectApps({ reportFailure, currentChat, links = true, chatA
   }
 
   /** @param {{ id: string, body: { app: string, status?: string } }} card the chat's connect card */
+  /** The card a sign-in comes from, while it waits for one, so the bot carries on once it's done. */
+  function cardOf(card) {
+    return ["waiting", "connecting"].includes(card.body.status) && currentChat.value ? { chatId: currentChat.value.id, messageId: card.id } : null;
+  }
+
   async function explainConnect(card) {
     const appName = card.body.app;
-    fromCard = ["waiting", "connecting"].includes(card.body.status) && currentChat.value ? { chatId: currentChat.value.id, messageId: card.id } : null;
+    fromCard = cardOf(card);
     try {
       const { plugins } = await pluginsApi.list();
       explainerPlugin.value = plugins.find((plugin) => plugin.name === appName) || null;
@@ -133,8 +138,20 @@ export function useConnectApps({ reportFailure, currentChat, links = true, chatA
     }
   }
 
+  /**
+   * Amazing mode's one-account card (D-322, connectLine.js): the bot's connect card holds the Add account step itself,
+   * so its answer adds the account and signs it in from that card at once, as the explainer's does.
+   * @param {object} card the bot's connect card
+   * @param {{ plugin: object, label: string, address?: string }} choice
+   */
+  function connectFromCard(card, choice) {
+    if (explainerBusy.value) return Promise.resolve();
+    fromCard = cardOf(card);
+    return continueConnect(choice);
+  }
+
   return {
     appsOpen, appsSkillId, appsAppId, appsPage, explainerOpen, explainerPlugin, explainerBusy, explainerProblem,
-    openApp, openSkill, openSkills, explainConnect, continueConnect
+    openApp, openSkill, openSkills, explainConnect, continueConnect, connectFromCard
   };
 }

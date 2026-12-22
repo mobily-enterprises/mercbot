@@ -1,9 +1,14 @@
 // Field values, checked by type before anything is written (D-35). Every write path — screens,
 // the Data tab, bots, imports — goes through here via the data gate.
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
-import { isCalculated, isRollup } from "../shared/calculated.js";
+import { isCalculated, isRollup, isSequence } from "../shared/calculated.js";
+import { isLookup } from "../shared/lookups.js";
 import { LONGTEXT_MAX, TEXT_MAX } from "../shared/formulas.js";
 import { limitProblem } from "../shared/fieldChecks.js";
+import { COLOUR_NAMES } from "../shared/theme/index.js";
+import { ratingStars } from "../shared/ratings.js";
+import { durationMinutes, timeOfDay } from "../shared/durations.js";
+import { MULTIPLE_MAX, idOfValue, isMultiple } from "../shared/multiple.js";
 // People's patterns run on re2 everywhere on the server, from the first module the gate loads.
 import "./patterns.js";
 
@@ -64,6 +69,22 @@ function validDate(text) {
   );
 }
 
+/**
+ * A value of a field holding several (D-334) as stored: a list of its single values, each cleaned as the field's one
+ * would be, once each in the order given (a person's or record's id compared as stored), at most MULTIPLE_MAX; a text
+ * "a, b" as a sheet gives it; null for none.
+ */
+function cleanValuesOf(field, value) {
+  const given = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [value];
+  const single = { ...field, options: { ...field.options, multiple: false } };
+  const cleaned = given.map((item) => (typeof item === "string" ? item.trim() : item)).filter((item) => !empty(item)).map((item) => cleanValueOf(single, item));
+  const values = [...new Map(cleaned.map((item) => [idOfValue(item), item])).values()];
+  if (values.length > MULTIPLE_MAX) {
+    throw new GateError(400, `${field.label}: at most ${MULTIPLE_MAX}.`, { code: "apps_value_many_too_many", params: { field: field.label, max: MULTIPLE_MAX } });
+  }
+  return values.length ? values : null;
+}
+
 /** A value as its field's type stores it (null for empty), or throws a GateError naming the field. */
 export function cleanValueOf(field, value) {
   /**
@@ -76,9 +97,14 @@ export function cleanValueOf(field, value) {
     throw new GateError(400, `${field.label}: ${message}`, { code, params: { field: field.label, ...params } });
   };
   if (empty(value)) return null;
+  if (isMultiple(field)) return cleanValuesOf(field, value);
   switch (field.type) {
+    // A sequence field's number as the gate wrote it ("INV-1001") is text, which a filter compares as given.
+    // An address (D-334) is text, its line breaks kept: what a map is asked for is worked out as it shows (addresses.js).
     case "text":
-    case "phone": {
+    case "phone":
+    case "sequence":
+    case "address": {
       const text = String(value);
       if (text.length > TEXT_MAX) fail(`at most ${TEXT_MAX} characters.`, "apps_value_too_long", { max: TEXT_MAX });
       return text;
@@ -106,6 +132,24 @@ export function cleanValueOf(field, value) {
       if (!Number.isSafeInteger(cents)) fail("must be a whole number of cents.", "apps_value_cents_invalid");
       return cents + 0;
     }
+    case "rating": {
+      // A whole number of stars, from 1 to the field's own (D-334): no stars is no rating, left empty.
+      const stars = ratingStars(field);
+      const number = typeof value === "number" ? value : Number(String(value).trim());
+      if (!Number.isInteger(number) || number < 1 || number > stars) fail(`must be a whole number of stars from 1 to ${stars}.`, "apps_value_rating_invalid", { max: stars });
+      return number;
+    }
+    // A duration as whole minutes and a time of day as "HH:MM" (D-334), from the ways people type them.
+    case "duration": {
+      const minutes = durationMinutes(value);
+      if (minutes === null) fail("must be a duration like 1h30, 90 or 1:30.", "apps_value_duration_invalid");
+      return minutes;
+    }
+    case "time": {
+      const time = timeOfDay(value);
+      if (time === null) fail("must be a time of day like 14:30.", "apps_value_time_invalid");
+      return time;
+    }
     case "date": {
       const text = String(value).trim();
       if (!validDate(text)) fail("must be a date like 2026-10-28.", "apps_value_date_invalid");
@@ -127,6 +171,12 @@ export function cleanValueOf(field, value) {
       const text = String(value).trim();
       if (text.length > TEXT_MAX || !URL_START.test(text)) fail("must be a web address starting with https://.", "apps_value_url_invalid");
       return text;
+    }
+    case "colour": {
+      // One of the palette's named colours (D-334), in lower case, as an avatar's and a chip's colour take it.
+      const name = String(value).trim().toLowerCase();
+      if (!COLOUR_NAMES.includes(name)) fail(`must be one of: ${COLOUR_NAMES.join(", ")}.`, "apps_value_colour_unknown", { colours: COLOUR_NAMES.join(", ") });
+      return name;
     }
     case "longtext": {
       const text = String(value);
@@ -201,6 +251,19 @@ export function cleanRecord(table, input = {}, { creating = false } = {}) {
       throw new GateError(400, `${field.label} adds up the records linked to this one, so it can't be set: change those records.`, {
         code: "apps_field_rollup",
         params: { field: field.label }
+      });
+    }
+    if (isSequence(field)) {
+      throw new GateError(400, `${field.label} is numbered by the app as each record is made, so it can't be set.`, {
+        code: "apps_field_sequence",
+        params: { field: field.label }
+      });
+    }
+    if (isLookup(field)) {
+      const link = table.fields.find((entry) => entry.id === field.options?.link);
+      throw new GateError(400, `${field.label} is looked up from the record ${link?.label ?? "its link"} links to, so it can't be set: change that record.`, {
+        code: "apps_field_lookup",
+        params: { field: field.label, link: link?.label ?? null }
       });
     }
     const cleaned = cleanValueOf(field, value);

@@ -13,7 +13,9 @@ const skip = missing ? `${missing}: covered by npm test on a machine with Xvfb, 
 // other counts (the last closes the person's tab it opens as it ends).
 const shared = missing ? {} : await chromeForFile();
 
-test("tabs the bot opens are all open for the person, and come back with the bot on its tab after the computer slept", { skip }, async (context) => {
+// Its own timeout (JSKIT's rule for a test that needs more than its 10 s): its work is two real Chromes started, one on
+// each server, and the computer slept between them: 9.6 to 10.8 s alone and beside the suite (2026-12-21), so twice that.
+test("tabs the bot opens are all open for the person, and come back with the bot on its tab after the computer slept", { skip, timeout: 22_000 }, async (context) => {
   const site = await standInSite(context);
   const { server, person } = await servers(context);
   const first = server("first");

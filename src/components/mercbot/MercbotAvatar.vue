@@ -64,7 +64,7 @@ import { builderBotId } from "./builderBot.js";
 import { useFaceTricks } from "./thinkingMotion.js";
 
 // Our own bot avatar (D-44): a cloud in the bot's colour with two manga eyes of the cloud's own kind
-// (avatarShapes.js). The eyes never blink or close: the irises and their sparkles look around inside
+// (avatarShapes.js). The eyes never blink or close (but amazing mode's sleeping Mercbot's, given `lid`: D-331): the irises and their sparkles look around inside
 // them, and the cloud moves only while the bot thinks or works on a reply, when it plays tricks (a
 // backflip, a spin, a bounce, a wobble, a twirl, a hop; D-228, thinkingMotion.js), none with `still`
 // or reduced motion. States: idle (occasional glances left, right, up and
@@ -84,7 +84,15 @@ const props = defineProps({
   bot: { type: Object, required: true },
   size: { type: Number, default: 22 },
   state: { type: String, default: "idle" },
-  still: { type: Boolean, default: false }
+  still: { type: Boolean, default: false },
+  // Where an idle face looks instead of glancing around (amazing mode's Mercbot following the pointer, D-322): its irises'
+  // offset in the face's units, about -3.5 to 3.5 each way, or null to glance around as usual.
+  gaze: { type: Object, default: null },
+  // Amazing mode's Mercbot alone (D-322; the owner, 21 Dec 2026: "half blinks and eye expression changes are fine"):
+  // lids over its eyes, "open" (out of sight), "half" (a sleepy half-blink), "narrow" (a sly look) or "closed" (asleep:
+  // the owner, 21 Dec 2026, D-331 amending D-44, his eyes may close only while he sleeps); null, no lids, so every other
+  // face's eyes never close (D-44).
+  lid: { type: String, default: null }
 });
 
 const EYE_X = [36, 64];
@@ -233,11 +241,14 @@ function play(pupil, keyframes, timing, alone = false) {
   if (alone) for (const earlier of before) earlier.cancel();
   started.set(pupil, alone ? [animation] : [...before, animation]);
 }
+/** Under reduced motion the irises move at once, never gliding (plan.md's motion rules: a still mark for every effect). */
+const glides = (ms) => (pageMatchesMedia("(prefers-reduced-motion: reduce)") ? 0 : ms);
 /**
  * The irises glide from where they are (where the stylesheet holds an idle face's, if the face held none) to `to` in `ms`
- * (at once for 0) and hold there.
+ * (at once for 0, and under reduced motion) and hold there.
  */
-function look(to, ms) {
+function look(to, wanted) {
+  const ms = glides(wanted);
   const from = (ms && (gazeNow() || rhythm.value.glances.at(-1))) || to;
   held = { from, to };
   for (const pupil of [...pupils]) {
@@ -254,7 +265,7 @@ function letGo() {
   if (!held) return;
   const from = gazeNow();
   held = null;
-  for (const pupil of pupils) play(pupil, [{ transform: translate(from), offset: 0 }], { duration: 350, easing: "ease" }, true);
+  for (const pupil of pupils) play(pupil, [{ transform: translate(from), offset: 0 }], { duration: glides(350), easing: "ease" }, true);
 }
 /** The irises' layer, each time the page draws it: a new one takes the gaze the face holds, at once. */
 function adoptPupil(pupil) {
@@ -283,14 +294,17 @@ function gazeAt(elapsed) {
 }
 function glance() {
   stopGlances();
-  if (!glancing.value || resting.value || pageMatchesMedia("(prefers-reduced-motion: reduce)") || document.visibilityState === "hidden") return;
+  if (props.gaze || !glancing.value || resting.value || pageMatchesMedia("(prefers-reduced-motion: reduce)") || document.visibilityState === "hidden") return;
   const { wait, next } = gazeAt(Date.now() - startedAt);
   glanceTimer = setTimeout(() => {
     look(next, next.takes * rhythm.value.length);
     glance();
   }, wait);
 }
-/** The gaze where the rhythm has it now, at once, and the glances on from there; a face that doesn't glance lets go. */
+/**
+ * The gaze where the rhythm has it now, at once, and the glances on from there; a face given a gaze holds that one, at
+ * once; a face that doesn't glance lets go.
+ */
 function resumeGlances() {
   if (typeof document === "undefined") return;
   if (!glancing.value) {
@@ -299,9 +313,23 @@ function resumeGlances() {
     return;
   }
   if (resting.value) return;
+  if (props.gaze) {
+    look({ x: props.gaze.x, y: props.gaze.y }, 0);
+    return;
+  }
   look(gazeAt(Date.now() - startedAt).last, 0);
   glance();
 }
+// A gaze given (the pointer, followed) holds the irises there, gliding briefly to each new one; none, the glances resume.
+watch(() => props.gaze, (to) => {
+  if (!startedAt || !glancing.value) return;
+  if (!to) {
+    resumeGlances();
+    return;
+  }
+  stopGlances();
+  look({ x: to.x, y: to.y }, 160);
+});
 watch([glancing, rhythm], () => {
   if (!startedAt) return;
   startedAt = Date.now() - rhythm.value.from;
@@ -323,16 +351,20 @@ function restIn(ms) {
     restTimer = null;
     resting.value = true;
     stopGlances();
+    // A face given a gaze keeps it (a sleeping Mercbot's room holds still, plan item 2): no glide home.
     const home = rhythm.value.glances.at(-1);
-    if (glancing.value) look(home, home.takes * rhythm.value.length);
+    if (glancing.value && !props.gaze) look(home, home.takes * rhythm.value.length);
   }, ms);
 }
-/** An input in the tab: the rest is a minute off again, and a resting face glides to where its rhythm is and glances on. */
+/**
+ * An input in the tab: the rest is a minute off again, and a resting face glides to where its rhythm is and glances on,
+ * unless it is given a gaze, which it keeps.
+ */
 function onInput() {
   if (!resting.value) return;
   resting.value = false;
   restIn(REST_MS);
-  if (!glancing.value) return;
+  if (!glancing.value || props.gaze) return;
   const { last } = gazeAt(Date.now() - startedAt);
   look(last, last.takes * rhythm.value.length);
   glance();
@@ -417,11 +449,28 @@ onBeforeUnmount(() => {
                     </template>
                   </template>
                 </span>
+                <span v-if="lid && irisClip" class="mb-face__layer mb-face__lid" :class="`mb-face__lid--${lid}`">
+                  <svg class="mb-face__layer" :viewBox="frame.view">
+                    <g :transform="eyeShift">
+                      <rect x="0" y="0" width="100" height="46" :fill="colors.primary" />
+                      <path d="M0 46 H100" :stroke="line" stroke-width="3.5" />
+                    </g>
+                  </svg>
+                </span>
               </span>
-              <svg v-if="eyes.some((eye) => eye.over.length)" class="mb-face__layer" :viewBox="frame.view">
+              <svg v-if="eyes.some((eye) => eye.over.length) && lid !== 'closed'" class="mb-face__layer" :viewBox="frame.view">
                 <g :transform="eyeShift"><Parts :parts="eyes.flatMap((eye) => eye.over)" /></g>
               </svg>
             </span>
+            <!-- Closed eyes (asleep, D-331): the lids down over the whites and a soft curve where each eye was. Each white is
+                 covered in the cloud's colour a little past its edge too: the lids, clipped to the whites, left their
+                 anti-aliased edges showing as thin rings. -->
+            <svg v-if="lid === 'closed' && irisClip" class="mb-face__layer mb-face__shut" :viewBox="frame.view">
+              <g :transform="eyeShift">
+                <component :is="eye.clip.tag" v-for="eye in eyes" :key="`cover-${eye.x}`" v-bind="eye.clip.attrs" class="mb-face__shut-cover" :fill="colors.primary" :stroke="colors.primary" stroke-width="2.5" />
+                <path v-for="eye in eyes" :key="eye.x" class="mb-face__shut-eye" :d="`M${eye.x - 10} 49 Q${eye.x} 58 ${eye.x + 10} 49`" fill="none" :stroke="line" stroke-width="4.5" stroke-linecap="round" />
+              </g>
+            </svg>
             <span class="mb-face__layer mb-face__happy">
               <svg class="mb-face__layer" :viewBox="frame.view">
                 <g :transform="eyeShift">
@@ -430,8 +479,12 @@ onBeforeUnmount(() => {
                 </g>
               </svg>
             </span>
+            <!-- The Builder's raised brow, pondering; asleep, a calm face: both brows level. -->
             <svg v-if="thinker" class="mb-face__layer" :viewBox="frame.view">
-              <path :transform="eyeShift" d="M54 25 Q64 18 74 23" fill="none" :stroke="line" stroke-width="5" stroke-linecap="round" />
+              <g v-if="lid === 'closed'" :transform="eyeShift">
+                <path v-for="eye in eyes" :key="eye.x" class="mb-face__brow-level" :d="`M${eye.x - 9} 27 Q${eye.x} 25 ${eye.x + 9} 27`" fill="none" :stroke="line" stroke-width="5" stroke-linecap="round" />
+              </g>
+              <path v-else :transform="eyeShift" d="M54 25 Q64 18 74 23" fill="none" :stroke="line" stroke-width="5" stroke-linecap="round" />
             </svg>
           </span>
           <svg v-if="thinker" class="mb-face__layer" :viewBox="frame.view"><g :transform="hat"><Parts :parts="HAT" own /></g></svg>
@@ -492,6 +545,26 @@ svg.mb-face__layer {
 
 .mb-face__happy {
   opacity: 0;
+}
+
+/* Mercbot's lids (amazing mode): out of sight above the eyes, sliding down to half or to a sly narrow look and back. */
+.mb-face__lid {
+  transform: translateY(-17%);
+  transition: transform 0.16s ease-out;
+  will-change: transform;
+}
+
+.mb-face__lid--half {
+  transform: translateY(-1%);
+}
+
+.mb-face__lid--narrow {
+  transform: translateY(-6%);
+}
+
+/* Closed, while he sleeps (D-331): down past the whites, so only the closed eyes' curves show. */
+.mb-face__lid--closed {
+  transform: translateY(16%);
 }
 
 /* Idle: now and then a glance left, right, up or down, with pauses in between; the Builder ponders, gaze up to one side,
@@ -631,6 +704,11 @@ svg.mb-face__layer {
   .mb-face *,
   .mb-face {
     animation: none !important;
+  }
+
+  /* The lids close and open at once (asleep, a half-blink), never sliding. */
+  .mb-face__lid {
+    transition: none;
   }
 }
 </style>

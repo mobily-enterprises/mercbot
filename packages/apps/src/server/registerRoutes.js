@@ -15,6 +15,9 @@ import { filesUnavailable } from "./recordFiles.js";
 import { sendingOf } from "./appSending.js";
 import { WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, bodyTypeRefusal } from "./appWebhooks.js";
 import { createLayerParts } from "./layerParts.js";
+import { drawDraftScreen } from "./draftPictures.js";
+import { PHONE } from "./screenPictures.js";
+import { meOf } from "./runtime.js";
 
 /**
  * A request's answer: the work's result, or the error it raised as a 4xx with its message, code
@@ -246,6 +249,36 @@ function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, tak
   router.register("POST", `${base}/template-check`, checking, handle((_request, ctx) => checkEveryApp({ apps, catalogue }, ctx)));
 }
 
+/** What a picture's ask may hold: a screen of the draft, its params as text, and a width a phone or a tablet has. */
+function pictureAsk(body) {
+  const { screen = "", params = {}, width = PHONE.width } = body || {};
+  const valid = typeof screen === "string" && screen.length <= 200 && params && typeof params === "object" && !Array.isArray(params) &&
+    Object.values(params).every((value) => ["string", "number"].includes(typeof value) && String(value).length <= 200) &&
+    Number.isInteger(width) && width >= 320 && width <= 1024;
+  if (!valid) {
+    throw new GateError(400, "Ask for a screen of the draft by its key, its params as text, and a width from 320 to 1024.", { code: "apps_picture_ask" });
+  }
+  return { screen, params, width };
+}
+
+/**
+ * A draft screen as a picture (D-334): anyone in the home who may try the draft (as app_try, D-71) gets its screen as a
+ * PNG, drawn at a phone's width on its practice copy, signed in as themselves by a one-time ticket the page spends on this
+ * server's own loopback address (pictureTickets.js). Each draws a browser for seconds: one person asks for at most 20 a
+ * minute.
+ */
+function registerScreenPicture(router, { home, base }, { apps, screenPictures }) {
+  const drawing = Object.freeze({ ...home, rateLimit: { max: 20, timeWindow: "1 minute" } });
+  router.register("POST", `${base}/:slug/screen-picture`, drawing, (request, reply) => handle(async (_request, ctx) => {
+    const ask = pictureAsk(request.body);
+    const pictures = { apps, screenPictures, server: request.server.server };
+    const { workspaceSlug, slug } = request.params;
+    const png = await drawDraftScreen(pictures, ctx, { home: workspaceSlug, slug, ...ask, cookie: request.headers.cookie });
+    reply.type("image/png").header("cache-control", "no-store");
+    return png;
+  })(request, reply));
+}
+
 /**
  * Scripts (the Logic tab): an app's, with the connected apps they may use and what they may send, and the home's with the
  * web addresses they may call.
@@ -323,8 +356,10 @@ function registerScripts(router, { home, base, appRoute, body }, { apps, scripts
  * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file, uploaded
  * @param {{ known: Function, freshen: Function, freshenGallery: Function }} capabilities.catalogue the BotApps repository's
  *   templates as this server has read them (appCatalogue.js, D-221)
+ * @param {{ draw: Function, tickets: ReturnType<typeof import("./pictureTickets.js").createPictureTickets> }} capabilities.screenPictures
+ *   this server's pictures of draft screens and their tickets (D-334)
  */
-export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue }) {
+export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue, screenPictures }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, membersAmong, recordUploads } = appsRuntime;
   const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;
   const router = http.router;
@@ -383,6 +418,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   // Has updates, Update all and Check for updates (D-162, D-221, D-248).
   registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue });
   registerLayerParts(router, { home, base }, { apps, scripts });
+  registerScreenPicture(router, { home, base }, { apps, screenPictures });
   // Ask Builder: the app's chat with the Builder, made the first time (D-41). Any member, as every app is everyone's.
   router.register("POST", `${base}/:slug/chat`, home, handle(async (request, ctx) => ({ chat: await apps.appChat(request.params.slug, ctx.options) })));
   // The app's chat button: the person's own chat with the app's bot, made the first time (D-147). Any member.
@@ -417,8 +453,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       functions,
       style: scopeStyle(app.id, definition?.style),
       copyUpdates,
-      // Who is using it (`me` in its formulas) and the home's people, for person fields.
-      me: { id: ctx.actor.id, name: ctx.actor.name },
+      // Who is using it (`me` in its formulas, their role from their membership of the home) and the home's people, for
+      // person fields.
+      me: meOf(ctx),
       people,
       // The home's time zone, which "today" in its formulas is in (D-140).
       timeZone,
@@ -596,7 +633,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   /** The Data tab's spreadsheet: records of one table, through the data gate (via "data"). */
   const dataCtx = (ctx) => ({ ...ctx, via: { kind: "data" } });
   const records = `${data}/tables/:key/records`;
-  const TEXTUAL = new Set(["text", "email", "phone", "choice", "longtext", "url"]);
+  const TEXTUAL = new Set(["text", "email", "phone", "choice", "longtext", "url", "sequence", "address"]);
   router.register("GET", records, home, handle(async (request, ctx) => {
     const { table, tables } = await gate.tableFor(request.params.key, ctx.options);
     const q = String(request.query?.search || "").trim().toLowerCase();

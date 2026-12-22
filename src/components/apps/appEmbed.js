@@ -14,14 +14,17 @@ const inFrame = (view) => {
   }
 };
 
+/** Where an app kept open shows in the home's page: on its own screen above the bar, or on amazing mode's stage. */
+const PLACES = new Set(["layer", "stage"]);
+
 /**
  * Where this app page runs: "panel" in a frame of the home's page, "" as a page of its own (its address visited). `on`
- * is "layer" on its own screen above the bar, "" beside the chats.
+ * is "layer" on its own screen above the bar, "stage" on amazing mode's stage, "" beside the chats.
  * @param {{ search: string, view?: Window }} where
  */
 export function embedMode({ search, view = globalThis.window }) {
   const query = new URLSearchParams(search);
-  if (query.get("in") === "panel" && view && inFrame(view)) return { mode: "panel", on: query.get("on") === "layer" ? "layer" : "" };
+  if (query.get("in") === "panel" && view && inFrame(view)) return { mode: "panel", on: PLACES.has(query.get("on")) ? query.get("on") : "" };
   return { mode: "", on: "" };
 }
 

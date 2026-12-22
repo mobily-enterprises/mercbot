@@ -397,11 +397,11 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   }
 
   /**
-   * What was made before a message, holding a pin (the Library's Pinned), newest first: in one chat, or with
-   * `conversationId` null in every chat the caller may read; with `botId`, one bot's.
+   * What was made before a message (`before` null: ever), holding a pin (the Library's Pinned, a room's notice board),
+   * newest first: in one chat, or with `conversationId` null in every chat the caller may read; with `botId`, one bot's.
    */
   async function pinnedBefore(conversationId, before, options, { botId = null } = {}) {
-    const filters = { ...madeFilters(conversationId, botId), pinned: true, beforeId: before };
+    const filters = { ...madeFilters(conversationId, botId), pinned: true, ...(before == null ? {} : { beforeId: before }) };
     return rowsOf(await messages.queryAll({ filters, sort: ["-id"] }, passedOn(options)), options);
   }
 

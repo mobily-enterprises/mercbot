@@ -290,6 +290,20 @@ describe("a dialog holding a form", () => {
     expect([offered?.label, offered?.disabled, offered?.pending]).toEqual(["Add", false, true]);
   });
 
+  // A second form in the dialog with no main action of its own (a picture beside the title, saved as it changes) offers
+  // nothing, and so never takes back the main action the first form offered: the dialog's foot keeps it.
+  it("a form with no main action never takes back another form's offer", async () => {
+    const { default: AppForm } = await import("../../src/components/apps/AppForm.vue");
+    const { APP_DIALOG_KEY } = await import("../../src/components/apps/screenKeys.js");
+    const offers = [];
+    await rendered(AppForm, { node: { ...dialog.content[0], buttons: [] }, path: "content/2/content/1" }, undefined, {
+      clientWidth: 1280,
+      clientHeight: 800,
+      provide: { [APP_SCREEN_KEY]: runtime(), [APP_DIALOG_KEY]: { fullscreen: { value: false }, takesMain: { value: true }, offer: (next) => offers.push(next) } }
+    });
+    expect(offers).toEqual([]);
+  });
+
   // D-170: wider, Material 3's basic dialog in Mercbot's frame: its title, the form, and at its foot on the right the text
   // actions Cancel then the form's main one; the form's other buttons stay in its own row.
   it("is a basic dialog on a wider screen, with Cancel then the form's main action at its foot", async () => {

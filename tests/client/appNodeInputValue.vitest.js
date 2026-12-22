@@ -4,8 +4,8 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import { bareMountChild } from "./bareMount.js";
 
 // A screen's input bound to a screen value (AppNode.vue, `bind: "state.<name>"`) keeps what the person typed there: a
-// number box keeps a number, 0 once cleared, and any other box keeps its words, "" once cleared, so a step reading the
-// value never meets null or a number's words.
+// number box keeps a number, nothing (null) once cleared, and any other box keeps its words, "" once cleared, so a step
+// reading the value never meets a number's words.
 vi.mock("vuetify", () => ({ useTheme: () => ({ current: ref({ dark: false, colors: {} }) }) }));
 vi.mock("@jskit-ai/shell-web/client/composables/useShellWindowSizeClass", () => ({ useShellWindowSizeClass: () => ({ isCompact: ref(false) }) }));
 const { default: AppNode } = await import("../../src/components/apps/AppNode.vue");
@@ -26,8 +26,8 @@ describe("a screen's bound input", () => {
     expect(typed({ type: "input", label: "Days", inputType: "number", bind: "state.days" }, ["7", "12"])).toEqual([7, 12]);
   });
 
-  it("a number box cleared keeps 0", () => {
-    expect(typed({ type: "input", label: "Days", inputType: "number", bind: "state.days" }, ["", null])).toEqual([0, 0]);
+  it("a number box cleared keeps nothing", () => {
+    expect(typed({ type: "input", label: "Days", inputType: "number", bind: "state.days" }, ["", null])).toEqual([null, null]);
   });
 
   it("a words box keeps the words as typed", () => {

@@ -11,7 +11,8 @@ import { LIMITS, MANY_CALLS, createScriptChecks, hostFor, listSize, scriptRecord
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
-import { asDrafted } from "./scriptDrafts.js";
+import { asDrafted, scriptOf } from "./scriptDrafts.js";
+import { createScriptRename } from "./scriptRename.js";
 import { remembered } from "./operationMemo.js";
 import { createScriptDocs } from "./scriptDocs.js";
 import { createAppSending } from "./appSending.js";
@@ -392,13 +393,6 @@ export function createScripts({
   const runTool = createRunTool({ apps, appScripts, runRow });
   const audit = (entry, txOptions) => auditEvents.create(entry, { ...txOptions, returning: "none" });
 
-  /** An app's script by key, or the 404 a person sees. */
-  async function scriptOf(app, key, options) {
-    const [row] = asDrafted(await appScripts.queryAll({ filters: { appId: app.id, key: String(key) } }, passedOn(options)));
-    if (!row) throw new GateError(404, `No script "${key}".`, { code: "apps_script_not_found", params: { key } });
-    return row;
-  }
-
   /** Checks and tests a script without saving it (the coding loop's rounds). */
   async function test(input, options) {
     const tables = await registry.loadTables(options);
@@ -453,7 +447,7 @@ export function createScripts({
   /** A script taken away in the draft (D-139; a live one goes when published): a fork unless its template took it (D-141). */
   async function remove(actor, appSlug, key, options, { fromTemplate = false } = {}) {
     const app = await apps.find(appSlug, options);
-    await scriptOf(app, key, options);
+    await scriptOf(appScripts, app, key, options);
     await appScripts.withTransaction(options, async (txOptions) => {
       // The home first, as its delete takes it, before the fork or the draft locks the app (D-130's holdHome).
       await apps.holdHome(txOptions);
@@ -470,7 +464,7 @@ export function createScripts({
     // Switching is the live script's (a job stops or starts now); a script only in the draft keeps it for publishing.
     const filters = { appId: app.id, key: String(key), draft: false };
     const [live] = await appScripts.queryAll({ filters, take: 1 }, passedOn(options));
-    const row = live ?? (await scriptOf(app, key, options));
+    const row = live ?? (await scriptOf(appScripts, app, key, options));
     await appScripts.withTransaction(options, async (txOptions) => {
       // The home before the script's row, as its delete takes them: its audit row names the home (D-130's holdHome).
       await apps.holdHome(txOptions);
@@ -935,6 +929,7 @@ export function createScripts({
     save,
     saveAll,
     remove,
+    rename: createScriptRename({ apps, appScripts, save, remove }),
     // readable-check: allow setter-seam - not a slot: switches a script off or on
     setEnabled,
     list,

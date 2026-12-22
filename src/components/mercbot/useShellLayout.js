@@ -21,6 +21,8 @@ import { shellPreferences } from "./shellPreferences.js";
  */
 export function useShellLayout({ dockOpen = () => false } = {}) {
   const display = useDisplay();
+  // Amazing mode (D-322) shows no details: Classic's open panel stays as it was left, for Classic.
+  const amazing = () => shellPreferences.mode === "amazing";
   const geometry = computed(() => computeShellGeometry({
     viewportWidth: display.width.value,
     compact: shellPreferences.compact,
@@ -28,19 +30,22 @@ export function useShellLayout({ dockOpen = () => false } = {}) {
     detailsOpen: shellPreferences.detailsOpen,
     detailsWidth: shellPreferences.detailsWidth,
     dockOpen: dockOpen(),
-    dockWidth: shellPreferences.dockWidth
+    dockWidth: shellPreferences.dockWidth,
+    amazing: amazing()
   }));
 
   // Details in a window too narrow to dock it is hidden there: asking for it explicitly slides it
   // over the chat instead, so the click always shows something. A docked panel that the window
   // narrows away still hides; widening docks a floating one.
   const detailsFloating = ref(false);
-  const detailsShown = computed(() => geometry.value.detailsVisible || (detailsFloating.value && shellPreferences.detailsOpen));
+  const detailsShown = computed(() => !amazing() && (geometry.value.detailsVisible || (detailsFloating.value && shellPreferences.detailsOpen)));
   watch(() => geometry.value.detailsVisible, (docked) => {
     if (docked) detailsFloating.value = false;
   });
 
+  // Asked for in amazing mode (its shortcut, the palette, a member's card), nothing opens and Classic's panel is left as it was.
   function showDetails() {
+    if (amazing()) return;
     shellPreferences.detailsOpen = true;
     detailsFloating.value = !geometry.value.detailsVisible;
   }

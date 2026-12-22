@@ -70,7 +70,9 @@ const INPUTS = Object.freeze({
   start_coding: { task: "Fix the typo" },
   check_coding: {},
   save_skill: { name: "Weekly invoices", description: "Sends the week's invoices", instructions: "Open the invoices app and send each unpaid one." },
-  delete_skill: { name: "Weekly invoices" }
+  delete_skill: { name: "Weekly invoices" },
+  manage: { action: "rename_room", name: "Spring posts" },
+  suggest_replies: { suggestions: ["Make an app"] }
 });
 
 const byId = (tools) => new Map(Object.values(tools).map((tool) => [tool.id, tool]));
@@ -84,6 +86,11 @@ test("work another bot asked for offers every tool only the person's own turn ma
   }
 });
 
+// suggest_replies is a person's own turn's alone (cardTools.js): a routine's run and an app's task don't offer it at all.
+test("a routine's run and an app's task offer no suggest_replies, which the person's own turn does", () => {
+  const has = (viaBot, work) => byId(turnOf(viaBot, work).run.tools).has("suggest_replies");
+  assert.deepEqual([has(false), has(false, { routineRun: true }), has(false, { routineRun: true, appsVia: { kind: "task", botId: SEAT.id } })], [true, false, false]);
+});
 for (const id of PERSONS_OWN_TOOLS) {
   test(`${id} in work another bot asked for is refused in plain words, and nothing is done`, async () => {
     const { run, touched } = turnOf(true);

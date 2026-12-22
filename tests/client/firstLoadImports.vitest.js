@@ -8,7 +8,7 @@ import { staticImports } from "./staticImports.js";
 const STARTS = ["src/main.js", "packages/main/src/client/index.js", "src/placement.js", "src/placementTopology.js", "src/error.js"];
 
 describe("every page's first load", () => {
-  it("brings only the 34 modules of Mercbot's own that every page needs, none a single screen's", () => {
+  it("brings only the 36 modules of Mercbot's own that every page needs, none a single screen's", () => {
     expect(staticImports(STARTS)).toEqual([
       "config/extensions.js",
       "config/public.js",
@@ -28,6 +28,8 @@ describe("every page's first load", () => {
       "src/components/mercbot/appInstall.js",
       // A page's own uncaught errors go to the server from the start (D-312); what sends them loads only then.
       "src/components/mercbot/browserFailures.js",
+      // Where amazing mode's cards go, which the shared dialog frame asks as it opens (D-322).
+      "src/components/mercbot/chatCardHost.js",
       // No form offers the browser's memory of what was typed elsewhere, on any page (the owner, 22 Nov).
       "src/components/mercbot/fieldAutocomplete.js",
       // A file dropped outside a drop zone never opens in place of Mercbot, on any page (D-114).
@@ -36,6 +38,8 @@ describe("every page's first load", () => {
       "src/components/mercbot/phoneActivities.js",
       "src/components/mercbot/phoneShortcuts.js",
       "src/components/mercbot/phoneWidget.js",
+      // Signing out also forgets what was shared into Mercbot on this device (signOutForgets.js).
+      "src/components/mercbot/sharedIn.js",
       // Signing out forgets the person on this device, from whichever page they sign out (D-284).
       "src/components/mercbot/signOutForgets.js",
       "src/components/mercbot/useReturnFocus.js",

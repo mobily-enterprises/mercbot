@@ -1,4 +1,5 @@
 import { DATA_REFERENCE, isObject } from "./definitions.js";
+import { ICON_REFUSAL } from "./appIcons.js";
 
 // A screen's main task comes first (D-283; the owner, 7 Dec 2026, on a Builder's "Vet Nursing Practice" whose 23 topic
 // chips pushed the question and its answers a whole phone screen down): choosing among more than a few things is a
@@ -106,10 +107,10 @@ export function checkSelect(path, node, { report, formula, rowVariables, screenS
 
 // Every control looks tappable (D-283; the Builder's live rebuild drew a topic picker as small grey text with no border
 // and no ▾): the platform draws a control's Material 3 shape, and an app's style never takes it away by the part's class.
-const CONTROL_WORDS = { button: "button", fab: "FAB", input: "text field", select: "select", chips: "chips" };
+const CONTROL_WORDS = { button: "button", fab: "FAB", input: "text field", select: "select", chips: "chips", segmented: "segmented button" };
 
 /**
- * The classes an app gives its controls (buttons, FABs, inputs, selects, chips), each with the kind of control it
+ * The classes an app gives its controls (buttons, FABs, inputs, selects, chips, segmented buttons), each with the kind of control it
  * names, from every screen's parts, dialogs, tabs, forms' buttons and rows' actions included.
  */
 export function controlClasses(definition) {
@@ -124,4 +125,53 @@ export function controlClasses(definition) {
   };
   walk(definition);
   return classes;
+}
+
+/** The fewest and most options a segmented button holds side by side (Material 3), and the longest an option's label is. */
+const SEGMENTS = Object.freeze({ fewest: 2, most: 5, label: 12 });
+const SEGMENT_KEYS = ["value", "label", "icon"];
+const SEGMENT_LABEL = new RegExp(`^[^=\\s].{0,${SEGMENTS.label - 1}}$`, "su");
+
+/** A segmented button's label: what its options choose, one to three plain words ("View"), which names its group. */
+const SEGMENTED_LABEL = /^[^=\s]\S*(?: \S+){0,2}$/u;
+
+/**
+ * A segmented button (Material 3): one of two to five things chosen on a screen ("Week", "Month"), each option's `value`
+ * kept in a text screen value (`bind`), which the screen's queries and parts read. That value starts at one of the
+ * options (its `default`), so one is always chosen, and the group is named by its `label`, which a screen reader says.
+ * One thing on or off is a switch, and more than five is chips or a select; a form's own choice is its radios
+ * (AppForm.vue).
+ */
+export function checkSegmented(path, node, { report, screenState, icons }) {
+  if (typeof node.label !== "string" || node.label.length > 40 || !SEGMENTED_LABEL.test(node.label)) {
+    report(`${path}.label`, 'is what the options choose, in one to three words, such as "View": a screen reader names the group by it.');
+  }
+  const [scope, name] = String(node.bind || "").split(".");
+  const kept = scope === "state" && Object.hasOwn(screenState || {}, name) ? screenState[name] : null;
+  if (!kept || !["string", undefined].includes(kept?.type)) {
+    report(`${path}.bind`, "must be state.<name> of a declared text screen value, which the chosen option's value goes into.");
+  } else if (Array.isArray(node.options) && !node.options.some((option) => isObject(option) && option.value === kept.default)) {
+    const first = node.options.find((option) => typeof option?.value === "string")?.value ?? "week";
+    report(`${path}.bind`, `state.${name} starts with no option chosen: give it a "default" that is one of the options' values, such as "${first}".`);
+  }
+  const options = node.options;
+  if (!Array.isArray(options) || options.length < SEGMENTS.fewest || options.length > SEGMENTS.most) {
+    report(`${path}.options`, `is ${SEGMENTS.fewest} to ${SEGMENTS.most} options side by side, each { "value": "week", "label": "Week" }: one thing on or off is a switch, and more than five is chips or a select.`);
+  }
+  const seen = new Set();
+  (Array.isArray(options) ? options : []).forEach((option, index) => {
+    const at = `${path}.options[${index}]`;
+    if (!isObject(option)) return report(at, 'is { "value": "week", "label": "Week" }, with an "icon" if it helps.');
+    for (const key of Object.keys(option).filter((entry) => !SEGMENT_KEYS.includes(entry))) report(`${at}.${key}`, "an option has only value, label and icon.");
+    if (typeof option.value !== "string" || !option.value || option.value.startsWith("=")) {
+      report(`${at}.value`, 'is the words the screen value gets when this option is chosen, such as "month".');
+    } else if (seen.has(option.value)) {
+      report(`${at}.value`, `"${option.value}" is already another option's value: each option sets its own.`);
+    }
+    seen.add(option.value);
+    if (typeof option.label !== "string" || !SEGMENT_LABEL.test(option.label)) {
+      report(`${at}.label`, `is the option's name in a word or two, plain words of 1 to ${SEGMENTS.label} characters, so the buttons fit side by side on a phone.`);
+    }
+    if (option.icon !== undefined && !icons.includes(option.icon)) report(`${at}.icon`, ICON_REFUSAL);
+  });
 }

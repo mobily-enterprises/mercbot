@@ -1,11 +1,11 @@
 <script setup>
-import { computed, mergeProps, ref, useId, useSlots, watch } from "vue";
+import { computed, mergeProps, ref, useAttrs, useId, useSlots, watch } from "vue";
 
 // Every popup of actions or choices (D-302, ui-style "Menus"): Vuetify's v-menu, in Mercbot's popover, which is a menu
 // to a screen reader and from the keyboard as WAI-ARIA's menu button pattern has it. Its opener, the activator slot,
 // binds `props`: Vuetify's aria-haspopup="menu", aria-expanded and its keys, and the id the menu is named by. A menu
 // opened at a `target` instead, with no opener of its own, is named by `label`. The default slot binds `menu` on the
-// element holding the items (the v-list): role menu, its name and the keys. The items are the slot's own: each a
+// element holding the items (the v-list): role menu, its name and the keys, and `opener` (below). The items are the slot's own: each a
 // `menuitem`, or a `menuitemradio` (one of a choice) or `menuitemcheckbox` (a setting) with aria-checked; one that can't
 // be chosen has aria-disabled and tabindex -1, so the arrows still reach it and a screen reader says why.
 // Vuetify's v-menu already gives the opener's ARIA, Escape closing the menu with the focus back on the opener, and a
@@ -95,8 +95,11 @@ function focusItem(edge, frames = 10) {
   if (items.length) focusFrom(items, edge === "first" ? 0 : items.length - 1, edge === "first" ? 1 : -1);
   if (!content.contains(document.activeElement) && frames > 1) requestAnimationFrame(() => focusItem(edge, frames - 1));
 }
+// A menu with an opener that is opened at a target instead (amazing mode's: tapping Mercbot opens the menu of its ☰)
+// is opened at its target as one with no opener is: the focus goes to its first item, from a key as from a tap.
+const attrs = useAttrs();
 watch(open, (isOpen) => {
-  const edge = openedOn ?? (slots.activator ? null : "first");
+  const edge = openedOn ?? (slots.activator && !attrs.target ? null : "first");
   openedOn = null;
   if (!isOpen) return;
   focusedBefore = document.activeElement;
@@ -116,6 +119,6 @@ const menu = computed(() => ({
     <template v-if="$slots.activator" #activator="{ props: activator, isActive }">
       <slot name="activator" :props="openerProps(activator)" :is-active="isActive" />
     </template>
-    <slot :menu="menu" />
+    <slot :menu="menu" :opener="opener" />
   </v-menu>
 </template>

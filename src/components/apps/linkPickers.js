@@ -35,10 +35,11 @@ export function useLinkPickers() {
   if (getCurrentScope()) onScopeDispose(() => Object.keys(waiting).forEach(endWaiting));
 
   const choiceOf = (target, record) => ({ title: String(record[target.titleFieldId] ?? `#${record.id}`), value: String(record.id) });
-  // A link as the records route answers it: { id, label }.
-  const linkedNow = (link) => (link && typeof link === "object" && link.id != null ? { title: String(link.label ?? `#${link.id}`), value: String(link.id) } : null);
-  // The page, with `kept` (the field's link or choice) first when the page lacks it.
-  const withKept = (items, kept) => (kept && !items.some((item) => item.value === kept.value) ? [kept, ...items] : items);
+  // A link as the records route answers it: { id, label }, or a list of them from a field holding several (D-334).
+  const linkedNow = (link) => [].concat(link ?? []).filter((each) => each && typeof each === "object" && each.id != null)
+    .map((each) => ({ title: String(each.label ?? `#${each.id}`), value: String(each.id) }));
+  // The page, with `kept` (the field's links or choices) first when the page lacks them.
+  const withKept = (items, kept) => [...kept.filter((one) => !items.some((item) => item.value === one.value)), ...items];
 
   async function page(fieldId, text) {
     const target = targets.get(fieldId);
@@ -60,7 +61,7 @@ export function useLinkPickers() {
     await Promise.all(links.map(async ([field, target]) => {
       targets.set(field.id, target);
       const now = linkedNow(record?.[field.id]);
-      if (now) choices[field.id] = [now];
+      if (now.length) choices[field.id] = now;
       loading[field.id] = true;
       const items = await page(field.id, "").catch(() => null);
       if (run !== opened) return;
@@ -71,13 +72,14 @@ export function useLinkPickers() {
   }
 
   /**
-   * The records whose text has `text`, once typing pauses; the one chosen now (`selected`) stays
+   * The records whose text has `text`, once typing pauses; the ones chosen now (`selected`, one or a list) stay
    * offered. Choosing a record puts its title in the box, which searches for nothing new.
    */
   function search(fieldId, text, selected = null) {
     if (!targets.has(fieldId)) return Promise.resolve();
-    const kept = (choices[fieldId] || []).find((item) => item.value === String(selected ?? "")) || null;
-    const wanted = kept && text === kept.title ? "" : String(text || "").trim();
+    const chosen = new Set([].concat(selected ?? []).map(String));
+    const kept = (choices[fieldId] || []).filter((item) => chosen.has(item.value));
+    const wanted = kept.length === 1 && text === kept[0].title ? "" : String(text || "").trim();
     const run = opened;
     const sequence = (asked[fieldId] = (asked[fieldId] || 0) + 1);
     endWaiting(fieldId);

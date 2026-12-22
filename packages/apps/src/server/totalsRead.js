@@ -1,4 +1,4 @@
-import { TOTALS_GROUPS, isCalculated, largestFirst } from "../shared/index.js";
+import { TOTALS_GROUPS, isCalculated, isLookup, isMultiple, largestFirst } from "../shared/index.js";
 import { everyPeriod, newestPeriods } from "./periodTotals.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError } from "./validate.js";
@@ -38,8 +38,9 @@ const groupOf = (groupBy) => (row) => ({
  *   dependencies.fencedWhere a visitor's reach added to a where
  * @param {(ctx: object, tables: object[], table: object) => Promise<object>} dependencies.apiFor
  * @param {Function} dependencies.calculatedMeasure a calculated field's sum or average (calculatedTotals.js)
+ * @param {{ tagGroups: Function }} dependencies.anyapi a tags field's count of each tag (anyapi.js)
  */
-export function createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure }) {
+export function createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure, anyapi }) {
   /**
    * Grouped totals through json-rest-api's aggregate (2.2), so the same row policy applies as for
    * lists: the home's tenant, the page's filter, and obsolete records hidden. A visitor needs `list`,
@@ -60,6 +61,23 @@ export function createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure
         params: { field: grouping.label }
       });
     }
+    if (isMultiple(grouping)) {
+      // A record holding several (D-334) would be in several groups at once.
+      throw new GateError(400, `${grouping.label} holds several, so records can't be grouped by it: filter by one of them instead.`, {
+        code: "apps_multiple_group",
+        params: { field: grouping.label }
+      });
+    }
+    const looked = [grouping, table.fields.find((entry) => entry.id === field)].find(isLookup);
+    if (looked) {
+      // A lookup (D-334) is filled in as records are read; totals run in the database, where it isn't.
+      throw new GateError(400, `${looked.label} is looked up from a linked record, so records can't be grouped or totalled by it yet: use a field this table keeps.`, {
+        code: "apps_lookup_unqueried",
+        params: { field: looked.label }
+      });
+    }
+    // A tags field's records are counted a tag a group (D-334, a records piece's chips), never a list of tags a group.
+    if (grouping?.type === "tags" && measure === "count" && !page) return anyapi.tagGroups(api, table, where, { groupBy, max: TOTALS_GROUPS });
     const period = by && grouping?.type === "date" ? by : null;
     const paging = page ? { page, pages } : null;
     if (measure !== "count" && isCalculated(table.fields.find((entry) => entry.id === field))) {

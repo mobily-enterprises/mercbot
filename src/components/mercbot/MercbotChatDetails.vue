@@ -10,11 +10,10 @@ import MercbotRecurringTaskRow from "./MercbotRecurringTaskRow.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { QUESTION_COMMANDS, chatQuestion, chatRights, chatWord, leaveLabel } from "./chatMenus.js";
 import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning, leaderOf } from "./chatView.js";
-import { chatsApi } from "./chatsApi.js";
-import { routineTask } from "./recurringTaskActions.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { initialsOf } from "./messageAuthors.js";
 import { asleepBots } from "./asleepNote.js";
+import { mayTakeOut, useChatRename, useChatRoutines } from "./useChatDetails.js";
 
 // Chat details (plan 4.4), for any chat but a direct one: who's in it (each opens their card), whether it's Public or
 // Private and what that means, its files, its computer (D16, D-197) and recurring tasks, and leave, archive or delete.
@@ -47,23 +46,13 @@ const tab = computed({
 });
 
 // Its title, renamed here by its maker and the home's owners and admins; an empty title names it by who's in it.
-const renaming = ref(false);
-const titleDraft = ref("");
-function startRename() {
-  titleDraft.value = props.chat.title || "";
-  renaming.value = true;
-}
-function commitRename() {
-  if (!renaming.value) return;
-  renaming.value = false;
-  if ((titleDraft.value.trim() || null) !== (props.chat.title || null)) command("renameChat", { chatId: props.chat.id, title: titleDraft.value.trim() || null });
-}
+const { renaming, titleDraft, startRename, commitRename } = useChatRename(() => props.chat, command);
 
 const people = computed(() => [...props.chat.people].sort((a, b) =>
   Number(String(b.userId) === String(props.me)) - Number(String(a.userId) === String(props.me))));
 // Its maker and the home's owners and admins take people out; the everyone chat has everyone in the home. A bot is
 // taken out by anyone in the home from a public room, by its people from a private one.
-const mayRemovePerson = (person) => may.value.removeMembers && !props.chat.everyone && String(person.userId) !== String(props.me);
+const mayRemovePerson = (person) => mayTakeOut(props.chat, person, { me: props.me, may: may.value });
 // Its bots, the one that leads it first (D-197): the leader uses the chat's computer and runs its routines. Whoever may
 // invite bots makes another bot in use the leader.
 const leads = (member) => String(member.botId) === String(props.chat.leaderBotId ?? "");
@@ -85,7 +74,6 @@ const joinInNote = computed(() => (may.value.joinIn
 // The recurring tasks that run in this chat (D-132): its routines, each the shared row (MercbotRecurringTaskRow.vue),
 // with its bot, schedule, switch and menu by the routine's rules (anyone pauses or deletes one; only its maker resumes
 // or edits it, canResume), Undo after a pause (D-237), and a link to all of them in Settings, with what they cost.
-const routines = ref(null);
 // Only the chat's leader runs routines there (D-197): who to ask for one. It lists routines alone (its watches show on
 // their bot's card and in Settings), so with none it says no routines, never that nothing runs here.
 const noRoutines = computed(() => {
@@ -94,23 +82,9 @@ const noRoutines = computed(() => {
     ? `No routines run in this chat. Ask ${leader.name} to do something on a schedule: it runs this chat's routines.`
     : "No routines run in this chat. A bot that joins it can run some.";
 });
-const botOf = (botId) => (botId == null ? null : { id: String(botId), name: props.chat.bots.find((bot) => String(bot.botId) === String(botId))?.name || "A bot" });
-// The chat's routines, each as a recurring task: null while they load, "failed" when they didn't (with Try again), else
-// the list. Only the read begun last counts: an earlier chat's answer, arriving after another chat opened, is dropped.
-let routinesRead = 0;
-async function loadRoutines() {
-  const read = ++routinesRead;
-  const chatId = String(props.chat.id);
-  routines.value = null;
-  try {
-    const listed = (await chatsApi.routinesIn(chatId)).routines || [];
-    if (read === routinesRead) routines.value = listed.map((routine) => routineTask(routine, botOf(routine.botId)));
-  } catch (error) {
-    if (read !== routinesRead) return;
-    routines.value = "failed";
-    emit("failure", error);
-  }
-}
+// The chat's routines, each as a recurring task (useChatDetails.js): null while they load, "failed" when they didn't
+// (with Try again), else the list; a row's change shows at once.
+const { routines, loadRoutines, changedTask, deletedTask } = useChatRoutines(() => props.chat, (error) => emit("failure", error));
 // Read as the Chat tab, which shows them, first shows for a chat: not while Files or Computer shows (Speed pass).
 let routinesFor = null;
 watch(() => [props.chat.id, tab.value], ([chatId, shown]) => {
@@ -118,14 +92,6 @@ watch(() => [props.chat.id, tab.value], ([chatId, shown]) => {
   routinesFor = chatId;
   loadRoutines();
 }, { immediate: true });
-// A row's change, shown at once; one answering once another chat's routines show (or are being read) leaves them as
-// they are: it was made, and that chat's list doesn't hold it.
-function changedTask(task) {
-  if (Array.isArray(routines.value)) routines.value = routines.value.map((entry) => (entry.id === task.id ? task : entry));
-}
-function deletedTask(id) {
-  if (Array.isArray(routines.value)) routines.value = routines.value.filter((entry) => entry.id !== id);
-}
 const shownNow = computed(() => new Date(now.value));
 // Settings → Recurring tasks, showing this chat's: what each costs, beside the home's others.
 const openRecurringTasks = () => emit("open-settings", { section: "recurring-tasks", chat: String(props.chat.id) });

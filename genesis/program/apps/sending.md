@@ -33,7 +33,9 @@ jobs' notices, D-309), within daily limits counted in the database.
   would send.
 - A create form's `onSubmit` (up to 3 `email`/`notify` sends, checked by `shared/onSubmit.js`, formulas seeing the
   added record as `record`, stored by ids) runs after its button's steps succeed, never in a preview
-  (`submitSends.js`); on a public screen its formulas read only what visitors may read besides that record. The record
+  (`submitSends.js`); a form of its own fields (D-334), which adds no record, sends once a button sending what it holds
+  (its steps read `form.`) has run, its formulas seeing what was typed as `form.<key>` and `form.values`, and a send it
+  couldn't make says "Done, but …" (`appsFreeForm.integration.test.js`); on a public screen its formulas read only what visitors may read besides that record. The record
   stays whatever a send does: a refusal is said to a member in its words and logged for a visitor; a send that fails
   for the server's own reason is logged with its cause, and a member reads that the email or notice couldn't go out
   just now.

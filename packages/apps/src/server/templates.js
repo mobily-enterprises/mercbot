@@ -6,6 +6,7 @@ import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
 import { humanize } from "./registry.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
+import { LOOKUP_DEPTH } from "../shared/lookups.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
 import { isRefusal } from "./validate.js";
@@ -173,6 +174,8 @@ async function prepareTables({ registry, catalog }, ctx, template) {
   // The home's live tables, read once and kept up to date with what's made here: a table made or a field added changes
   // only that table, so the whole home isn't read again after each change to see what the next one lacks.
   const live = (await registry.loadTables(options)).filter((entry) => !entry.obsolete);
+  // What a table is made with, or completed with first: every field but its roll-ups and lookups, which come after.
+  const stored = (field) => !field.rollup && field.type !== "lookup";
   const known = new Map(live.map((entry) => [entry.key, { ...entry, fields: [...entry.fields] }]));
   const missing = (table) => {
     const existing = known.get(table.key);
@@ -186,15 +189,23 @@ async function prepareTables({ registry, catalog }, ctx, template) {
   for (const table of template.tables) {
     const { existing, lacking } = missing(table);
     if (!existing) {
-      // A table that's each person's own says so (D-145): it's made personal, with its Whose field.
-      const made = { key: table.key, fields: table.fields.filter((field) => !field.rollup), ...(table.personal ? { personal: true } : {}) };
+      // A table that's each person's own says so (D-145): it's made personal, with its Whose field; one that repeats, with
+      // its repeat and Previous field (D-334); one with fields unique together (D-334), with its lists.
+      const made = {
+        key: table.key,
+        fields: table.fields.filter(stored),
+        ...(table.personal ? { personal: true } : {}),
+        ...(table.repeat ? { repeat: table.repeat } : {}),
+        ...(table.unique ? { unique: table.unique } : {})
+      };
+      if (table.noOverlap) made.noOverlap = table.noOverlap; // its ranges that may not overlap, by names (D-334)
       const created = await registry.createTable(actor, made, options);
       known.set(created.key, { ...created, fields: [...created.fields] });
     } else {
       // A table everyone shared that its template now makes each person's own gets its Whose field, empty and not yet
       // its owner field: the template's own upgrade gives each record its person and makes it so (dataUpgrades.js own).
       const whose = existing.fields.some((field) => !field.obsolete && (field.key === OWNER_KEY || field.options?.owner === true));
-      await addFields(table.key, [...lacking.filter((wanted) => !wanted.rollup), ...(table.personal && !whose ? [{ key: OWNER_KEY, type: "person", label: "Whose" }] : [])]);
+      await addFields(table.key, [...lacking.filter(stored), ...(table.personal && !whose ? [{ key: OWNER_KEY, type: "person", label: "Whose" }] : [])]);
     }
   }
   // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143): the
@@ -205,6 +216,23 @@ async function prepareTables({ registry, catalog }, ctx, template) {
     for (const table of template.tables) {
       const { lacking } = missing(table);
       const adding = wave.filter((entry) => entry.table === table && lacking.includes(entry.field));
+      await addFields(table.key, adding.map((entry) => entry.field));
+    }
+  }
+  // A lookup (D-334) reads through a link to another table's field, so lookups come last: those of stored fields
+  // first, then each wave of lookups of the lookups added before it, at most as many as the links a lookup reads through;
+  // the last adds whatever is left, which the registry refuses in words when it shows nothing there is.
+  const lookups = template.tables.flatMap((table) => table.fields.filter((field) => field.type === "lookup").map((field) => ({ table, field })));
+  for (let wave = 0; wave < LOOKUP_DEPTH && lookups.some((entry) => missing(entry.table).lacking.includes(entry.field)); wave += 1) {
+    for (const table of template.tables) {
+      const { existing, lacking } = missing(table);
+      const shown = (entry) => {
+        const link = existing.fields.find((field) => !field.obsolete && field.key === entry.field.link);
+        const target = [...known.values()].find((each) => each.id === link?.options?.target);
+        return target?.fields.some((field) => !field.obsolete && field.key === entry.field.field);
+      };
+      const ready = (entry) => wave === LOOKUP_DEPTH - 1 || shown(entry);
+      const adding = lookups.filter((entry) => entry.table === table && lacking.includes(entry.field) && ready(entry));
       await addFields(table.key, adding.map((entry) => entry.field));
     }
   }

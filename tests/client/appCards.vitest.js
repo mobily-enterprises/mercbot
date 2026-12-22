@@ -114,6 +114,64 @@ describe("cards", () => {
     const { html } = await drawn(node);
     expect(html).not.toContain("app-cards__heading");
   });
+
+  // D-328: a card's buttons, Material 3's card actions, the first `onCard` on the card and the rest in its menu.
+  const WATER = [{ update: { record: "=row", set: { watered: true } } }];
+  const acting = {
+    ...node,
+    actions: [
+      { label: "Water", icon: "add", do: WATER },
+      { label: "Move", do: WATER, showIf: "=row.photo" },
+      { label: "Repot", do: WATER }
+    ],
+    onCard: 2
+  };
+  const pictured = PLANTS.map((plant) => ({ ...plant, photo: Boolean(plant.photo) }));
+
+  it("show their first onCard buttons on each card, named with its title, those a showIf keeps, and the rest in a menu", async () => {
+    const { html } = await drawn({ ...acting, image: undefined }, { rows: pictured });
+    expect(count(html, /aria-label="Water: /gu)).toBe(3);
+    expect(count(html, /aria-label="Move: /gu)).toBe(1);
+    expect(html).toContain('aria-label="Move: Fern"');
+    expect(count(html, /aria-label="More actions for /gu)).toBe(3);
+  });
+
+  it("show every button on the card, up to five, when the part doesn't say how many", async () => {
+    const { html } = await drawn({ ...acting, onCard: undefined, actions: acting.actions.slice(0, 1) });
+    expect(count(html, /aria-label="Water: /gu)).toBe(3);
+    expect(html).not.toContain("More actions for");
+  });
+
+  it("run a pressed button's steps on its card's record, never opening it", async () => {
+    const { run } = await drawn({ ...acting, onOpen: OPEN }, { press: (setup) => setup.press(setup.actions[2], PLANTS[1]) });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith("content/0/actions/2/do", { row: 2 });
+  });
+
+  // D-334: a card's button with `confirm` asks first, in words of its card's record, as a list item's menu item does.
+  const asking = { ...acting, actions: [{ label: "Archive", do: [{ markObsolete: { record: "=row" } }], confirm: "=row.name" }, ...acting.actions.slice(1)] };
+
+  it("ask a button's question first, in words of its card's record, and run nothing yet", async () => {
+    let seen = null;
+    const { run } = await drawn(asking, { press: (setup) => {
+      setup.pick(setup.actions[0], PLANTS[1]);
+      seen = { question: setup.question, label: setup.asking.action.label };
+    } });
+    expect([seen, run.mock.calls]).toEqual([{ question: "Aloe", label: "Archive" }, []]);
+  });
+
+  it("run a button's steps on its card's record once its question is confirmed", async () => {
+    const { run } = await drawn(asking, { press: async (setup) => {
+      setup.pick(setup.actions[0], PLANTS[1]);
+      await setup.press(setup.asking.action, setup.asking.record);
+    } });
+    expect(run.mock.calls).toEqual([["content/0/actions/0/do", { row: 2 }]]);
+  });
+
+  it("run a button without a question at once", async () => {
+    const { run } = await drawn(asking, { press: (setup) => setup.pick(setup.actions[2], PLANTS[0]) });
+    expect(run.mock.calls).toEqual([["content/0/actions/2/do", { row: 1 }]]);
+  });
 });
 
 describe("a gallery", () => {

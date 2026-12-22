@@ -126,4 +126,14 @@ describe("signing in from a connect card", () => {
     await again;
     expect([apps.explainerOpen.value, server.calls.at(-1)]).toEqual([false, "sign in vibe64 account 77"]);
   });
+
+  it("in amazing mode, signs in from the card's own account line at once, with no explainer, and tells the card's chat", async () => {
+    const { apps, failures } = connecting();
+    const drive = { id: "google-drive", name: "Google Drive", accounts: [] };
+    await apps.connectFromCard(card("waiting"), { plugin: drive, label: "Work" });
+    await nextTurn();
+    expect([apps.explainerOpen.value, server.calls, failures]).toEqual([
+      false, ['add google-drive "Work"', "tell chat 8 card 41", "sign in google-drive account 77 back to chat 8", "chat told"], []
+    ]);
+  });
 });

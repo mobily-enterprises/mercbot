@@ -78,13 +78,15 @@ export function createAuditReads({
     const personFields = new Map(tables.map((table) => [table.id, new Set(personIds(table))]));
     const personChanges = (entry) =>
       Object.entries(entry.changes || {}).filter(([fieldId]) => personFields.get(entry.tableId)?.has(fieldId));
-    const values = entries.flatMap((entry) => personChanges(entry).flatMap(([, pair]) => [pair].flat().map(plain))).filter(Boolean);
+    // A field holding several (D-334) changes from one list of ids to another.
+    const values = entries.flatMap((entry) => personChanges(entry).flatMap(([, pair]) => [pair].flat(2).map(plain))).filter(Boolean);
     const ids = [...new Set([...values, ...entries.map(actingFor).filter(Boolean)])];
     const named = ids.length ? await people.names(ids, ctx.options) : new Map();
     const vias = await namedVias(entries, named, ctx.options);
     if (!values.length) return vias;
     const current = new Set((await people.activeIds(ctx.options)).map(String));
     const label = (value) => {
+      if (Array.isArray(value)) return value.map(label);
       const id = plain(value);
       if (!id) return value;
       return { id, label: current.has(id) ? (named.get(id) ?? "Someone") : "Former member" };

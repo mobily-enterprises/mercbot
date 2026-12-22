@@ -246,3 +246,23 @@ describe("the app's close below its top level", () => {
     expect([shell.open, shell.released]).toEqual([false, 2]);
   });
 });
+
+// An open app's frame closes in the page around it: on amazing mode's stage its close puts the stage away, the app still
+// open, and says so with the app's name; on its own screen above the bar it goes back to the chats; beside them, Close.
+describe("an open app's close in the page around it", () => {
+  it("puts the app away on the stage, by name, goes back to the chats above the bar, and closes beside them", async () => {
+    shell.trail = ref([]);
+    const name = ref("");
+    const labels = [];
+    for (const on of ["stage", "layer", ""]) {
+      const scope = effectScope();
+      const { label } = scope.run(() => useAppExit(() => BASE, { embed: { mode: "panel", on, slug: "study" }, name: () => name.value }));
+      name.value = "";
+      labels.push(label.value);
+      name.value = "Study";
+      labels.push(label.value);
+      scope.stop();
+    }
+    expect(labels).toEqual(["Put the app away", "Put Study away", "Back to chats", "Back to chats", "Close", "Close"]);
+  });
+});

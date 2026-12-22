@@ -3,6 +3,7 @@ import { createAppAiWork } from "./appAiWork.js";
 import { writeSkillFromDemo } from "./botWriting.js";
 import { createBackgroundWork } from "./backgroundWork.js";
 import { createChatMembers } from "./chatMembers.js";
+import { createRoomInvites } from "./roomInvites.js";
 import { createOnboarding } from "./onboarding.js";
 import { createChatTurns } from "./chatTurns.js";
 import { createChatRoutines } from "./chatRoutines.js";
@@ -112,6 +113,8 @@ export function createBotsService({
     pauseWork: (...args) => turns.pauseWork(...args),
     forget: (botIds, options) => roomsMemory.forget({ botIds }, options)
   });
+  // Someone new invited into the home from a room joins the room as they join the home (J10).
+  const roomInvites = createRoomInvites({ records, chats, systemContext });
   // The home's common knowledge (D-113): every bot reads it in every turn; Settings lists it.
   const commonKnowledge = createCommonKnowledge({ records });
   // Each bot's notes (D-305): every turn of the bot reads those its chat may; its card lists them.
@@ -147,7 +150,17 @@ export function createBotsService({
     // Left out (undefined), each takes the turns' own default: the agent's reply, and its claims check.
     reply,
     checkClaims,
-    failures
+    failures,
+    // Bots changed as the person when they ask (manage, hireTools.js), through Team's and the bot card's own: late-bound,
+    // as they're made below, after the turns.
+    botChanges: {
+      updateBot: (...args) => settings.updateBot(...args),
+      archiveBot: (...args) => archive.archiveBot(...args),
+      unarchiveBot: (...args) => archive.unarchiveBot(...args),
+      addKnowledge: (...args) => knowledge.add(...args)
+    },
+    // The homes a person belongs to, which manage's go_to takes them to (placeTools.js).
+    homesOf: (userId) => workspaces.listForUserId(String(userId), { context: systemContext("list the homes a person can go to") })
   });
   // A sign-in finishing on this server marks the connect follow-ups it reaches, as it is saved, and starts them here.
   integrations.connections.whenConnected(turns.connectFollowUps.connected);
@@ -180,11 +193,14 @@ export function createBotsService({
   /**
    * A change of the home's people (BotsFeature, as members join and leave): who joined is seated in its everyone chat
    * and who left is out of its chats (chatMembers.js homeChanged, R2), and the routines and watches they made there
-   * pause, with a line in each chat, since they ran as them (R4), and apps' jobs no longer run as them (D-136).
+   * pause, with a line in each chat, since they ran as them (R4), and apps' jobs no longer run as them (D-136); who
+   * joined by an invitation into a room is then in that room, added by who invited them (roomInvites.js, J10).
    * @param {string} homeId
    */
   async function homeChanged(homeId) {
-    return chats.homeChanged(homeId, { leaving: (userId, home) => pauseWhatTheyMade(userId, homeId, home) });
+    const changed = await chats.homeChanged(homeId, { leaving: (userId, home) => pauseWhatTheyMade(userId, homeId, home) });
+    await roomInvites.joinInvitedRooms(homeId);
+    return changed;
   }
 
   // All of it or none, so a failure leaves it to the next change, with its line.
@@ -210,6 +226,7 @@ export function createBotsService({
 
   return Object.freeze({
     chats,
+    roomInvites,
     homeChanged,
     // A chat's own routes (registerRoutes.js `bots.chat.*`): the turns', the welcome chat's, routines' and teaching's.
     chat: Object.freeze({
@@ -299,6 +316,7 @@ export function createBotsService({
     draftTemplate: drafts.draftTemplate,
     handOverNote: notes.handOverNote,
     library: library.library,
+    pinnedIn: library.pinnedIn,
     pinItem: library.pinItem,
     deletePage: library.deletePage,
     search: library.search

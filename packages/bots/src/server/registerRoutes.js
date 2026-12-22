@@ -173,6 +173,14 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // Invite's picks, people and bots at once: { people: userIds, bots: botIds }.
   router.register("POST", `${chat}/members`, auth, handle(async (request, _user, options) =>
     chats.addMembers(request.params.chatId, { people: request.body?.people, bots: request.body?.bots }, options)));
+  // What is pinned in the room, every bot's pins there in one read (its notice board, amazing mode).
+  router.register("GET", `${chat}/pinned`, auth, handle(async (request, _user, options) => bots.pinnedIn(request.params.chatId, options)));
+  // Someone new invited into the home from the room (J10): the home's invitation just sent ({ inviteId }) brings them
+  // into the room too once they join; and the invitations that will.
+  router.register("POST", `${chat}/invites`, auth, handle(async (request, _user, options) =>
+    bots.roomInvites.inviteToRoom(request.params.chatId, { inviteId: request.body?.inviteId }, options)));
+  router.register("GET", `${chat}/invites`, auth, handle(async (request, _user, options) =>
+    bots.roomInvites.roomInvites(request.params.chatId, options)));
   // The bot in the address is the chat's: an archived one can be taken out of it.
   router.register("DELETE", `${chat}/bots/:botId`, auth, handle(async (request, _user, options) =>
     chats.removeBot(request.params.chatId, request.params.botId, options), { archived: true }));
@@ -261,6 +269,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // The person started signing in from a connect card: the bot finishes the task once it's connected.
   router.register("POST", `${chat}/connect-cards/:messageId`, auth, handle(async (request, _user, options) =>
     bots.chat.connectFromCard(request.params.chatId, request.params.messageId, body(request), options)));
+  // The person turned a connect card down ("Not now"): it's closed for good.
+  router.register("POST", `${chat}/connect-cards/:messageId/decline`, auth, handle(async (request, _user, options) =>
+    bots.chat.declineConnectCard(request.params.chatId, request.params.messageId, options)));
   router.register("POST", `${chat}/drafts/:messageId`, auth, handle(async (request, _user, options) =>
     bots.chat.settleDraft(request.params.chatId, request.params.messageId, body(request), options)));
   // Discuss (D-115): a card proposed with its question, then Start, One more round, Wrap up, Cancel and Stop on it.
@@ -283,7 +294,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   router.register("POST", `${chat}/stop`, auth, handle(async (request, _user, options) =>
     bots.chat.stopWork(request.params.chatId, options), { archived: true }));
   // The welcome chat (B's onboarding): made at a person's first visit with the main bot, and its steps.
-  router.register("POST", `${home}/chats/welcome`, aiWork, handle(async (_request, _user, options) => bots.chat.welcome(options)));
+  // Amazing mode's welcome (D-322) asks for its own start: the main bot getting to know the person, with no script.
+  router.register("POST", `${home}/chats/welcome`, aiWork, handle(async (request, _user, options) =>
+    bots.chat.welcome(options, { amazing: request.body?.style === "amazing" })));
   router.register("POST", `${chat}/onboarding/advance`, aiWork, handle(async (request, user, options) =>
     bots.chat.advanceOnboarding(request.params.chatId, String(request.body?.step || ""), user, options)));
   router.register("POST", `${chat}/onboarding/name`, aiWork, handle(async (request, _user, options) =>
@@ -349,7 +362,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.deletePage(request.params.botId, request.params.messageId, options)));
   // The "/" picker's skills in a chat (?chat=): the person's own only in a Private chat of theirs alone.
   router.register("GET", `${home}/bot-skills`, auth, handle(async (request, _user, options) => bots.skillsFor(request.query?.chat, { q: request.query?.q, limit: request.query?.limit }, options)));
-  router.register("GET", `${home}/search`, auth, handle(async (request, _user, options) => bots.search(request.query?.q, options)));
+  // `only=files`: the made things and views alone (the Find card's), no routines or messages.
+  router.register("GET", `${home}/search`, auth, handle(async (request, _user, options) =>
+    bots.search(request.query?.q, options, { only: request.query?.only ?? null })));
   // Notices this server may have missed (its listening connection was replaced) end every open stream, and each page
   // connects again and catches up (useChatEvents.js). Heard from the first stream on: before it there's none to end.
   let endingOnMissed = false;

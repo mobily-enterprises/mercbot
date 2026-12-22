@@ -76,6 +76,8 @@ export const APP_ACTIONS = [
   // An app's records moved by hand (D-169); a dry run changes nothing, but is noted as a try at a change.
   "app_data_upgrade",
   "table_create",
+  "table_checks",
+  "table_no_overlap",
   "field_add",
   "field_rename",
   "field_formula",
@@ -84,6 +86,7 @@ export const APP_ACTIONS = [
   "script_write",
   "script_save",
   "script_remove",
+  "script_rename",
   // An app's function that changes records (D-164): only a call of a tool marked `writes` notes it (appCall).
   "app_call"
 ];
@@ -179,6 +182,8 @@ const APP_CALL_INPUT = z.object({
  * @param {() => Promise<Array<{ person: string, role: string }> | null>} [turn.chatReaders] everyone who can open the bot's
  *   chat: every gate call of the turn (its data, app_call, app_try, views) reaches a private table only when every one
  *   of them may read it (D-112, bulkData.js botGateCtx)
+ * @param {import("./types.js").ChatModel} turn.model the turn's model, which looks at a tryout's picture for the Builder
+ *   (app_try's look, D-334)
  * @param {Record<string, object>} [turn.builderOnly] where the Builder's own tools go, apart from the tools every bot has
  *   (D-274: a provider's prompt cache shares the start of the Builder's requests with every other bot's only when its
  *   own come after them); in the tools answered when not given
@@ -204,6 +209,7 @@ export function buildAppTools({
   attempt,
   waitsForOk,
   scriptModel,
+  model,
   chatReaders = null,
   builderOnly = null,
   many: given = null
@@ -617,7 +623,7 @@ export function buildAppTools({
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
   if (isBuilder) {
     const builderTools = buildBuilderTools({
-      apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture, skillsRead
+      apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture, skillsRead, model
     });
     if (builderOnly) Object.assign(builderOnly, tracked(builderTools));
     else Object.assign(tools, builderTools);

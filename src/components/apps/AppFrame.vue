@@ -15,9 +15,13 @@ import AppBotChat from "@/components/apps/AppBotChat.vue";
 import { screenSnapshot } from "@/components/apps/appSnapshot.js";
 import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
+import { swipeCloser } from "@/components/mercbot/layerStack.js";
+import { stageAsk, stageMercbot } from "@/components/mercbot/stage.js";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
 import { returns, screenMemory } from "@/components/apps/screenReturns.js";
+import { deviceStep, isDeviceStep } from "@/components/apps/appOpenCopyShare.js";
 import { carriedEffects, createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
@@ -38,7 +42,7 @@ import { usePointAndAsk } from "@/components/apps/usePointAndAsk.js";
 import AppOpening from "@/components/apps/AppOpening.vue";
 import { useAppPanes } from "@/components/apps/useAppPanes.js";
 import { BAR_ICONS, COMPACT_BAR_ICONS, PANES, platformEntries } from "@/components/apps/appPanes.js";
-import { MOVES, SETTINGS, belowTop, destinationOf, navigationKind, returnsToTop, sameScreenStep, screenAt, upInstead } from "@/components/apps/appNavigation.js";
+import { MOVES, SETTINGS, belowTop, destinationOf, navigationFor, navigationKind, returnsToTop, sameScreenStep, screenAt, upInstead } from "@/components/apps/appNavigation.js";
 import { useAppTrail } from "@/components/apps/useAppTrail.js";
 import { useTopAppBar } from "@/components/apps/useTopAppBar.js";
 import { navigationParts } from "@/components/apps/appLists.js";
@@ -72,7 +76,8 @@ const paths = usePaths();
 
 const home = computed(() => String(route.params.workspaceSlug || ""));
 const slug = computed(() => String(route.params.slug || ""));
-// Kept open, on its own screen above the bar or beside the chats (D-185, D-202): read once, as the page loads.
+// Kept open, on its own screen above the bar, on amazing mode's stage or beside the chats (D-185, D-202): read once, as the
+// page loads.
 const embed = { ...embedMode({ search: globalThis.window?.location?.search || "" }), slug: slug.value };
 // In a frame of the home's page, whose own "Test" banner shows above it: one, not two.
 onMounted(() => withoutFramedBanner(embed.mode));
@@ -153,8 +158,12 @@ watch(details, (open) => {
 });
 
 // The app as it runs: its records pieces as the parts they stand for (library.js), as the server runs them.
-// What the person may only read offers them no change (D-138, appReadOnly.js).
-const definition = computed(() => forWhatTheyMayChange(expandApp(loaded.value?.definition, loaded.value?.tables || []), loaded.value?.tables || []));
+// What the person may only read offers them no change (D-138, appReadOnly.js), and its navigation holds only the items
+// for them (their role in the home, `me.role`: appNavigation.js navigationFor).
+const definition = computed(() => navigationFor(
+  forWhatTheyMayChange(expandApp(loaded.value?.definition, loaded.value?.tables || []), loaded.value?.tables || []),
+  loaded.value?.me ?? null
+));
 // A view on its own page (D-55): live, with what people do with a view instead of an app's tools.
 const isView = computed(() => loaded.value?.app?.kind === "view");
 // The catch-all arrives as one string ("person/12") or a list, depending on the route.
@@ -186,7 +195,16 @@ const shownPage = ref(null);
 const shownKey = computed(() => runtime.value?.screenKey ?? shownPage.value ?? screenKey.value);
 const settingsShown = computed(() => Boolean(loaded.value?.definition) && shownKey.value === SETTINGS && !definition.value?.screens?.[SETTINGS]);
 const below = computed(() => (settingsShown.value || Boolean(runtime.value?.screen ?? screen.value)) && belowTop(definition.value, shownKey.value));
-const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`), { closes: () => !below.value, embed });
+const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`), { closes: () => !below.value, embed, name: () => loaded.value?.app?.name || "" });
+// On amazing mode's stage its header is the stage's one bar (MercbotStage.vue draws none over it): its close puts the
+// stage away, the app still open ("Put Study away"); Mercbot rides at its end, a tap asking him about the app as his
+// corner on the stage's bar does (the page around it puts the stage away and starts the composer); and a swipe down the
+// header puts the stage away, as a swipe down the stage's bar does (layerStack.js swipeCloser, its close this one's).
+const onStage = embed.on === "stage";
+const stageAsking = computed(() => stageAsk("app", loaded.value?.app?.name || ""));
+const mercbot = onStage ? stageMercbot() : null;
+const askMercbot = () => tellParent({ action: "close", slug: embed.slug, ask: true });
+const stageSwipe = swipeCloser({ closeTop: leave });
 
 // A note left for this app's next load, such as its template's draft just installed (appEmbed.js leaveNotice).
 const notice = takeNotice(slug.value);
@@ -256,8 +274,10 @@ function carryOut(result, made) {
     else if (effect.notify) notify(effect.notify, refused ? "error" : undefined, undoing(removalUndo(result, { tableNamed: made.tableNamed })));
     else if (effect.celebrate !== undefined) celebrate(effect.celebrate);
     else if (effect.set) made.state[effect.set.state] = effect.set.value;
-    else if (effect.openDialog) made.dialogs[`dialog:${effect.openDialog}`] = true;
+    else if (effect.openDialog) made.openDialog(effect.openDialog, effect.row ?? null);
     else if (effect.closeDialog) made.dialogs[`dialog:${effect.closeDialog}`] = false;
+    // An address opened, words copied or shared on the person's device (D-334), and what that says, if anything.
+    else if (isDeviceStep(effect)) deviceStep(effect).then((said) => said && notify(said.words, said.colour), onError);
   }
   const notice = previewNotice(result);
   if (notice) notify(notice);
@@ -612,7 +632,13 @@ async function publish() {
   <div class="app-frame" :class="{ 'app-frame--chatting': chatShown && chatting && !smAndDown }" :style="{ '--app-chat-width': `${CHAT_WIDTH}px`, '--app-bar-height': `${barHeight}px`, '--app-snackbar-bottom': snackbarLift }">
     <!-- The app's own look; the details drawer and notices stay in Mercbot's. -->
     <AppTheme :theme="loaded?.theme" class="app-frame__themed">
-      <header ref="bar" class="app-frame__bar" :class="{ 'app-frame__bar--phone': smAndDown && !isView, 'app-frame__bar--compact': isCompact, 'app-frame__bar--scrolled': scrolled }">
+      <header
+        ref="bar"
+        class="app-frame__bar"
+        :class="{ 'app-frame__bar--phone': smAndDown && !isView, 'app-frame__bar--compact': isCompact, 'app-frame__bar--scrolled': scrolled, 'app-frame__bar--stage': onStage }"
+        @touchstart.passive="onStage && stageSwipe.start($event)"
+        @touchend="onStage && stageSwipe.end($event)"
+      >
         <ShellUpButton />
         <template v-if="loaded?.app">
           <AppBarHeading :app="loaded.app" :logo="loaded.theme?.logo || ''" :title="barTitle" :mark="!isCompact" />
@@ -641,6 +667,9 @@ async function publish() {
           </template>
         </template>
         <v-skeleton-loader v-else type="text" width="160" />
+        <button v-if="onStage" type="button" class="app-frame__mercbot" :aria-label="stageAsking.label" @click="askMercbot">
+          <MercbotAvatar :bot="mercbot" :size="32" />
+        </button>
       </header>
 
       <div class="app-frame__layout">
@@ -672,6 +701,16 @@ async function publish() {
               <v-btn v-pending="resetting" variant="text" size="small" :disabled="publishing" @click="resetPractice">Reset practice data</v-btn>
               <!-- The platform's banner over the app: its main action is Mercbot's dark pill (docs/ui-style.md, section 6). -->
               <MercbotPill v-pending="publishing" tone="dark" :disabled="resetting" @click="publish">Publish</MercbotPill>
+            </div>
+          </v-alert>
+
+          <!-- The live app with a draft waiting (21 Dec 2026): its card may be far up a chat, or never posted, so the app
+               itself says so, one step from the draft, where it's tried and published. -->
+          <v-alert v-if="version === 'live' && loaded?.definition && loaded?.app?.draftVersionId" type="info" variant="tonal" density="compact" rounded="0" class="app-frame__draft-waiting" data-testid="app-draft-waiting">
+            <div class="d-flex align-center flex-wrap ga-3">
+              <div>A newer draft of {{ loaded.app.name }} is waiting to be published.</div>
+              <v-spacer />
+              <MercbotPill tone="dark" :to="{ path: route.path, query: { ...route.query, version: 'draft' } }">Open the draft</MercbotPill>
             </div>
           </v-alert>
 
@@ -825,6 +864,24 @@ async function publish() {
 }
 .app-frame__bar--scrolled {
   background: rgb(var(--v-theme-surface-container));
+}
+/* Mercbot at the end of an app's header on amazing mode's stage, as in the corner of the stage's bar. */
+.app-frame__mercbot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+}
+.app-frame__mercbot:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+/* On the stage its close is the stage's ×: at least 44 px, as every tap target there (the stage's own bar's was). */
+.app-frame__bar--stage :deep([data-testid="jskit-shell-back"]) {
+  min-width: 44px;
+  min-height: 44px;
 }
 /* A phone's bar is one line: the heading gives way (its name or title ends in "…") before anything wraps. Beside a
    rail its leading control stays 16px in, over the rail's destinations; in a compact window, 4px. */

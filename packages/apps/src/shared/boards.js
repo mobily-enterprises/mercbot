@@ -1,4 +1,5 @@
 import { celSchema } from "./formulas.js";
+import { checkCardChip } from "./listParts.js";
 
 // Boards, calendars and timelines (D-140): a list query's records as cards, where moving a card changes its record
 // through the data gate, as an edit of that field would (its checks, the table's rules, a visitor's access).
@@ -10,9 +11,9 @@ import { celSchema } from "./formulas.js";
 //     a bar a record from its start to its end, in lanes by a field; a bar moved along moves both by as many days.
 // `onClick` runs steps with the card's record as `row`, as a table row's click does; `move: false` keeps them where
 // they are. A board's, calendar's or timeline's fields are names of the rows' table; `title` and `subtitle` are
-// formulas over `row`.
+// formulas over `row`. A board's card may show a status chip (D-334), `chip`: { "value", "tone"? }, as a list row's.
 export const BOARD_CATALOG = {
-  board: ["rows", "groupBy", "title", "subtitle", "onClick", "move"],
+  board: ["rows", "groupBy", "title", "subtitle", "chip", "onClick", "move"],
   calendar: ["rows", "date", "end", "title", "subtitle", "onClick", "move", "span"],
   timeline: ["rows", "start", "end", "groupBy", "title", "subtitle", "onClick", "move"]
 };
@@ -56,6 +57,7 @@ export function checkBoard(path, node, { table, report, formula, rowVariables })
   }
   if (node.title === undefined) report(`${path}.title`, 'a card needs a title, a formula over its record such as "=row.name".');
   for (const key of ROW_FORMULAS) formula(`${path}.${key}`, node[key], rowVariables);
+  if (node.chip !== undefined) checkCardChip(`${path}.chip`, node.chip, { report, formula, rowVariables });
   if (node.move !== undefined && typeof node.move !== "boolean") report(`${path}.move`, "is true or false.");
 }
 

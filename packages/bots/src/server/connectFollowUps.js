@@ -100,6 +100,23 @@ export function createConnectFollowUps({
   }
 
   /**
+   * The person turned a connect card down (`POST …/connect-cards/:messageId/decline`, "Not now"): a card still waiting or
+   * connecting is declined for good, and can't be pressed or declined again. Only the person the card was made for turns
+   * it down (403 for anyone else). A waiting row of a card that was connecting stays: a later sign-in's first run can't
+   * claim the card ("connecting" → "connected"), so it ends the row and posts nothing, as for any card already settled.
+   * @returns {Promise<{ messages: object[], chat: object }>}
+   */
+  async function declineCard(chatId, messageId, options) {
+    const card = await records.messages.messageIn(String(chatId), String(messageId), options, { kind: "connect" });
+    if (!card || !CONNECT_WAITS.includes(card.body.status)) throw closedCard();
+    refuseOthersCard(card, await records.chats.get(String(chatId), options), signedInId(options));
+    const body = { ...card.body, status: "declined", declinedAt: new Date().toISOString() };
+    if (!(await records.messages.claimBody(card.id, card.body.status, body, options))) throw closedCard();
+    await seats.tell(String(chatId), { type: "messages" }, options);
+    return { messages: [toMessage({ ...card, body })], chat: (await chats.get(String(chatId), options)).chat };
+  }
+
+  /**
    * An account was connected (integrations' whenConnected): the waiting follow-ups it reaches are marked ready in the
    * transaction that saves it. Answers what this server does once that has committed: mark any row that began waiting
    * while it ran (a card pressed at that very moment), and start them all.
@@ -280,6 +297,7 @@ export function createConnectFollowUps({
 
   return Object.freeze({
     connectFromCard,
+    declineCard,
     connected,
     start,
     afterTurn,

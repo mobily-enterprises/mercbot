@@ -25,7 +25,8 @@ const ANSWERS = ["Naloxone", "Atropine", "Adrenaline", "Ketamine"];
 const PINK = [0xe9, 0x1e, 0x63];
 const PAW_OPACITY = 0.05;
 const PAWS = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cg fill='%23e91e63' fill-opacity='0.05'%3E%3Ccircle cx='20' cy='20' r='6'/%3E%3Ccircle cx='44' cy='20' r='6'/%3E%3Cellipse cx='32' cy='42' rx='12' ry='10'/%3E%3C/g%3E%3C/svg%3E\")";
-const PICKED = "=state.topics == \"\" || topic in state.topics.split(\",\")";
+// A multiple select keeps a list, nothing ticked meaning all (D-283, amended 2026-12-16; 7eca0c0b).
+const PICKED = "=size(state.topics) == 0 || topic in state.topics";
 
 /** The Vet app on the fixtures' home, made and published as the Builder's save does, with its 23 topics and a question. */
 async function vetApp(page: Page) {
@@ -59,7 +60,7 @@ async function vetApp(page: Page) {
     navigation: { items: [{ screen: "practice", label: "Practice", icon: "idea" }] },
     screens: {
       practice: {
-        state: { topics: { type: "string", default: "" } },
+        state: { topics: { type: "list", default: [] } },
         data: {
           topics: { from: "vet_topics", sort: "name" },
           questions: { from: "vet_questions", where: PICKED, limit: 1 },

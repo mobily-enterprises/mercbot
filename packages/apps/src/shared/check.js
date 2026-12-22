@@ -1,22 +1,28 @@
 import { ME, VISITOR, celSchema, formulaChecker, isFixedFormula, isFormula } from "./formulas.js";
-import { calculatedFormulas, calculatedFrom, isCalculated, storedFieldIds } from "./calculated.js";
-import { DATA_REFERENCE, closest, fieldsIn, formFieldKey, isObject, toIds } from "./definitions.js";
+import { calculatedFormulas, calculatedFrom, isCalculated, isSequence, storedFieldIds } from "./calculated.js";
+import { isLookup } from "./lookups.js";
+import { isMultiple } from "./multiple.js";
+import { DATA_REFERENCE, closest, dialogRows, fieldsIn, formFieldKey, isFormHeading, isObject, openedDialog, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
 import { LIBRARY_PARTS, LOOK_PARTS, PIECE_ORIGINS, checkLookPart, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
+import { checkFreeFields, freeFormEntries, freeFormTable, isFreeForm } from "./freeForms.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { APP_ICON_NAMES, ICON_REFUSAL } from "./appIcons.js";
+import { openable, webAddress } from "./addresses.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
 import { checkAppTests } from "./appTests.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { CHIP_TONES, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe, fromScript } from "./listParts.js";
-import { MOST_CHOICES, checkButtonWalls, knownChipCount, tooManyChips } from "./choices.js";
-import { STATE_TYPES, multipleSelectBinds, splitMultiple } from "./screenState.js";
-import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
+import { CHIP_TONES, EMPTY_WORDS, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkFormHeading, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe, fromScript } from "./listParts.js";
+import { MOST_CHOICES, checkButtonWalls, checkSegmented, knownChipCount, tooManyChips } from "./choices.js";
+import { STATE_TYPES, isStateDate, multipleSelectBinds, splitMultiple } from "./screenState.js";
+import { CALLOUT_TONES, TEXT_FORMATS, TEXT_TONES, checkCallout, checkCode, checkTextPart } from "./richText.js";
+import { TIMER_SETTINGS, checkTimer } from "./timer.js";
+import { BAR_UNDOES, PANE_CATALOG, SETTINGS_ON_SCREEN, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, checkSpacers, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
 
@@ -26,28 +32,41 @@ export { withCopies } from "./viewCopies.js";
 const CATALOG = {
   row: ["content"],
   grid: ["columns", "content"],
-  text: ["value", "size", "icon"], // a section title's icon, on a small tonal tile (D-177, amended)
+  // A section title's icon, beside its words; `format: "markdown"` and `tone: "muted"` (D-334, richText.js).
+  text: ["value", "size", "icon", "format", "tone"],
   chip: ["value", "tone"],
   spacer: [],
   button: ["label", "icon", "emphasis", "disabled", "do", "confirm"],
   // A quick-add box (D-165): `onEnter` adds what was typed; `suggest` offers a list's titles; `hint` and `suffix` (D-170).
-  input: ["bind", "label", "icon", "inputType", "onEnter", "suggest", "hint", "suffix"],
+  // A box setting one stored value (listParts.js): it shows `value` and saves what was typed with `onSave`. A box keeping
+  // a date, a yes/no or a choice of its `options` in a screen value (D-334, screenInputs.js).
+  input: ["bind", "label", "icon", "inputType", "onEnter", "suggest", "hint", "suffix", "value", "onSave", "step", "options"],
   // `groupBy` heads the rows by a formula of the row; `swipe` is a row's left swipe (and its button), with Undo (D-165).
   table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe", "empty"],
   // Material 3's list, filter chips and FAB (D-167, listParts.js): an item's tap opens it; its checkbox and its trailing
   // button or menu run their own steps; chips pick several things; a FAB is the screen's one main action.
-  list: ["rows", "title", "supporting", "overline", "leading", "colour", "life", "trailing", "onOpen", "groupBy", "swipe", "empty"],
+  // `select`: its rows picked together, its actions run once on them all (D-334, selectMany.js).
+  list: ["rows", "title", "supporting", "overline", "leading", "colour", "life", "trailing", "onOpen", "groupBy", "swipe", "order", "select", "empty"],
   // `menu`, a records piece's filter's (library.js): past MOST_CHOICES rows the platform draws them as a select so named.
   chips: ["rows", "label", "selected", "do", "menu"],
   // A select (D-283, choices.js): one line opening a menu of its rows, what's picked kept in a text screen value, several
   // in a list one with `multiple`; for choosing among more than chips hold.
   select: ["rows", "label", "bind", "option", "value", "multiple"],
+  // A segmented button (Material 3, choices.js): one of two to five options chosen on a screen, kept in a text screen value,
+  // its group named by its label.
+  segmented: ["label", "bind", "options"],
   fab: ["label", "icon", "do"],
   field: ["label", "value", "icon", "hideEmpty"],
   form: ["record", "table", "fields", "buttons", "onSubmit"],
-  totals: ["label", "rows"],
-  chart: ["label", "kind", "rows", "measure"],
+  // `empty`: what its empty state says, under the platform's icon, as a list's does.
+  totals: ["label", "rows", "empty"],
+  chart: ["label", "kind", "rows", "measure", "empty"],
   progress: ["value", "max", "label"], // a progress bar (D-143): `value` out of `max`, 100 unless it says
+  // A callout around its words or its parts, and a block of code with Copy (D-334, richText.js).
+  callout: ["tone", "icon", "value", "content"],
+  code: ["value", "language"],
+  // A timer counting up from a moment or down to one, held still at its stop (D-334, timer.js).
+  timer: TIMER_SETTINGS,
   tabs: ["tabs"],
   dialog: ["key", "title", "content"],
   view: ["view", "copy", "screen", "params"],
@@ -64,8 +83,8 @@ const CATALOG = {
 };
 // What a view (D-55) and an app's copy of one may hold: parts that only show things.
 const READ_ONLY = {
-  ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "field", "totals", "chart", "progress", "tabs"].map((type) => [type, CATALOG[type]])),
-  input: ["bind", "label", "icon", "inputType"],
+  ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "field", "totals", "chart", "progress", "callout", "code", "timer", "tabs"].map((type) => [type, CATALOG[type]])),
+  input: ["bind", "label", "icon", "inputType", "options"],
   table: ["rows", "columns", "groupBy", "empty"],
   list: ["rows", "title", "supporting", "overline", "colour", "life", "groupBy", "empty"],
   ...Object.fromEntries(Object.entries(LIBRARY_PARTS).map(([type, keys]) => [type, keys.filter((key) => key !== "onOpen")])),
@@ -77,21 +96,29 @@ const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit
 // The periods a date field's totals can be grouped by (D-140), in the home's time zone.
 const GROUP_PERIODS = ["day", "week", "month", "year"];
 const VIEW_SETTINGS = new Set(["params", "state", "data", "content", "style"]);
-const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", "openDialog", "closeDialog", "askBot", "runScript", "set", "if"];
+const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", "openDialog", "closeDialog", "askBot", "runScript", "set", "if", "open", "copy", "share"];
+// The steps that only show something or happen on the person's own device (D-334: an address opened, words copied or
+// shared), which a public screen may take.
+const SHOWING_STEPS = ["notify", "celebrate", "openDialog", "closeDialog", "set", "open", "copy", "share"];
 // The icons a screen's parts may show (D-307): the platform's own part icons first, then every app icon, so a
 // screen can show a bin, a plate or anything an app's tile can wear.
 export const PART_ICONS = Object.freeze(["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "week", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock", "money", "clock", "place", "notes", "document", "picture", "alert", "idea"]);
 export const ICONS = Object.freeze([...new Set([...PART_ICONS, ...APP_ICON_NAMES])]);
 const CHOICES = {
-  size: ["headline", "title", "body"],
+  size: ["headline", "title", "body", "small"],
   tone: CHIP_TONES,
-  emphasis: ["primary", "subtle"],
+  // Material 3's button styles: filled, tonal and text (a button that says none is text too).
+  emphasis: ["primary", "secondary", "subtle"],
   icon: ICONS,
-  inputType: ["text", "number"],
+  inputType: ["text", "number", "money", "date", "datetime", "yesno", "choice"],
   kind: ["bar", "line", "pie"],
   measure: ["count", "total"]
 };
+// A part's own choices for a setting others share (D-334): a text's tone and format, a callout's tone.
+const PART_CHOICES = { text: { tone: TEXT_TONES, format: TEXT_FORMATS }, callout: { tone: CALLOUT_TONES } };
 const BOOLEAN_SETTINGS = new Set(["showIf", "disabled", "required"]);
+// The type a part's own formula settings give: a progress bar's numbers, a timer's moments (as a datetime field reads).
+const PART_FORMULA_TYPES = { progress: { value: "a number", max: "a number" }, timer: { from: "string", to: "string", stop: "string" } };
 // The name of a list in a script's answer that a query picks (`{ of, pick }`).
 const PICKED_LIST = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/u;
 const KEY = /^[a-z][a-z0-9_-]{0,63}$/u;
@@ -133,6 +160,8 @@ export function checkAppWithIds(definition, tables, options = {}) {
   if (screens[definition.home]?.copiedFrom) report("home", "a copy of a view can't be the app's first screen.");
   // The platform's Settings page has the address /apps/<app>/settings (D-168): no screen of the app's own takes it.
   if (Object.hasOwn(screens, "settings")) report("screens.settings", SETTINGS_SCREEN);
+  // A screen is a setting by its navigation item alone (D-327): one marked itself reached no Settings page.
+  for (const key of screenKeys) if (screens[key] && Object.hasOwn(screens[key], "settings")) report(`screens.${key}.settings`, SETTINGS_ON_SCREEN);
   // The navigation's size, labels and style (D-168, D-173), and each item's screen, icon and Settings flag.
   checkNavigationShape(definition, { report, screens, icons: ICONS });
 
@@ -180,7 +209,11 @@ export function checkAppWithIds(definition, tables, options = {}) {
     const running = checkLines(`screens.${screenKey}`, pieced, { tableNamed, report }) ? expandLines(pieced) : pieced;
     checkScreen(`screens.${screenKey}`, running, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known, pieceNames });
     if (screen?.public === true) checkPublicScreen(`screens.${screenKey}`, running, { screens, report, tableNamed, rules: definition.public });
-    if (isObject(running)) [checkOnePurpose, ...(running.copiedFrom ? [] : [checkMaterialParts])].forEach((check) => check(`screens.${screenKey}`, running, { report }));
+    if (isObject(running)) {
+      checkOnePurpose(`screens.${screenKey}`, running, { report });
+      if (!running.copiedFrom) checkMaterialParts(`screens.${screenKey}`, running, { report });
+      if (!running.copiedFrom && !readOnly) checkSpacers(`screens.${screenKey}`, running, { report });
+    }
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
   const placeOf = (node, path) => PIECE_ORIGINS.get(node)?.path ?? path; // a part a records piece made: the piece's
@@ -275,16 +308,19 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed, rules })
     } else if (kind === "if") {
       steps(`${at}.if.then`, step.if?.then, form);
       steps(`${at}.if.else`, step.if?.else, form);
-    } else if (!["notify", "celebrate", "openDialog", "closeDialog", "set"].includes(kind)) {
+    } else if (!SHOWING_STEPS.includes(kind)) {
       report(
         at,
-        "on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete."
+        "on a public screen, steps can go, notify, open or close a dialog, set a screen value, open an address, copy, share, or save a form; never ask a bot or mark records obsolete."
       );
     }
   });
   const nodes = (path, list, form = null) => (list || []).forEach((node, index) => {
     const at = `${path}[${index}]`;
-    if (node?.type === "input") return steps(`${at}.onEnter`, node.onEnter, form);
+    if (node?.type === "input") {
+      steps(`${at}.onEnter`, node.onEnter, form);
+      return steps(`${at}.onSave`, node.onSave, form);
+    }
     if (node?.type === "view") report(at, "a public screen can't show a view yet.");
     if (node?.type === "list" || node?.type === "chips") return report(at, `a ${node.type === "list" ? "list" : "chips"} part is for the home's people: a public screen can't have one yet; use a table.`);
     // The layers' parts link the home's own calendars and books, as a member (D-246, D-249): a visitor can't use them.
@@ -303,12 +339,30 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed, rules })
   nodes(`${base}.content`, screen.content);
 }
 
+/** The name of the link a lookup (D-334) reads through, whether its table has fields by ids (a server's) or by names. */
+const lookupLink = (table, field) =>
+  table.fields.find((entry) => entry.id === field.options?.link || entry.key === field.options?.link)?.key ?? "its link";
+
+/** The keys of the dialogs among parts, in tabs and parts holding parts too. */
+function dialogKeysIn(nodes, dialogs = new Set()) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node) => {
+    if (node?.type === "dialog" && node.key) dialogs.add(node.key);
+    dialogKeysIn(node?.content, dialogs);
+    (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab) => dialogKeysIn(tab?.content, dialogs));
+  });
+  return dialogs;
+}
+
 /**
  * Why a query setting can't name a calculated field (D-78): filters, sorting and grouping run in the
  * database, where it isn't stored.
  */
 function calculatedRefusal(table, name, doing) {
   const field = table.fields.find((entry) => !entry.obsolete && entry.key === name);
+  if (isLookup(field)) {
+    // A lookup (D-334) is filled in from the linked record as records are read.
+    return `"${name}" is a lookup, filled in from the record ${lookupLink(table, field)} links to as records are read, and ${doing} runs in the database, where it isn't stored, so it can't use it yet. Use a field this table keeps, or show it in a column.`;
+  }
   if (!isCalculated(field)) return null;
   const from = calculatedFrom(table, field);
   return `"${name}" is a calculated field, and ${doing} runs in the database, where it isn't stored, so it can't use it yet.` +
@@ -345,7 +399,9 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   const state = Object.fromEntries(Object.entries(screenState).map(([name, def]) => {
     const texts = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
     if (!STATE_TYPES[def?.type]) {
-      report(`${base}.state.${name}`, "type must be string, double, bool or list.");
+      report(`${base}.state.${name}`, "type must be string, double, bool, list or date.");
+    } else if (def.type === "date" && def.default !== undefined && def.default !== "" && !isStateDate(def.default)) {
+      report(`${base}.state.${name}.default`, 'is a date as "YYYY-MM-DD", such as "2026-12-31", or "" for none.');
     } else if (def.type === "list" && def.default !== undefined && !texts(def.default)) {
       report(`${base}.state.${name}.default`, "is a list of texts, such as [] for nothing ticked.");
     }
@@ -455,7 +511,12 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
       for (const refusal of refusals) report(`${path}.where`, refusal);
     }
-    if (typeof query.sort === "string") {
+    if (isFormula(query.sort)) {
+      // A records piece's sort menu (D-334, pieceSearch.js) sorts its list by the order picked, a screen value; a query
+      // written by hand names its field.
+      if (PIECE_ORIGINS.has(query)) formula(`${path}.sort`, query.sort, { state, params }, "string");
+      else report(`${path}.sort`, 'is the field the records are sorted by, "-" before it for the largest or latest first; a menu of orders people pick is a records piece\'s "sorts".');
+    } else if (typeof query.sort === "string") {
       // A calculated number or money field sorts when it's arithmetic over number fields (D-140).
       const key = query.sort.replace(/^-/u, "");
       const field = table.fields.find((entry) => !entry.obsolete && entry.key === key);
@@ -467,6 +528,10 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (typeof query.groupBy === "string") {
       const refusal = calculatedRefusal(table, query.groupBy, "grouping");
       if (refusal) report(`${path}.groupBy`, refusal);
+      // A record holding several (D-334) would be in several groups at once.
+      if (isMultiple(table.fields.find((entry) => !entry.obsolete && entry.key === query.groupBy))) {
+        report(`${path}.groupBy`, `"${query.groupBy}" holds several, so records can't be grouped by it: filter by one of them instead ("=me.id in ${query.groupBy}").`);
+      }
     }
     if (query.by !== undefined) {
       const grouped = table.fields.find((entry) => !entry.obsolete && entry.key === query.groupBy);
@@ -499,6 +564,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   const records = (reference, kind, path, variables = null) => {
     // A row of a table, in its row actions and row click: that row's own record.
     if (reference === "=row" && kind === "record" && variables?.row) return rowTables.get(variables.row) ?? null;
+    // The rows picked on a list, in its selection's steps (D-334): the list's table's records, mapped by those steps' variables.
+    if (reference === "=rows" && kind === "record" && variables?.rows) return rowTables.get(variables) ?? null;
     const name = DATA_REFERENCE.exec(String(reference || ""))?.[1];
     const query = name && screenData[name];
     if (!isObject(query)) {
@@ -512,21 +579,46 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
 
   // Each table part's row schema and its table, for a step whose record is "=row".
   const rowTables = new Map();
-  const dialogs = new Set();
-  const collectDialogs = (nodes) => (Array.isArray(nodes) ? nodes : []).forEach((node) => {
-    if (node?.type === "dialog" && node.key) dialogs.add(node.key);
-    collectDialogs(node?.content);
-    (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab) => collectDialogs(tab?.content));
-  });
-  collectDialogs(screen.content);
+  const dialogs = dialogKeysIn(screen.content);
+  // Each dialog opened with its row (D-334): the table of the rows whose steps open it, and the row its parts read.
+  const rowDialogs = new Map();
+  for (const [key, name] of dialogRows(screen)) {
+    const query = screenData[name];
+    const table = isObject(query) && query.from && !query.groupBy && !fromScript(query) ? tableNamed(query.from) : null;
+    if (!table) continue;
+    const row = celSchema(table);
+    rowTables.set(row, table);
+    rowDialogs.set(key, { table, row });
+  }
+  // A step opening a dialog: by its key, or `{ "key", "row": "=row" }` with the row its step is on, from a row of a table's
+  // records; a dialog opened with its row anywhere is opened with one everywhere, of one table.
+  const checkOpenDialog = (at, value, variables) => {
+    const key = openedDialog(value);
+    if (isObject(value)) for (const name of Object.keys(value)) if (!["key", "row"].includes(name)) report(`${at}.openDialog.${name}`, "openDialog has only key and row.");
+    if (!dialogs.has(key)) return report(`${at}.openDialog`, `there is no dialog "${key}" on this screen.`);
+    const opened = rowDialogs.get(key);
+    if (value?.row === undefined) {
+      if (opened) report(`${at}.openDialog`, `the dialog "${key}" opens with its row elsewhere: open it with its row here too, { "openDialog": { "key": "${key}", "row": "=row" } }.`);
+      return;
+    }
+    if (value.row !== "=row") return report(`${at}.openDialog.row`, 'is "=row", the row the step is on.');
+    const table = variables?.row ? rowTables.get(variables.row) : null;
+    if (!table) return report(`${at}.openDialog.row`, "a dialog opens with its row only from a row's steps: a list's, a table's, cards' or a board's row of a table's records.");
+    if (opened && opened.table !== table) report(`${at}.openDialog.row`, `the dialog "${key}" opens with a row of ${opened.table.key} elsewhere: open it from rows of one table.`);
+  };
 
-  // A calculated field (D-78) is worked out from the record's other fields; a step never sets one.
+  // A calculated field (D-78) is worked out from the record's other fields, and a sequence field (D-334) numbered by the
+  // app as each record is made; a step never sets either.
   const notSettable = (table, values, path) => {
     if (!table || !values || typeof values !== "object") return;
     for (const name of Object.keys(values)) {
-      if (isCalculated(table.fields.find((field) => !field.obsolete && field.key === name))) {
+      const named = table.fields.find((field) => !field.obsolete && field.key === name);
+      if (isCalculated(named)) {
         report(`${path}.${name}`, `"${name}" is a calculated field, worked out from the record's other fields, so a step can't set it.`);
+      } else if (isSequence(named)) {
+        report(`${path}.${name}`, `"${name}" is a sequence field, numbered by the app as each record is made, so a step can't set it.`);
       }
+      if (isLookup(named)) report(`${path}.${name}`, `"${name}" is a lookup, shown from the record ${lookupLink(table, named)} links to, so a step can't set it: change that record.`);
     }
   };
 
@@ -557,10 +649,12 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
       if (kind === "update") {
         const target = records(value?.record, "record", `${at}.update.record`, variables);
+        // An update of the rows picked works its set out on each of them, as `row` (D-334).
+        const setVariables = value?.record === "=rows" && target ? { ...variables, row: celSchema(target) } : variables;
         if (typeof value?.set === "string") {
-          formula(`${at}.update.set`, value.set, variables, "map");
+          formula(`${at}.update.set`, value.set, setVariables, "map");
         } else {
-          for (const [name, setting] of Object.entries(value?.set || {})) formula(`${at}.update.set.${name}`, setting, variables);
+          for (const [name, setting] of Object.entries(value?.set || {})) formula(`${at}.update.set.${name}`, setting, setVariables);
           notSettable(target, value?.set, `${at}.update.set`);
         }
       }
@@ -589,7 +683,30 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
           formula(`${at}.askBot.task`, value.task, variables, "string");
         }
       }
-      if (kind === "openDialog" && !dialogs.has(value)) report(`${at}.openDialog`, `there is no dialog "${value}" on this screen.`);
+      // An address opened, words copied or shared on the person's device (D-334): an open only of the kinds of address
+      // addresses.js names, a share's url only a web page's; a formula's address is checked again as the step runs.
+      if (kind === "open") {
+        if (typeof value !== "string" || (!isFormula(value) && !openable(value))) report(`${at}.open`, "is an https, http, tel, mailto, sms or geo address, or a formula giving one.");
+        else formula(`${at}.open`, value, variables, "string");
+      }
+      if (kind === "copy") {
+        if (typeof value !== "string" || !value.trim()) report(`${at}.copy`, "is the words to copy, or a formula giving them.");
+        else formula(`${at}.copy`, value, variables, "string");
+      }
+      if (kind === "share") {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+          report(`${at}.share`, 'is { "text": "<words>", "url"?: "<https address>" }, each words or a formula giving them.');
+        } else {
+          if (typeof value.text !== "string" || !value.text.trim()) report(`${at}.share.text`, "is the words to share, or a formula giving them.");
+          else formula(`${at}.share.text`, value.text, variables, "string");
+          if (value.url !== undefined) {
+            if (typeof value.url !== "string" || (!isFormula(value.url) && !webAddress(value.url))) report(`${at}.share.url`, "is an https or http address, or a formula giving one.");
+            else formula(`${at}.share.url`, value.url, variables, "string");
+          }
+          for (const key of Object.keys(value)) if (!["text", "url"].includes(key)) report(`${at}.share.${key}`, "share has only text and url.");
+        }
+      }
+      if (kind === "openDialog") checkOpenDialog(at, value, variables);
       // A screen value set from a formula (a row's id, a text), as an input would set it.
       if (kind === "set") {
         const declared = screen.state?.[value?.state];
@@ -657,7 +774,10 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     nodes.forEach((node, index) => checkNode(pieceAt(node, `${path}[${index}]`, pieceNames), node, variables, depth));
   };
 
-  const checkNode = (path, node, variables, depth) => {
+  const checkNode = (path, node, outer, depth) => {
+    // A dialog opened with its row (D-334): its parts read that row, as the row's own parts do.
+    const opened = node?.type === "dialog" ? rowDialogs.get(node.key) : null;
+    const variables = opened ? { ...outer, row: opened.row } : outer;
     count += 1;
     if (count === LIMITS.nodes + 1) report(base, `At most ${LIMITS.nodes} parts per screen.`);
     if (depth > LIMITS.depth) return report(path, `Parts nest at most ${LIMITS.depth} deep.`);
@@ -672,6 +792,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         }
         continue;
       }
+      // A record page's action in the bar offers its own Undo (D-334): its steps, checked below as its do's are.
+      if (key === "undo" && BAR_UNDOES.has(node)) continue;
       if (key !== "showIf" && !allowed.includes(key)) {
         report(`${path}.${key}`, `"${key}" isn't a setting of ${node.type}.`);
         continue;
@@ -683,20 +805,32 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       if (isBoard(node) && ROW_FORMULAS.includes(key)) continue; // over the card's record: checkBoard
       if (node.type === "table" && key === "groupBy") continue; // over the row: below
       if ((node.type === "list" || node.type === "chips" || node.type === "select" || SHOWN_RECORDS.has(node.type)) && key !== "rows") continue; // over the row: checkList, checkChips, checkSelect, checkShownRecords
-      if (CHOICES[key] && !isFormula(value) && !CHOICES[key].includes(value)) {
-        report(`${path}.${key}`, key === "icon" ? ICON_REFUSAL : `must be one of: ${CHOICES[key].join(", ")}.`);
+      const choices = PART_CHOICES[node.type]?.[key] ?? CHOICES[key];
+      if (choices && !isFormula(value) && !choices.includes(value)) {
+        report(`${path}.${key}`, key === "icon" ? ICON_REFUSAL : `must be one of: ${choices.join(", ")}.`);
       }
-      if (typeof value === "string") formula(`${path}.${key}`, value, variables, BOOLEAN_SETTINGS.has(key) ? "bool" : node.type === "progress" && key !== "label" ? "a number" : null);
+      if (typeof value === "string") formula(`${path}.${key}`, value, variables, BOOLEAN_SETTINGS.has(key) ? "bool" : (PART_FORMULA_TYPES[node.type]?.[key] ?? null));
     }
     if (node.type === "view") checkViewPart(path, node, variables);
     if (LOOK_PARTS[node.type]) checkLookPart(path, node, report);
     if (node.type === "progress" && typeof node.value !== "number" && !isFormula(node.value)) report(`${path}.value`, 'is how far along it is: a number, or a formula giving one, such as "=data.course.done".');
     if (node.type === "progress" && node.max !== undefined && !(node.max > 0) && !isFormula(node.max)) report(`${path}.max`, "is a number over 0 (100 unless it says), or a formula giving one.");
-    if (node.type === "input") checkInput(path, node, { report, checkSteps, variables, onlyShows, screenData, screenState });
+    if (node.type === "text") checkTextPart(path, node, report);
+    if (node.type === "callout") checkCallout(path, node, report);
+    if (node.type === "code") checkCode(path, node, report);
+    if (node.type === "timer") checkTimer(path, node, report);
+    if (node.type === "segmented") checkSegmented(path, node, { report, screenState, icons: ICONS });
+    if (node.type === "input") checkInput(path, node, { report, checkSteps, variables, onlyShows, screenData, screenState, tableNamed });
     if (node.type === "grid" && (!Number.isInteger(node.columns) || node.columns < 1 || node.columns > 4)) {
       report(`${path}.columns`, "must be 1 to 4.");
     }
     if (node.type === "button") checkSteps(`${path}.do`, node.do, variables);
+    if (node.type === "button" && BAR_UNDOES.has(node)) checkSteps(`${path}.undo`, node.undo, variables);
+    // A button's `confirm` is the question it asks first (D-140), as a list row's menu item's is: words or a formula (the
+    // loop above checks a formula), never empty, which would never ask.
+    if (node.type === "button" && node.confirm !== undefined && (typeof node.confirm !== "string" || !node.confirm.trim())) {
+      report(`${path}.confirm`, 'is the question asked first, in words or a formula, such as "Remove this item?".');
+    }
     if (node.type === "table") {
       const table = records(node.rows, "list", `${path}.rows`);
       const rowsQuery = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
@@ -711,6 +845,12 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         if (typeof column?.label !== "string") report(`${path}.columns[${index}].label`, "needs a label.");
         formula(`${path}.columns[${index}].value`, column?.value, rowVariables);
         if (column?.display !== undefined && column.display !== "chip") report(`${path}.columns[${index}].display`, "can only be chip.");
+        // A chip column's tone (D-177, amended), as a list row's chip takes it: one of the chip's, or a formula of the row.
+        if (column?.tone !== undefined) {
+          if (column.display !== "chip") report(`${path}.columns[${index}].tone`, 'colours a chip: give the column "display": "chip" too.');
+          else if (isFormula(column.tone)) formula(`${path}.columns[${index}].tone`, column.tone, rowVariables, "string");
+          else if (!CHIP_TONES.includes(column.tone)) report(`${path}.columns[${index}].tone`, `is one of ${CHIP_TONES.join(", ")}, or a formula of the row giving one.`);
+        }
       });
       checkSteps(`${path}.onRowClick`, node.onRowClick, rowVariables);
       checkNodes(`${path}.rowActions`, node.rowActions, rowVariables, depth + 1);
@@ -752,6 +892,10 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       checkSteps(`${path}.onClick`, node.onClick, rowVariables);
     }
     if (node.type === "totals" || node.type === "chart") {
+      // What it says with nothing to show (Material 3's empty state, as a list's): plain words, the app's own.
+      if (node.empty !== undefined && (typeof node.empty !== "string" || !EMPTY_WORDS.test(node.empty))) {
+        report(`${path}.empty`, 'is what it says when it has nothing to show, in plain words (at most 120 characters), such as "No sales yet."');
+      }
       const name = DATA_REFERENCE.exec(String(node.rows || ""))?.[1];
       const query = name && screenData[name];
       if (fromScript(query)) return; // the script returns [{ label, value }]
@@ -762,21 +906,30 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
     }
     if (node.type === "form") {
-      // An edit form names a single-record query; a create form names a table and starts empty.
-      if (Boolean(node.record) === Boolean(node.table)) {
-        report(path, "a form needs exactly one of record (to edit) or table (to add a new record).");
+      // An edit form names a single-record query; a create form names a table and starts empty; a form of its own fields
+      // (D-334, freeForms.js) names neither and saves no record.
+      const free = isFreeForm(node);
+      if (free) {
+        checkFreeFields(`${path}.fields`, node.fields, report);
+      } else if (Boolean(node.record) === Boolean(node.table)) {
+        report(path, 'a form needs exactly one of record (to edit) or table (to add a new record), or fields of its own ({ "key", "type", "label" }) that save no record.');
       }
-      const table = node.table
-        ? tableNamed(node.table) || (named.has(`${path}.table`) ? null : (report(`${path}.table`, "needs an existing table."), null))
-        : node.record
-          ? records(node.record, "record", `${path}.record`)
-          : null;
+      const table = free
+        ? freeFormTable(node)
+        : node.table
+          ? tableNamed(node.table) || (named.has(`${path}.table`) ? null : (report(`${path}.table`, "needs an existing table."), null))
+          : node.record
+            ? records(node.record, "record", `${path}.record`)
+            : null;
       if (table) {
         const formVariables = { ...variables, form: { ...celSchema(table), valid: "bool", changed: "bool", values: "map" } };
         if (node.fields !== undefined && !Array.isArray(node.fields)) report(`${path}.fields`, 'is a list of the fields the form shows, each a field\'s name or { "field": "<name>", … }.');
-        (Array.isArray(node.fields) ? node.fields : []).forEach((entry, index) => {
+        if (Array.isArray(node.fields) && node.fields.length && node.fields.every(isFormHeading)) report(`${path}.fields`, "a form shows at least one field: a heading only names the fields under it.");
+        (Array.isArray(node.fields) ? (free ? freeFormEntries(node) : node.fields) : []).forEach((entry, index) => {
           const item = typeof entry === "string" ? { field: entry } : entry;
           if (!isObject(item)) return report(`${path}.fields[${index}]`, 'is a field\'s name, or { "field": "<name>", … }.');
+          // A long form's section heading (Material 3's subheader): words over the fields after it, never a field.
+          if (isFormHeading(item)) return checkFormHeading(`${path}.fields[${index}]`, item, report);
           for (const key of ["showIf", "required"]) formula(`${path}.fields[${index}].${key}`, item[key], formVariables, "bool");
           // A form's own name for a field ("Aisle" for a shared list's Group), its hint and its suffix: plain words.
           checkFormFieldWords(`${path}.fields[${index}]`, item, report);
@@ -785,12 +938,15 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
           // Started at the value the last record was added with, on this device (D-198); an edit form shows the record's.
           if (item.remember !== undefined && item.remember !== true) report(`${path}.fields[${index}].remember`, "is true to start the field of a form adding a record at the value the last one was added with.");
           // A link field's choices (D-144): one of the screen's lists of the table it links to, never its totals.
+          if (free) return; // its choices are its own (freeForms.js)
           const list = item.choices === undefined ? null : screenData[DATA_REFERENCE.exec(String(item.choices))?.[1]];
           const link = table.fields.find((field) => !field.obsolete && field.key === item.field && field.type === "link");
           if (item.choices !== undefined && !(list?.from && !list.groupBy && link && tableNamed(list.from)?.id === link.options?.target)) report(`${path}.fields[${index}].choices`, 'is "=data.<list>", a list query of this screen over the table the link field picks from.');
         });
         checkNodes(`${path}.buttons`, node.buttons, formVariables, depth + 1);
-        if (node.onSubmit !== undefined) checkOnSubmit(`${path}.onSubmit`, node.onSubmit, node.table ? table : null, { report, formula, variables });
+        if (node.onSubmit !== undefined) {
+          checkOnSubmit(`${path}.onSubmit`, node.onSubmit, node.table ? table : null, { report, formula, variables: free ? formVariables : variables, free });
+        }
       }
     }
     if (node.type === "dialog" && (typeof node.key !== "string" || !node.key)) {

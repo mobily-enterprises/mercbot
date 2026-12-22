@@ -2,7 +2,10 @@
 
 ## `application` Application shell
 
-Owns the private home and adaptive navigation around authenticated features, and the apps tour's page half (D-278).
+Owns the private home and adaptive navigation around authenticated features, and the apps tour's page half (D-278),
+in both of the shell's modes: Classic, and amazing mode (D-322), the second way to show the same home, its chats and
+cards, with Mercbot big above his chat, places drawn as rooms, tappable things, one menu and cards in the chat, which a
+copy built on Mercbot extends through its own seams (`amazingPocket`, `amazingSetup`, `amazingSetupCards`).
 Its code is the browser's: it reads and changes the data below only through its owners' routes.
 
 ### Source
@@ -14,6 +17,7 @@ Its code is the browser's: it reads and changes the data below only through its 
 - `genesis/program/application/home.md`
 - `genesis/program/application/shell-navigation.md`
 - `genesis/program/application/apps-tour.md`
+- `genesis/program/application/amazing-mode.md`
 
 ### Data owned
 
@@ -26,6 +30,8 @@ Its code is the browser's: it reads and changes the data below only through its 
 - Table `database` `default` `bots`
 - Table `database` `default` `conversations`
 - Table `database` `default` `chat_people`
+- Table `database` `default` `chat_invites`
+- Table `database` `default` `workspace_invites`
 - Table `database` `default` `messages`
 - Table `database` `default` `conversation_sections`
 - Table `database` `default` `bot_routines`
@@ -91,7 +97,10 @@ each bot remembers of the home's public chats (its rooms memory), the home's com
 each bot's own notes, the chat it learned each in's (D-305), routines run as their maker, the home's list of its recurring tasks (every routine and watch in the
 chats a person can open and every app's job, with what each cost, D-132), the scripted welcome chat, and the start
 every home's bots send the same way, which it keeps warm in the providers' prompt caches through the account's meter
-(D-274, off unless a copy turns it on). Its records (`mercbot.bots.records`) are how the other
+(D-274, off unless a copy turns it on), Mercbot as the person's assistant in their own turn (one `manage` tool for
+the changes they ask of the app, to which a copy may add actions, `mercbot.added-actions`, with `help_search` and
+`suggest_replies`), and the room an invitation into the home brings its person into (`chat_invites`, beside JSKIT's
+`workspace_invites`, in a copy that turns invitations on). Its records (`mercbot.bots.records`) are how the other
 subsystems read chats, seats and bots.
 
 ### Source
@@ -142,12 +151,14 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `agent_summary_queue`
 - Table `database` `default` `agent_commands`
 - Table `database` `default` `bot_thoughts`
+- Table `database` `default` `chat_invites`
 
 ### Data used
 
 - Table `database` `default` `users`
 - Table `database` `default` `workspaces`
 - Table `database` `default` `workspace_memberships`
+- Table `database` `default` `workspace_invites`
 - Table `database` `default` `home_tones`
 - Table `database` `default` `apps`
 - Table `database` `default` `app_settings`

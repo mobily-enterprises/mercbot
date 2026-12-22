@@ -87,13 +87,13 @@ test("a button's branch and confirm: checked, kept to on public screens, stored 
   assert.deepEqual(checkApp(app(save), tables), []);
   assert.deepEqual(errors(app({ ...save, do: [{ if: { when: "=form.item", then: [] } }] })), [[`${step}.if.when`, "must be bool, but this formula gives string."]], "when is yes or no");
   assert.deepEqual(errors(app({ ...save, do: [{ if: { when: "=true", then: [{ wobble: 1 }] } }] })), [
-    [`${step}.if.then[0]`, "must be one of: go, create, update, markObsolete, notify, celebrate, openDialog, closeDialog, askBot, runScript, set, if."]
+    [`${step}.if.then[0]`, "must be one of: go, create, update, markObsolete, notify, celebrate, openDialog, closeDialog, askBot, runScript, set, if, open, copy, share."]
   ]);
   assert.deepEqual(errors(app({ ...save, do: [{ if: { when: "=true", then: [], otherwise: [] } }] })), [[`${step}.if.otherwise`, "if has only when, then and else."]]);
   const open = (steps) => app({ ...save, do: steps }, { screen: { public: true }, app: { public: { home: "add", tables: { orders: { can: ["create"], read: ["item", "amount"], write: ["item", "amount"] } } } } });
   assert.deepEqual(checkApp(open([{ create: { table: "orders", values: "=form.values" } }, branch]), tables), [], "a branch of allowed steps");
   assert.deepEqual(errors(open([{ if: { when: "=true", then: [{ askBot: { bot: "Otto", task: "=\"x\"" } }] } }])), [
-    [`${step}.if.then[0]`, "on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete."]
+    [`${step}.if.then[0]`, "on a public screen, steps can go, notify, open or close a dialog, set a screen value, open an address, copy, share, or save a form; never ask a bot or mark records obsolete."]
   ], "not inside a branch either");
   const stored = toIds(app(save), tables).definition.screens.add.content[0].buttons[0].do[1];
   assert.deepEqual(stored.if.when, "=form.f_amount > 10000.0");

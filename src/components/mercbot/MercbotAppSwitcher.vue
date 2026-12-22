@@ -1,11 +1,12 @@
 <script setup>
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import AppTile from "../apps/AppTile.vue";
 import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
 import { neighbourOf } from "../apps/useOpenApps.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import MercbotMenu from "./MercbotMenu.vue";
 import { pressMoved } from "./appDrag.js";
+import { NO_STAGE_ASK, STAGE_ASK_KEY } from "./stage.js";
 
 // The bar of open apps at the foot of the home's page (D-185, D-202), on a phone and a computer alike: the chats first,
 // then each open app in the order it was opened. Tapping one shows it on its own screen, above the bar, where it was
@@ -34,7 +35,11 @@ const props = defineProps({
   // How wide the panel beside the chats is (0 with none, or where it floats): the app on show leaves it in view.
   besideWidth: { type: Number, default: 0 },
   // The app pressed and about to open (useOpenApps' `pressing`), or none.
-  opening: { type: Object, default: null }
+  opening: { type: Object, default: null },
+  // Amazing mode (plan item 24): its bubbles (MercbotAppBubbles.vue) take this bar's place, and the app on show is on
+  // the stage: its frames are moved into the stage's place for them (`staged`, once the stage is drawn), where they stay.
+  bubbles: { type: Boolean, default: false },
+  staged: { type: Boolean, default: false }
 });
 // "press" (slug) as an app whose page isn't loaded is pressed, and "let-go" (slug) when that press won't be a tap.
 const emit = defineEmits(["show", "close", "hide", "told", "go", "beside", "press", "let-go"]);
@@ -55,7 +60,11 @@ const layerProps = {
   }
 };
 // Only the app on show is shown; the others, and all of them while the chats show, are told they're hidden.
-const { sources, framed, keepFrame } = useAppFrames(layerProps, { on: "layer", emit, shown: (slug) => slug === props.active });
+// On amazing mode's stage (`staged`) its frames are told so: their header is the stage's bar there, whose Mercbot, tapped,
+// asks about the app as the stage's own bar does (STAGE_ASK_KEY, the shell's stage).
+const askAboutStage = /** @type {() => void} */ (inject(STAGE_ASK_KEY, NO_STAGE_ASK));
+const fromFrames = (name, ...args) => (name === "ask" ? askAboutStage() : emit(name, ...args));
+const { sources, framed, keepFrame } = useAppFrames(layerProps, { on: "layer", onStage: () => props.staged, emit: fromFrames, shown: (slug) => slug === props.active });
 
 // Press and hold: the menu for that app, at its button; the tap that ends the hold doesn't also switch.
 const HOLD_MS = 500;
@@ -177,20 +186,23 @@ function appLabel(app) {
 </script>
 
 <template>
-  <div v-show="active" ref="layer" class="mb-switcher__layer" :style="besideWidth ? { right: `${besideWidth}px` } : undefined">
-    <iframe
-      v-for="app in framed"
-      v-show="app.slug === active"
-      :key="frameKey(app)"
-      :ref="keepFrame(app.slug)"
-      :src="sources[app.slug]"
-      :title="app.name"
-      class="mb-switcher__frame"
-      allow="clipboard-read; clipboard-write; fullscreen"
-      :data-testid="`switcher-frame-${app.slug}`"
-      :data-tour="`app-frame-${app.slug}`"
-    />
-  </div>
+  <!-- Here, or on amazing mode's stage (MercbotStageHost's `#mb-stage-app`): moved once, as a frame moved reloads. -->
+  <Teleport :key="staged ? 'stage' : 'here'" to="#mb-stage-app" :disabled="!staged" :defer="bubbles">
+    <div v-show="active" ref="layer" :class="['mb-switcher__layer', { 'mb-switcher__layer--staged': staged }]" :style="besideWidth && !staged ? { right: `${besideWidth}px` } : undefined">
+      <iframe
+        v-for="app in framed"
+        v-show="app.slug === active"
+        :key="frameKey(app)"
+        :ref="keepFrame(app.slug)"
+        :src="sources[app.slug]"
+        :title="app.name"
+        class="mb-switcher__frame"
+        allow="clipboard-read; clipboard-write; fullscreen"
+        :data-testid="`switcher-frame-${app.slug}`"
+        :data-tour="`app-frame-${app.slug}`"
+      />
+    </div>
+  </Teleport>
   <!-- While an app's icon is dragged on a computer: where to drop it to keep it beside the chats. -->
   <div v-if="dragging" ref="dropZone" class="mb-switcher__drop" :class="{ 'mb-switcher__drop--over': dragging.over }" data-testid="beside-drop">
     <v-icon icon="$sideNavigation" size="28" />
@@ -199,7 +211,7 @@ function appLabel(app) {
   <div v-if="dragging" class="mb-switcher__ghost" :style="{ left: `${dragging.x}px`, top: `${dragging.y}px` }" aria-hidden="true">
     <AppTile :icon="dragging.app.icon || 'apps'" :color="dragging.app.color || 'secondary'" :picture="dragging.app.picture || null" :size="32" />
   </div>
-  <nav v-if="apps.length" class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar data-tour="app-bar">
+  <nav v-if="apps.length && !bubbles" class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar data-tour="app-bar">
     <span v-if="receiving" class="mb-switcher__receive">Drop here to put it back in the bar</span>
     <MercbotTooltip text="Chats" location="top">
       <template #default="{ props: tip }">
@@ -280,6 +292,11 @@ function appLabel(app) {
   inset: 0 0 48px;
   z-index: 15;
   background: rgb(var(--v-theme-surface));
+}
+
+.mb-switcher__layer--staged {
+  inset: 0;
+  z-index: auto;
 }
 
 .mb-switcher__frame {

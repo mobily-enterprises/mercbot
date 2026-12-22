@@ -19,6 +19,7 @@ import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.j
 import { thinker } from "./records/thoughtRepository.js";
 import { askCardFor, tellAsked, withoutOpenAsks } from "./askCards.js";
 import { replaceShareCards } from "./fileTools.js";
+import { takeSuggestions } from "./cardTools.js";
 import { buildingUntil, isBuilding, makesApps } from "./building.js";
 import { STALLED, stallsGoal } from "./goalStalls.js";
 
@@ -566,6 +567,8 @@ export function createBotReplies({
     const [before, after] = await Promise.all([secrets.messages(run.before), secrets.messages(run.after)]);
     // The card, the waiting state and the bot's open cards it replaces (D-187) are written together, so they agree (D-14).
     const handoverCard = after.find((message) => message.kind === "handover");
+    // The replies it suggested (suggest_replies) are its text's, never a message of their own.
+    const suggested = takeSuggestions(after);
     const answers = Math.max(asked, Number.isFinite(heard.upTo) ? heard.upTo : 0);
     // "@Name" for a bot of the chat is written as its mention (R3's follow-up round reads them).
     const body = withMentions({
@@ -574,6 +577,7 @@ export function createBotReplies({
       // A discussion's turn answers no person's message: one written meanwhile is still taken up after it (D-115).
       answers: discussion ? 0 : answers,
       ...(prompt ? { trigger: prompt } : {}),
+      ...suggested,
       ...shownBody(chatsShown, seat.chat_id),
       ...(answersBot ? { answersBot: String(answersBot) } : {}),
       ...(routine ? { routine: String(routine.id) } : {}),

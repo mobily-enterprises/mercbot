@@ -250,6 +250,16 @@ describe("an idle face rests when nobody is there (D-44)", () => {
     face.unmount();
   });
 
+  // A sleeping Mercbot's room holds still (plan item 2, P17): the faces there are given a gaze, the middle, and keep it.
+  it("keeps a gaze it is given through its rest and the input after it, its irises gliding nowhere", () => {
+    const face = mountFace(() => ({ bot: CHEF, state: "idle", gaze: { x: 0, y: 3 } }));
+    expect(watchGaze(face, 120000), "as it shows, and resting a minute on").toEqual(["0 translate(0%, 3%) at once, held"]);
+    expect(face.state().classes).toContain("mb-face--resting");
+    input("pointermove");
+    expect(watchGaze(face, 20000), "woken by an input").toEqual([]);
+    face.unmount();
+  });
+
   it("rests an asleep face's \"z\" too, and never a bot that is thinking, working or asking for attention", () => {
     for (const state of ["asleep", "thinking", "working", "attention"]) {
       const face = bareMountChild(MercbotAvatar, () => ({ bot: CHEF, state }));

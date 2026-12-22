@@ -105,3 +105,28 @@ export function pageNamed(name, messages) {
 export function renderRichText(text) {
   return markdown.render(String(text || ""));
 }
+
+// An app's Markdown words (D-334), in the same library, held to a safe subset: paragraphs, bold, italic, links, bullet
+// and numbered lists, inline code and code blocks, drawn as a reply's. No HTML, no pictures, no headings, quotes or
+// tables (a section's title is its own text part), and a link only to an https, mailto or tel address: anything else
+// stays words. An app's words may be a record's, which anyone with the link may have written.
+const appMarkdown = new MarkdownIt("zero", { html: false, linkify: true, breaks: false })
+  .enable(["list", "fence", "code", "emphasis", "link", "image", "backticks", "escape", "entity", "linkify", "newline"]);
+const APP_LINK = /^(?:https:\/\/|mailto:|tel:)/iu;
+appMarkdown.validateLink = (url) => APP_LINK.test(String(url).trim());
+appMarkdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+appMarkdown.renderer.rules.fence = markdown.renderer.rules.fence;
+appMarkdown.renderer.rules.code_block = markdown.renderer.rules.fence;
+// A picture is found only to be shown as the words that named it, loading nothing.
+appMarkdown.renderer.rules.image = (tokens, index, options, env, self) =>
+  escapeHtml(`![${self.renderInlineAsText(tokens[index].children || [], options, env)}](${tokens[index].attrGet("src") || ""})`);
+appMarkdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
+  tokens[index].attrSet("target", "_blank");
+  tokens[index].attrSet("rel", "noopener noreferrer");
+  return self.renderToken(tokens, index, options);
+};
+
+/** An app's Markdown words as HTML: the safe subset above, everything else as words. */
+export function renderAppText(text) {
+  return appMarkdown.render(String(text ?? ""));
+}

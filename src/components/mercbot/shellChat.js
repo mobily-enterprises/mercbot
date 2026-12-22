@@ -66,11 +66,13 @@ export function createNotices(errorRuntime) {
 
 /**
  * Whether a person's visit to a home with no chats yet shows the intro slides (MercbotIntro.vue): only in their first
- * home (D-36), and only when the copy (extensions.js `introSlides`) hasn't first-run screens of its own (D-142).
+ * home (D-36), only when the copy (extensions.js `introSlides`) hasn't first-run screens of its own (D-142), and never
+ * in amazing mode (D-322), where Mercbot gets to know the person in the chat instead.
  * @param {number} homeCount how many homes the person has
  * @param {{ introSlides?: boolean }} extensions
+ * @param {string} [mode] how the person uses Mercbot on this device (shellPreferences.mode)
  */
-export const showsIntroSlides = (homeCount, extensions) => homeCount <= 1 && extensions.introSlides !== false;
+export const showsIntroSlides = (homeCount, extensions, mode = "") => mode !== "amazing" && homeCount <= 1 && extensions.introSlides !== false;
 
 /**
  * What a home's page waits for, with its chats, before it shows the shell (extensions.js `beforeShell`): every read the

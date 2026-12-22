@@ -24,7 +24,7 @@ export const same = (old, value) => JSON.stringify(old ?? null) === JSON.stringi
  * @param {{ withTransaction: Function, auditEvents: import("@jskit-ai/resource-runtime/server/types").ResourceHandle,
  *   auditRow: Function, dataChanged: Function, followed: Function, patchedMany: Function }} dependencies.writes the
  *   write's transaction, its audit entries, its notice, the roll-ups that follow it, and the changes the database may
- *   refuse (dataGate.js patchedMany)
+ *   refuse (dataGate.js patchedMany, which holds fields unique together and ranges that may not overlap first)
  */
 export function createChangeRecords({ reads, checks, writes: store }) {
   const { guard, apiFor, linkTitles, membersByName, rowsById } = reads;
@@ -103,8 +103,11 @@ export function createChangeRecords({ reads, checks, writes: store }) {
         if (dryRun || errors.length) throw rolledBack;
         const written = writes.filter((write) => Object.keys(write.changes).length);
         if (!written.length) return;
-        // A record changed since the rows were checked gets in first: the database refuses the file (patchedMany).
-        await store.patchedMany(ctx, api, table, txOptions, written.map(({ id, values }) => ({ id, ...values })));
+        // A record changed since the rows were checked gets in first: the database refuses the file (patchedMany). Its
+        // fields unique together are held under their locks, and the live records' ranges that may not overlap held to
+        // the others' (D-334), the whole file refused by the first.
+        const data = written.map(({ id, values }) => ({ id, ...values }));
+        await store.patchedMany(ctx, api, table, txOptions, data, { api, rows: merged, before });
         const audits = written.map((write) => auditRow(ctx, table.id, write.id, write.action, write.action === "update" ? write.changes : {}));
         await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most ROWS_MAX rows, an insert per chunk
         await dataChanged(txOptions, ctx, table);

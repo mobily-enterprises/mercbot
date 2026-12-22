@@ -2,10 +2,11 @@
 // readable-check: allow no-transaction-reader - infrastructure: a draft's practice copy (D-71) is written and cleared in the transaction that holds its app_practices row, and a field's shared values are read in the registry's transaction that makes it unique, which AnyAPI takes as its own Knex transaction
 import { randomUUID } from "node:crypto";
 import { AnyapiRegistry, JsonRestApi, RestApiAnyapiKnexPlugin, RestApiPlugin, RowPolicyPlugin } from "@jskit-ai/resource-runtime/server/anyapi";
-import { PAGE_MAX, isCalculated } from "../shared/index.js";
+import { PAGE_MAX, isCalculated, isLookup } from "../shared/index.js";
 import { CASELESS_TYPES } from "../shared/fieldChecks.js";
 import { OWNER_KEY, ownerFieldOf } from "../shared/tableAccess.js";
 import { EVERY_AMOUNT_MAX, EVERY_DAYS_MAX } from "../shared/rhythm.js";
+import { isMultiple } from "../shared/multiple.js";
 import { applyPlan, exprSql } from "./sqlPlan.js";
 
 // One AnyAPI instance per home on each server (D-35, D-15). Instances are cheap (json-rest-api
@@ -34,7 +35,16 @@ export const STORAGE_TYPES = {
   datetime: "dateTime",
   // A record's file or picture: { path, name, size, type }, its place in the home's Database files.
   file: "object",
-  image: "object"
+  image: "object",
+  // A record's number in its table's sequence (D-334), with the field's prefix: text the gate writes as the record is made.
+  sequence: "string",
+  // A place's address (text, shown as a link to it on a map) and a colour of the palette (its name), D-334.
+  address: "string",
+  colour: "string",
+  // A rating's number of stars, a duration's minutes and a time of day's "HH:MM" (D-334).
+  rating: "number",
+  duration: "number",
+  time: "string"
 };
 
 export const OBSOLETE = "obsolete_at";
@@ -95,6 +105,8 @@ export function uniqueViolationOf(error) {
  */
 export const fieldStorage = (field, table) => {
   const unique = uniqueDeclaration(field, table);
+  // A person or link field holding several (D-334) keeps a list of ids, which a filter reads with `in` (sqlPlan's has).
+  if (isMultiple(field)) return { type: "array", nullable: true };
   return {
     type: STORAGE_TYPES[field.type],
     nullable: true,
@@ -116,10 +128,63 @@ const columnsOf = (adapter, table) => (fieldId) => {
   return column;
 };
 
-// A calculated field (D-78) has no slot: it is worked out whenever a record is read.
+/**
+ * A roll-up's totals (rollups.js, D-140) when one of its measures adds up a calculated amount, which AnyAPI's aggregate
+ * measures only by stored fields: `table`'s live records in `api` (a home's instance or its practice copy's) that `where`
+ * keeps, grouped by the field `groupBy` in its order, a page at a time, in one statement in `trx`. Each measure is
+ * `{ count: "*" }`, or a sum, smallest or largest of a stored field (its id) or of `{ expr, cents }`: arithmetic over the
+ * record's number fields (where.js exprOf, by ids), each record's worked out in the database as the record shows it,
+ * an empty field as 0 and money (`cents`) rounded to whole cents as Math.round rounds them (calculated.js). Answers
+ * `{ data }` as the aggregate does: a row a group, its key by `groupBy` and its measures by name.
+ * @param {object} api
+ * @param {{ id: string, label: string }} table
+ * @param {{ groupBy: string, measures: Record<string, object>, where: object | null, page: { size: number, number?: number } }} totals
+ * @param {import("knex").Knex.Transaction} trx
+ */
+export async function groupedTotals(api, table, { groupBy, measures, where, page }, trx) {
+  const adapter = api.knex.helpers.getStorageAdapter(table.id);
+  if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be added up here.`);
+  const slot = columnsOf(adapter, table);
+  const key = slot(groupBy);
+  const query = adapter.buildBaseQuery({ transaction: trx }).select({ [groupBy]: key }).whereNull(slot(OBSOLETE)).groupBy(key);
+  if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, trx));
+  for (const [name, measure] of Object.entries(measures)) {
+    const [fn, measured] = Object.entries(measure)[0];
+    if (fn === "count") {
+      query.select(trx.raw("count(*) as ??", [name]));
+      continue;
+    }
+    const amount = typeof measured === "string"
+      ? trx.ref(slot(measured))
+      : exprSql(measured.expr, slot, trx, { emptyAsZero: true });
+    const value = typeof measured !== "string" && measured.cents ? trx.raw("floor(? + 0.5)", [amount]) : amount;
+    if (fn === "sum") query.select(trx.raw("sum(?) as ??", [value, name]));
+    else if (fn === "min") query.select(trx.raw("min(?) as ??", [value, name]));
+    else if (fn === "max") query.select(trx.raw("max(?) as ??", [value, name]));
+    else throw new Error(`A total is a count, sum, min or max, not "${fn}".`);
+  }
+  const size = page.size;
+  const rows = await query.orderBy(key).limit(size).offset(((page.number ?? 1) - 1) * size);
+  return { data: rows };
+}
+
+/**
+ * Takes a lock on each of `keys` (texts naming values, such as a table's fields unique together and the values a record
+ * gives them, D-334) until `trx` ends, in one statement, in the keys' order so two writes taking several never wait on
+ * each other in a ring: a second write of the same values waits here until the first's transaction ends, then reads
+ * what it wrote. A key is PostgreSQL's hash of the text, so two texts sharing one only wait on each other.
+ * @param {import("knex").Knex.Transaction} trx
+ * @param {string[]} keys
+ */
+export async function lockValues(trx, keys) {
+  if (!keys.length) return;
+  await trx.raw("select pg_advisory_xact_lock(hashtext(k)) from (select distinct unnest(?::text[]) as k order by k) as keys", [keys]);
+}
+
+// A calculated field (D-78) or a lookup (D-334) has no slot: it is worked out whenever a record is read.
 function resourceSchema(table) {
   const schema = { [OBSOLETE]: { type: "dateTime", nullable: true } };
-  for (const field of table.fields) if (!isCalculated(field)) schema[field.id] = fieldStorage(field, table);
+  for (const field of table.fields) if (!isCalculated(field) && !isLookup(field)) schema[field.id] = fieldStorage(field, table);
   return schema;
 }
 
@@ -285,7 +350,7 @@ export function createAnyapi({ knex, notices, loadTables }) {
       .limit(PRACTICE_RECORDS)
       .pluck("logical_id");
     const ids = newest.reverse();
-    const stored = table.fields.filter((field) => !isCalculated(field));
+    const stored = table.fields.filter((field) => !isCalculated(field) && !isLookup(field));
     const records = [];
     for (let start = 0; start < ids.length; start += PAGE_MAX) {
       const batch = ids.slice(start, start + PAGE_MAX);
@@ -455,6 +520,33 @@ export function createAnyapi({ knex, notices, loadTables }) {
   }
 
   /**
+   * How many live records of `table` in `api` (a home's instance or its practice copy's) hold each tag of the tags field
+   * `groupBy` (a field id), for a records piece's chips (library.js, D-334): one group a tag, never one a list of tags,
+   * in one statement however many records, each record's list taken apart in the database. Obsolete records and those
+   * `where` (the gate's compiled plan, with a person's or visitor's reach in it) leaves out aren't counted, nor a record
+   * with no tags. The most held first, then by tag, at most `max`: `capped` says there were more. In the run's
+   * transaction when `api` is bound to one.
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {object | null} where
+   * @param {{ groupBy: string, max: number }} tags
+   */
+  async function tagGroups(api, table, where, { groupBy, max }) {
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+    const slot = columnsOf(adapter, table);
+    const held = slot(groupBy);
+    const rows = adapter.buildBaseQuery({})
+      .select(knex.raw("jsonb_array_elements_text(??::jsonb) as key", [held]))
+      .whereNull(slot(OBSOLETE))
+      .whereRaw("jsonb_typeof(??::jsonb) = 'array'", [held]);
+    if (where) rows.where((builder) => applyPlan(builder, where.plan, where, slot, knex));
+    const found = await (api.trx ?? knex).from(rows.as("t")).select("key").select(knex.raw("count(*)::int as count"))
+      .groupBy("key").orderBy([{ column: "count", order: "desc" }, { column: "key", order: "asc" }]).limit(max + 1);
+    return { capped: found.length > max, totals: found.slice(0, max).map((row) => ({ key: row.key, count: Number(row.count) })) };
+  }
+
+  /**
    * How many live records each of `tables` holds in `api` (a home's instance), each within its own `where` from `wheres`
    * (by table id: a personal table's, the acting person's), in one statement however many tables: each table's count
    * reads its own index range (its home and table). A Map of table id → count.
@@ -507,6 +599,31 @@ export function createAnyapi({ knex, notices, loadTables }) {
   }
 
   /**
+   * The most live records of `table` in `api` holding the same values in each of the fields `fieldIds` at once, when two
+   * or more do, else 0: whether the fields can be made unique together (registry.js changeUniqueTogether, D-334).
+   * Compared as the data gate compares them (uniqueTogether.js): the fields in `lower` without case, a record with any of
+   * them empty never, and each person's own on a personal table (`owner`, its owner field's id). One statement, in the
+   * transaction of `txOptions` (the registry's that changes the table).
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {string[]} fieldIds
+   * @param {{ lower?: string[], owner?: string | null, txOptions: { trx: any } }} how
+   */
+  async function sharedTogether(api, table, fieldIds, { lower = [], owner = null, txOptions }) {
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+    const slot = columnsOf(adapter, table);
+    const groups = adapter.buildBaseQuery({}).select(knex.raw("count(*)::int as count")).whereNull(slot(OBSOLETE));
+    for (const fieldId of fieldIds) {
+      const held = slot(fieldId);
+      groups.whereNotNull(held).whereRaw("??::text <> ''", [held]).groupBy(lower.includes(fieldId) ? knex.raw("lower(??)", [held]) : knex.ref(held));
+    }
+    if (owner) groups.groupBy(slot(owner));
+    const [top] = await txOptions.trx.from(groups.as("g")).select("count").where("count", ">", 1).orderBy("count", "desc").limit(1);
+    return top ? Number(top.count) : 0;
+  }
+
+  /**
    * Locks one record of `table` in `api` (a home's instance or its practice copy's, bound to a transaction: the gate's
    * apiFor with the ctx's `txOptions`) until that transaction ends: a read-then-write such as a button's
    * `=row.quantity - 1` reads the record after it, so two presses at once each count. A record that isn't there locks
@@ -526,9 +643,11 @@ export function createAnyapi({ knex, notices, loadTables }) {
   return Object.freeze({
     origin,
     everyGroups,
+    tagGroups,
     lockRecord,
     liveCounts,
     sharedValue,
+    sharedTogether,
     instanceFor,
     practiceFor,
     newestRecords,

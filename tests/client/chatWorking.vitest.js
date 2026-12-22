@@ -49,7 +49,8 @@ async function pageIn({ chats = null } = {}) {
     onComputer: () => {},
     onRooms: () => {},
     onRoom: () => {},
-    archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} }
+    archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} },
+    onConnected: () => {}
   });
   if (chats) work.chatFromServer(chats, { whole: true });
   await streamsOpened();

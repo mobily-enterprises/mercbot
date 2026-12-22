@@ -547,6 +547,22 @@ test("only the card's person can start its follow-up, from a connect card still 
   assert.equal(await followUp(), undefined, "no refused press keeps a follow-up");
 });
 
+test("Not now closes a waiting card for good: declined, it can't be pressed or declined again, and only by the person it was made for", async (context) => {
+  const { knex, b, card, bot, as, kim, homeId, cardStatus, followUp } = await setup(context);
+  // In a room of both of them, a card for Pat is Pat's to turn down too (R4).
+  const { id: room } = await seedChat(knex, { homeId, title: "Receipts", people: [bot.person.id, kim], bots: [bot.id] });
+  const [shared] = await knex("messages").insert({ ...connectCard(bot), conversation_id: room }).returning("*");
+  await assert.rejects(b.turns.chat.declineConnectCard(room, shared.id, b.as(kim, homeId)), { statusCode: 403, code: "bots_waiting_for_other" });
+  assert.equal((await knex("messages").where({ id: shared.id }).first()).body.status, "waiting");
+
+  const declined = await b.turns.chat.declineConnectCard(bot.chat_id, card.id, as);
+  assert.equal(declined.messages[0].body.status, "declined");
+  assert.equal(await cardStatus(), "declined");
+  await assert.rejects(b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as), { statusCode: 409, code: "bots_connect_card_closed" });
+  await assert.rejects(b.turns.chat.declineConnectCard(bot.chat_id, card.id, as), { statusCode: 409, code: "bots_connect_card_closed" });
+  assert.equal(await followUp(), undefined, "turning a card down keeps no follow-up");
+});
+
 // Two presses of one card at once (two tabs, or a double click reaching two servers): the card is claimed before its row
 // is kept, so the second waits for the first and is refused, never a server error on the card's one waiting row.
 test("a connect card pressed twice at once keeps one waiting row, and the second press is refused as the card already connecting", async (context) => {

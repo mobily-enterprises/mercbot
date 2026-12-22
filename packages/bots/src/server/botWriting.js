@@ -55,6 +55,31 @@ export async function writeGreeting(model, bot, firstName) {
 }
 
 /**
+ * The first words of a new home's welcome chat in amazing mode (D-322, gettingToKnow.js): a warm, short hello that opens
+ * getting to know the person, written fresh each time, never the same twice, asking nothing directly.
+ * @param {import("./types.js").ChatModel} model
+ * @param {{ name: string }} bot
+ * @param {string} firstName
+ */
+export async function writeAmazingHello(model, bot, firstName) {
+  const text = await generateOnce({
+    model,
+    system: `You are ${bot.name}, a friendly cloud who has just moved into ${firstName}'s brand-new home in Mercbot, to help with anything.`,
+    messages: [
+      {
+        role: "user",
+        content:
+          `Write your very first message to ${firstName}. Be warm, light and natural, like a friend saying hello, in your own ` +
+          "words: never a template, different every time. One to three short sentences. Leave room for them to reply, maybe " +
+          "with a light, playful nudge toward what they'd like to call you, but don't ask a direct question or list options. " +
+          "No emoji overload: one at most."
+      }
+    ]
+  });
+  return String(text || "").trim();
+}
+
+/**
  * The question card a new bot opens with: what to help with first, with 3 to 5 options.
  * @param {import("./types.js").ChatModel} model
  * @param {object} bot

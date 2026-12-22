@@ -323,6 +323,44 @@ this holds.
 - **Charts** sit in their own box (`min-width: 0`, clipped), a skeleton in their place while their code loads; a pie of
   one slice has no border.
 
+#### App parts to Material 3 (2026-12-21)
+
+The Builder writes app screens from these parts only, so each is drawn to Material 3 by the platform. Where a line
+above says otherwise for these parts, this holds:
+
+- **Dialogs** (`AppDialog.vue`): a form anywhere in a dialog gives it Cancel and the form's main action. A dialog
+  without one, or whose form has no buttons, ends at its foot on the right with a plain text Cancel when a button of its
+  own closes it or goes to a screen (it asks a question that button answers), else a `primary` text Done. A
+  button's `confirm` asks in Material 3's basic dialog (`AppConfirm.vue`): never full screen, no Close, its question as
+  the headline, then Cancel and the button's label as text buttons, the confirm one in `error` when the steps put a
+  record away; the menu or bar it came from keeps the keyboard's place. The save check refuses a button in a dialog
+  that only closes it, the names Cancel, Close, Done and Back on one that does more, and any primary button there but
+  its form's.
+- **Buttons:** `emphasis` primary is filled, secondary is tonal in `secondary-container` with `on-secondary-container`,
+  subtle (or none) is text; every button keeps the
+  default density, so it is 40px with its 48px target whatever the look's density. A button never stretches across
+  its column, and a card's buttons are full size.
+- **On/off** is Material 3's inset switch in `primary` at a list row's end, compact so a one-line row stays 56px with
+  its 48px target, named by its label and the row ("Email: Reminders"), which saves at once with Undo (`AppList.vue`).
+  In a form, a yes/no field is a checkbox (it is saved later with the form), never marked required, and a choice
+  required outright (not by a formula) with 2 to 4 choices is a radio group.
+- **Setting one value** is an outlined field that shows the stored value and saves it on Enter or on leaving it
+  after the person typed, one save at a time (`AppSaveInput.vue`), its refusal under it; an emptied number or money
+  box goes back to the stored value.
+- **Choosing one of 2 to 5** on a screen is an outlined segmented button, 40px, the chosen one on `secondary-container`
+  with a check, a group named by its label whose options each say whether they are pressed (`AppSegmented.vue`).
+- **Form headings** are title-small subheaders (14px/20px, `on-surface-variant`), left out when none of their fields
+  shows, and a form with a required field (never a yes/no) starts with "* indicates required".
+- **Text:** `small` is body-small, 12px/16px in `on-surface-variant`; a section title is an `h2`, its icon plain beside
+  it at 24px in `primary`.
+- **Chips** are 32px. **Cards** are Material 3's outlined card: `surface`, a 1px `outline-variant` edge, 12px corners.
+  **Progress bars** are 4px with round ends. A **table's** number, money and date columns are right-aligned in tabular
+  figures. **Tabs** fill a compact window when there are four or fewer.
+- **Lists:** a row with empty supporting words is one line high. A list without a leading part keeps a 40px slot beside
+  avatars or life rings and 24px beside icons or checkboxes, lining up only with the lists in its own dialog, pane or tab.
+  A records piece's filter chips show their counts ("Done · 3", "None · 2"). Totals and charts with nothing to show have the
+  empty state.
+
 ## 7. Shell and navigation
 
 - **Names:** one name for each thing, the same in every screen, message and help page (room, private chat, recurring

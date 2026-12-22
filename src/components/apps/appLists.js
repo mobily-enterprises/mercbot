@@ -6,12 +6,14 @@ const OTHER_HEADING = "Other";
 /**
  * A list's rows under a heading per value (`headingOf(row)`, as words): the headings in the order their first rows
  * come, each with its rows in their own order, and rows with no value last, under "Other" (with the rows whose value is
- * Other itself, so one heading never shows twice).
+ * Other itself, so one heading never shows twice). With an `order` (formulas.js headingOrder, a date's bands), its
+ * headings come in that order instead, and any it doesn't name after them, in their first rows' order.
  * @param {Array<Record<string, any>>} rows
  * @param {(row: Record<string, any>) => unknown} headingOf
+ * @param {readonly string[] | null} [order]
  * @returns {Array<{ heading: string, rows: Array<Record<string, any>> }>}
  */
-export function groupRows(rows, headingOf) {
+export function groupRows(rows, headingOf, order = null) {
   const groups = new Map();
   const other = [];
   for (const row of rows) {
@@ -23,6 +25,12 @@ export function groupRows(rows, headingOf) {
     }
     if (!groups.has(heading)) groups.set(heading, []);
     groups.get(heading).push(row);
+  }
+  if (order) {
+    const place = (heading) => (order.includes(heading) ? order.indexOf(heading) : order.length);
+    const ordered = [...groups].sort(([a], [b]) => place(a) - place(b));
+    groups.clear();
+    for (const [heading, grouped] of ordered) groups.set(heading, grouped);
   }
   if (!other.length) return [...groups].map(([heading, grouped]) => ({ heading, rows: grouped }));
   const named = groups.get(OTHER_HEADING) || [];

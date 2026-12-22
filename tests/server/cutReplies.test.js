@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { chatModel, createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
@@ -34,7 +35,8 @@ test("a reply the provider stopped part-way is cut; one that ended isn't", async
 
 // A step that ran into the output limit while still thinking (DeepSeek reasoned 32,000 tokens and wrote nothing, chat
 // 180, 21 Dec 2026) is unfinished, as running out of steps or time is: it carries on by itself instead of asking the
-// person to say "carry on". JSKIT's loop counted it as a finished answer with no words (public/patches).
+// person to say "carry on". JSKIT's loop counted it as a finished answer with no words until @jskit-ai/agent 0.1.14,
+// which counts it as unfinished (jskit-ai#521).
 const thinkingOnly = () => new MockLanguageModelV4({
   doGenerate: async () => ({
     content: [{ type: "reasoning", text: "Hmm, the ring or the chip? Hmm." }],
@@ -42,6 +44,14 @@ const thinkingOnly = () => new MockLanguageModelV4({
     usage: { inputTokens: { total: 1 }, outputTokens: { total: 32000 } },
     warnings: []
   })
+});
+
+test("that comes from JSKIT's own agent loop (0.1.14), not a patch of it", () => {
+  const agent = JSON.parse(readFileSync(new URL("../../node_modules/@jskit-ai/agent/package.json", import.meta.url), "utf8"));
+  const [major, minor, patch] = agent.version.split(".").map(Number);
+  assert.ok(major > 0 || minor > 1 || patch >= 14, `@jskit-ai/agent ${agent.version} is older than 0.1.14`);
+  const patches = new URL("../../patches/", import.meta.url);
+  assert.deepEqual(existsSync(patches) ? readdirSync(patches).filter((name) => name.startsWith("@jskit-ai+agent")) : [], []);
 });
 
 test("a reply that ran into the output limit while still thinking is unfinished, so it carries on", async () => {

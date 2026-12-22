@@ -27,7 +27,7 @@ notification choices) are on Your account; Settings holds the home's.
 The first time the person opens Mercbot, before anything else, they make their first
 home: its address (the slug in every link to it, said in bold to be for good, since it
 can never change) and its name, which they can rename later. Then they see three intro
-slides, then a short transition, then their first bot (named Mercbot, black) runs a scripted
+slides, then a short transition, then their first bot (named Mercbot, Mercbot's own orange cloud) runs a scripted
 onboarding conversation: a greeting by first name, a choice of the bot's name,
 a rename that shows everywhere at once, the home's general tone (its owner's choice of
 five, Neutral by default), an explanation of how it works and a
@@ -189,6 +189,17 @@ servers behind a proxy (D-15). Global keyboard
 shortcuts and a shortcuts sheet are available; features not built yet open
 placeholders.
 
+Amazing mode is a second, much simpler way to show the same home (D-322), which each person chooses on each device
+and can switch away from and back at any time. Mercbot, the home's main bot, stands big above his chat, which is home,
+and takes the person to the places they want: each room drawn as a place, with who is in it standing there, and a
+chat between two people as a quiet corner he stays out of. Tapping drawn things is the main way to act, and each
+thing means the same everywhere; the first tap names it and offers what it does, the second does it. Tapping Mercbot
+opens his one menu. Forms and screens open as cards in the chat, and Back always closes the topmost thing first. Left
+alone, he falls asleep and closes his eyes, and wakes when touched (D-331, D-333). In either mode, asked in words,
+Mercbot changes what the person may change in the app, with Undo, or brings a card for them to press for anything
+that can't be undone; takes them somewhere or opens a card; finds the help page that answers them; and suggests bots
+they can add, which only their own tap adds (D-332).
+
 ## Apps
 
 Each home has Apps: small apps its bots build on the home's own data, such as a
@@ -199,7 +210,10 @@ thinking, eyes up to one side under a raised brow. Apps open from the sidebar's 
 everyone in the home its apps, the ones its owners and admins pinned for the home first, and changes as soon as anyone
 adds, publishes, renames or removes one, in their own frame with their own screens, lists, forms, totals and
 dialogs, and stay open while people chat: beside the chats on a computer, a tab each, or over them on a phone with a
-bar to switch between them; any app can also take a browser window of its own or the whole page. Every bot can read and add to the same data from chat.
+bar to switch between them; any app can also take a browser window of its own or the whole page. An app's screens look
+and work like a well-made phone and computer app: the Builder makes them from ready parts for each job (a switch to
+turn something on or off, a box that shows a value and saves it, a choice of a few, a question before something is
+put away) and the platform draws each the same good way. Every bot can read and add to the same data from chat.
 
 Bots keep their records in the home's tables, never in spreadsheets unless a
 person asks for one. Every home builds on a small set of shared tables

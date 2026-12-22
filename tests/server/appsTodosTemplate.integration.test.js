@@ -7,7 +7,8 @@ import { asOwner, at, oldTemplateApp, templateBefore } from "../support/template
 // To-dos, remade on the ready-made pieces (the reshape of D-174's Plant care): an app made from the old template (named
 // lists and their to-dos on the shared tables, five main screens) takes the new version with Has updates and keeps every
 // record exactly as it was, each now in the right place: its to-dos on their lists, the late ones under Overdue, the
-// finished ones under Done, and a subtask under its to-do.
+// finished ones under Done, and a subtask under its to-do. The update adds each to-do's count of open subtasks (a
+// rollup, 26625d0c), which the old template had none of.
 const BEFORE = await templateBefore("todosTemplateBefore.json");
 
 test("an app on the old To-dos takes the new one and keeps its to-dos, each where it belongs", async (context) => {
@@ -27,7 +28,13 @@ test("an app on the old To-dos takes the new one and keeps its to-dos, each wher
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.deepEqual((await gate.read(ctx, "todos")).records, before, "every to-do exactly as it was");
+  const openSubtasks = (await gate.tableFor("todos", home.options)).table.fields.find((field) => field.key === "open_subtasks").id;
+  // Mow the lawn has one, Fill the petrol can (still to do); no other to-do has a subtask.
+  assert.deepEqual(
+    (await gate.read(ctx, "todos")).records,
+    before.map((record) => ({ ...record, [openSubtasks]: String(record.id) === String(mow.id) ? 1 : 0 })),
+    "every to-do exactly as it was, its open subtasks counted"
+  );
   const shown = async (screen, name, params) => (await query(screen, name, params)).map((row) => row.title ?? row.name);
   // To-dos: every open one (never a subtask), soonest first, one with no status still to do; mine in the pane.
   assert.deepEqual(await shown("todos", "todos_shown"), ["Mow the lawn", "Buy bulbs", "Call the council"]);

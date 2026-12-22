@@ -2,6 +2,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { remembered } from "./operationMemo.js";
 import { newId } from "./registry.js";
 import { nextSlotOf } from "./scriptSchedule.js";
+import { GateError } from "./validate.js";
 
 // Scripts belong to an app's draft (D-139). A script saved goes to the draft (a row with `draft`), which the draft's
 // preview runs in place of the live one; taking a script away in the draft leaves a `removed` row there. Publishing
@@ -17,6 +18,19 @@ export function asDrafted(rows) {
   const byKey = new Map();
   for (const row of rows) if (!byKey.has(row.key) || row.draft) byKey.set(row.key, row);
   return [...byKey.values()].filter((row) => !row.removed);
+}
+
+/**
+ * An app's script by key as its draft has it (`appScripts`: the app scripts' handle), or the 404 a person sees.
+ * @param {object} appScripts
+ * @param {{ id: string }} app
+ * @param {string} key
+ * @param {object} options
+ */
+export async function scriptOf(appScripts, app, key, options) {
+  const [row] = asDrafted(await appScripts.queryAll({ filters: { appId: app.id, key: String(key) } }, passedOn(options)));
+  if (!row) throw new GateError(404, `No script "${key}".`, { code: "apps_script_not_found", params: { key } });
+  return row;
 }
 
 /**

@@ -10,12 +10,17 @@ home, with every change audited and nothing ever deleted (D-35).
 - `migrations/20270206120500_unique_field_keys.cjs`
 - `migrations/20270207120000_links_in_indexed_slots.cjs`
 - `migrations/20270213120000_apps_gone_homes_records.cjs`
+- `migrations/20270225120000_app_tables_options.cjs`
+- `packages/apps/src/server/uniqueTogether.js`
+- `packages/apps/src/server/noOverlap.js`
+- `packages/apps/src/shared/noOverlap.js`
 - `packages/apps/src/server/changeRecords.js`
 - `packages/apps/src/shared/fieldTypes.js`
 - `packages/apps/src/server/manyRecords.js`
 - `packages/apps/src/shared/sheetColumns.js`
 - `packages/apps/src/server/registry.js`
 - `packages/apps/src/server/tables.js`
+- `packages/apps/src/server/tableOptions.js`
 - `packages/apps/src/server/anyapi.js`
 - `packages/apps/src/server/homePurge.js`
 - `packages/apps/src/server/everyRead.js`
@@ -56,6 +61,9 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/shared/where.js`
 - `packages/apps/src/shared/formulas.js`
 - `packages/apps/src/shared/calculated.js`
+- `packages/apps/src/shared/lookups.js`
+- `packages/apps/src/server/lookupReads.js`
+- `packages/apps/src/shared/multiple.js`
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261125120000_app_settings_starter_apps.cjs`
 - `migrations/20270119120000_app_settings_sample_calendar.cjs`
@@ -104,8 +112,12 @@ home, with every change audited and nothing ever deleted (D-35).
   (D-130) person (a member's user id, checked against the home's members whenever a write sets it,
   so a record keeps a member who has left until someone sets another, and labelled by name,
   "Former member" once gone), tags (a list of words, optionally from `choices`),
-  url (http or https), longtext (up to 20,000 characters), datetime (an ISO moment) and file and
-  image (below). A link takes an indexed text slot as it's made (`fieldStorage` in `anyapi.js`, for a new table and an
+  url (http or https), longtext (up to 20,000 characters), datetime (an ISO moment), sequence (below), rating, duration and
+  time (below), file and image (below), and (D-334) address (text, its line breaks kept; shown as a link to it on a map) and colour (one of
+  the palette's `COLOUR_NAMES`, kept in lower case whatever its case as given, `apps_value_colour_unknown` for any
+  other; shown by its name, "Orange", with its swatch; forms pick it from the palette's swatches, `AppColourField.vue`;
+  sheets write its name and read it back in any case), each taking a default and shown by a lookup; a list searches an
+  address, and a record made before its table had either reads as having none (`appsAddressColourFields.test.js`). A link takes an indexed text slot as it's made (`fieldStorage` in `anyapi.js`, for a new table and an
   added field alike), so filtering by it is indexed. Five to a table, removed ones included; a sixth is refused
   (`apps_table_slots_full`). AnyAPI refuses to declare indexed a field stored in a plain slot, so a link made before
   links were indexed was moved into an indexed slot, its values kept, by the record store's own `moveAnyApiFieldSlot`
@@ -122,7 +134,7 @@ home, with every change audited and nothing ever deleted (D-35).
   stay a SQL `not`. An order comparison (`<`, `<=`, `>`, `>=`) leaves an empty field out, in formulas as in SQL
   (D-205, amended): SQL compares null with nothing, and a formula reads an empty field (`""`, or `-0` for an empty
   number or amount, `formulaValue`) as neither before nor after anything (`formulas.js`'s guard, through
-  `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useOrderGuard`), though it is still 0 or `""` to arithmetic and `==`.
+  the `useOrderGuard` option of `@mobily-enterprises/cel-js`, a fork of cel-js 8.0.0 (D-329)), though it is still 0 or `""` to arithmetic and `==`.
   So `due < today()` leaves undated records out, in a list, a script's test and a watch alike, and its negation finds
   them (`(not … or slot is null)`, `emptyKept`). An empty value the formula
   reads (a signed-out visitor's email, a missing `params.id`, `me.id` for a bot) is compared as it is,
@@ -167,7 +179,10 @@ home, with every change audited and nothing ever deleted (D-35).
   `ensureTable` makes one with the tables its links need first, once (a same-key table is reused
   and only gains fields, and a choice field the choices the catalog added since, such as a layer's new provider, through
   `registry.addChoices`: added after its own, none taken away, audited; a tags field with no list of its own keeps
-  none; seed rows go only into a table it made). `ensureExtension` and
+  none; seed rows go only into a table it made). Making a table reads the live tables its key could clash with and its
+  links point at in one read (`registry.js` `createTable`, `platformTables.js` `idsOrKeys`), and the table it made or
+  found is answered as it is, read again only after a change it can't follow (a field another bot added meanwhile, a
+  choice added), so a new home's starter apps take fewer statements. `ensureExtension` and
   `ensureOwnTable` make a one-to-one extension and a template's own table. `catalogMatch` finds a
   shared table by key, label or alias, singular or plural. A list table names its own yes/no fields (`"list"`, `listOf`,
   D-311): `takeOff`, ticking which takes a thing off the list (Shopping list's `removed`), and `finished`, marking it
@@ -351,7 +366,98 @@ home, with every change audited and nothing ever deleted (D-35).
   write's transaction (`dataGate.js` `followed`): one grouped read per roll-up filter, one read of the parents and one
   bulk write of those that changed, whatever how many records each totals; a roll-up of roll-ups follows, three tables
   up at most. Nobody sets one (400 `apps_field_rollup`; imports skip it). `registry.addField` checks it
-  (`apps_rollup_invalid`, `apps_rollup_new_table` in `createTable`) and works it out for every record.
+  (`apps_rollup_invalid`, `apps_rollup_new_table` in `createTable`) and works it out for every record. A sum, min or
+  max may add up a calculated number or money field whose formula is arithmetic over number fields (a line's
+  `=quantity * price`, D-334): the grouped read works each record's out in SQL (`anyapi.js` `groupedTotals`, an empty
+  field as 0, money rounded to whole cents as the record shows it); any other calculated field is `apps_rollup_invalid`,
+  and `registry.changeFormula` works those roll-ups out again, refusing 409 `apps_rollup_formula` a formula that would
+  leave one the database can't work out (`appsRollupCalculated.integration.test.js`).
+- **Sequence fields (D-334):** a `sequence` field, options `prefix` (up to 20 characters), `start` (1 when left out) and
+  `pad` (a width of up to 12 digits, zeros in front), each stored only when given (`apps_sequence_invalid`; no checks,
+  formula or roll-up), is a stored text the gate gives each new record of its table: its counter's next number with the
+  prefix ("INV-1001"). Its counter is its row in `app_sequences` (`sequences.js`), locked in the create's own
+  transaction (`create`, `createMany` and an import, in the records' order, the same statements for one record as for a
+  hundred) and moved on past them, so two records made at once, on two servers, never share a number; a refused create
+  undoes its move with the rest. Gaps are allowed, duplicates never. Nobody sets or changes one (400
+  `apps_field_sequence`; imports skip its column; the save check refuses a step that sets it; forms and the record
+  dialog show it read-only; `apps_field_checks_worked_out` for its checks). A practice copy (D-71) counts in rows of its
+  own, which start where the home's are and go when the copy is emptied or dropped. Lists search it, and a list's
+  search box may look in it as a title (`appsSequenceField.integration.test.js`).
+- **Rating fields (D-334, `shared/ratings.js`):** a `rating` field is a stored number of stars, a whole one from 1 to its
+  `max`, 3 to 10 and 5 when left out (a rating stored without one has 5); its `max` is kept only when given (400
+  `apps_field_check_invalid` outside 3 to 10, or for a `min`, a pattern or unique), its `default` one of its stars, and a
+  value outside them is refused (400 `apps_value_rating_invalid`, naming how many stars it has). Formulas and sheets
+  read it as its number, an empty one as 0 to formulas; a table shows it as a figure. A form and the record dialog draw
+  it as Vuetify's rating, its stars tapped to rate and the star it holds tapped again to clear it (`AppRating.vue`); a
+  field part reads its stars filled then empty, named "4 of 5 stars", and words show them as "★★★★☆". The tryout lists
+  a form's rating as drawn ("score as 5 stars to tap"), and so does its phone view (`appsRatingField.test.js`,
+  `appRatingField.vitest.js`).
+- **Duration and time fields (D-334, `shared/durations.js`):** a `duration` is a stored number of whole minutes, typed
+  as people say one ("90", "1:30", "1h30", "1 h 30 m", "1 hour 30 minutes") and shown "1 h 30 m"; a `time` is a time
+  of day stored as "HH:MM", typed "14:30", "9:05", "9.05", "9" or "2:30 pm" and shown as stored, so it sorts and
+  compares as text in the day's order. Anything else is refused (400 `apps_value_duration_invalid`,
+  `apps_value_time_invalid`), and a form names it under the field first (`typedTimeProblem`). Each takes `min`, `max`
+  and a `default` in its own values ("2h", "9:00"), whose refusals show them so ("must be at most 2 h."). Formulas
+  read a duration as its minutes, an empty one as 0, and a time as its text; a table shows both as figures. Forms and
+  the record dialog type a duration in a text box ("1h30" as its placeholder) and a time with the device's time
+  picker; a field part shows an hourglass or a clock. Sheets write a duration as shown, which an import reads back, and
+  read an Excel time cell as its "HH:MM". The tryout and its phone view say how a form's are typed
+  (`appsDurationTimeFields.test.js`).
+- **No overlap (D-334, `shared/noOverlap.js`):** a table's own options (`app_tables.options`, migration
+  `20270225120000_app_tables_options.cjs`; `{}` for a table stored before them, which takes any records) may hold
+  `noOverlap: { start, end, within? }`, stored by field ids and given and shown by names (`cleanNoOverlap`,
+  `noOverlapByNames`): its range's start and end, both dates or both dates and times, and the link, choice, text or
+  person field whose value is the group a range is held within (left out, the whole table is one; a personal table's
+  each person's records are their own). `registry.createTable` takes it (`noOverlap`) and `changeNoOverlap` replaces it,
+  other options kept (400 `apps_table_no_overlap_invalid`); the Builder's `table_create` and `table_no_overlap` give it,
+  `data_tables` shows it, and a template's table may carry it. The gate keeps it on every write that makes, changes or
+  brings back records (`create`, `update`, `restore`, `createMany`, `updateMany`, an import and a file's changes, through
+  `dataGate.js` `written`, `noOverlap.js`), in the write's own transaction and before it: the rows held against each
+  other, then a transaction-level advisory lock taken on the table and each group (`pg_advisory_xact_lock`), then one
+  read per hundred rows for a live record whose range overlaps, so two saves at once, on two servers, never both get in.
+  Ranges that only touch don't overlap; a row without a start, an end or a group isn't held; one that keeps its range
+  and group isn't read again. Refused 409 `apps_overlap_taken` naming the group (a linked record's title, a member's
+  name) and the range taken, times in the home's zone ("Room 2 is already booked 10:00–11:00."). The same statements for
+  3 records made at once as for 100 (`appsNoOverlap.integration.test.js`).
+- **Reminders (D-334, `shared/reminders.js`, `reminders.js`):** a datetime field's option `remind`, `{ who, before,
+  text? }`: `who` is "members" (everyone in the home) or a person field of the table (stored by id, shown by key),
+  `before` a lead of minutes, hours or days ("15m", "1h", "1d", 30 days at most), `text` up to 200 characters of the
+  app's own words (`apps_field_check_invalid` on another type or a bad lead, `apps_field_remind_invalid` naming no person
+  field; `field_add` and `field_checks` take it). The gate keeps `app_reminders`, one row a record and field, in the
+  write's own transaction from every write's roll-ups step: made when the field is set to a moment still to come,
+  moved (and unsent again) when it changes, gone when it's cleared or the record is put away; one read and at most three
+  writes for one record as for a hundred, none for a table without reminders. A practice copy's records remind no one.
+  The apps' background loop (every minute) claims the unsent ones whose time has come with SKIP LOCKED
+  (`ix_app_reminders_due`), marks each sent and sends it once, as the field and record are then, as a notice from the
+  home's main bot (`appSending.js remind`) to those still in the home: "From <table>: <title>, <field> <moment>" in the
+  home's time zone, the field's own words first; its statements don't grow with the reminders already sent. None goes
+  for a removed field or table, a record put away or a moment already past; the hourly prune takes those a week past.
+  A change to a field's reminder holds from each record's next save (`appsFieldReminders.integration.test.js`).
+- **Fields holding several (D-334, `shared/multiple.js`):** a person or link field made with `multiple: true` (kept in
+  its options; any other type, or a one-to-one link, is 400 `apps_field_multiple_invalid`) holds a list of members' or
+  records' ids in a JSON slot (`anyapi.js` `fieldStorage`): a meeting's attendees, the contacts it is about. It is
+  chosen as the field is made, for good. Each value is checked as a single one is (`validate.js`, at most 50, each once
+  in the order given, 400 `apps_value_many_too_many`; a person in the home, a record that exists, one read for the
+  field's ids) and reads back as one does, a list of `{ id, label }` (`withLinks` and `labelPeople`, the same
+  statements for 5 records as for 300). Formulas see the list of ids (`celSchema` `list<string>`), so a filter finds a
+  record's with `in` (`"=me.id in attendees"`, the database's `jsonb_exists`), a record's related records include the
+  ones whose list names it, and it shows as the names joined ("Kim, Lee"), as a sheet writes it and an import reads it
+  back by name. No roll-up, lookup or grouping goes through one (`apps_rollup_invalid`, `apps_lookup_invalid`, 400
+  `apps_multiple_group`). Forms and the record dialog pick several, each a chip; a field saved without the option holds
+  one value as it always has, and a record made before the field reads it as empty. Tests:
+  `tests/server/appsMultiLink.integration.test.js`.
+- **Lookups (D-334, `shared/lookups.js`):** a `lookup` field with `{ link, field }` (stored by ids, `lookupByNames`
+  gives names back, and the loaded tables add `shows`, the type it reads at last, so screens, the tryout, exports and
+  formulas show its values by that type) shows the field of the record its link points to. It has no slot: `withLinks`
+  fills it from the link's own read (`lookUp`), one read per linked table however many records, and a lookup of a lookup
+  reads on through the next link (`fillLookups`), three links at most, so it is always the linked record's value now
+  and no rule copies it. Empty where the link is empty or the linked table or field isn't the reader's (a private
+  table, a visitor's unread field). Nobody sets one (400 `apps_field_lookup`; imports skip it, a step or a visitor's
+  `write` naming one is refused); filters, sorts and totals by one are refused for now (400 `apps_lookup_unqueried`, the
+  save check alike), as is a calculated field using one. `registry.addField` checks it (`apps_lookup_invalid`: a link
+  of its table, a field of the linked table that isn't a link, person or file, never back to itself, at most three
+  links; `apps_lookup_required`; `apps_lookup_new_table` in `createTable`). A template adds its lookups after its
+  roll-ups, and an app made a template writes them by names. Tests: `tests/server/appsLookupFields.integration.test.js`.
 - **Field checks (D-140, `shared/fieldChecks.js`):** `min`/`max` (number, money in cents, date), `pattern` with
   `patternMessage` (text, phone; `patternProblem` refuses back-references, nested repeats, look-around and over 200
   characters) and
@@ -372,10 +478,81 @@ home, with every change audited and nothing ever deleted (D-35).
   `apps_field_checks_worked_out` for a calculated field or a roll-up). Migration `20270206120500_unique_field_keys.cjs`
   gave the fields unique before their keys; one whose live records shared a value stopped being unique, with a warning. The
   server runs people's patterns, and `.matches()` in formulas, on RE2's linear-time engine (re2js, a JavaScript port with no native build; `patterns.js`, loaded by
-  `validate.js`; `.matches()` through `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useRegExpEngine`), so no pattern
+  `validate.js`; `.matches()` through the `useRegExpEngine` option of `@mobily-enterprises/cel-js` (D-329)), so no pattern
   holds it up whatever the value: JavaScript's own took 34 s for `\d*\d*\d*\d*x` on 800 characters. A pattern must
   compile on RE2 as well as in a browser. Browsers keep their own RegExp, which only checks what
   their own person types (`fieldChecks.js` `usePatternEngine`).
+- **Fields unique together (D-334, `shared/uniqueTogether.js`, `server/uniqueTogether.js`):** a table's `unique`
+  option, lists of 2 to 4 of its fields (at most 5 lists) no two live records may hold the same values in at once,
+  such as `[["habit", "day"]]` for one tick a habit a day, beside each field's own `unique`. Stored in `app_tables.options`
+  by field ids (migration `20270225120000_app_tables_options.cjs`; null, a table stored before them, has none), given
+  with `createTable` and a template's table, changed by `registry.changeUniqueTogether` (400
+  `apps_unique_together_invalid` for a field the table lacks, one field alone or a field that isn't one typed value; 409
+  `apps_unique_together_shared` while live records share their values, read by `anyapi.sharedTogether`), offered by the
+  Builder's `table_create`, and written into an app made a template and its guide. The record store's unique keys take
+  one field each, so the gate keeps them itself (`dataGate.js` `heldTogether`, through `written`, an import's and a
+  file's changes): in the write's own transaction a lock on each list's values (`anyapi.js` `lockValues`,
+  `pg_advisory_xact_lock(hashtext(...))` keyed by the home or practice copy, the table, the list and the values), then
+  one read per list and 200 rows for a live record holding them, so of two saves at once the second waits and is
+  refused (409 `apps_unique_together_taken`, "Habit and Day: another record already has these together, and each
+  record's must be different."). Compared as a unique field is (text, email and url without case), a record with any
+  of the fields empty or put away never counts, and a personal table's are each person's own; an import's and a file's
+  rows are reported by their sheet row (`uniqueTakenIn`). A list naming a field removed since keeps nothing. A server
+  whose cached tables predate a new list keeps it from its next load. Tests:
+  `tests/server/appsUniqueTogether.integration.test.js`.
+- **Field defaults (D-334, `shared/fieldChecks.js` `defaultOf`, `dataGate.js` `withDefaults`):** a field's `default`
+  option is a value of its type within its own checks (money in cents), or a formula reading only `today()`, `now()` and
+  `me` (`"=today()"`, `"=me.id"`; `defaultFormulaProblem`), for any field but a link, file or picture; anything else is
+  refused (400 `apps_field_check_invalid`). It is given with the field or by `registry.changeChecks` (null takes it
+  away; a yes/no field's `false` is one) and offered by the Builder's `field_add` and `field_checks`. The gate's
+  `checkNew` fills it in, before the required check, for every new record whose write leaves the field out by id and
+  by key (create, createMany, imports, buttons, scripts and bots alike); a value given, even empty, is kept. A formula is
+  worked out in the home's time zone, `me` the member writing or the person a bot or job writes for. A new record's form
+  (`AppForm.vue`) starts at it, a button's preset over it. A field stored before defaults has none and saves as it did
+  (`tests/server/appsFieldDefaults.integration.test.js`, `tests/client/appForm.vitest.js`).
+- **Choice moves (D-334, `shared/choiceMoves.js`, `server/choiceMoves.js`):** a choice field's `moves` lists where each
+  value may go (`{ "": ["New"], "New": ["Won", "Lost"] }`: `""` where a record starts or an emptied choice, `"*"` from
+  any value; without `""` or `"*"` a record may start at any value), with `by` (who may move it to a value: owner,
+  admin, member) and `stamp` (a date field set to today in the home's time zone when a record reaches a value, stored
+  by field id, `fieldByNames` giving its key). `registry` checks them on `addField`, `createTable` and `changeChecks`
+  (400 `apps_field_moves_invalid`); the gate keeps them after the table's rules on saving, on every create, change,
+  import, sheet of changes and many-record write, a script's included (422 `apps_move_not_allowed`: "Stage can't go from
+  Lost to New.", "can't start as Won."; 403 `apps_move_role`: "Only owners and admins can move Stage to Won."). A
+  record brought back returns to its value unchecked. A choice field without moves takes any of its choices.
+  A records piece's `"moves": "<field>"` (or `true`, its table's first choice field with moves; `shared/pieceMoves.js`)
+  offers each row the moves its value allows: a list's ⋮ menu, cards' buttons after their own, a record page's top-bar
+  actions before Edit, each "Move to <value>" setting the field and shown (`showIf`) on the values it may move from and
+  to the roles in `by`; a list item's menu item takes `showIf` as its trailing button does (`AppList.vue`), and app_try
+  gives each row's `offers` (the buttons its showIf keeps) and its phone view the first row's. The Builder's buttons
+  that only set such a field to fixed values, two or more on one part, are refused on a screen it changed, pointing
+  at the moves (`tests/server/appsChoiceMovesPiece.test.js`, `tests/client/appRowMenuShowIf.vitest.js`).
+- **Repeating records (D-334, `shared/repeats.js`, `server/repeats.js`):** a table made with `repeat`
+  (`{ "date": "due", "every": 1 | "<number field>", "unit": "day|week|month|year" | "<choice field>", "done": "done" |
+  "status=Done" }`, by names; stored by field ids in `app_tables.options`, migration
+  `20270225120000_app_tables_options.cjs`; 400 `apps_table_repeat_invalid` in words, and the catalogue's checks of a
+  template) gets a `previous` link to itself. When a record becomes done, by any change the gate makes (a form, a
+  button, a script's `records.update` or `updateMany`, a bot, a sheet of changes), the gate's `followed` makes its next
+  record in the same transaction: the date moved on from the done one's (today when it has none; a month or year on
+  keeps the day where the month has it, else its last day: 31 January, a month on, is 28 February), done as the record
+  was before it was done, its other values copied but the dates choice moves stamp, unique fields, files and fields
+  worked out, numbered by its sequence fields, linked by `previous`, with its own create entry. A record done no longer
+  has the live next record it made put away, unless that one's trail holds an update (a practice copy's notes); one done
+  again while its next one is live makes no second. Many at once cost the same statements as a few (the next ones read,
+  made and put away together). A table without `repeat` makes nothing. A template's tables may carry `repeat`, which a
+  copy of the app writes back by names; the Builder's `table_create` takes it, and the guide's table lines say it
+  (`appsRepeating.integration.test.js`).
+- **Table checks (D-334, `shared/tableChecks.js`, `server/tableChecks.js`):** a table's `checks`, at most 10, are rules
+  across its fields, each `{ when, message }`: `when` a yes-or-no formula of the record as it is saved, by field names,
+  true for a record the table refuses (`"=ends != '' && ends < starts"`), and `message` the words the person reads then.
+  They live in `app_tables.options` (migration `20270225120000_app_tables_options.cjs`; null for a table without any),
+  their formulas by field ids, so a rename keeps them, `tableChecksByNames` giving them back. `registry` checks them on
+  `createTable` and `changeTableChecks` (which replaces them all, audited; 400 `apps_table_checks_invalid` naming the
+  check), offered by the Builder's `table_create` and `table_checks` and shown by `data_tables`. The gate keeps them after
+  the table's rules and the choice moves, on every create, change, import, sheet of changes and many-record write, a
+  script's included, against the record as saved (the stored record with the change over it, its calculated fields
+  worked out): 422 `apps_table_check_failed` in the check's words, an import naming each row. A check that fails to work
+  out (one using a field removed since) refuses nothing. A table stored before checks has none and saves as it did
+  (`tests/server/appsTableChecks.integration.test.js`).
 - **Each person's own (D-145, `tableGuard.js` `mineWhere`, `reaches`, `ownerOfNew`; `shared/tableAccess.js`
   `ownerFieldOf`, `isPersonal`):** a table made with `personal: true` has a `whose` field (a person, `options.owner`,
   indexed; the plain `whose` person field a template's update adds before its own step makes it the owner takes an
@@ -404,6 +581,10 @@ home, with every change audited and nothing ever deleted (D-35).
   A number that isn't whole is shown with at most 10 significant digits (`showValue`), so arithmetic's noise never shows. Totals group a date field by day, week, month or year
   (`periodTotals.js`: groups read by day, 200 days a read, at most 4,000, folded into the newest 100 periods; records
   on exactly 4,000 different days are all totalled, one more different day refused `apps_period_too_long`).
+- **A date in words and its band (D-334):** `dateWords(date)` says "Today", "Tomorrow", "Yesterday", "In 5 days" up to
+  14 days ahead, "3 days late" before yesterday and "on 16 Mar" beyond (its year too when it isn't this one), "" for no
+  date; `dateBand(date)` is "Overdue", "Today", "This week" (the next 6 days), "Later" or "No date". Both count from the
+  home's today, so they read alike on the server and in the browser (`formulas.js`, `tests/server/formulasDateWords.test.js`).
 - **Filters (D-140):** a comparison of two of a record's fields, or of arithmetic over number fields and calculated
   number or money fields made of it, compiles to a `compareExpr` plan built from fixed SQL pieces (`sqlPlan.js`); such a
   calculated field also sorts in the database (`calculatedOrder`).

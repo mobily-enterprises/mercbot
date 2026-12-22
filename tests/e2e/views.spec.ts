@@ -142,8 +142,12 @@ test("an app shows a shared view and its own copy, and asks before the copy take
   const versions = page.getByRole("dialog", { name: `Versions of ${own.everyones.title}` });
   await expect(versions.getByText("Version 2 (showing)", { exact: true })).toBeVisible();
   await expect(versions.getByText("Version 1", { exact: true })).toBeVisible();
-  // Only the version not showing can be restored.
+  // Only the version not showing can be restored, and restoring it asks first (74bd44a2).
   await versions.getByRole("button", { name: "Restore" }).click();
+  const asked = page.getByRole("dialog", { name: "Restore version 1?" });
+  await expect(asked).toContainText("It becomes a new live version; nothing is lost.");
+  await asked.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(asked).toBeHidden();
   await expect(versions).toBeHidden();
 
   await page.goto(`${HOME}/apps/${own.reports.slug}`);

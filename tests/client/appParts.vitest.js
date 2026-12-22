@@ -243,7 +243,7 @@ describe("a list's items", () => {
     expect(rule(styleOf("AppList.vue"), ".app-list__heading")).toEqual({ "font-size": "14px", "line-height": "20px", "font-weight": "600", color: "rgb(var(--v-theme-on-surface-variant))" });
     const css = styleOf("AppNode.vue");
     expect(rule(css, ".app-subheader")).toEqual({ "font-size": "14px", "line-height": "20px", "font-weight": "600", color: "rgb(var(--v-theme-on-surface-variant))" });
-    expect(rule(css, ".app-text--title")).toEqual({ "font-size": "16px", "line-height": "24px", "font-weight": "600" });
+    expect(rule(css, ".app-text--title")).toEqual({ "font-size": "16px", "line-height": "24px", "font-weight": "600", margin: "0" });
     expect(await render(AppNode, { node: { type: "text", value: "Running low", size: "title" }, path: "content/0" })).toContain('class="app-text--title"');
   });
 });

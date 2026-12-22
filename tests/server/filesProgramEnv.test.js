@@ -16,14 +16,15 @@ import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 // (/proc/<pid>/environ), one file a run, named after its command.
 
 /** A stand-in runsc keeping each run's environment by its command in `seen`. `run` answers an office app's MCP
- * initialize and tools/list on stdin; a sandbox whose id holds "mb-hold-" stays up until it's killed. */
+ * initialize and tools/list on stdin; a sandbox whose id holds "mb-hold-" says "held" once its environment is kept, then
+ * stays up until it's killed. */
 async function standInRunsc(dir, seen) {
   const runsc = path.join(dir, "runsc");
   await writeFile(runsc, `#!/bin/sh
 for arg do case "$arg" in run|exec|delete|kill|events) verb="$arg"; break ;; esac; done
 cat /proc/$$/environ > '${seen}/runsc-'"$verb"'-'$$'.env'
 case "$verb:$*" in
-  run:*mb-hold-*) exec sleep 1000 ;;
+  run:*mb-hold-*) echo held; exec sleep 1000 ;;
   run:*) while IFS= read -r line; do
       case "$line" in
         *'"initialize"'*) printf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{}}' ;;
@@ -84,7 +85,12 @@ test("gVisor's runsc, running a sandbox, reading its memory, killing it, removin
   const place = sandboxPlace("hold");
   const spec = sandboxSpec({ runtimeEnv: env, args: ["/bin/true"], cwd: "/tmp", env: [], limits: commandParts.LIMITS });
 
-  const job = await runSandboxed({ env, place, spec, maxSeconds: 600, memory: commandParts.LIMITS.sandboxMemory });
+  // Killed once its environment is kept: a run killed first, as a busy machine can start it late (runsc runs at nice
+  // 10), keeps none, or an empty one read from a shell already gone.
+  let onOutput;
+  const held = new Promise((resolve) => (onOutput = (text) => text.includes("held") && resolve()));
+  const job = await runSandboxed({ env, place, spec, maxSeconds: 600, memory: commandParts.LIMITS.sandboxMemory, onOutput });
+  await held;
   assert.equal(await sandboxMemory(env, place), null);
   await job.kill("stopped");
   assert.equal((await job.done).killed, "stopped");

@@ -3,6 +3,7 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { homeIdOf } from "./callOptions.js";
 import { newId } from "./registry.js";
+import { createSequences } from "./sequences.js";
 import { GateError } from "./validate.js";
 
 // Practice data for draft previews (D-71, owner 2026-11-11). A draft's preview, and the Builder
@@ -31,12 +32,21 @@ const testCopyInUse = (copyId) => {
  * what one call changed in it and pretended to send, for the call to report.
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the apps
- *   feature's handles (appPractices)
+ *   feature's handles (appPractices, and appSequences: a copy's sequence counters, which go with its records)
  * @param {import("./types.js").Anyapi} dependencies.anyapi
  * @param {import("@jskit-ai/resource-runtime/server/types").SystemContext} dependencies.systemContext AppsFeature's
  */
 export function createPractices({ resources, anyapi, systemContext }) {
   const { appPractices } = resources;
+  const sequences = createSequences({ appSequences: resources.appSequences });
+  /**
+   * A copy's records cleared in the caller's transaction (anyapi.js clearPractice, `how` its `drop`), and its sequence
+   * counters with them (D-334), so its next record numbers on from the home's again.
+   */
+  async function cleared(homeId, copyId, txOptions, how = {}) {
+    await anyapi.clearPractice(homeId, copyId, txOptions, how);
+    await sequences.clearCopy(copyId, txOptions);
+  }
   // A copy's tables (`copied`) as its row says when the call read it, and each table copied for the call since: a copy is
   // never emptied, only dropped whole, so knowing one is there is knowing it for the rest of the call. Kept on the call's
   // own practice, never on the server, which every copy made would fill for good.
@@ -104,7 +114,7 @@ export function createPractices({ resources, anyapi, systemContext }) {
 
   /** Drops a copy (its row, locked or claimed in this transaction, and its records). */
   async function dropCopy(row, homeId, txOptions) {
-    await anyapi.clearPractice(homeId, row.id, txOptions, { drop: true });
+    await cleared(homeId, row.id, txOptions, { drop: true });
     await appPractices.delete(row.id, { ...txOptions, returning: "none" });
   }
 
@@ -150,7 +160,7 @@ export function createPractices({ resources, anyapi, systemContext }) {
     );
     for (const copy of held.filter((entry) => !kept.has(entry.copyId) && !testCopyInUse(entry.copyId))) {
       await appPractices.withTransaction(options, (txOptions) => (
-        anyapi.clearPractice(copy.workspaceId, copy.copyId, txOptions, { drop: true })
+        cleared(copy.workspaceId, copy.copyId, txOptions, { drop: true })
       ));
     }
   }
@@ -169,9 +179,9 @@ export function createPractices({ resources, anyapi, systemContext }) {
       id,
       practice: () => ({ id, homeId, copied, changes: [], simulated: [] }),
       // In the caller's transaction when it has one (a template's update runs its tests in its own), else in one of its own.
-      empty: () => appPractices.withTransaction(passedOn(options), (txOptions) => anyapi.clearPractice(homeId, id, txOptions)),
+      empty: () => appPractices.withTransaction(passedOn(options), (txOptions) => cleared(homeId, id, txOptions)),
       drop: () => appPractices.withTransaction(passedOn(options), (txOptions) => (
-        anyapi.clearPractice(homeId, id, txOptions, { drop: true })
+        cleared(homeId, id, txOptions, { drop: true })
       ))
     });
   }

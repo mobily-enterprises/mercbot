@@ -1,20 +1,22 @@
-import { formatMoney } from "./formulas.js";
+import { ME, checkFormula, evaluateFormula, formatMoney, isFormula, jsonValue } from "./formulas.js";
+import { durationText } from "./durations.js";
 
-// A field's own checks (D-140), besides its type and `required`: `min` and `max` for a number, an amount (in cents) or
-// a date ("YYYY-MM-DD"); `pattern` for a text or phone field (the whole value must match it, `patternMessage` says
-// what is wanted, e.g. "a postcode like 6000"); `unique` for a text, email, phone, web address or number field (no two
-// live records share a value; text compares without case, kept by the database: server/anyapi.js uniqueDeclaration). The
-// browser warns as people type; the data gate, and for unique the database, refuses.
+// A field's own checks (D-140), besides its type and `required`: `min` and `max` for a number, an amount (in cents), a
+// date ("YYYY-MM-DD"), a duration (in minutes) or a time of day ("HH:MM", D-334); `pattern` for a text or phone field
+// (the whole value must match it, `patternMessage` says what is wanted, e.g. "a postcode like 6000"); `unique` for a
+// text, email, phone, web address or number field (no two live records share a value; text compares without case, kept
+// by the database: server/anyapi.js uniqueDeclaration). The browser warns as people type; the data gate, and for unique
+// the database, refuses.
 // The server runs patterns on a linear-time engine (RE2, `server/patterns.js`), so no pattern can hold it up whatever
 // the value; a browser runs them on its own RegExp, which only checks what its own person types.
-export const LIMITED_TYPES = new Set(["number", "money", "date"]);
+export const LIMITED_TYPES = new Set(["number", "money", "date", "duration", "time"]);
 export const PATTERN_TYPES = new Set(["text", "phone"]);
 export const UNIQUE_TYPES = new Set(["text", "email", "phone", "url", "number"]);
 // Unique values that compare without case.
 export const CASELESS_TYPES = new Set(["text", "email", "url"]);
 const PATTERN_MAX = 200;
 
-const shown = (field, value) => (field.type === "money" ? formatMoney(value) : String(value));
+const shown = (field, value) => (field.type === "money" ? formatMoney(value) : field.type === "duration" ? durationText(value) : String(value));
 // readable-check: allow no-process-state - per-process: a cache of compiled field patterns
 const compiled = new Map();
 let compilePattern = (source) => new RegExp(source, "u");
@@ -41,6 +43,35 @@ export function limitProblem(field, value) {
     return options.patternMessage ? `should be ${options.patternMessage}.` : "isn't in the form this field takes.";
   }
   return "";
+}
+
+// A field's default (D-334): a plain value of its type, as the field stores it (money in cents), or a formula reading only
+// today(), now() and me, such as "=today()" or "=me.id". The data gate fills it in when a new record's write leaves the
+// field out, and a new record's form starts at it; a link, a file or a picture has none (no record or upload to name).
+export const DEFAULT_TYPES = new Set(["text", "email", "phone", "choice", "number", "money", "date", "yesno", "person", "url", "longtext", "tags", "datetime", "address", "colour", "rating", "duration", "time"]);
+const DEFAULT_SCOPE = { me: ME };
+
+/** Why a formula can't be a field's default, or "": it reads something besides today(), now() and me, or a whole `me`. */
+export function defaultFormulaProblem(source) {
+  const { type, error } = checkFormula(DEFAULT_SCOPE, String(source));
+  if (error) return `a default formula reads only today(), now() and me (${error}).`;
+  return String(type).startsWith("$") ? "a default formula gives one value, such as me.id." : "";
+}
+
+/**
+ * A field's default as a new record takes it: its plain value, or its formula worked out (in the home's time zone, for
+ * `me`, { id, name }, the person adding the record, empty for anyone else); undefined for a field without one, or a
+ * formula that can't be worked out.
+ */
+export function defaultOf(field, me) {
+  const value = field?.options?.default;
+  if (value === undefined || value === null) return undefined;
+  if (!isFormula(value)) return value;
+  try {
+    return jsonValue(evaluateFormula(DEFAULT_SCOPE, value, { me: { id: String(me?.id ?? ""), name: String(me?.name ?? "") } }));
+  } catch {
+    return undefined;
+  }
 }
 
 /** The value a unique field compares: text without case. */

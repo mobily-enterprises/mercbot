@@ -131,6 +131,15 @@ test("a main bot made for a Builder before anyone opened the home still starts i
   assert.equal((await knex("bots").where({ workspace_id: homeId })).length, 1);
 });
 
+// The main bot looks like Mercbot's logo (D-44): Mercbot's own cloud in its orange.
+test("a home's main bot is made as Mercbot's own cloud in its orange", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, as } = await seedHome(knex, context);
+  await kit.onboarding.welcome(as("anna"));
+  const [main] = await knex("bots").where({ workspace_id: homeId, is_main: true });
+  assert.deepEqual([main.shape, main.color], ["mercbot", "#FD690F"]);
+});
+
 test("the script names the bot, asks what the home is for, then goes on to how the bot works", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { anna, ben, as } = await seedHome(knex, context, { name: "Rossi family" });

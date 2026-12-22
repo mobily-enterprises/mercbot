@@ -273,13 +273,13 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     return left ? gate.update(ctx, tableIdOrKey, id, left, options) : gate.get(ctx, tableIdOrKey, id);
   }
 
-  async function updateMany(ctx, tableIdOrKey, changes) {
+  async function updateMany(ctx, tableIdOrKey, changes, options) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
-    if (!layerOf(ctx, table) || !Array.isArray(changes)) return gate.updateMany(ctx, tableIdOrKey, changes);
+    if (!layerOf(ctx, table) || !Array.isArray(changes)) return gate.updateMany(ctx, tableIdOrKey, changes, options);
     await mayChange(ctx, tableIdOrKey);
     const left = await send(ctx, tables, table, changes.map((change) => ({ id: change?.id, input: change?.values })));
     const rest = changes.map((change, index) => ({ id: change.id, values: left[index] })).filter((change) => change.values);
-    if (rest.length) await gate.updateMany(ctx, tableIdOrKey, rest);
+    if (rest.length) await gate.updateMany(ctx, tableIdOrKey, rest, options);
     const now = await gate.getMany(ctx, tableIdOrKey, changes.map((change) => String(change.id)));
     return changes.map((change) => now.get(String(change.id)));
   }
@@ -371,9 +371,9 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     return gate.markObsolete(ctx, tableIdOrKey, id, options);
   }
 
-  async function markObsoleteMany(ctx, tableIdOrKey, ids) {
+  async function markObsoleteMany(ctx, tableIdOrKey, ids, options) {
     if (Array.isArray(ids)) await putAway(ctx, tableIdOrKey, ids.map(String));
-    return gate.markObsoleteMany(ctx, tableIdOrKey, ids);
+    return gate.markObsoleteMany(ctx, tableIdOrKey, ids, options);
   }
 
   return Object.freeze({

@@ -55,7 +55,8 @@ async function listening(chatIds, rows, archivedCount = 0) {
     onRooms: () => rooms.push("read"),
     onRoom: (chatId, chat) => rooms.push([chatId, chat]),
     // The person's archived chats (useArchivedChats): how often they're read again, and the counts lists said.
-    archived: { archivedCount: ref(archivedCount), changed: vi.fn(async () => {}), counted: vi.fn() }
+    archived: { archivedCount: ref(archivedCount), changed: vi.fn(async () => {}), counted: vi.fn() },
+    onConnected: () => {}
   };
   const { computerNews } = useChatEvents(page);
   await streamsOpened();
@@ -279,7 +280,8 @@ describe("the list a connection catches up with", () => {
       onComputer: () => {},
       onRooms: () => {},
       onRoom: () => {},
-      archived: { archivedCount: ref(0), changed: vi.fn(async () => {}), counted: vi.fn() }
+      archived: { archivedCount: ref(0), changed: vi.fn(async () => {}), counted: vi.fn() },
+      onConnected: () => {}
     });
     await streamsOpened();
     const events = FakeEvents.opened.at(-1);

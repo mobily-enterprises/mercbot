@@ -116,6 +116,16 @@ describe("New room", () => {
     expect(making.find((entry) => entry.text === "Cancel")?.disabled).toBe(true);
   });
 
+  // Amazing mode draws the choice as two doors in place of the radios (plan item 13, newRoomDoors.vitest.js).
+  it("in amazing mode, offers the choice as two doors, not the radios, with the name and the same actions", async () => {
+    const html = await newRoom({ choice: choice(), amazing: true });
+    expect([html.includes('role="radiogroup"'), html.includes('name="mb-new-chat-kind"'), textOf(html).includes("You can't change the door once the room has started.")])
+      .toEqual([true, false, true]);
+    expect(/<input[^>]*id="mb-new-chat-name"[^>]*>/u.test(html)).toBe(true);
+    expect(buttons(html).map((entry) => entry.text).filter(Boolean)).toEqual(["Open Anyone in Rossi family can come in", "Private Only who you invite", "Cancel", "Create room"]);
+    expect(html.indexOf('id="mb-new-chat-name"')).toBeLessThan(html.indexOf('role="radiogroup"'));
+  });
+
   it("says, carrying a direct chat on, that its bot comes along with its note", async () => {
     const html = await newRoom({ choice: choice({ continuing: { chatId: "31", botId: "7" } }) });
     expect(textOf(html)).toContain("Chef comes along, and its note for the others is ready to send.");

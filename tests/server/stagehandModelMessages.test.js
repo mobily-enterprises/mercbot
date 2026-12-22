@@ -52,7 +52,7 @@ test("Stagehand's step is sent as chat: its schema in the system message, pictur
   await generate(MIXED);
   const [{ model, messages, tools, tool_choice: toolChoice, response_format: responseFormat, temperature, stop, thinking }] = sent;
   assert.deepEqual({ model, temperature, stop, thinking, responseFormat, toolChoice }, {
-    model: "deepseek-ai/DeepSeek-V4.1-Flash",
+    model: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
     temperature: 0,
     stop: ["END"],
     thinking: { type: "disabled" },

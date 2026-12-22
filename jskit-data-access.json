@@ -107,6 +107,22 @@
     {
       "file": "packages/files/src/server/standaloneFiles.js",
       "rule": "no-direct-knex"
+    },
+    {
+      "file": "packages/apps/src/server/noOverlap.js",
+      "rule": "no-transaction-reader"
+    },
+    {
+      "file": "packages/apps/src/server/noOverlap.js",
+      "rule": "sql-literal"
+    },
+    {
+      "file": "packages/apps/src/server/repeats.js",
+      "rule": "no-transaction-reader"
+    },
+    {
+      "file": "packages/apps/src/server/uniqueTogether.js",
+      "rule": "no-transaction-reader"
     }
   ],
   "systemScopes": [
@@ -120,7 +136,7 @@
     },
     {
       "feature": "mercbot.apps",
-      "systemScope": "check app watches, run due scripts, prune old script runs and finished app jobs, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned"
+      "systemScope": "check app watches, run due scripts, send date fields' due reminders, prune old script runs, finished app jobs and past reminders, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned"
     },
     {
       "feature": "mercbot.integrations",

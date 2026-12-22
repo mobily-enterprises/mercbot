@@ -121,10 +121,11 @@ test("a one-to-one link moved keeps its keys: the database refuses a second reco
 test("running the migration again changes nothing", async (context) => {
   const { home, deals, tenant } = await homeWithOldLink(context, { unique: true });
   await migration.up(home.knex);
+  // The record store keeps no list of moved slots since json-rest-api 3.7.0 (b0662a28): a move empties the old slot.
   const state = async () => ({
     configs: await home.knex("any_resource_configs").where({ tenant_id: tenant, resource: deals.id }).select("schema_version", "schema_json", "definition_json"),
     fields: await home.knex("any_field_configs as f").join("any_resource_configs as r", "r.id", "f.resource_config_id").where({ "r.tenant_id": tenant, "r.resource": deals.id }).orderBy("f.field_name").select("f.field_name", "f.slot_column"),
-    moved: await home.knex("any_moved_slots").where({ tenant_id: tenant, resource: deals.id }).orderBy("slot").select("slot", "field_name"),
+    records: await home.knex("any_records").where({ tenant_id: tenant, resource: deals.id }).orderBy("logical_id").select("*"),
     keys: await home.knex("any_unique_keys").where({ tenant_id: tenant, resource: deals.id }).select("field_name", "value_slot")
   });
   const once = await state();

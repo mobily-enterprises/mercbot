@@ -7,9 +7,10 @@ const richHtml = new WeakMap();
 </script>
 
 <script setup>
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { useTheme } from "vuetify";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import { TIMELINE_WHOLE_KEY, useTimelineWindow } from "./timelineWindow.js";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotHandoverCard from "./MercbotHandoverCard.vue";
 import MercbotAskCard from "./MercbotAskCard.vue";
@@ -33,6 +34,12 @@ import MercbotStatusLine from "./MercbotStatusLine.vue";
 import MercbotWorkingScreen from "./MercbotWorkingScreen.vue";
 import MercbotTinyCloud from "./MercbotTinyCloud.vue";
 import MercbotPill from "./MercbotPill.vue";
+import MercbotConnectLine from "./MercbotConnectLine.vue";
+import MercbotLineChips from "./MercbotLineChips.vue";
+import MercbotHireCard from "./MercbotHireCard.vue";
+import MercbotChangeText from "./MercbotChangeText.vue";
+import { CONNECT_LINE_KEY, NO_CONNECT_LINE } from "./connectLine.js";
+import { CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST } from "./chatCardHost.js";
 import extensions from "./extensions.js";
 import { ONBOARDING_BLACK, PAPER } from "@/theme/palettes.js";
 import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
@@ -47,6 +54,7 @@ import { pageNamed, renderRichText } from "./richText.js";
 import { tinyCloudMarkup } from "./tinyCloud.js";
 import { closestElement, pageMatchesMedia } from "@/browser.js";
 import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, pictureMenuItems, plainText, referenceOf, savePictureAsFile } from "./messageMenus.js";
+import { useTouchGestures } from "./useTouchGestures.js";
 import { addedItems } from "./addedActions.js";
 import { useBlocks } from "./useBlocks.js";
 
@@ -176,7 +184,34 @@ function toggleCommand(id) {
   openCommands.value = next;
 }
 
-const emit = defineEmits(["take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "choose", "answer", "focus-composer", "connect", "react", "reply", "copy", "copy-image", "retry", "open-skill", "cancel-request", "open-page", "open-direct", "open-chat", "stop-work", "open-computer"]);
+const emit = defineEmits(["take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "choose", "answer", "focus-composer", "connect", "decline-connect", "react", "reply", "copy", "copy-image", "retry", "open-skill", "cancel-request", "open-page", "open-direct", "open-chat", "stop-work", "open-computer", "say"]);
+
+/**
+ * Amazing mode's one-account card (connectLine.js): the newest connect card still waiting holds its account line, the
+ * older ones their Connect, so one form at a time, and none takes the focus as the chat opens on an old one.
+ * @type {import("./connectLine.js").ConnectLine}
+ */
+const connectLine = inject(CONNECT_LINE_KEY, NO_CONNECT_LINE);
+const inlineConnect = computed(() => {
+  if (!connectLine.on.value) return null;
+  const waiting = props.messages.findLast((message) => message.kind === "connect" && !message.body.soon &&
+    ["waiting", "connecting"].includes(message.body.status) && !message.body.signedIn);
+  return waiting ? waiting.id : null;
+});
+
+/**
+ * Suggested replies (suggest_replies): in amazing mode, where forms are cards (chatCardHost.js), the newest bot reply
+ * that carries them shows them as chips under it, until the person writes after it or a bot replies again without any
+ * (cards under that reply don't count). A chip sends its words as the person's message. Classic shows none.
+ * @type {import("./chatCardHost.js").ChatCardHost}
+ */
+const cardHost = inject(CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST);
+const suggestedId = computed(() => {
+  if (!cardHost.on?.value) return null;
+  const newest = props.messages.findLast((message) => message.kind === "text");
+  return newest?.role === "bot" && newest.body.suggestions?.length && !newest.pending ? newest.id : null;
+});
+const sendSuggestion = (text) => emit("say", text);
 
 // A line naming another chat of the person's (the Making apps chat an app went to, 19 Dec 2026): its Open opens it.
 const openLinkedChat = (message) => emit("open-chat", String(message.body.chatId));
@@ -189,14 +224,23 @@ function openMessageMenu(event, message) {
   if (message.pending || message.failed || closestElement(event.target, "a[href]")) return;
   if (window.getSelection()?.toString().trim()) return;
   event.preventDefault();
+  showMessageMenu(message, [event.clientX, event.clientY]);
+}
+function showMessageMenu(message, target) {
   contextMenu.value = {
     open: true,
-    target: [event.clientX, event.clientY],
+    target,
     items: messageMenuItems(message, { reply: (chosen) => emit("reply", chosen), copy: (copied) => emit("copy", copied), added: addedTo(message) }),
     reactions: mayReact(message, props.me) ? MENU_REACTIONS : [],
     message
   };
 }
+// A message's touch in amazing mode (design P14, useTouchGestures.js): swiped right is Reply, held still its menu.
+const { start: touchStart, move: touchMove, end: touchEnd, pullOf } = useTouchGestures({
+  takes: (message) => Boolean(cardHost.on?.value) && !message.pending && !message.failed,
+  hold: showMessageMenu,
+  swipe: (message) => emit("reply", message)
+});
 // A message's React and More: one popup of each for the whole timeline, opened at the button pressed, rather than two
 // made with every message (a page of a hundred made three hundred components for them, speed pass). React's is a row
 // of reaction buttons; More's a menu (MercbotMenu) named More, as its button is. Pressing the button again closes it,
@@ -456,6 +500,10 @@ const items = computed(() => {
   return withAsleepNotes(result, props.chat, props.messages, props.me);
 });
 
+/** @type {() => boolean} Newest first on a chat's first draw, the older ones going in after, unless drawn whole (timelineWindow.js). */
+const drawnWhole = inject(TIMELINE_WHOLE_KEY, () => false);
+const { shown: shownItems, hidden: hiddenItems } = useTimelineWindow({ items: () => items.value, chat: () => String(props.chat?.id ?? ""), whole: drawnWhole });
+
 function spacing(index) {
   const current = items.value[index];
   const previous = items.value[index - 1];
@@ -488,12 +536,12 @@ const fileDate = (iso) => {
 <template>
   <div class="mb-timeline">
     <div
-      v-for="(message, index) in items"
+      v-for="(message, shownAt) in shownItems"
       :key="message.id"
       :data-message-id="message.id"
       :role="SEPARATORS.has(message.kind) ? undefined : 'article'"
       class="mb-timeline__item"
-      :class="`mb-timeline__item--${spacing(index)}`"
+      :class="`mb-timeline__item--${spacing(hiddenItems + shownAt)}`"
     >
       <p v-if="message.kind === 'timestamp'" class="mb-timeline__centred">
         {{ stampText(message.body.at) }}
@@ -532,6 +580,8 @@ const fileDate = (iso) => {
           <MercbotPluginLogo v-if="message.body.app" :plugin="message.body.app" :size="14" />
           {{ message.body.linkText || "Open" }}
         </a>
+        <!-- Undo for a change a bot or Mercbot made when asked; Open where Mercbot took the person or opened a card. -->
+        <MercbotLineChips :message="message" :me="me" />
       </p>
 
       <p v-else-if="message.kind === 'error'" class="mb-timeline__error" role="alert" @contextmenu="openMessageMenu($event, message)">
@@ -550,13 +600,19 @@ const fileDate = (iso) => {
         :class="[`mb-message--${sideFor(message)}`, {
           'mb-message--reacted': reactionsOf(message, me).length,
           'mb-message--speaker': speakerOf(message),
-          'mb-message--labelled': runStart(index)
+          'mb-message--labelled': runStart(hiddenItems + shownAt),
+          'mb-message--gestures': cardHost.on?.value, 'mb-message--pulled': pullOf(message)
         }]"
+        :style="pullOf(message) ? { transform: `translateX(${pullOf(message)}px)` } : null"
         @contextmenu="openMessageMenu($event, message)"
+        @pointerdown="touchStart($event, message)"
+        @pointermove="touchMove"
+        @pointerup="touchEnd"
+        @pointercancel="touchEnd($event, true)"
       >
         <!-- Who speaks, heading their run of messages, so a screen reader moves from one speaker to the next by heading. -->
-        <span v-if="runStart(index)" class="mb-speaker" role="heading" aria-level="3" :style="speakerOf(message).person ? null : { color: labelColor(speakerOf(message).bot.color) }">{{ speakerOf(message).name }}</span>
-        <span v-if="runEnd(index)" class="mb-speaker__avatar">
+        <span v-if="runStart(hiddenItems + shownAt)" class="mb-speaker" role="heading" aria-level="3" :style="speakerOf(message).person ? null : { color: labelColor(speakerOf(message).bot.color) }">{{ speakerOf(message).name }}</span>
+        <span v-if="runEnd(hiddenItems + shownAt)" class="mb-speaker__avatar">
           <span v-if="speakerOf(message).person" class="mb-speaker__initial" aria-hidden="true">{{ speakerOf(message).initials }}</span>
           <MercbotAvatar v-else :bot="speakerOf(message).bot" :size="24" still />
         </span>
@@ -708,14 +764,8 @@ const fileDate = (iso) => {
       >
         <p class="mb-choice__question">{{ questionOf(message) }}</p>
         <p v-if="message.body.subline" class="mb-choice__subline">{{ message.body.subline }}</p>
-        <!-- A change of text the person approves, as it is and as it would be: a bot's own instructions (D-95). Each text
-             is the definition of its term, Before or After, as a screen reader pairs them. -->
-        <dl v-if="message.body.change" class="mb-choice__change">
-          <dt class="mb-choice__change-label">Before</dt>
-          <dd class="mb-choice__change-text" :class="{ 'mb-choice__change-text--none': !message.body.change.before }">{{ message.body.change.before || "None" }}</dd>
-          <dt class="mb-choice__change-label">After</dt>
-          <dd class="mb-choice__change-text" :class="{ 'mb-choice__change-text--none': !message.body.change.after }">{{ message.body.change.after || "None" }}</dd>
-        </dl>
+        <!-- A change of text the person approves, or text going into a bot's knowledge (MercbotChangeText.vue). -->
+        <MercbotChangeText v-if="message.body.change" :body="message.body" :answered="Boolean(message.body.chosen)" />
         <!-- A room a bot proposes (start_room, D-122): who is in it and its brief; once started, the room to open. -->
         <MercbotRoomProposal v-if="message.body.action?.id === 'start_room'" :room="message.body.action.args" :done="message.body.done" :bots="bots" @open-chat="emit('open-chat', $event)" />
         <!-- A repository a bot asks to use in its commands (D-128): the one it proposed, or another the person finds. -->
@@ -909,6 +959,9 @@ const fileDate = (iso) => {
 
       <MercbotDiscussionCard v-else-if="message.kind === 'discussion'" :message="message" :chat="chat" :me="me" :manages="manages" />
 
+      <!-- The bots a bot suggests when asked, each added only by the person's Add (plan item 42). -->
+      <MercbotHireCard v-else-if="message.kind === 'hire'" :message="message" :me="me" :bots="bots" :chat="chat" />
+
       <!-- The hand-over is on the chat's computer, which anyone here may take over (D16). -->
       <MercbotHandoverCard
         v-else-if="message.kind === 'handover'"
@@ -925,7 +978,7 @@ const fileDate = (iso) => {
 
       <template v-else-if="message.kind === 'connect'">
         <!-- A region named for the app it connects, as a screen reader finds it among the chat's cards. -->
-        <section class="mb-card mb-connect" :aria-label="`Connect ${message.body.app}`">
+        <section class="mb-card mb-connect" :class="{ 'mb-connect--line': inlineConnect === message.id }" :aria-label="`Connect ${message.body.app}`">
           <MercbotPluginLogo v-if="message.body.plugin" :plugin="message.body.plugin" :size="40" />
           <span v-else class="mb-connect__logo"><v-icon icon="$mail" size="24" /></span>
           <span class="mb-connect__text">
@@ -938,10 +991,30 @@ const fileDate = (iso) => {
           <!-- Connected from this card: the bot carries on with the task by itself, at once or, while it's busy in the chat,
                once that's done (signedIn). -->
           <span v-if="message.body.status === 'connected' || message.body.signedIn" class="mb-connect__done"><v-icon icon="$check" size="16" />Connected</span>
-          <MercbotPill v-else tone="dark" @click="emit('connect', message)">{{ message.body.button || "Connect" }}</MercbotPill>
+          <span v-else-if="message.body.status === 'declined'" class="mb-connect__done">Not now</span>
+          <!-- Every card can be turned down (the owner, 21 Dec 2026: "It must ALWAYS be able to cancel"): Not now closes it
+               for good, and its bot reads that the person said no. -->
+          <span v-else-if="inlineConnect !== message.id" class="mb-connect__actions">
+            <MercbotPill v-if="!message.body.soon" @click="emit('decline-connect', message)">Not now</MercbotPill>
+            <MercbotPill tone="dark" @click="emit('connect', message)">{{ message.body.button || "Connect" }}</MercbotPill>
+          </span>
+          <!-- Amazing mode: the newest card still waiting holds its one account line (connectLine.js). -->
+          <MercbotConnectLine
+            v-else
+            class="mb-connect__line"
+            :card="message"
+            :home-name="homeName"
+            @connect="emit('connect', message)"
+            @decline="emit('decline-connect', message)"
+          />
         </section>
         <p class="mb-connect__footnote">{{ message.body.footnote }}</p>
       </template>
+
+      <!-- Suggested replies under the newest bot reply (suggestedId), each sent as the person's message when tapped. -->
+      <div v-if="message.id === suggestedId" class="mb-suggestions" :class="{ 'mb-suggestions--speaker': speakerOf(message) }" role="group" aria-label="Suggested replies">
+        <button v-for="suggestion in message.body.suggestions" :key="suggestion" type="button" class="mb-suggestion" @click="sendSuggestion(suggestion)">{{ suggestion }}</button>
+      </div>
     </div>
 
     <MercbotContextMenu
@@ -1065,3 +1138,56 @@ const fileDate = (iso) => {
 
 <style scoped src="./MercbotTimeline.css"></style>
 <style scoped src="./MercbotTimelineCards.css"></style>
+<style scoped>
+/* Suggested replies: Material 3 assist chips (32px, outlined, on a surface container) in the pills' type (.mb-set-pill),
+   each inside a 44px touch target: the chip is drawn behind the button's words, which fill the whole target. */
+.mb-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
+.mb-suggestions--speaker {
+  padding-left: 30px;
+}
+
+.mb-suggestion {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  color: rgb(var(--v-theme-on-surface));
+  cursor: pointer;
+}
+
+.mb-suggestion::before {
+  content: "";
+  position: absolute;
+  inset: 6px 0;
+  z-index: -1;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 16px;
+  background: rgb(var(--v-theme-surface-container-low));
+}
+
+.mb-suggestion:hover::before {
+  background: rgb(var(--v-theme-surface-container-high));
+}
+
+.mb-suggestion:focus-visible {
+  outline: none;
+}
+
+.mb-suggestion:focus-visible::before {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+</style>

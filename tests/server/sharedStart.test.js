@@ -125,7 +125,7 @@ test("two homes' bots of the same template start their requests with the same in
     `the requests share Mercbot's instructions and the ${before} tools every home has, up to the second home's own, but the ` +
       `first home's ${difference.left} and the second's ${difference.right} differ at character ${difference.shared}`
   );
-  assert.equal(before, 108, "most tools come before the home's own");
+  assert.equal(before, 111, "most tools come before the home's own");
   assert.deepEqual(toolJson(second).slice(0, before), toolJson(first).slice(0, before), "the same tools first, in one order");
   for (const name of own) assert.ok(toolJson(second).findIndex((tool) => JSON.parse(tool).name === name) >= before, `${name} comes after them`);
   for (const mine of THEIRS) assert.ok(!difference.sharedText.includes(mine), `nothing of either home, person or bot in the shared start: ${mine}`);

@@ -1,14 +1,17 @@
 <script setup>
 import { ref } from "vue";
 import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
+import AppStatusChip from "./AppStatusChip.vue";
 
-// One card of a board, calendar or timeline (D-140): its title and subtitle, its click, dragging, and a menu that moves
+// One card of a board, calendar or timeline (D-140): its title and subtitle, a board card's status chip (`chip`, D-334:
+// its words and look, appColours.js rowChip), its click, dragging, and a menu that moves
 // it without dragging: to one of `choices` (a board's columns), a menu (docs/ui-style.md, "Menus"), or to a day (`day`: a
 // calendar's or timeline's), a small dialog its button says it opens. A `bar` (a timeline's) shows no words, which its
 // lane's label shows: only its colour and its Move.
 const props = defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: "" },
+  chip: { type: Object, default: null },
   clickable: { type: Boolean, default: false },
   movable: { type: Boolean, default: false },
   choices: { type: Array, default: null },
@@ -56,6 +59,7 @@ function moveTo(to) {
       <template v-if="!bar">
         <div class="mb-text-13 app-card__title" :title="dense ? title : undefined">{{ title }}</div>
         <div v-if="subtitle && !dense" class="mb-text-12 text-on-surface-variant">{{ subtitle }}</div>
+        <AppStatusChip v-if="chip && !dense" :chip="chip" size="small" class="app-card__chip" />
       </template>
     </div>
     <MercbotMenu v-if="movable && choices" :model-value="moving" :close-on-content-click="false" @update:model-value="openMenu">
@@ -104,6 +108,9 @@ function moveTo(to) {
 }
 .app-card__title {
   overflow-wrap: anywhere;
+}
+.app-card__chip {
+  margin-top: 4px;
 }
 .app-card--dense .app-card__title {
   overflow: hidden;

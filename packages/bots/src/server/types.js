@@ -41,6 +41,7 @@
 /** @typedef {ReturnType<typeof import("./records/followUpRepository.js").createFollowUpRepository>} FollowUpRepository */
 /** @typedef {ReturnType<typeof import("./records/turnRepository.js").createTurnRepository>} TurnRepository */
 /** @typedef {ReturnType<typeof import("./records/blockRepository.js").createBlockRepository>} BlockRepository */
+/** @typedef {ReturnType<typeof import("./records/chatInviteRepository.js").createChatInviteRepository>} ChatInviteRepository */
 /** @typedef {ReturnType<typeof import("./records/homeTemplateRepository.js").createHomeTemplateRepository>} HomeTemplateRepository */
 /** @typedef {ReturnType<typeof import("./records/chatRepository.js").createChatRepository>} ChatRepository */
 /** @typedef {ReturnType<typeof import("./records/botRepository.js").createBotRepository>} BotRepository */
@@ -123,8 +124,8 @@
  * bots a person made and the chats they're in across homes; the bots' work (requests, routines, cards) and policies;
  * the connect follow-ups; what a turn reads beside its chat; a bot made from a template opening a chat; new bots made
  * together (D-105); the home's own templates (D-98); what each bot knows (D-107), its rooms memory and the home's common
- * knowledge (D-113); its notes (D-305); who blocked whom (D-227), the notifications waiting (D-133) and a bot's
- * thoughts (D-178); the model's reader; the chat rules
+ * knowledge (D-113); its notes (D-305); who blocked whom (D-227), the room an invitation brings its person into
+ * (J10), the notifications waiting (D-133) and a bot's thoughts (D-178); the model's reader; the chat rules
  * other features' row policies apply; and agent-runtime's stores, keyed by the bot's seat in a chat (chat_bots.id)
  * for runs, goals and commands, and by the chat for summaries.
  * @typedef {{
@@ -132,6 +133,7 @@
  *   bots: BotRepository,
  *   chats: ChatRepository,
  *   blocks: BlockRepository,
+ *   chatInvites: ChatInviteRepository,
  *   messages: MessageRepository,
  *   pushQueue: ReturnType<typeof import("./records/pushQueueRepository.js").createPushQueueRepository>,
  *   archives: ReturnType<typeof import("./records/archiveRepository.js").createArchiveRepository>,
@@ -173,6 +175,19 @@
  * A skill a copy built on Mercbot adds beside Mercbot's own (`mercbot.added-skills`, optional: such a copy provides a list
  * of them): `file`, a Markdown file in the form of packages/bots/skills (skills.js), listed with them by its file name.
  * @typedef {{ file: string }} AddedSkill
+ */
+/**
+ * Who asked for an action a copy adds to manage, as their own call reads them: the home, the person, and whether they
+ * are one of its owners and admins (`manages`, `workspace.settings.update`), as Classic's routes read a request.
+ * @typedef {{ homeId: string, userId: string, manages: boolean }} AddedActionAsker
+ */
+/**
+ * An action a copy built on Mercbot adds to manage (`mercbot.added-actions`, optional: such a copy provides a list of
+ * them; assistantTools.js useAddedActions), in the person's own turn only, as manage is: `action`, its name, lowercase
+ * with underscores; `words`, one sentence telling the model when to use it; and `run`, given who asked, answering the
+ * model as a tool does ({ status } or { error }). It reads only, what the person could see in the app themselves, and
+ * takes no fields: manage's own fields are its own actions'.
+ * @typedef {{ action: string, words: string, run: (asker: AddedActionAsker) => Promise<{ status?: string, error?: string }> }} AddedAction
  */
 /**
  * The Team list and new bots, as botList.js makes them: what botTemplates.js and botTeams.js make bots with.

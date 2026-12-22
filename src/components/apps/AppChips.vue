@@ -3,8 +3,10 @@ import AppEmpty from "./AppEmpty.vue";
 import { useRecordPart } from "./appRecordParts.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { computed } from "vue";
-import { MOST_CHOICES } from "@local/apps/shared";
+import { useTheme } from "vuetify";
+import { MOST_CHOICES, choiceLook, referencedLook } from "@local/apps/shared";
 import { readProblem } from "./appRuntime.js";
+import { valueChipLook } from "./appColours.js";
 
 // Filter chips (D-167, Material 3): one chip a row, picked or not by the row's `selected`, for choosing several things
 // (the shops of a run). A tap runs the part's steps on the chip's row, as a list's item does; a picked chip is filled,
@@ -21,6 +23,15 @@ const { runtime, queryName, rows, loading, rowScope, isPending, run } = useRecor
 const problem = computed(() => readProblem(runtime, queryName.value));
 const label = (record) => String(runtime.evaluate(props.node.label, rowScope(record)) ?? "");
 const selected = (record) => runtime.evaluate(props.node.selected, rowScope(record)) === true;
+// A chip of a choice whose look has an icon, or a tone with one (D-334: a totals query's group of a choice field, or a
+// row's "=row.status"), shows that icon while it isn't picked; a picked chip shows its check, as every filter chip does.
+const theme = useTheme();
+const groupField = computed(() => {
+  const groupBy = runtime.screen.data?.[queryName.value]?.groupBy;
+  return typeof groupBy === "string" ? runtime.queryTable(queryName.value)?.fields.find((entry) => entry.key === groupBy) : null;
+});
+const lookOf = (record) => (groupField.value ? choiceLook(groupField.value, record.key) : referencedLook(props.node.label, rowScope(record).table, record));
+const icons = computed(() => new Map(rows.value.map((record) => [record, valueChipLook(undefined, lookOf(record), theme.current.value.dark).icon])));
 // While a tap's steps run, the chip tapped is pending (v-pending, not disabled): it keeps the keyboard's place and takes
 // no second tap; the others stay usable.
 const tap = (record) => run("do", record);
@@ -71,7 +82,7 @@ async function choose(next) {
         :key="record.id ?? index"
         :variant="selected(record) ? 'flat' : 'outlined'"
         :color="selected(record) ? 'secondary-container' : undefined"
-        :prepend-icon="selected(record) ? '$check' : undefined"
+        :prepend-icon="selected(record) ? '$check' : icons.get(record)"
         :aria-pressed="String(selected(record))"
         v-pending="isPending(record)"
         class="app-chips__chip"

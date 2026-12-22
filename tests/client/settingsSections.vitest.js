@@ -30,10 +30,13 @@ describe("Settings' sections", () => {
       botActions: [],
       messageCards: [],
       peopleActions: [],
+      amazingPocket: [],
       messageActions: [],
       personActions: [],
       pageActions: [],
-      introSlides: true
+      introSlides: true,
+      amazingSetup: true,
+      amazingSetupCards: []
     });
     expect(listedSections(extensions.settingsSections, new Set(), true).map((entry) => entry.title)).toEqual([
       "General",

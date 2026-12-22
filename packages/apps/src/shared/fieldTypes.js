@@ -18,5 +18,12 @@ export const FIELD_TYPE_WORDS = Object.freeze({
   person: "Person in the home",
   link: "Link",
   file: "File",
-  image: "Picture"
+  image: "Picture",
+  sequence: "Sequence number",
+  address: "Address",
+  colour: "Colour",
+  rating: "Rating",
+  duration: "Duration",
+  time: "Time of day",
+  lookup: "Lookup"
 });

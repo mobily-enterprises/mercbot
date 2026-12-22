@@ -167,3 +167,15 @@ test("a list whose tick reads the removed field keeps its rows and loses only th
   assert.deepEqual(changes, [{ screen: "list", kind: "tick", label: "list at content/0" }]);
   assert.deepEqual(widened, []);
 });
+
+// A list's switch whose state reads the removed field goes, and only it, as a tick does: the list's rows stay, ending in
+// nothing (or a chevron) where the switch was.
+test("a list whose switch reads the removed field keeps its rows and loses only the switch", () => {
+  const O = "f_on00000000000000000";
+  const flip = [{ update: { record: "=row", set: { [O]: `=row.${O} != true` } } }];
+  const list = { type: "list", rows: "=data.all", title: "=row.f_name", empty: "Nothing yet.", trailing: { switch: { label: "Email", checked: `=row.${O}`, do: flip, undo: flip } } };
+  const definition = { home: "list", screens: { list: { data: { all: { from: "t_items" } }, content: [list] } } };
+  const { definition: out, changes } = removeFieldFromApp(definition, O);
+  const { trailing: _switch, ...rest } = list;
+  assert.deepEqual({ content: out.screens.list.content, changes }, { content: [rest], changes: [{ screen: "list", kind: "switch", label: "list at content/0" }] });
+});

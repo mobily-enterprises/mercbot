@@ -86,6 +86,11 @@ export function replyModel(model) {
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
  * @param {{ record: (failure: object) => void }} dependencies.failures the server's record of unexpected failures
  *   (D-312), which a reply's failure goes to
+ * @param {{ updateBot: Function, archiveBot: Function, unarchiveBot: Function, addKnowledge: Function } | undefined}
+ *   dependencies.botChanges Classic's bot changes (botSettings.js, botArchive.js, botKnowledge.js), which a person's own
+ *   turn's manage and its cards make as them (hireTools.js)
+ * @param {((userId: string) => Promise<Array<{ id: string, slug: string, name: string }>>) | undefined} dependencies.homesOf
+ *   the homes a person belongs to, which manage's go_to takes them to (placeTools.js)
  */
 export function createChatTurns({
   records,
@@ -111,7 +116,9 @@ export function createChatTurns({
   tones,
   reply = generateReply,
   checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
-  failures
+  failures,
+  botChanges,
+  homesOf
 }) {
   // A reply's model calls that don't send the shared start are routed under a fixed start of their own (replyModel).
   const asideModel = model ? replyModel(model) : model;
@@ -193,7 +200,8 @@ export function createChatTurns({
     onboarding,
     // Late-bound, a cycle: a room's brief is answered through the replies below, which read the cards' turns.
     answerBrief: (chatId, brief, options) => replies.answerBrief(chatId, brief, options),
-    apps
+    apps,
+    botChanges
   });
   // Each person's Making apps chat (the owner, 19 Dec 2026), where a home's main bot that is its Builder too makes apps:
   // Create an app opens it, and that bot hands an app asked for elsewhere there, to answer its own brief (late-bound, a
@@ -224,7 +232,13 @@ export function createChatTurns({
     requests,
     cards,
     tones,
-    makingApps
+    makingApps,
+    // A person's own turn changes rooms through them, as the person (roomTools.js).
+    chats,
+    // …and bots (hireTools.js), takes them to their places and opens cards on their own pages (placeTools.js).
+    botChanges,
+    homesOf,
+    notices
   });
   // The person's Stop on their bot's work in a chat (D-172): its replies, goal rounds, routines and Apps tasks there.
   const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null, say: seats.say, goals });
@@ -311,6 +325,7 @@ export function createChatTurns({
       settleSecureForm: cards.settleSecureForm,
       settleVaultCard: cards.settleVaultCard,
       connectFromCard: connectFollowUps.connectFromCard,
+      declineConnectCard: connectFollowUps.declineCard,
       settleDraft: cards.settleDraft,
       recordVoiceCall: chat.recordVoiceCall,
       discuss: discussions.propose,

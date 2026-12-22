@@ -6,10 +6,15 @@
   background: rgb(var(--v-theme-background));
 }
 
+/* What has the focus is never hidden (WCAG 2.4.11): scrolled into view, a message or a card stops clear of the band at
+   the top and of the floating box at the foot (its height, --mb-chat-dock, set on the scroller), and of amazing mode's
+   row of apps above it on a phone (--mb-bubbles-row, MercbotAppBubbles.vue). */
 .mb-chat__scroller {
   position: absolute;
   inset: 0;
   overflow-y: auto;
+  scroll-padding-top: 64px;
+  scroll-padding-bottom: calc(var(--mb-chat-dock, 96px) + 24px + var(--mb-bubbles-row, 0px));
 }
 
 .mb-chat__scroller--covered {
@@ -1137,4 +1142,9 @@
   height: 32px;
   border-radius: 8px;
   object-fit: cover;
+}
+
+/* A call in amazing mode, over the stage (MercbotStage.vue, z-index 19) as well as the chat. */
+.mb-chat .mb-chat__call--over {
+  z-index: 20;
 }

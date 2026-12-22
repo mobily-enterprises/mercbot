@@ -1,3 +1,4 @@
+// jskit-test: by-name - runs the bots' real sandboxes (gVisor, rclone, office apps), so only test:toolbox runs it
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import http from "node:http";

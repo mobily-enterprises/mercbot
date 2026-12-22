@@ -10,6 +10,7 @@ import MercbotMenu from "./MercbotMenu.vue";
 import { useAppInstall } from "./appInstall.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { replayAppsTour } from "./tour/appsTourApi.js";
+import { shellPreferences } from "./shellPreferences.js";
 
 // Account button plus its menu (D-16). The first row shows this month's spending (D-73), with a box leading to
 // Settings → Spending: beside the row under the pointer on a computer, under it in the menu on a phone, which has no
@@ -153,6 +154,13 @@ function openAccount() {
 
 // Install app (D-133): the browser's own sheet where it has one, else the guide for this device; gone once installed.
 const { canInstall, install } = useAppInstall();
+// Amazing mode, from Classic (D-322): the way back to one big Mercbot above the chat, kept on this device as the setup's
+// choice is.
+function amazingMode() {
+  menuOpen.value = false;
+  shellPreferences.mode = "amazing";
+}
+
 function installApp() {
   menuOpen.value = false;
   install().catch(() => {});
@@ -272,6 +280,10 @@ function choose(item) {
         <v-list-item :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @click="support('settings')">
           <template #prepend><v-icon icon="$settings" size="14" /></template>
           <span class="mb-account-menu__text">Settings</span>
+        </v-list-item>
+        <v-list-item :min-height="rowHeight" class="mb-account-menu__item px-3" role="menuitem" @click="amazingMode">
+          <template #prepend><v-icon icon="$smartToy" size="14" /></template>
+          <span class="mb-account-menu__text">Amazing! mode</span>
         </v-list-item>
         <template v-if="added('foot').length">
           <v-divider class="my-1" />

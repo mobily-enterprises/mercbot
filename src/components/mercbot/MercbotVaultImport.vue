@@ -1,22 +1,19 @@
 <script setup>
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { computed, ref, useId, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { VAULT_FIELDS } from "@local/account/shared/vault";
 import { accountApi, saidByServer } from "./accountApi.js";
 import { FIELD_TITLES, KIND_TITLES, ROW_LIMIT, guessKind, importItems, itemsFrom, matchColumns, previewValue, readCsvFile } from "./vaultImport.js";
-import { useReturnFocus } from "./useReturnFocus.js";
-import { usePhone } from "./usePhone.js";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotPill from "./MercbotPill.vue";
 
 // Settings → Vault → Import from a CSV file (vaultImport.js): choose a file, say what's in it,
 // check which column fills each field and what will be saved, then import.
+// It is the shared dialog frame (MercbotDialogFrame.vue), which shows it as a card in the chat in amazing mode and as a
+// dialog elsewhere (filling a phone's screen), and gives focus back as it closes.
 const open = defineModel({ type: Boolean, default: false });
-const titleId = useId();
-useReturnFocus(open);
 const emit = defineEmits(["imported"]);
-// A phone's width (docs/ui-style.md, section 7), followed as the window changes.
-const phone = usePhone();
 // Closing while it imports does nothing: the import finishes first.
 function close() {
   if (!busy.value) open.value = false;
@@ -101,104 +98,91 @@ async function run() {
 </script>
 
 <template>
-  <!-- Vuetify's dialog, named by its title (MercbotDialogFrame.vue's way): one dialog, with none inside it. -->
-  <v-dialog v-model="open" width="auto" :fullscreen="phone" scrim="scrim" :opacity="0.5" :persistent="busy" :aria-labelledby="titleId" @after-leave="closed">
-    <div class="mb-ctemp mb-import" :class="{ 'mb-ctemp--phone': phone }">
-      <div class="mb-ctemp__head">
-        <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
-          <v-icon icon="$close" size="18" />
-        </button>
-        <h2 :id="titleId" class="mb-ctemp__title">Import from a CSV file</h2>
-        <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
-          <v-icon icon="$close" size="14" />
-        </button>
+  <MercbotDialogFrame
+    :open="open"
+    title="Import from a CSV file"
+    :width="640"
+    :frame="{ class: 'mb-import' }"
+    :persistent="busy"
+    @close="close"
+    @after-leave="closed"
+  >
+    <p class="mb-import__lead">
+      A .csv file whose first row names the columns, such as one exported from a password manager, a browser or an address book.
+      It's read here, in your browser: only what you import is sent, and passwords and card details are sealed like items you add by hand.
+    </p>
+    <v-file-input
+      :model-value="file"
+      accept=".csv,text/csv"
+      label="CSV file"
+      density="comfortable"
+      variant="outlined"
+      prepend-icon=""
+      prepend-inner-icon="$uploadArrow"
+      hide-details
+      :disabled="busy"
+      @update:model-value="choose"
+    />
+
+    <template v-if="rows.length">
+      <div class="mb-import__kinds">
+        <span>The rows are</span>
+        <!-- One kind is chosen: a screen reader hears which, as the toggle shows it (aria-pressed). -->
+        <v-btn-toggle :model-value="kind" mandatory density="compact" :disabled="busy" role="group" aria-label="What the rows are" @update:model-value="chooseKind">
+          <v-btn v-for="(title, value) in KIND_TITLES" :key="value" :value="value" size="small" :aria-pressed="kind === value">{{ title }}</v-btn>
+        </v-btn-toggle>
       </div>
-      <div class="mb-ctemp__body mb-ctemp__scroll">
-        <p class="mb-import__lead">
-          A .csv file whose first row names the columns, such as one exported from a password manager, a browser or an address book.
-          It's read here, in your browser: only what you import is sent, and passwords and card details are sealed like items you add by hand.
-        </p>
-        <v-file-input
-          :model-value="file"
-          accept=".csv,text/csv"
-          label="CSV file"
-          density="comfortable"
-          variant="outlined"
-          prepend-icon=""
-          prepend-inner-icon="$uploadArrow"
-          hide-details
+
+      <p class="mb-import__label">Which column fills each detail:</p>
+      <div class="mb-import__columns">
+        <!-- readable-check: allow selection-field - data: the chosen file's own column names, read in this browser, by position -->
+        <SelectField
+          v-for="field in fields"
+          :key="field"
+          v-model="columns[field]"
+          class="mb-import__column"
+          :label="FIELD_TITLES[field]"
+          :items="[{ title: 'Not used', value: -1 }, ...header.map((name, index) => ({ title: name, value: index }))]"
           :disabled="busy"
-          @update:model-value="choose"
+          variant="outlined" density="comfortable" hide-details="auto"
         />
-
-        <template v-if="rows.length">
-          <div class="mb-import__kinds">
-            <span>The rows are</span>
-            <!-- One kind is chosen: a screen reader hears which, as the toggle shows it (aria-pressed). -->
-            <v-btn-toggle :model-value="kind" mandatory density="compact" :disabled="busy" role="group" aria-label="What the rows are" @update:model-value="chooseKind">
-              <v-btn v-for="(title, value) in KIND_TITLES" :key="value" :value="value" size="small" :aria-pressed="kind === value">{{ title }}</v-btn>
-            </v-btn-toggle>
-          </div>
-
-          <p class="mb-import__label">Which column fills each detail:</p>
-          <div class="mb-import__columns">
-            <!-- readable-check: allow selection-field - data: the chosen file's own column names, read in this browser, by position -->
-            <SelectField
-              v-for="field in fields"
-              :key="field"
-              v-model="columns[field]"
-              class="mb-import__column"
-              :label="FIELD_TITLES[field]"
-              :items="[{ title: 'Not used', value: -1 }, ...header.map((name, index) => ({ title: name, value: index }))]"
-              :disabled="busy"
-              variant="outlined" density="comfortable" hide-details="auto"
-            />
-          </div>
-
-          <p class="mb-import__count">
-            {{ plural(result.items.length, "item") }} will be added<template v-if="result.skipped.length">; {{ plural(result.skipped.length, "row") }} can't be</template>.
-          </p>
-          <v-table v-if="result.items.length && shownFields.length" density="compact" class="mb-import__preview">
-            <thead>
-              <tr>
-                <th>Row</th>
-                <th v-for="field in shownFields" :key="field">{{ FIELD_TITLES[field] }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in result.items.slice(0, 5)" :key="item.row">
-                <td>{{ item.row }}</td>
-                <td v-for="field in shownFields" :key="field">{{ previewValue(field, item.data[field]) }}</td>
-              </tr>
-            </tbody>
-          </v-table>
-          <p v-if="result.items.length > 5" class="mb-import__note">The first 5 of {{ plural(result.items.length, "item") }}. Hidden values are saved as they are in the file.</p>
-          <v-alert v-if="result.skipped.length" type="warning" variant="tonal" density="compact" class="mb-import__alert">
-            <div v-for="entry in result.skipped.slice(0, 5)" :key="entry.row">Row {{ entry.row }}: {{ entry.problem }}</div>
-            <div v-if="result.skipped.length > 5">And {{ plural(result.skipped.length - 5, "more row") }}.</div>
-          </v-alert>
-        </template>
-
-        <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-import__alert" role="alert">{{ problem }}</v-alert>
       </div>
-      <div class="mb-ctemp__foot">
-        <MercbotPill :disabled="busy" @click="close">Cancel</MercbotPill>
-        <MercbotPill v-pending="busy" tone="dark" :disabled="!ready" @click="run">
-          {{ busy ? "Importing…" : `Import ${ready ? plural(result.items.length, "item") : ""}`.trim() }}
-        </MercbotPill>
-      </div>
-    </div>
-  </v-dialog>
+
+      <p class="mb-import__count">
+        {{ plural(result.items.length, "item") }} will be added<template v-if="result.skipped.length">; {{ plural(result.skipped.length, "row") }} can't be</template>.
+      </p>
+      <v-table v-if="result.items.length && shownFields.length" density="compact" class="mb-import__preview">
+        <thead>
+          <tr>
+            <th>Row</th>
+            <th v-for="field in shownFields" :key="field">{{ FIELD_TITLES[field] }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in result.items.slice(0, 5)" :key="item.row">
+            <td>{{ item.row }}</td>
+            <td v-for="field in shownFields" :key="field">{{ previewValue(field, item.data[field]) }}</td>
+          </tr>
+        </tbody>
+      </v-table>
+      <p v-if="result.items.length > 5" class="mb-import__note">The first 5 of {{ plural(result.items.length, "item") }}. Hidden values are saved as they are in the file.</p>
+      <v-alert v-if="result.skipped.length" type="warning" variant="tonal" density="compact" class="mb-import__alert">
+        <div v-for="entry in result.skipped.slice(0, 5)" :key="entry.row">Row {{ entry.row }}: {{ entry.problem }}</div>
+        <div v-if="result.skipped.length > 5">And {{ plural(result.skipped.length - 5, "more row") }}.</div>
+      </v-alert>
+    </template>
+
+    <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-import__alert" role="alert">{{ problem }}</v-alert>
+    <template #actions>
+      <MercbotPill :disabled="busy" @click="close">Cancel</MercbotPill>
+      <MercbotPill v-pending="busy" tone="dark" :disabled="!ready" @click="run">
+        {{ busy ? "Importing…" : `Import ${ready ? plural(result.items.length, "item") : ""}`.trim() }}
+      </MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
-<style scoped src="./MercbotChangeTemplateDialog.css"></style>
 <style scoped>
-/* A file and its preview: as tall as they need, at most the frame's 640px wide; on a phone the frame fills the screen. */
-.mb-import:not(.mb-ctemp--phone) {
-  width: min(640px, calc(100vw - 48px));
-  height: auto;
-}
-
 .mb-import__lead,
 .mb-import__note {
   margin: 0 0 16px;

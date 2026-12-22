@@ -62,7 +62,8 @@ async function renamedBot(size = 300, holding = HOLDING) {
     onComputer: () => {},
     onRooms: () => {},
     onRoom: () => {},
-    archived: useArchivedChats({ store, count: 0 })
+    archived: useArchivedChats({ store, count: 0 }),
+    onConnected: () => {}
   });
   const before = new Map(chats.value.map((chat) => [chat.id, chat]));
   for (const id of holding) world.chats.set(id, chatView(id, "Ottilie", holding));

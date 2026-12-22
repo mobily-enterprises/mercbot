@@ -1,5 +1,12 @@
+import { movesByNames } from "../shared/choiceMoves.js";
 import { tableFormulaToNames } from "../shared/definitions.js";
+import { choicesWithLooks } from "../shared/choiceLooks.js";
+import { isLookup, lookupStep } from "../shared/lookups.js";
+import { noOverlapByNames } from "../shared/noOverlap.js";
+import { remindByNames } from "../shared/reminders.js";
+import { PREVIOUS_KEY, repeatByNames } from "../shared/repeats.js";
 import { isPersonal } from "../shared/tableAccess.js";
+import { uniqueTogetherByNames } from "../shared/uniqueTogether.js";
 import { humanize } from "./registry.js";
 import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { liveScripts } from "./scripts.js";
@@ -49,32 +56,43 @@ function rollupByNames(rollup, tables) {
 }
 
 /**
- * A home's field as a template writes it: its key and type, and only what it sets beyond them, its links and roll-ups
- * by table and field keys; its label when it isn't the one its key gives, or when `labelled` (its template writes it).
- * Null for a link or roll-up whose table the home no longer has.
+ * A home's field as a template writes it: its key and type, and only what it sets beyond them, its links, roll-ups,
+ * moves' stamps and reminder (D-334) by table and field keys; its label when it isn't the one its key gives, or when
+ * `labelled` (its template writes it). Null for a link or roll-up whose table the home no longer has.
  */
 function fieldByNames(field, table, tables, labelled) {
   const options = field.options || {};
   const target = options.target ? tables.find((entry) => entry.id === options.target)?.key : undefined;
   const rollup = options.rollup ? rollupByNames(options.rollup, tables) : undefined;
-  if ((options.target && !target) || (options.rollup && !rollup)) return null;
-  const checks = ["min", "max", "pattern", "patternMessage"].filter((check) => options[check] !== undefined && options[check] !== null);
+  // A lookup (D-334) by its link's key and the key of the field it shows.
+  const step = isLookup(field) ? lookupStep(tables, table, field) : null;
+  if ((options.target && !target) || (options.rollup && !rollup) || (isLookup(field) && !step)) return null;
+  const label = field.label && (labelled || field.label !== humanize(field.key)) ? { label: field.label } : {};
+  if (step) return { key: field.key, type: field.type, ...label, link: step.link.key, field: step.shown.key };
+  const checks = ["min", "max", "pattern", "patternMessage", "default"].filter((check) => options[check] !== undefined && options[check] !== null);
   return {
     key: field.key,
     type: field.type,
-    ...(field.label && (labelled || field.label !== humanize(field.key)) ? { label: field.label } : {}),
+    ...label,
     ...(options.required ? { required: true } : {}),
-    ...(options.choices?.length ? { choices: [...options.choices] } : {}),
+    ...(options.choices?.length ? { choices: choicesWithLooks(options) } : {}),
+    ...(options.moves ? { moves: movesByNames(table, field) } : {}),
     ...(target ? { target } : {}),
+    ...(options.multiple ? { multiple: true } : {}),
     ...(options.unique ? { unique: true } : {}),
     ...Object.fromEntries(checks.map((check) => [check, options[check]])),
     ...(options.formula ? { formula: tableFormulaToNames(options.formula, table) } : {}),
-    ...(rollup ? { rollup } : {})
+    ...(rollup ? { rollup } : {}),
+    ...(options.remind ? { remind: remindByNames(table, options.remind) } : {})
   };
 }
 
-/** A table's fields a template would write: the live ones, but a personal table's Whose, which `personal` stands for (D-145). */
-const designFields = (table) => table.fields.filter((field) => !field.obsolete && field.options?.owner !== true);
+/**
+ * A table's fields a template would write: the live ones, but a personal table's Whose, which `personal` stands for
+ * (D-145), and a repeating table's Previous, which its `repeat` adds (D-334).
+ */
+const designFields = (table) => table.fields.filter((field) =>
+  !field.obsolete && field.options?.owner !== true && !(table.repeat && field.key === PREVIOUS_KEY));
 
 /** A script's settings by table keys, as saving keeps them (compareWithTemplate): without the label shown beside a table. */
 function settingsByKey(settings) {
@@ -194,7 +212,10 @@ export async function appAsTemplate({ apps, appScripts, directory }, options, sl
       key: table.key,
       ...(table.label && (labelled.has(table.key) || table.label !== humanize(table.key)) ? { label: table.label } : {}),
       ...(isPersonal(table) ? { personal: true } : {}),
-      fields
+      ...(table.repeat ? { repeat: repeatByNames(table) } : {}),
+      ...(uniqueTogetherByNames(table) ? { unique: uniqueTogetherByNames(table) } : {}),
+      fields,
+      ...(noOverlapByNames(table) ? { noOverlap: noOverlapByNames(table) } : {}) // D-334
     };
   };
   const design = copyNamedBack(template, {

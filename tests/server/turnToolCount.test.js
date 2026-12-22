@@ -118,10 +118,43 @@ const COMPUTER = [
 ];
 const SEDNA = ["sedna_messages", "sedna_lists", "sedna_attachments", "sedna_draft", "sedna_mail", "sedna_sort", "sedna_assign", "sedna_contacts"];
 
-test("every kind of turn of a bot other than the Builder offers at most 128 tools at its most, 123 in an app's chat", () => {
+// A chat inside an app (D-147) has a person's own turn's tools, whose start it shares (D-274), and the app's own
+// (app_call): the most any other bot's turn offers.
+const IN_APP = "a person's turn in their chat with it inside an app (D-147)";
+
+test("every kind of turn of a bot other than the Builder offers at most 128 tools at its most, the most in an app's chat", () => {
   const counts = countsOf(OTHER_BOTS, false);
   assert.deepEqual(Object.entries(counts).filter(([, count]) => count > LIMIT), []);
-  assert.equal(Math.max(...Object.values(counts)), 123);
+  assert.equal(Math.max(...Object.values(counts)), counts[IN_APP]);
+});
+
+test("a bot other than the Builder offers, at its most, these many tools in each kind of turn", () => {
+  assert.deepEqual(countsOf(OTHER_BOTS, false), {
+    "a person's turn in their own chat with it, which it leads": 125,
+    "a round of a person's goal in their own chat with it": 125,
+    "a person's turn in a room it leads": 125,
+    "a person's turn in a room another bot leads": 111,
+    "a routine's run": 107,
+    "another bot's request, in a chat it leads (D-46)": 124,
+    "another bot's request, in a chat another bot leads": 110,
+    "another bot's request, from outside the chat (O22)": 101,
+    "an app's task or watch": 107,
+    [IN_APP]: 126
+  });
+});
+
+// The person's assistant (assistantTools.js, cardTools.js): manage, help_search and suggest_replies, in a person's own
+// turn's start, which work another bot asked for sends too (refusing manage and suggest_replies); a routine's run and an
+// app's task have none.
+const ASSISTANT = ["manage", "help_search", "suggest_replies"];
+
+test("a routine's run and an app's task offer none of manage, help_search and suggest_replies; every other turn all three", () => {
+  const offering = Object.fromEntries(Object.keys(OTHER_BOTS).map((kind) => {
+    const ids = toolsIn(OTHER_BOTS[kind], false);
+    return [kind, ASSISTANT.filter((id) => ids.includes(id))];
+  }));
+  const none = ["a routine's run", "an app's task or watch"];
+  assert.deepEqual(offering, Object.fromEntries(Object.keys(OTHER_BOTS).map((kind) => [kind, none.includes(kind) ? [] : ASSISTANT])));
 });
 
 test("every kind of turn of a Builder that isn't the home's main bot offers at most 128 tools at its most", () => {
@@ -131,17 +164,17 @@ test("every kind of turn of a Builder that isn't the home's main bot offers at m
 
 test("a Builder that isn't the home's main bot offers, at its most, these many tools in each kind of turn", () => {
   assert.deepEqual(countsOf(BUILDERS, true, builderTurn), {
-    "a person's turn in their own chat with it, which it leads": 86,
-    "a round of a person's goal in their own chat with it": 86,
-    "a person's turn in a room it leads": 98,
-    "a person's turn in a room another bot leads": 84,
-    "a routine's run": 82,
-    "another bot's request, in a chat it leads (D-46)": 97,
-    "another bot's request, in a chat another bot leads": 83,
-    "another bot's request, from outside the chat (O22)": 74,
-    "an app's task or watch": 83,
-    "the welcome in its own chat": 98,
-    "a person's turn in an app's chat with it, which it leads": 98
+    "a person's turn in their own chat with it, which it leads": 90,
+    "a round of a person's goal in their own chat with it": 90,
+    "a person's turn in a room it leads": 102,
+    "a person's turn in a room another bot leads": 88,
+    "a routine's run": 83,
+    "another bot's request, in a chat it leads (D-46)": 101,
+    "another bot's request, in a chat another bot leads": 87,
+    "another bot's request, from outside the chat (O22)": 78,
+    "an app's task or watch": 84,
+    "the welcome in its own chat": 102,
+    "a person's turn in an app's chat with it, which it leads": 102
   });
 });
 
@@ -182,7 +215,8 @@ test("the Builder's turns of every kind offer the tools they share in one order"
 
 // What every bot's turns vary by, the Builder's other turns' too: leading the chat (D-197: routines, the computer, sign-in
 // codes and coding), being seated in it (O22: the command line, planning, goals), and what a kind of turn can't use at all
-// (a person's own turn's memory, change_additions, start_room and goals; a routine's nothing_new; a request's answers).
+// (a person's own turn's memory, change_additions, start_room, the assistant's tools and goals; a routine's nothing_new; a
+// request's answers).
 const LEADS = ["create_routine", "update_routine", "open_web_page", "browser_tabs", "use_web_page", "sign_in_with_saved_login", "ask_for_login", "open_on_screen", "ask_for_help"];
 const SIGN_INS = ["start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding"];
 const TELLS = ["read_further_back", "share_common_knowledge", "remember", "forget"];
@@ -199,7 +233,10 @@ test("the Builder's other turns differ only by leading the chat and by the tools
     "a person's turn in a room it leads": { without: [], with: [] },
     "a person's turn in a room another bot leads": { without: [...LEADS, ...SIGN_INS], with: [] },
     "a routine's run": {
-      without: ["recall", "read_chat", "read_further_back", "share_common_knowledge", "keep_notes", "update_todos", "change_additions", "start_room", ...GOALS_TOOLS, ...SIGN_INS],
+      without: [
+        "recall", "read_chat", "read_further_back", "share_common_knowledge", "keep_notes", "update_todos", "change_additions", "start_room",
+        "invite_bot", ...ASSISTANT, ...GOALS_TOOLS.slice(1), ...SIGN_INS
+      ],
       with: ["nothing_new"]
     },
     "another bot's request, in a chat it leads (D-46)": { without: TELLS, with: ANSWERS },
@@ -208,7 +245,10 @@ test("the Builder's other turns differ only by leading the chat and by the tools
       without: [...LEADS, "run_command", "check_command", "read_command_output", ...TELLS, "keep_notes", "update_todos", ...GOALS_TOOLS, ...SIGN_INS],
       with: ANSWERS
     },
-    "an app's task or watch": { without: [...TELLS, "change_additions", "start_room", ...GOALS_TOOLS, ...SIGN_INS], with: [] },
+    "an app's task or watch": {
+      without: [...TELLS, "change_additions", "start_room", "invite_bot", ...ASSISTANT, ...GOALS_TOOLS.slice(1), ...SIGN_INS],
+      with: []
+    },
     "the welcome in its own chat": { without: [], with: [] },
     "a person's turn in an app's chat with it, which it leads": { without: [], with: [] }
   });
@@ -237,19 +277,19 @@ test("every kind of turn of a Builder that is the home's main bot offers at most
 
 test("a Builder that is the home's main bot offers, at its most, these many tools in each kind of turn", () => {
   assert.deepEqual(countsOf(MAIN_BUILDERS, true, mainBuilderTurn), {
-    "a person's turn in their own chat with it, which it leads": 123,
-    "a round of a person's goal in their own chat with it": 123,
-    "a person's turn in a room it leads": 123,
-    "a person's turn in a room another bot leads": 109,
+    "a person's turn in their own chat with it, which it leads": 126,
+    "a round of a person's goal in their own chat with it": 126,
+    "a person's turn in a room it leads": 126,
+    "a person's turn in a room another bot leads": 112,
     "a routine's run": 108,
-    "another bot's request, in a chat it leads (D-46)": 122,
-    "another bot's request, in a chat another bot leads": 108,
-    "another bot's request, from outside the chat (O22)": 99,
+    "another bot's request, in a chat it leads (D-46)": 125,
+    "another bot's request, in a chat another bot leads": 111,
+    "another bot's request, from outside the chat (O22)": 102,
     "an app's task or watch": 108,
-    "the welcome in its own chat": 123,
-    "a person's turn in an app's chat with it, which it leads": 98,
-    "a person's turn in their Making apps chat with it": 86,
-    "a round of a person's goal in their Making apps chat with it": 86
+    "the welcome in its own chat": 126,
+    "a person's turn in an app's chat with it, which it leads": 102,
+    "a person's turn in their Making apps chat with it": 90,
+    "a round of a person's goal in their Making apps chat with it": 90
   });
 });
 

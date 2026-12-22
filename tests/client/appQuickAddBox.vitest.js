@@ -62,7 +62,7 @@ describe("a quick-add box's Enter", () => {
     const box = mount(runtime);
     box.state().typing("  Oat milk ");
     await box.state().add();
-    expect(runs).toEqual([["content/0/onEnter", { typed: "Oat milk" }]]);
+    expect(runs).toEqual([["content/0/onEnter", { typed: "Oat milk", refused: expect.any(Function) }]]);
     box.unmount();
   });
 
@@ -103,7 +103,7 @@ describe("a quick-add box's Enter", () => {
     const enters = [box.state().add(), box.state().add()];
     for (const finish of finishes) finish({ ran: true });
     await Promise.all(enters);
-    expect(runs).toEqual([["content/0/onEnter", { typed: "Oat milk" }]]);
+    expect(runs).toEqual([["content/0/onEnter", { typed: "Oat milk", refused: expect.any(Function) }]]);
     box.unmount();
   });
 });

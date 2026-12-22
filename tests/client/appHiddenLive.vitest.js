@@ -19,6 +19,11 @@ afterEach(() => {
   vi.resetModules();
 });
 
+// What the part imports (JSKIT http-web's client, with its components and Vuetify) takes most of a second to load the
+// first time: loaded once with the file, so each test times only its own work (the later ones load it again, after
+// vi.resetModules, in a few milliseconds).
+await import("../../src/components/apps/useLiveData.js");
+
 describe("a kept-open app hidden behind another", () => {
   it("re-reads nothing of a change while hidden, and the changed table once as it shows", async () => {
     vi.useFakeTimers();

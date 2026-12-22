@@ -117,7 +117,9 @@ test("one sweep clears at most 50 idle copies, each in its own transaction, and 
     clearPractice: async (_homeId, copyId, txOptions, { drop }) => dropped.push(`records of ${copyId} in ${txOptions.trx}${drop ? ", dropped" : ""}`),
     practiceCopies: async () => []
   };
-  const practices = createPractices({ resources: { appPractices }, anyapi, systemContext: () => ({}) });
+  // The copies' sequence counters (D-334) go with their records: none here.
+  const appSequences = { deleteWhere: async () => 0 };
+  const practices = createPractices({ resources: { appPractices, appSequences }, anyapi, systemContext: () => ({}) });
   const clearedIn = (from, to, offset) => Array.from({ length: to - from + 1 }, (_, index) => {
     const copy = from + index;
     const trx = `t${copy - offset}`;

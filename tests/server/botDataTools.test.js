@@ -603,8 +603,9 @@ const RECORD_TOOLS = Object.freeze({
 const NO_RECORD_TOOLS = Object.freeze([
   "table_ensure", "table_extend", "table_field_add", "calendars_link", "watch_create", "watch_pause", "watch_resume",
   "watch_remove", "app_create", "app_set_icon", "app_save_draft", "app_try", "app_test_save", "view_save",
-  "template_install", "template_update", "app_data_upgrade", "table_create", "field_add", "field_rename",
-  "field_formula", "field_checks", "field_remove", "script_write", "script_save", "script_remove", "app_call"
+  "template_install", "template_update", "app_data_upgrade", "table_create", "table_checks", "table_no_overlap", "field_add",
+  "field_rename",
+  "field_formula", "field_checks", "field_remove", "script_write", "script_save", "script_remove", "script_rename", "app_call"
 ]);
 
 /**

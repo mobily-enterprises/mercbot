@@ -246,17 +246,23 @@ function build(builder, plan, value, column, knex) {
 
 /**
  * An expression (where.js exprOf) as SQL: a field's slot, a number, arithmetic, a negation, each a fixed piece of SQL
- * with its parts bound; for a comparison, or a list's order by a calculated field.
+ * with its parts bound; for a comparison, or a list's order by a calculated field. With `emptyAsZero`, an empty number
+ * field counts as 0, as a calculated field reads it (formulaValue): a roll-up adds up a calculated amount as each record
+ * shows it (D-140), where a comparison matches an empty field neither way.
  * @param {object} expr
  * @param {(name: string) => string} column a field's slot
  * @param {import("knex").Knex} knex
+ * @param {{ emptyAsZero?: boolean }} [how]
  */
-export function exprSql(expr, column, knex) {
-  if (expr.kind === "field") return expr.field.lower ? knex.raw("lower(??)", [column(expr.field.name)]) : knex.ref(column(expr.field.name));
+export function exprSql(expr, column, knex, how = {}) {
+  if (expr.kind === "field") {
+    if (expr.field.lower) return knex.raw("lower(??)", [column(expr.field.name)]);
+    return how.emptyAsZero ? knex.raw("coalesce(??, 0)", [column(expr.field.name)]) : knex.ref(column(expr.field.name));
+  }
   if (expr.kind === "num") return knex.raw("?::double precision", [expr.value]);
-  if (expr.kind === "neg") return knex.raw("(- ?)", [exprSql(expr.item, column, knex)]);
-  const left = exprSql(expr.left, column, knex);
-  const right = exprSql(expr.right, column, knex);
+  if (expr.kind === "neg") return knex.raw("(- ?)", [exprSql(expr.item, column, knex, how)]);
+  const left = exprSql(expr.left, column, knex, how);
+  const right = exprSql(expr.right, column, knex, how);
   if (expr.op === "+") return knex.raw("(? + ?)", [left, right]);
   if (expr.op === "-") return knex.raw("(? - ?)", [left, right]);
   if (expr.op === "*") return knex.raw("(? * ?)", [left, right]);

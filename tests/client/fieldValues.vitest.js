@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { SHARED_TYPES, TEXT_INPUT, inputOf, localDateTime, personChoices, refreshedDraft, storedOf } from "../../src/components/apps/fieldValues.js";
+import { SHARED_TYPES, TEXT_INPUT, inputOf, linkItemsOf, localDateTime, personChoices, refreshedDraft, storedOf } from "../../src/components/apps/fieldValues.js";
 
 // The new field types as both forms hold them (D-130): a person as their id, tags as a list, a date and time in the
 // reader's zone for a datetime-local input, and back as the server takes them.
 const field = (type) => ({ type });
 
 describe("the shared field types in forms", () => {
-  it("are the five new types, with the right input for the text-like ones", () => {
-    expect([...SHARED_TYPES].sort()).toEqual(["datetime", "longtext", "person", "tags", "url"]);
-    expect([TEXT_INPUT.url, TEXT_INPUT.datetime]).toEqual(["url", "datetime-local"]);
+  it("are the new types, with the right input for the text-like ones", () => {
+    expect([...SHARED_TYPES].sort()).toEqual(["datetime", "duration", "longtext", "person", "tags", "time", "url"]);
+    expect([TEXT_INPUT.url, TEXT_INPUT.datetime, TEXT_INPUT.time]).toEqual(["url", "datetime-local", "time"]);
+  });
+
+  it("hold a duration as people say it and send it as minutes; empty is nothing", () => {
+    expect([inputOf(field("duration"), 90), inputOf(field("duration"), null)]).toEqual(["1 h 30 m", ""]);
+    expect([storedOf(field("duration"), "1h30"), storedOf(field("duration"), "")]).toEqual([90, null]);
+  });
+
+  it("send a time of day as HH:MM, and words that are no duration as typed", () => {
+    expect([storedOf(field("time"), "9:05"), storedOf(field("duration"), "soon")]).toEqual(["09:05", "soon"]);
   });
 
   it("hold a person as their id and send it back so; empty is nothing", () => {
@@ -22,6 +31,26 @@ describe("the shared field types in forms", () => {
     expect(personChoices(people, { id: "12", label: "Ana" })).toEqual(people);
     expect(personChoices(people, null)).toEqual(people);
     expect(personChoices(people, { id: "17", label: "Former member" })).toEqual([...people, { id: "17", name: "Former member" }]);
+  });
+
+  it("hold a person field holding several as their ids and send them back so; none is nothing (D-334)", () => {
+    const several = { type: "person", options: { multiple: true } };
+    expect(inputOf(several, [{ id: "12", label: "Ana" }, { id: "17", label: "Bo" }])).toEqual(["12", "17"]);
+    expect(inputOf(several, null)).toEqual([]);
+    expect([storedOf(several, ["12", "17"]), storedOf(several, [])]).toEqual([["12", "17"], null]);
+  });
+
+  it("list each member who has left among several by what the record shows", () => {
+    const people = [{ id: "12", name: "Ana" }];
+    expect(personChoices(people, [{ id: "12", label: "Ana" }, { id: "17", label: "Former member" }])).toEqual([...people, { id: "17", name: "Former member" }]);
+  });
+
+  it("offer a link's records as its picker's items: the one it holds, or each of several", () => {
+    const one = { type: "link", options: { target: "t" } };
+    const several = { type: "link", options: { target: "t", multiple: true } };
+    expect(linkItemsOf(one, { id: "5", label: "Acme" })).toEqual([{ value: "5", title: "Acme" }]);
+    expect(linkItemsOf(several, [{ id: "5", label: "Acme" }, { id: "6", label: null }])).toEqual([{ value: "5", title: "Acme" }, { value: "6", title: "#6" }]);
+    expect(linkItemsOf(several, null)).toEqual([]);
   });
 
   it("hold tags as a list, and an empty list is nothing", () => {

@@ -90,12 +90,11 @@ answer. Numbers never change; a later decision that changes an earlier one says 
 - **Database:** PostgreSQL through JSKIT.
 - **JSKIT bugs:** report each one to the jskit-ai project's session at once
   (`vibe64-helper session message-project jskit-ai`), with what breaks, why
-  and the fix, and tell the person in plain words. A local patch is only a
-  stopgap until JSKIT's release has the fix, and says so: patch the installed
-  package in `node_modules` and keep a copy in `patches/`, with its entry in
-  `patches/README.md`, so it is reapplied after `node_modules` is rebuilt,
-  including after `npm ci` in deployment. Remove it once the release has the
-  fix. Don't connect the jskit-ai repository.
+  and the fix, and tell the person in plain words. Never patch an installed
+  package in `node_modules`: a dependency's bug is fixed in its own release, or
+  in a published fork while the fix waits upstream (D-329,
+  `tests/server/noPatchedPackages.test.js`). Don't connect the jskit-ai
+  repository.
 - **Env:** the development database and the six AI settings (`AI_PREMIUM_PROVIDER`
   and `AI_PREMIUM_API_KEY`, and the same for `ECONOMY` and `IMAGES`, D-72) come
   from Development Env. A missing key never stops Mercbot starting: its feature

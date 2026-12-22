@@ -22,17 +22,19 @@ export const MANY_MAX = 100;
  * @param {{ checkNew: Function, checkLinks: Function, checkPeople: Function,
  *   beforeSaveEach: Function, locks: { check: Function } }} dependencies.checks (locks: the layers' locks, layerLocks.js)
  * @param {{ within: Function, written: Function, patchedMany: Function, auditEvents: object, auditRow: Function, dataChanged: Function, followed: Function,
- *   toRecord: Function, createdChanges: Function, filesEnding: Function }} dependencies.writes (filesEnding: the files a
- *   transaction removes as it ends, fileEndings.js)
+ *   toRecord: Function, createdChanges: Function, filesEnding: Function, sequences: { numbered: Function } }}
+ *   dependencies.writes (filesEnding: the files a transaction removes as it ends, fileEndings.js; sequences: new records'
+ *   numbers, sequences.js)
  */
 export function createManyRecords({ reads, checks, writes }) {
   const { guard, apiFor, rowsById } = reads;
   const { checkNew, checkLinks, checkPeople, beforeSaveEach, locks } = checks;
   const { within, written, patchedMany, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges, filesEnding } = writes;
+  const { sequences } = writes;
 
-  const tooMany = (count) => {
-    if (count > MANY_MAX) {
-      throw new GateError(400, `At most ${MANY_MAX} records at a time.`, { code: "apps_many_too_many", params: { max: MANY_MAX } });
+  const tooMany = (count, most = MANY_MAX) => {
+    if (count > most) {
+      throw new GateError(400, `At most ${most} records at a time.`, { code: "apps_many_too_many", params: { max: most } });
     }
   };
 
@@ -51,7 +53,8 @@ export function createManyRecords({ reads, checks, writes }) {
     const known = new Map();
     for (const field of table.fields.filter((entry) => entry.type === "link" && !entry.obsolete)) {
       const target = tables.find((entry) => entry.id === field.options?.target);
-      const given = inputs.map((input) => input?.[field.key] ?? input?.[field.id]);
+      // A field holding several (D-334) gives a list of ids.
+      const given = inputs.flatMap((input) => [input?.[field.key] ?? input?.[field.id]].flat());
       const ids = [...new Set(given.filter((id) => id !== undefined && id !== null && id !== "").map(String))];
       if (!target || !ids.length) continue;
       const found = await rowsById(api, target, ids, { where: await guard.reach(ctx, target) });
@@ -80,14 +83,16 @@ export function createManyRecords({ reads, checks, writes }) {
     const made = await within(ctx, null, async (txOptions) => {
       // Each new record's sum and count roll-ups start at 0 (rollups.js rollupStarts). A unique value or one-to-one link's
       // target held by one live record at most, among them too: the database's (written).
+      // Each numbered in their order (sequences.js, D-334), as their audit entries hold it.
       const starts = rollupStarts(table);
-      const data = checked.map((values) => ({ ...values, ...starts }));
+      const numbered = await sequences.numbered(table, checked, ctx.practice, txOptions);
+      const data = numbered.map((values) => ({ ...values, ...starts }));
       const { data: created } = await written(ctx, table, txOptions, (trx) => api.resources[table.id].postMany(
         { data, returning: "minimal", transaction: trx },
         { includeObsolete: true }
-      ), { api, rows: checked });
+      ), { api, rows: numbered });
       const rows = data.map((values, index) => ({ ...values, id: created[index].id }));
-      await recordedAll(ctx, table, rows.map((row, index) => ({ id: row.id, action: "create", changes: createdChanges(checked[index]) })), txOptions);
+      await recordedAll(ctx, table, rows.map((row, index) => ({ id: row.id, action: "create", changes: createdChanges(numbered[index]) })), txOptions);
       await followed(ctx, api, tables, table, rows.map((row) => [null, row]), txOptions);
       return rows;
     });
@@ -98,15 +103,16 @@ export function createManyRecords({ reads, checks, writes }) {
    * Changes records of `table`, each `{ id, values }` (values as update() takes them), all or none: each gets update()'s
    * own checks (its values and links, the record there and reached, whose it is kept, the table's rules against the
    * record as it was, the people it names, a unique value held once), and each change its own audit entry. A record is
-   * changed once a call. Answers the records as they are now, in their order.
+   * changed once a call. Answers the records as they are now, in their order. `most` is how many one call takes: a page
+   * of a list's (MANY_MAX), or the rows a list's selection picks at once (D-334, runtime.js), never a script's to say.
    */
-  async function updateMany(ctx, tableIdOrKey, changes) {
+  async function updateMany(ctx, tableIdOrKey, changes, { most = MANY_MAX } = {}) {
     refuse(ctx);
     const shaped = (change) => change && typeof change === "object" && change.values && typeof change.values === "object" && !Array.isArray(change.values);
     if (!Array.isArray(changes) || !changes.every(shaped)) {
       throw new GateError(400, "updateMany takes a list of { id, values }.", { code: "apps_many_list" });
     }
-    tooMany(changes.length);
+    tooMany(changes.length, most);
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey, { forWrite: true });
     if (!changes.length) return [];
     const ids = changes.map((change) => String(change?.id ?? ""));
@@ -165,11 +171,11 @@ export function createManyRecords({ reads, checks, writes }) {
     return rows.map((row) => toRecord(table, row));
   }
 
-  /** Puts away the records of `table` with `ids`, all or none (one the ctx doesn't reach is "not found"). */
-  async function markObsoleteMany(ctx, tableIdOrKey, ids) {
+  /** Puts away the records of `table` with `ids`, all or none (one the ctx doesn't reach is "not found"); `most` as updateMany's. */
+  async function markObsoleteMany(ctx, tableIdOrKey, ids, { most = MANY_MAX } = {}) {
     refuse(ctx);
     if (!Array.isArray(ids)) throw new GateError(400, "markObsoleteMany takes a list of record ids.", { code: "apps_many_list" });
-    tooMany(ids.length);
+    tooMany(ids.length, most);
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey, { forWrite: true });
     const wanted = [...new Set(ids.map(String))];
     if (!wanted.length) return [];

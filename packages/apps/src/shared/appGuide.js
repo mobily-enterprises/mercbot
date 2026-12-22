@@ -1,9 +1,11 @@
-import { formFieldKey } from "./definitions.js";
+import { formFieldKey, isFormHeading, openedDialog } from "./definitions.js";
 import { runningScreen } from "./library.js";
 import { stepWords } from "./appTests.js";
 import { checkboxUndo } from "./listParts.js";
 import { barPlaces } from "./screenShape.js";
+import { REPEAT_UNITS, repeatByNames } from "./repeats.js";
 import { accessOf } from "./tableAccess.js";
+import { togetherWords, uniqueTogetherOf } from "./uniqueTogether.js";
 
 // The app guide (D-147): everything about an app, in plain labelled text, written by Mercbot the same way for every app,
 // so the app's bot knows it fully. Pure: the same app gives the same text byte for byte (no AI, no clock; every object's
@@ -96,7 +98,10 @@ function stepsWords(steps, scriptOf) {
     if (kind === "markObsolete") return `puts away ${said(value?.record)}`;
     if (kind === "notify") return `says ${said(value)}`;
     if (kind === "celebrate") return `celebrates with ${said(value)}`;
-    if (kind === "openDialog") return `opens the dialog ${value}`;
+    if (kind === "open") return `opens ${said(value)}`;
+    if (kind === "copy") return `copies ${said(value)}`;
+    if (kind === "share") return `shares ${said(value?.text ?? "")}${value?.url ? ` with ${said(value.url)}` : ""}`;
+    if (kind === "openDialog") return `opens the dialog ${openedDialog(value)}${value?.row ? " with its row" : ""}`; // with the row it is on (D-334)
     if (kind === "closeDialog") return `closes the dialog ${value}`;
     if (kind === "askBot") return `asks the bot ${value?.bot ?? "the main bot"} to ${said(value?.task ?? value?.prompt ?? "")}`;
     if (kind === "runScript") return `runs the script ${value?.script}${rowFieldsWords(value?.input)}${scriptOf(value?.script) ? "" : " (not saved yet)"}`;
@@ -117,8 +122,9 @@ function buttonLine(button, scriptOf) {
 /** A text field's suffix (its unit) and helper text (D-170 amended), as words after its name. */
 const helperWords = (item) => `${item?.suffix ? `, in ${item.suffix}` : ""}${item?.hint ? `, its hint: ${item.hint}` : ""}`;
 
-/** A form's fields, by label and key, with each one's unit and hint. */
+/** A form's fields, by label and key, with each one's unit and hint, and its section headings in their places. */
 const formFields = (fields) => [].concat(fields || []).map((field) => {
+  if (isFormHeading(field)) return `heading "${field.heading}"`;
   const key = formFieldKey(field);
   const label = typeof field === "object" && field?.label ? `${field.label} ` : "";
   return `${label}(${key}${typeof field === "object" ? helperWords(field) : ""})`;
@@ -137,6 +143,10 @@ function partLines(nodes, depth, { scriptOf, brief, data = {} }) {
     const type = node && typeof node === "object" ? node.type : "";
     if (type === "row" || type === "grid") {
       inner(node.content);
+    } else if (type === "callout" && node.content !== undefined) {
+      // A callout around parts (D-334): its parts, a button among them kept in a shortened guide.
+      if (!brief) add(`${node.tone || "primary"} callout:${shownWhen(node)}`);
+      inner(node.content, brief ? 0 : 1);
     } else if (SHOWS[type]) {
       if (!brief) add(`${SHOWS[type](node)}${shownWhen(node)}`);
     } else if (ACTS[type]) {
@@ -157,7 +167,7 @@ function partLines(nodes, depth, { scriptOf, brief, data = {} }) {
     } else if (type === "actions") {
       // The screen's top bar's actions (D-170), each where the bar draws it, so the bot can say where to press.
       add("the top bar's actions (on a phone only the first icon stays an icon, the rest in its ⋮ menu):");
-      for (const { button, place } of barPlaces(node.content)) lines.push(`${pad}  - ${place === "icon" ? "as an icon" : "in its ⋮ menu"}, ${buttonLine(button, scriptOf)}`);
+      for (const { button, place } of barPlaces(node.content)) lines.push(`${pad}  - ${place === "icon" ? "as an icon" : "in its ⋮ menu"}, ${buttonLine(button, scriptOf)}${button.undo ? `; its Undo ${stepsWords(button.undo, scriptOf)}` : ""}`);
     }
   }
   return lines;
@@ -165,12 +175,16 @@ function partLines(nodes, depth, { scriptOf, brief, data = {} }) {
 
 // What a part that only shows says (left out of a shortened guide).
 const SHOWS = {
-  text: (node) => `text: ${said(node.value)}`,
+  text: (node) => `${node.tone === "muted" ? "muted " : ""}text${node.format === "markdown" ? " in Markdown" : ""}: ${said(node.value)}`,
+  callout: (node) => `${node.tone || "primary"} callout: ${said(node.value)}`,
+  code: (node) => `code${node.language ? ` in ${node.language}` : ""}, with Copy: ${said(node.value)}`,
   chip: (node) => `chip: ${said(node.value)}`,
   field: (node) => `${said(node.label ?? "")}: ${said(node.value)}`,
   totals: (node) => `totals ${said(node.label ?? "")} of ${said(node.rows)}`,
   chart: (node) => `${node.kind || "bar"} chart ${said(node.label ?? "")} of ${said(node.rows)}`,
-  progress: (node) => `progress bar ${said(node.label ?? "")}: ${said(node.value)} of ${said(node.max ?? 100)}`
+  progress: (node) => `progress bar ${said(node.label ?? "")}: ${said(node.value)} of ${said(node.max ?? 100)}`,
+  // A timer (D-334): the moment it counts up from or down to, and its stop.
+  timer: (node) => `timer ${said(node.label ?? "")}: ${node.to === undefined ? `counts up from ${said(node.from)}` : `counts down to ${said(node.to)}`}${node.stop === undefined ? "" : `, stops at ${said(node.stop)}`}`
 };
 const columnName = (column) => (typeof column === "string" ? column : column?.label || column?.field || column?.value);
 const cards = (node) => `${node.type} of ${said(node.rows)}${node.groupBy ? ` by ${node.groupBy}` : ""}${node.move ? ", cards move their records" : ""}`;
@@ -178,8 +192,9 @@ const cards = (node) => `${node.type} of ${said(node.rows)}${node.groupBy ? ` by
 const ACTS = {
   button: (node, scriptOf) => buttonLine(node, scriptOf),
   input: (node, scriptOf) => [
-    `${node.bind ? `box ${said(node.label ?? "")} for the screen's ${node.bind}` : `quick-add box ${said(node.label ?? "")}`}${helperWords(node)}`,
+    `${node.onSave ? `box ${said(node.label ?? "")} showing ${said(node.value ?? "")}` : node.bind ? `box ${said(node.label ?? "")} for the screen's ${node.bind}` : `quick-add box ${said(node.label ?? "")}`}${helperWords(node)}`,
     ...(node.onEnter ? [`pressing Enter in it ${stepsWords(node.onEnter, scriptOf)}, with what was typed as input.value`] : []),
+    ...(node.onSave ? [`pressing Enter in it, or leaving it changed, ${stepsWords(node.onSave, scriptOf)}, with what was typed as input.value`] : []),
     ...(node.suggest ? [`suggests the titles of ${said(node.suggest)} as you type`] : [])
   ],
   table: (node, scriptOf) => {
@@ -213,11 +228,14 @@ const ACTS = {
       ...(node.life ? [`its life indicator: ${said(node.life.used ?? "")} of its life used (its arc), coloured by its days left${node.life.days !== undefined ? ` ${said(node.life.days)}` : ""} (green, amber from 3 days, red on the last 2, a red disc past it), with its words ${said(node.life.label ?? "")}`] : []),
       ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}${trailing.button.undo ? `; its Undo ${stepsWords(trailing.button.undo, scriptOf)}` : ""}`] : []),
       ...[].concat(trailing.menu || []).map((item) => `in each item's menu, ${buttonLine(item, scriptOf)}`),
+      // An on/off setting at each item's end, saved at once with Undo.
+      ...(trailing.switch ? [`on each item, a switch${trailing.switch.label ? ` ${said(trailing.switch.label)}` : ""}, on when ${said(trailing.switch.checked ?? "")}: flipping it ${stepsWords(trailing.switch.do, scriptOf)}; its Undo ${stepsWords(trailing.switch.undo, scriptOf)}`] : []),
       ...(node.swipe?.do ? [`swiping an item left (or its ${said(node.swipe.label)} button) ${stepsWords(node.swipe.do, scriptOf)}${node.swipe.undo ? `; its Undo ${stepsWords(node.swipe.undo, scriptOf)}` : ""}`] : [])
     ];
   },
   chips: (node, scriptOf) => `filter chips of ${said(node.rows)}, each ${said(node.label ?? "")}, picked when ${said(node.selected ?? "")}; tapping one ${stepsWords(node.do, scriptOf) || "does nothing"}${shownWhen(node)}`,
   select: (node) => `a select ${said(node.label ?? "")} of ${said(node.rows)}, each ${said(node.option ?? "")}, picking ${node.multiple ? "several (a list)" : "one"} into ${node.bind} (nothing picked: all)${shownWhen(node)}`,
+  segmented: (node) => `a segmented button ${said(node.label ?? "")} choosing one of ${[].concat(node.options || []).map((option) => said(option?.label ?? "")).join(", ")} into ${node.bind}${shownWhen(node)}`,
   fab: (node, scriptOf) => `floating button ${said(node.label ?? "")}: ${stepsWords(node.do, scriptOf) || "does nothing"}${shownWhen(node)}`,
   view: (node) => `the view ${node.view}${node.copy ? " (the app's own copy)" : ""}`,
   board: cards,
@@ -251,6 +269,7 @@ function fieldLine(field, tableOf, fieldOf) {
   if (options.owner) bits.push("whose record it is: each person sees only their own");
   if (options.choices?.length) bits.push(`one of ${options.choices.join(", ")}`);
   if (field.type === "link") bits.push(`links to ${tableWords(tableOf(options.target), options.target)}${options.unique ? ", one record each" : ""}`);
+  if (options.multiple) bits.push("holds several");
   if (options.formula) bits.push(`calculated: ${said(options.formula)}`);
   if (options.rollup) {
     const { measure, from, link, field: added, where } = options.rollup;
@@ -295,6 +314,18 @@ function tablesUsed(definition, scripts, tableOf) {
   return [...names].sort().map(tableOf);
 }
 
+/** A repeating table's repeat in words (D-334), after its name; nothing for a table that doesn't repeat. */
+function repeatWords(table) {
+  const repeat = repeatByNames(table);
+  if (!repeat) return "";
+  const unit = REPEAT_UNITS.includes(repeat.unit) ? `${repeat.unit}s` : `units its ${repeat.unit} says`;
+  return `, repeating: a record turning done (${repeat.done}) makes the next one, its ${repeat.date} moved on ${repeat.every} ${unit}, linked by previous; undone, that one goes`;
+}
+
+/** A table's fields unique together in words (D-334), after its name; nothing for a table without them. */
+const togetherSentence = (table) =>
+  uniqueTogetherOf(table).map(({ fields }) => `, no two records with the same ${togetherWords(fields)} together`).join("");
+
 /** One table: its name, whose its records are, and each live field; a private one, its name alone. */
 function tableSection(table, tableOf) {
   if (isHidden(table)) return `### ${tableWords(table)}, private: only some people may see it, so its fields aren't described here`;
@@ -305,7 +336,8 @@ function tableSection(table, tableOf) {
   const kept = personal
     ? ", each person's own: everyone sees and changes only their own records"
     : accessOf(table).change !== "everyone" ? ", everyone sees it, and only some people may change it" : "";
-  return [`### ${tableWords(table)}${kept}`, ...live.map((field) => fieldLine(field, tableOf, fieldOf))].join("\n");
+  const heading = `### ${tableWords(table)}${kept}${repeatWords(table)}${togetherSentence(table)}`;
+  return [heading, ...live.map((field) => fieldLine(field, tableOf, fieldOf))].join("\n");
 }
 
 /**

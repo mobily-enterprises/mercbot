@@ -1,7 +1,8 @@
-import { Environment } from "@marcbachmann/cel-js";
+import { Environment } from "@mobily-enterprises/cel-js";
 import { BOARD_FIELDS } from "./boards.js";
 import { isFormula } from "./formulas.js";
 import { dottedPlace, mapRowFormulas, rowStepPlaces } from "./listParts.js";
+import { selectActions } from "./selectMany.js";
 import { PIECE_FIELDS, PIECE_ROW_FORMULAS } from "./library.js";
 
 // App definitions are stored by permanent table and field ids and shown by name (D-35): the Builder
@@ -14,10 +15,38 @@ const FORM_EXTRAS = new Set(["valid", "changed", "values"]);
 const ROW_PARTS = new Set(["list", "chips", "select", "cards", "gallery", "feed"]);
 /** A plain object: what definitions, written by a model, hold where an object belongs. */
 export const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+/** Whether any of a list of steps passes `test`, an `if`'s branches included at any depth; only an object is a step. */
+export const someStep = (steps, test) => (Array.isArray(steps) ? steps : [])
+  .some((step) => isObject(step) && (test(step) || (isObject(step.if) && (someStep(step.if.then, test) || someStep(step.if.else, test)))));
 /** A part's reference to one of its screen's data queries, "=data.<name>": its first group is the query's name. */
 export const DATA_REFERENCE = /^=data\.(\w+)$/u;
-/** The field a form's entry shows: its key, or `{ field, … }`'s. */
+/** The field a form's entry shows: its key, or `{ field, … }`'s; a heading shows none. */
 export const formFieldKey = (entry) => (typeof entry === "string" ? entry : entry?.field);
+/** A form's section heading among its fields (Material 3's subheader), `{ "heading": "Delivery" }`: it names no field. */
+export const isFormHeading = (entry) => isObject(entry) && Object.hasOwn(entry, "heading");
+
+/** The dialog a step opens: `{ "openDialog": "<key>" }`, or `{ "openDialog": { "key", "row": "=row" } }` opening it with its row. */
+export const openedDialog = (value) => (isObject(value) ? value.key : value);
+
+/**
+ * The query whose rows each dialog of a screen is opened with (D-334, `{ "openDialog": { "key", "row": "=row" } }`), by the
+ * dialog's key: the `rows` of the table, list, cards or board whose row's steps open it. A dialog opened with rows of two
+ * queries keeps the first; the save check refuses one whose second is another table's.
+ */
+export function dialogRows(screen) {
+  const found = new Map();
+  const walk = (value, rows) => {
+    if (Array.isArray(value)) return value.forEach((entry) => walk(entry, rows));
+    if (!isObject(value)) return;
+    const holdsRows = value.type === "table" || ROW_PARTS.has(value.type) || Object.hasOwn(BOARD_FIELDS, value.type || "");
+    const own = holdsRows ? (DATA_REFERENCE.exec(String(value.rows ?? ""))?.[1] ?? null) : rows;
+    const opened = value.openDialog;
+    if (isObject(opened) && opened.row === "=row" && own && typeof opened.key === "string" && !found.has(opened.key)) found.set(opened.key, own);
+    for (const [key, inner] of Object.entries(value)) if (key !== "openDialog") walk(inner, own);
+  };
+  walk(screen?.content, null);
+  return found;
+}
 
 /**
  * A copy of a definition to convert in place, in which no object or list is in two places: a definition made in code
@@ -200,7 +229,7 @@ function convertDefinition(definition, map) {
       }
       if (query.id) query.id = formula(query.id, scope, `${path}.id`);
       if (query.where) query.where = formula(query.where, { ...scope, bareTable: own }, `${path}.where`);
-      if (typeof query.sort === "string") query.sort = (query.sort.startsWith("-") ? "-" : "") + field(own, query.sort.replace(/^-/u, ""), `${path}.sort`);
+      if (typeof query.sort === "string" && !query.sort.startsWith("=")) query.sort = (query.sort.startsWith("-") ? "-" : "") + field(own, query.sort.replace(/^-/u, ""), `${path}.sort`);
       for (const key of ["groupBy", "sum", "avg"]) if (query[key]) query[key] = field(own, query[key], `${path}.${key}`);
       // A totals query's rows are its groups ({ key, count, total }), not its table's records (D-191's chips).
       if (query.groupBy) grouped.add(queryName);
@@ -231,6 +260,12 @@ function convertDefinition(definition, map) {
         // A celebration's words and a screen value a step sets are formulas too, so a rename reaches them.
         if (step.celebrate) step.celebrate = formula(step.celebrate, scope, `${at}.celebrate`);
         if (isObject(step.set) && step.set.value !== undefined) step.set.value = formula(step.set.value, scope, `${at}.set.value`);
+        // An address to open, words to copy and a share's words and address (D-334).
+        if (typeof step.open === "string") step.open = formula(step.open, scope, `${at}.open`);
+        if (typeof step.copy === "string") step.copy = formula(step.copy, scope, `${at}.copy`);
+        if (isObject(step.share)) {
+          for (const key of ["text", "url"]) if (typeof step.share[key] === "string") step.share[key] = formula(step.share[key], scope, `${at}.share.${key}`);
+        }
         if (step.askBot?.task) step.askBot.task = formula(step.askBot.task, scope, `${at}.askBot.task`);
         if (step.runScript?.input && typeof step.runScript.input === "object") {
           for (const key of Object.keys(step.runScript.input)) {
@@ -243,9 +278,10 @@ function convertDefinition(definition, map) {
           step.create.values = mapValues(step.create.values, target, scope, `${at}.create.values`);
           if (step.create.preset) step.create.preset = mapValues(step.create.preset, target, scope, `${at}.create.preset`);
         }
-        // "=row" is a row's own record, in its actions, click and swipe: its fields are the row's table's.
+        // "=row" is a row's own record, in its actions, click and swipe: its fields are the row's table's; "=rows" the
+        // rows picked on a list (D-334), of the same table.
         if (step.update) {
-          const target = step.update.record === "=row" ? scope.row : queryTable(step.update.record, "record");
+          const target = ["=row", "=rows"].includes(step.update.record) ? scope.row : queryTable(step.update.record, "record");
           step.update.set = mapValues(step.update.set, target, scope, `${at}.update.set`);
         }
         if (step.if && typeof step.if === "object") {
@@ -263,8 +299,12 @@ function convertDefinition(definition, map) {
       );
     };
 
-    const node = (item, scope, path) => {
+    // A dialog opened with its row (D-334): its parts' formulas and steps are over the opening rows' table.
+    const rowDialogs = dialogRows(screen);
+    const node = (item, outer, path) => {
       if (!item || typeof item !== "object") return;
+      const opener = item.type === "dialog" ? rowDialogs.get(item.key) : undefined;
+      const scope = opener === undefined ? outer : { ...outer, row: queryTable(`=data.${opener}`, "list") };
       const rowParts = ROW_PARTS.has(item.type); // their steps are converted with their row formulas
       let inner = scope;
       if (item.type === "table") inner = { ...scope, row: queryTable(item.rows, "list") };
@@ -276,6 +316,13 @@ function convertDefinition(definition, map) {
         listOf(item.onSubmit).forEach((send, index) => {
           for (const [kind, settings] of entriesOf(send)) {
             for (const [key, value] of entriesOf(settings)) settings[key] = formula(value, { ...scope, record: target }, `${path}.onSubmit[${index}].${kind}.${key}`);
+          }
+        });
+      } else if (item.type === "form" && !item.record) {
+        // A form of its own fields (D-334, freeForms.js): its `form` is no table's, and its sends read the screen's records.
+        listOf(item.onSubmit).forEach((send, index) => {
+          for (const [kind, settings] of entriesOf(send)) {
+            for (const [key, value] of entriesOf(settings)) settings[key] = formula(value, scope, `${path}.onSubmit[${index}].${kind}.${key}`);
           }
         });
       } else if (item.type === "form") {
@@ -295,12 +342,15 @@ function convertDefinition(definition, map) {
         inner = { ...scope, row: target };
         const over = (value, at) => formula(value, inner, at);
         for (const key of ["title", "subtitle", "image"]) if (item[key] !== undefined) item[key] = over(item[key], `${path}.${key}`);
+        // The choice field whose moves its bar offers (D-334), by id; true stays as it is.
+        if (typeof item.moves === "string") item.moves = field(target, item.moves, `${path}.moves`);
         if (isObject(item.focus)) item.focus = formulasOf(item.focus, inner, `${path}.focus`);
-        // Its own bar actions' steps and showIf run on the shown record, as a row's do.
+        // Its own bar actions' steps, Undo, question and showIf run on the shown record, as a row's do (D-334).
         listOf(item.actions).forEach((action, index) => {
           if (!isObject(action)) return;
           steps(action.do, inner, `${path}.actions[${index}].do`);
-          if (action.showIf !== undefined) action.showIf = over(action.showIf, `${path}.actions[${index}].showIf`);
+          steps(action.undo, inner, `${path}.actions[${index}].undo`);
+          for (const key of ["confirm", "showIf"]) if (action[key] !== undefined) action[key] = over(action[key], `${path}.actions[${index}].${key}`);
         });
         for (const list of ["chips", "notices"]) {
           if (Array.isArray(item[list])) item[list] = item[list].map((entry, index) => (isObject(entry) ? formulasOf(entry, inner, `${path}.${list}[${index}]`) : entry));
@@ -331,6 +381,12 @@ function convertDefinition(definition, map) {
           for (const key of ["do", "undo"]) steps(item.tick[key], inner, `${path}.tick.${key}`);
         }
         if (isObject(item.preset)) item.preset = mapValues(item.preset, target, scope, `${path}.preset`);
+        // Its rows picked together (D-334): each action's steps, Undo and question over its records, as its list's are.
+        for (const [action, index] of selectActions(item)) {
+          const at = `${path}.select.actions[${index}]`;
+          for (const key of ["do", "undo"]) steps(action[key], inner, `${at}.${key}`);
+          if (action.confirm !== undefined) action.confirm = formula(action.confirm, inner, `${at}.confirm`);
+        }
         if (isObject(item.chip)) item.chip = formulasOf(item.chip, inner, `${path}.chip`);
         if (isObject(item.life)) item.life = formulasOf(item.life, inner, `${path}.life`);
         if (isObject(item.rows?.input)) for (const key of Object.keys(item.rows.input)) item.rows.input[key] = formula(item.rows.input[key], scope, `${path}.rows.input.${key}`);
@@ -339,7 +395,24 @@ function convertDefinition(definition, map) {
           const sign = key === "sort" && item[key].startsWith("-") ? "-" : "";
           item[key] = sign + field(target, item[key].slice(sign.length), `${path}.${key}`);
         }
+        // A filter over several fields (D-334, pieceFilters.js) names each.
+        if (Array.isArray(item.filter)) item.filter = item.filter.map((name, index) => (typeof name === "string" ? field(target, name, `${path}.filter[${index}]`) : name));
+        // The fields its search looks in, and its sort menu's fields (D-334, pieceSearch.js).
+        if (Array.isArray(item.searchIn)) item.searchIn = item.searchIn.map((name, index) => (typeof name === "string" ? field(target, name, `${path}.searchIn[${index}]`) : name));
+        if (Array.isArray(item.sorts)) {
+          item.sorts = item.sorts.map((entry, index) => {
+            if (!isObject(entry) || typeof entry.sort !== "string") return entry;
+            const sign = entry.sort.startsWith("-") ? "-" : "";
+            return { ...entry, sort: sign + field(target, entry.sort.slice(sign.length), `${path}.sorts[${index}].sort`) };
+          });
+        }
         for (const key of PIECE_ROW_FORMULAS) if (item[key] !== undefined) item[key] = formula(item[key], inner, `${path}.${key}`);
+        // Its cards' buttons (D-328): their steps, Undo, question and showIf run on the card's record (D-334).
+        listOf(item.actions).forEach((action, index) => {
+          if (!isObject(action)) return;
+          for (const key of ["do", "undo"]) steps(action[key], inner, `${path}.actions[${index}].${key}`);
+          for (const key of ["confirm", "showIf"]) if (action[key] !== undefined) action[key] = formula(action[key], inner, `${path}.actions[${index}].${key}`);
+        });
       } else if (rowParts) {
         // A list's or chips' lines, checkbox and steps are over the row (D-167, listParts.js).
         inner = { ...scope, row: queryTable(item.rows, "list") };
@@ -349,14 +422,17 @@ function convertDefinition(definition, map) {
         }
         // A feed's time (D-177) is a field of its rows' table.
         if (item.type === "feed" && typeof item.time === "string") item.time = field(inner.row, item.time, `${path}.time`);
+        // A list's or cards' own order (D-334) is a field of its rows' table.
+        if (["list", "cards"].includes(item.type) && typeof item.order === "string") item.order = field(inner.row, item.order, `${path}.order`);
       } else if (BOARD_FIELDS[item.type]) {
-        // A board's, calendar's or timeline's fields (boards.js), and its card words over the row.
+        // A board's, calendar's or timeline's fields (boards.js), and its card words and status chip over the row.
         inner = { ...scope, row: queryTable(item.rows, "list") };
         for (const key of BOARD_FIELDS[item.type]) if (typeof item[key] === "string") item[key] = field(inner.row, item[key], `${path}.${key}`);
         for (const key of ["title", "subtitle"]) if (item[key] !== undefined) item[key] = formula(item[key], inner, `${path}.${key}`);
+        if (isObject(item.chip)) item.chip = formulasOf(item.chip, inner, `${path}.chip`);
       }
       for (const [key, value] of Object.entries(item)) {
-        if (["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter"].includes(key)) continue;
+        if (["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter", "onSave"].includes(key)) continue;
         // A list's headings are a formula of its row (D-165).
         if (item.type === "table" && key === "groupBy") {
           item.groupBy = formula(value, inner, `${path}.groupBy`);
@@ -364,9 +440,9 @@ function convertDefinition(definition, map) {
         }
         if (item.type === "lines" && key === "preset") continue;
         if (rowParts && key !== "rows") continue;
-        if (item.type === "records" && ["from", "where", "rows", "life", "preset", "chip", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
+        if (item.type === "records" && ["from", "where", "rows", "life", "preset", "chip", "actions", "searchIn", "sorts", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
         if (item.type === "record") continue; // converted above
-        if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
+        if (BOARD_FIELDS[item.type] && ["title", "subtitle", "chip", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);
       }
       if (item.type === "view" && item.params && typeof item.params === "object") {
@@ -380,8 +456,9 @@ function convertDefinition(definition, map) {
         item.fields = item.fields.map((entry, index) => {
           const at = `${path}.fields[${index}]`;
           if (typeof entry === "string") return field(inner.form, entry, at);
-          if (!isObject(entry)) return entry;
-          const next = { ...entry, field: field(inner.form, entry.field, at) };
+          if (!isObject(entry) || isFormHeading(entry)) return entry;
+          // A form of its own fields' entry names its own field (`key`), no table's.
+          const next = Object.hasOwn(entry, "key") && !Object.hasOwn(entry, "field") ? { ...entry } : { ...entry, field: field(inner.form, entry.field, at) };
           for (const key of ["showIf", "required", "label"]) {
             if (next[key] !== undefined) next[key] = formula(next[key], inner, `${at}.${key}`);
           }
@@ -394,6 +471,7 @@ function convertDefinition(definition, map) {
       // A row's swipe and its Undo run on the row; a quick-add box's Enter on the page (D-165).
       if (isObject(item.swipe) && !rowParts) for (const key of ["do", "undo"]) steps(item.swipe[key], inner, `${path}.swipe.${key}`);
       steps(item.onEnter, scope, `${path}.onEnter`);
+      steps(item.onSave, scope, `${path}.onSave`); // a box saving one stored value
       listOf(item.rowActions).forEach((child, index) => node(child, inner, `${path}.rowActions[${index}]`));
       listOf(item.buttons).forEach((child, index) => node(child, inner, `${path}.buttons[${index}]`));
       listOf(item.content).forEach((child, index) => node(child, scope, `${path}.content[${index}]`));

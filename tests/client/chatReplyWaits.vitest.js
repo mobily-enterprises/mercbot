@@ -20,6 +20,7 @@ function chatWork(appended = []) {
   const store = {
     messagesByChat: ref({ 7: [{ id: "100", kind: "text", role: "user", body: { text: "Book it." } }] }),
     updateChat: () => {},
+    knowsChat: () => true,
     appendMessages: (_chatId, messages) => appended.push(...messages),
     replaceMessage: () => {}
   };

@@ -120,3 +120,9 @@ test("the Builder's template list says every bot a template comes with, by name,
   const names = ["planner", "social-post-calendar", "coach", "learner"].map((slug) => LIBRARY.get(slug).name);
   assert.deepEqual(templates.map((entry) => entry.comesWith), [names[0], `${names[1]} and ${names[0]}`, `${names[2]}, ${names[3]} and ${names[0]}`, undefined]);
 });
+
+test("Calendar's event page adds a detail by that name, one record ('Add a detail', never 'Add a details')", () => {
+  const template = app("calendar");
+  const labels = partsOf(expandApp(template.definition, template.tables)).filter((part) => part.type === "fab").map((part) => part.label);
+  assert.deepEqual([labels.includes("Add a detail"), labels.includes("Add a details")], [true, false], labels.join(", "));
+});

@@ -1,9 +1,13 @@
 import { formFieldKey, isObject } from "./definitions.js";
-import { isRollup } from "./calculated.js";
+import { isCalculated, isRollup, isSequence } from "./calculated.js";
 import { isFormula } from "./formulas.js";
 import { expandLines } from "./lines.js";
-import { fromScript } from "./listParts.js";
-import { UNDONE_REMOVES } from "./screenShape.js";
+import { EMPTY_WORDS, fromScript } from "./listParts.js";
+import { checkPieceFilter, checkPiecePeriod, filterChips, periodParts } from "./pieceFilters.js";
+import { SEARCHED_WORDS, checkPieceSearchIn, checkPieceSorts, searchedFields, sortParts } from "./pieceSearch.js";
+import { checkPieceMoves, moveButtons, movesField, refuseMovePairs } from "./pieceMoves.js";
+import { checkPieceOrder } from "./pieceOrder.js";
+import { BAR_UNDOES, UNDONE_REMOVES } from "./screenShape.js";
 
 // The library of ready-made pieces (D-177): an app's screens are composed freely of parts, and a ready-made piece does a
 // whole job from a few settings, drawn the same way in every app. The first piece shows a table's records in one of
@@ -17,33 +21,31 @@ import { UNDONE_REMOVES } from "./screenShape.js";
 
 /** The kinds, each with the settings it takes besides the shared ones, and what it fits. */
 export const KINDS = Object.freeze({
-  list: ["overline", "image", "colour", "tick", "life", "chip"],
-  cards: ["overline", "image"],
-  gallery: ["image"],
+  list: ["overline", "image", "colour", "tick", "life", "chip", "switch", "iconTone", "moves", "order", "select"],
+  cards: ["overline", "image", "actions", "onCard", "chip", "moves", "order"],
+  gallery: ["image", "chip"],
   table: ["columns"],
-  board: ["column"],
+  board: ["column", "chip"],
   calendar: ["date", "end", "span"],
   timeline: ["start", "end", "lane"],
   map: ["place"],
   feed: ["time", "by", "text", "image"]
 });
-const SHARED = ["kind", "from", "rows", "where", "sort", "search", "filter", "icon", "preset", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
+const SHARED = ["kind", "from", "rows", "where", "sort", "sorts", "search", "searchIn", "filter", "period", "icon", "preset", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
 /** The settings that name a field of the piece's table, and those that are formulas of its row. */
-export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort", "filter"];
-/** The fields a piece's filter chips narrow it by (D-196): one of a few values each, grouped by the database. */
-const FILTERABLE = new Set(["choice", "text", "link"]);
-export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "colour", "groupBy", "by", "text"];
+export const PIECE_FIELDS = ["tick", "switch", "column", "date", "end", "start", "lane", "place", "time", "sort", "filter", "period", "moves", "order"];
+// A list's `icon` is a formula of the row too when it is one (D-334): each row's own icon, toned by `iconTone`.
+export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "colour", "groupBy", "by", "text", "icon", "iconTone"];
 /** Kinds that show every record at once, laid out by a field, with no words when empty; they add as a list does. */
 const LAID_OUT = new Set(["board", "calendar", "timeline"]);
 const DATED = new Set(["date", "datetime"]);
 const ROW_FIELD = /^=row\.([A-Za-z_]\w*)$/u;
-// The stored fields of words a piece's search box looks in, as its title.
-const SEARCHED_TITLES = new Set(["text", "longtext", "email", "phone", "url", "choice"]);
 
 /** The parts a records piece of those kinds stands for (the save check's catalog): cards, picture tiles and a feed. */
+// Cards and tiles may show a status chip (D-334), `chip`, as a list row does.
 export const SHOWN_PARTS = Object.freeze({
-  cards: ["rows", "title", "supporting", "overline", "image", "onOpen", "groupBy", "empty"],
-  gallery: ["rows", "title", "supporting", "image", "onOpen", "groupBy", "empty"],
+  cards: ["rows", "title", "supporting", "overline", "image", "chip", "onOpen", "groupBy", "actions", "onCard", "order", "empty"],
+  gallery: ["rows", "title", "supporting", "image", "chip", "onOpen", "groupBy", "empty"],
   feed: ["rows", "time", "by", "title", "text", "image", "onOpen", "empty"]
 });
 
@@ -64,18 +66,20 @@ export function checkLookPart(path, node, report) {
 
 /** Where a piece's expanded parts came from (the piece's path) and its settings under their part names. */
 export const PIECE_ORIGINS = new WeakMap();
-const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", life: "life", "trailing.chip": "chip" };
+const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", "leading.icon": "icon", "leading.tone": "iconTone", life: "life", "trailing.chip": "chip", "trailing.switch": "switch", "trailing.menu": "moves" };
 
 // "a" or "an" as a name sounds: a vowel that sounds "you" or "w" takes "a" (a unit, a user, a euro, a one-off), and an h
 // that isn't said takes "an" (an hour, an honest).
 const YOU_OR_W = /^(?:uni|use|usu|uti|ute|ura|ure|uri|uro|uku|eu|ewe|one\b|one-|once)/iu;
 const SILENT_H = /^(?:hour|honest|honou?r|heir)/iu;
 const article = (name) => ((/^[aeiou]/iu.test(name) && !YOU_OR_W.test(name)) || SILENT_H.test(name) ? "an" : "a");
-const fieldsOf = (table) => (table?.fields || []).filter((field) => !field.obsolete);
+/** A table's live fields. */
+export const fieldsOf = (table) => (table?.fields || []).filter((field) => !field.obsolete);
 const typed = (table, name) => fieldsOf(table).find((field) => field.key === name) || null;
 const firstText = (table) => fieldsOf(table).find((field) => ["text", "longtext"].includes(field.type) && !field.options?.formula)?.key || null;
-/** The fields people type in a table's form: every field but those worked out (calculated and roll-ups). */
-const typing = (table) => fieldsOf(table).filter((field) => !field.options?.formula && !isRollup(field)).map((field) => field.key);
+/** The fields people type in a table's form: every field but those worked out (calculated, roll-ups and sequences). */
+const typing = (table) =>
+  fieldsOf(table).filter((field) => !field.options?.formula && !isRollup(field) && !isSequence(field)).map((field) => field.key);
 
 /** Whether a screen holds a records piece anywhere in its parts. */
 export const hasPieces = (screen) => Boolean(screen) && /"type":"records?"/u.test(JSON.stringify(screen.content || []));
@@ -159,7 +163,7 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
     if (!isObject(node.rows) || typeof node.rows.script !== "string" || (node.rows.input !== undefined && !isObject(node.rows.input))) {
       refuse(`${at}.rows`, 'is { "script": "<a source script>", "input": { … } }: a script whose rows are records of the piece\'s table, each with its "id", and the values it works out.');
     }
-    for (const key of ["where", "sort", "search"]) if (node[key] !== undefined) refuse(`${at}.${key}`, `a script's rows come as the script filters and sorts them: leave ${key} out, or give the script an input for it.`);
+    for (const key of ["where", "sort", "sorts", "search"]) if (node[key] !== undefined) refuse(`${at}.${key}`, `a script's rows come as the script filters and sorts them: leave ${key} out, or give the script an input for it.`);
     if (LAID_OUT.has(node.kind)) refuse(`${at}.rows`, `a ${node.kind} moves a field of its table's own records: give it no rows from a script.`);
   }
   const steps = (list) => Array.isArray(list) && list.length > 0;
@@ -169,9 +173,30 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   } else if (node.tick !== undefined && !tickSteps) {
     refuse(`${at}.tick`, 'is a yes/no field a tick sets, or { "checked": "=row.done_today", "do": [steps], "undo": [steps] }: what says it\'s ticked, what ticking does, and how Undo takes it back (always given).');
   }
+  // An on/off setting at each row's end (Material 3's switch): a stored yes/no field of the table's own records, flipped
+  // at once with Undo. A calculated field is worked out, never set, and a script's rows are changed only by a script.
+  if (node.switch !== undefined) {
+    const settable = fieldsOf(table).filter((entry) => entry.type === "yesno" && !isCalculated(entry)).map((entry) => entry.key);
+    const fitsSwitch = settable.length ? `: ${table.key} has ${settable.join(", ")}` : `, and ${table.key} has none`;
+    const words = `is the yes/no field the row's switch turns on and off${fitsSwitch}.`;
+    const flipped = typeof node.switch === "string" ? field("switch", (entry) => entry.type === "yesno", words) : refuse(`${at}.switch`, words);
+    if (flipped?.type === "yesno" && isCalculated(flipped)) refuse(`${at}.switch`, `${flipped.key} is worked out by its formula, so a switch can't flip it: name a yes/no field people set${fitsSwitch}.`);
+    if (node.rows !== undefined) {
+      refuse(`${at}.switch`, 'a script\'s rows can\'t flip a field: leave the switch out, or show them with a list part whose { "trailing": { "switch": … } } flips each with a script, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.');
+    }
+    if (node.chip !== undefined) refuse(`${at}.switch`, "a row's end holds one thing: put the chip's words in the supporting line, or leave the switch out.");
+  }
+  // A choice field's moves (D-334, pieceMoves.js): a list's are its rows' ⋮ menu, at the row's end, as a chip or switch is.
+  checkPieceMoves(at, node, table, refuse);
+  // Its own order (D-334, pieceOrder.js): sorted by a number field, each row dragged or moved from its ⋮ menu.
+  checkPieceOrder(at, node, table, refuse);
+  for (const end of ["chip", "switch"]) {
+    if (node.moves !== undefined && node.kind === "list" && node[end] !== undefined) refuse(`${at}.moves`, `a row's end holds one thing, and its moves are its ⋮ menu: put the ${end}'s words in the supporting line, or leave the moves out.`);
+  }
   if (node.tick !== undefined && node.life !== undefined) refuse(`${at}.life`, "a life ring is the item's leading part, as a tick's checkbox is: keep the tick, and put the ring's words in its supporting line.");
+  checkRowIcon(at, node, refuse);
   if (node.title === undefined && !firstText(table)) refuse(`${at}.title`, 'is each record\'s first line, such as "=row.name".');
-  if (!LAID_OUT.has(node.kind) && (typeof node.empty !== "string" || !/^[^=\s].{0,119}$/su.test(node.empty))) {
+  if (!LAID_OUT.has(node.kind) && (typeof node.empty !== "string" || !EMPTY_WORDS.test(node.empty))) {
     refuse(`${at}.empty`, 'is what it says when there are no records, in plain words (at most 120 characters), such as "No plants yet."');
   }
   if (node.open !== undefined && node.open !== false && node.open !== "dialog" && !(typeof node.open === "string" && isObject(screens[node.open]))) {
@@ -181,6 +206,9 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   if (node.add === "quick" && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) refuse(`${at}.add`, 'a quick add types each record\'s title: its title is "=row.<a text field>".');
   if (node.search !== undefined && (LAID_OUT.has(node.kind) || typeof node.search !== "string" || !/^[^=\s].{0,39}$/su.test(node.search))) {
     refuse(`${at}.search`, LAID_OUT.has(node.kind) ? `a ${node.kind} shows every record: leave search out.` : 'is the search box\'s label, such as "Find a plant": it finds records by their title.');
+  } else if (node.searchIn !== undefined) {
+    // It looks in the fields it names (pieceSearch.js), whatever its title.
+    checkPieceSearchIn(at, node, table, refuse);
   } else if (node.search !== undefined && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) {
     refuse(`${at}.search`, 'a search finds records by their title: its title is "=row.<a text field>".');
   } else if (node.search !== undefined && table) {
@@ -188,14 +216,15 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
     // calculated field isn't stored, so a search over either would never find anything.
     const name = ROW_FIELD.exec(String(node.title ?? `=row.${firstText(table)}`))[1];
     const titled = typed(table, name);
-    if (titled && (!SEARCHED_TITLES.has(titled.type) || titled.options?.formula || isRollup(titled))) {
+    if (titled && (!SEARCHED_WORDS.has(titled.type) || titled.options?.formula || isRollup(titled))) {
       refuse(`${at}.search`, `a search looks in the words of each record's title, so its title is "=row.<a text field>": "${name}" isn't one, so the box would never find anything. Title the records by a text field, or leave search out.`);
     }
   }
-  const filtered = node.filter === undefined ? null : typed(table, node.filter);
-  if (node.filter !== undefined && (node.rows !== undefined || !FILTERABLE.has(filtered?.type) || filtered?.options?.formula)) {
-    refuse(`${at}.filter`, 'is the field its filter chips narrow the records by, one chip a value: a choice, text or link field of its table, such as "status".');
-  }
+  // Its filter chips, a row for each field it names (pieceFilters.js).
+  checkPieceFilter(at, node, table, refuse);
+  // Its period choice, over a date field (pieceFilters.js), and its sort menu (pieceSearch.js).
+  checkPiecePeriod(at, node, table, refuse);
+  checkPieceSorts(at, node, table, refuse);
   const presetFields = isObject(node.preset) ? Object.keys(node.preset) : [];
   if (node.preset !== undefined && !(presetFields.length && presetFields.every((key) => typed(table, key)))) {
     refuse(`${at}.preset`, 'is what every record added here is given, by field: { "<link field>": "=params.id" } on a record\'s page, so a new one belongs to it.');
@@ -208,6 +237,20 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
     refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its buttons and forms ("Add a plant", "Remove this plant?").');
   }
   if (node.fields !== undefined && (!Array.isArray(node.fields) || !node.fields.length)) refuse(`${at}.fields`, "lists the fields its form shows, each a field name or { \"field\", \"label\"?, \"hint\"?, \"suffix\"? }.");
+}
+
+/**
+ * A list piece's own icon on each row (D-334): `icon` a formula of the row giving an icon's name, toned by `iconTone`
+ * (its formulas are checked as the list's leading icon's). It leads the item, as a tick's checkbox, a life ring and a
+ * picture do, so it is one of them; a plain `icon` stays the piece's label's.
+ */
+function checkRowIcon(at, node, refuse) {
+  const rowIcon = isFormula(node.icon);
+  if (rowIcon && node.kind !== "list") return refuse(`${at}.icon`, "a row's own icon leads a list's item: use the list kind, or show its status with a chip.");
+  if (rowIcon && ["tick", "life", "image"].some((key) => node[key] !== undefined)) {
+    refuse(`${at}.icon`, "a row's icon is the item's leading part, as a tick's checkbox and a picture are: keep one of them.");
+  }
+  if (node.iconTone !== undefined && !rowIcon) refuse(`${at}.iconTone`, 'is the tone of each row\'s icon: give "icon" as a formula of the row too, such as "=row.done ? \\"check\\" : \\"clock\\"".');
 }
 
 /**
@@ -264,51 +307,42 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   const titleField = ROW_FIELD.exec(String(title))?.[1] || null;
   const name = node.name || "record";
   const rows = free(`${node.from}_shown`);
-  const sort = node.sort ?? (node.kind === "feed" ? `-${node.time}` : node.kind === "calendar" ? node.date : node.kind === "timeline" ? node.start : titleField);
-  // A search box finds records by their title, as the person types (a screen value the list query reads).
+  const sort = node.order ?? node.sort ?? (node.kind === "feed" ? `-${node.time}` : node.kind === "calendar" ? node.date : node.kind === "timeline" ? node.start : titleField);
+  // A search box finds records by their title, or by any field its searchIn names (pieceSearch.js), as the person types
+  // (a screen value the list query reads).
   let where = node.where;
   let searchBox = null;
-  if (node.search !== undefined && titleField && !LAID_OUT.has(node.kind)) {
+  const looked = searchedFields(node, table, titleField);
+  if (node.search !== undefined && looked.length && !LAID_OUT.has(node.kind)) {
     const typed = free(`${node.from}_search`);
     state[typed] = { type: "string", default: "" };
-    const finds = `state.${typed} == "" || ${titleField}.lowerAscii().contains(state.${typed}.lowerAscii())`;
+    const finds = [`state.${typed} == ""`, ...looked.map((key) => `${key}.lowerAscii().contains(state.${typed}.lowerAscii())`)].join(" || ");
     where = node.where ? `=(${node.where.slice(1)}) && (${finds})` : `=${finds}`;
     searchBox = { type: "input", bind: `state.${typed}`, label: node.search, icon: "search" };
   }
-  // Filter chips (D-196): one chip for each value of a field in use, with how many; one picked at a time narrows the
-  // records, tapped again shows them all. The values are a totals query's groups ({ key, count }, a link's with its
-  // record's title as `label`). They show while there are two values to choose between, or one is picked (D-198).
-  let filterChips = null;
-  const filterField = node.filter === undefined || node.rows ? null : typed(table, node.filter);
-  if (filterField) {
-    const picked = free(`${node.from}_${node.filter}`);
-    const values = free(`${node.from}_${node.filter}_values`);
-    state[picked] = { type: "string", default: "" };
-    data[values] = { from: node.from, ...(node.where ? { where: node.where } : {}), groupBy: node.filter };
-    const keeps = `state.${picked} == "" || ${node.filter} == state.${picked}`;
-    where = where ? `=(${where.slice(1)}) && (${keeps})` : `=${keeps}`;
-    filterChips = {
-      type: "chips",
-      rows: `=data.${values}`,
-      label: filterField.type === "link" ? "=row.label" : "=row.key",
-      selected: `=state.${picked} == row.key`,
-      do: [{ set: { state: picked, value: `=state.${picked} == row.key ? "" : row.key` } }],
-      showIf: `=size(data.${values}) > 1 || state.${picked} != ""`,
-      // More values than chips hold side by side are drawn as a select named by the field (D-283): one line, never a wall.
-      menu: filterField.label || node.filter
-    };
-  }
+  // Filter chips (D-196, D-334): a row of them for each field the piece filters by, narrowing its records in the query
+  // (pieceFilters.js); a script's rows are the script's own.
+  const filtered = node.rows ? { where, chips: [] } : filterChips(node, table, { data, state, free, where });
+  where = filtered.where;
+  // A period of a date field (D-334): a choice of days above the records, narrowing them in the query (pieceFilters.js).
+  const period = periodParts(node, table, { state, free, where });
+  where = period.where;
+  // A sort menu (D-334): the order picked is a screen value the list query is sorted by (pieceSearch.js).
+  const sorting = sortParts(node, sort, { state, free });
   data[rows] = remember(node.rows
     ? { script: node.rows.script, input: node.rows.input || {} }
-    : { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) }, at);
+    : { from: node.from, ...(where ? { where } : {}), ...(sorting.sort ? { sort: sorting.sort } : {}) }, at);
   // What every record added here is given (a link to the record whose page this is: "=params.id"), never asked for.
   const presets = isObject(node.preset) ? { preset: node.preset } : {};
   const fields = Array.isArray(node.fields) ? node.fields : typing(table).filter((key) => !Object.hasOwn(node.preset || {}, key));
   const show = (key) => (node[key] === undefined ? {} : { [key]: node[key] });
   const parts = [];
-  if (node.label) parts.push(remember({ type: "text", value: node.label, size: "title", ...(node.icon ? { icon: node.icon } : {}) }, `${at}.label`));
+  const rowIcon = isFormula(node.icon);
+  if (node.label) parts.push(remember({ type: "text", value: node.label, size: "title", ...(node.icon && !rowIcon ? { icon: node.icon } : {}) }, `${at}.label`));
   if (searchBox) parts.push(remember(searchBox, `${at}.search`));
-  if (filterChips) parts.push(remember(filterChips, `${at}.filter`));
+  for (const part of period.parts) parts.push(remember(part, `${at}.period`));
+  for (const part of sorting.parts) parts.push(remember(part, `${at}.sorts`));
+  for (const chips of filtered.chips) parts.push(remember(chips, `${at}.filter`));
 
   // Opening a record: its edit form in a dialog, with Remove when the piece offers it; or its own screen.
   let onOpen;
@@ -358,6 +392,11 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
     }, at));
   }
 
+  // The moves a row's value allows (D-334): a list's ⋮ menu, a card's buttons after its own.
+  const movedBy = node.rows ? null : movesField(table, node.moves);
+  const moves = movedBy ? moveButtons(movedBy) : [];
+  // A list or cards in their own order (D-334) keep the field each move renumbers.
+  const ordered = node.rows || typeof node.order !== "string" ? {} : { order: node.order };
   const shared = { rows: `=data.${rows}`, ...(node.showIf === undefined ? {} : { showIf: node.showIf }), ...(node.class === undefined ? {} : { class: node.class }) };
   const open = onOpen ? { onOpen } : {};
   let part;
@@ -366,7 +405,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       part = { type: "table", ...shared, columns: node.columns, ...(onOpen ? { onRowClick: onOpen } : {}), ...show("groupBy"), empty: node.empty };
       break;
     case "board":
-      part = { type: "board", ...shared, groupBy: node.column, title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
+      part = { type: "board", ...shared, groupBy: node.column, title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...show("chip"), ...(onOpen ? { onClick: onOpen } : {}) };
       break;
     case "calendar":
       part = { type: "calendar", ...shared, date: node.date, ...show("end"), ...show("span"), title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
@@ -376,7 +415,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       break;
     case "cards":
     case "gallery":
-      part = { type: node.kind, ...shared, title, ...show("supporting"), ...show("overline"), ...show("image"), ...show("groupBy"), ...open, empty: node.empty };
+      part = { type: node.kind, ...shared, title, ...show("supporting"), ...show("overline"), ...show("image"), ...show("chip"), ...show("groupBy"), ...(moves.length ? { actions: [...(Array.isArray(node.actions) ? node.actions : []), ...moves] } : show("actions")), ...show("onCard"), ...(node.kind === "cards" ? ordered : {}), ...open, empty: node.empty };
       break;
     case "feed":
       part = { type: "feed", ...shared, time: node.time, ...show("by"), title, text: node.text, ...show("image"), ...open, empty: node.empty };
@@ -387,10 +426,16 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
         : node.tick;
       // A record of a list has a face (D-177): its picture, else its title's initials.
       const avatar = node.life !== undefined ? {} : { leading: { avatar: node.image ?? title } };
-      const leading = ticks ? { leading: { checkbox: ticks } } : avatar;
+      // Or its own icon, worked out from the row with its tone (D-334).
+      const icon = rowIcon ? { leading: { icon: node.icon, ...(node.iconTone === undefined ? {} : { tone: node.iconTone }) } } : avatar;
+      const leading = ticks ? { leading: { checkbox: ticks } } : icon;
       const chip = isObject(node.chip) ? { trailing: { chip: node.chip } } : {};
+      // A switch flips its field, reading the row for which way (an empty field is off), and its Undo flips it back.
+      const flip = typeof node.switch === "string" ? [{ update: { record: "=row", set: { [node.switch]: `=row.${node.switch} != true` } } }] : null;
+      const toggle = flip ? { trailing: { switch: { checked: `=row.${node.switch}`, do: flip, undo: flip } } } : moves.length ? { trailing: { menu: moves } } : {};
       const colour = node.colour === undefined ? {} : { colour: node.colour };
-      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...colour, ...show("life"), ...chip, ...show("groupBy"), ...open, empty: node.empty };
+      // Its rows picked together (D-334, selectMany.js): the list's own select, checked and run as the list's.
+      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...colour, ...show("life"), ...chip, ...toggle, ...show("groupBy"), ...ordered, ...open, ...show("select"), empty: node.empty };
     }
   }
   parts.push(remember(part, at, RENAMED));
@@ -399,7 +444,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
 
 /** A record's page's own actions in its bar, at most: with Edit and Remove, the bar's MOST_BAR_ACTIONS (6). */
 const RECORD_ACTIONS = 4;
-const RECORD_SETTINGS = ["type", "from", "name", "title", "subtitle", "image", "focus", "fields", "chips", "notices", "actions", "edit", "remove", "showIf", "class"];
+const RECORD_SETTINGS = ["type", "from", "name", "title", "subtitle", "image", "focus", "fields", "chips", "notices", "actions", "moves", "edit", "remove", "showIf", "class"];
 
 /** The save check of a record page piece (D-177): its table, its screen's id, its fields, focal value, chips and notices. */
 function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
@@ -424,11 +469,20 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
   if ((node.edit !== false || node.remove) && (typeof node.name !== "string" || !/^[a-z][^=]{0,29}$/u.test(node.name))) {
     refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its Edit and Remove ("Edit plant", "Remove this plant?").');
   }
-  const action = (item) => isObject(item) && typeof item.label === "string" && Array.isArray(item.do) && item.do.length && Object.keys(item).every((key) => ["label", "icon", "do", "showIf"].includes(key));
+  // Each may ask first (`confirm`, words or a formula of the record) and offer Undo (`undo`, its steps), as a list row's
+  // menu item asks and its trailing button offers Undo (D-334).
+  const asks = (item) => item.confirm === undefined || (typeof item.confirm === "string" && Boolean(item.confirm.trim()));
+  const undoes = (item) => item.undo === undefined || (Array.isArray(item.undo) && item.undo.length > 0);
+  const action = (item) => isObject(item) && typeof item.label === "string" && Array.isArray(item.do) && item.do.length && asks(item) && undoes(item) && Object.keys(item).every((key) => ["label", "icon", "do", "confirm", "undo", "showIf"].includes(key));
   // With Edit and Remove, the bar's six (MOST_BAR_ACTIONS): two as icons, the rest in its overflow menu.
   if (node.actions !== undefined && !(Array.isArray(node.actions) && node.actions.length <= RECORD_ACTIONS && node.actions.every(action))) {
-    refuse(`${at}.actions`, `is the record's own actions in the top bar, at most ${RECORD_ACTIONS}, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).`);
+    refuse(`${at}.actions`, `is the record's own actions in the top bar, at most ${RECORD_ACTIONS}, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…", "confirm"?: "Mark it watered?", "undo"?: [steps] }: what a person does to this record (Edit and Remove come by themselves).`);
   }
+  // Its choice field's moves (D-334) are actions of its own in the bar, so they count among them.
+  checkPieceMoves(at, node, table, refuse);
+  const moved = movesField(table, node.moves);
+  const own = (Array.isArray(node.actions) ? node.actions.length : 0) + (moved ? moveButtons(moved).length : 0);
+  if (moved && own > RECORD_ACTIONS) refuse(`${at}.moves`, `are ${moveButtons(moved).length} actions in the top bar, and the record's own actions are at most ${RECORD_ACTIONS} with them: leave some actions out, or show the moves in a list's ⋮ menu.`);
   const formEntry = (item) => typeof item === "string" || (isObject(item) && typeof item.field === "string");
   if (node.edit !== undefined && typeof node.edit !== "boolean" && !(Array.isArray(node.edit) && node.edit.length && node.edit.every(formEntry))) {
     refuse(`${at}.edit`, 'is false for no Edit, or the fields its Edit form asks for, each a name or { "field", "label"?, "hint"?, "suffix"? } (by default the table fields the page shows).');
@@ -472,14 +526,25 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
     if (Array.isArray(value)) return value.map(deep);
     return isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deep(inner)])) : over(value);
   };
-  // Each named at the action the piece wrote, as the save check names what it finds in one.
-  const buttons = listed(node.actions).flatMap((item, index) => (!isObject(item) ? [] : [remember({
-    type: "button",
-    label: item.label,
-    ...(item.icon ? { icon: item.icon } : {}),
-    do: deep(item.do),
-    ...(item.showIf === undefined ? {} : { showIf: over(item.showIf) })
-  }, `${at}.actions[${index}]`)]));
+  // Each named at the action the piece wrote, as the save check names what it finds in one; its question and its Undo
+  // (D-334) over the shown record too, the Undo kept to the buttons a record page makes (BAR_UNDOES).
+  const button = (item, place) => {
+    const made = remember({
+      type: "button",
+      label: item.label,
+      ...(item.icon ? { icon: item.icon } : {}),
+      do: deep(item.do),
+      ...(item.confirm === undefined ? {} : { confirm: over(item.confirm) }),
+      ...(item.undo === undefined ? {} : { undo: deep(item.undo) }),
+      ...(item.showIf === undefined ? {} : { showIf: over(item.showIf) })
+    }, place);
+    if (made.undo !== undefined) BAR_UNDOES.add(made);
+    return made;
+  };
+  const buttons = listed(node.actions).flatMap((item, index) => (!isObject(item) ? [] : [button(item, `${at}.actions[${index}]`)]));
+  // Then the moves its value allows (D-334), each shown while the record may make it.
+  const moved = movesField(table, node.moves);
+  if (moved) buttons.push(...moveButtons(moved).map((item) => button(item, `${at}.moves`)));
   if (node.edit !== false && editable.length) {
     const dialog = free(`edit_${node.from}_record`);
     buttons.push({ type: "button", label: "Edit", icon: "edit", do: [{ openDialog: dialog }] });
@@ -535,7 +600,8 @@ export function pieceFor(node, screen) {
   const tick = node.leading?.checkbox;
   const tickField = tick ? ROW_FIELD.exec(String(tick.checked || ""))?.[1] : null;
   if (tick && !(tickField && tick.undo === undefined && Array.isArray(tick.do) && tick.do.length === 1 && tick.do[0]?.update?.record === "=row" && tick.do[0].update.set?.[tickField] === true)) return null;
-  if (node.leading !== undefined && !tick && !node.leading.avatar) return null;
+  const rowIcon = isFormula(node.leading?.icon) ? node.leading : null;
+  if (node.leading !== undefined && !tick && !node.leading.avatar && !rowIcon) return null;
   const piece = { type: "records", kind: kindOf, from: query.from, ...(query.where ? { where: query.where } : {}), ...(query.sort ? { sort: query.sort } : {}) };
   // Each free part's own words, under the piece's names for them.
   const words = {
@@ -547,6 +613,7 @@ export function pieceFor(node, screen) {
   }[kindOf];
   for (const [from, to] of Object.entries(words)) if (node[from] !== undefined) piece[to] = node[from];
   if (node.leading?.avatar) piece.image = node.leading.avatar;
+  if (rowIcon) Object.assign(piece, { icon: rowIcon.icon }, rowIcon.tone === undefined ? {} : { iconTone: rowIcon.tone });
   if (node.title !== undefined) piece.title = node.title;
   if (tickField) piece.tick = tickField;
   piece.open = opensRecord ? go.screen : opensDialog ? "dialog" : false;
@@ -638,6 +705,9 @@ export function refuseOverlappingScreens(definition, before, report) {
  */
 export function piecedScreen(base, screen, { screens, tableNamed, report, named, tables, before }) {
   const changed = before !== undefined && isObject(screen) && JSON.stringify(screen) !== JSON.stringify(before);
-  if (changed) refuseFreeRecords(base, screen, report);
+  if (changed) {
+    refuseFreeRecords(base, screen, report);
+    refuseMovePairs(base, screen, { tableNamed, report });
+  }
   return checkPieces(base, screen, { screens, tableNamed, report, named }) ? expandPieces(screen, tables, base) : screen;
 }

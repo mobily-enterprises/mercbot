@@ -16,6 +16,8 @@ export function useAppDock({ home, router }) {
   const live = computed(() => [...openApps.live()]);
   // The app kept beside the chats, as the bar lists it, or null.
   const besideApp = computed(() => state.apps.find((app) => app.slug === state.beside) || null);
+  // The app on show on its own screen (in amazing mode, on the stage), as the bar lists it, or null.
+  const onShow = computed(() => state.apps.find((app) => app.slug === state.active) || null);
   // The app pressed in the sidebar or the bar, about to open, whose frame the bar starts as it's pressed (Speed pass).
   const pressed = computed(() => openApps.pressing.value?.app || null);
   /** An open app's button in the bar pressed: its page starts loading before the tap shows it. */
@@ -37,6 +39,7 @@ export function useAppDock({ home, router }) {
     state,
     live,
     besideApp,
+    onShow,
     pressed,
     press,
     go,

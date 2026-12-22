@@ -1,17 +1,18 @@
 <script setup>
 import AppEmpty from "./AppEmpty.vue";
+import AppStatusChip from "./AppStatusChip.vue";
 import { useRecordPart } from "./appRecordParts.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 
 // A gallery (D-177): a table's records as square picture tiles in a Material 3 image list, the title (and supporting
 // words) on a scrim at the tile's foot. A record without a picture, or one that can't be read, shows a quiet
-// placeholder with its title's first letter. With an `onOpen`, the whole tile is one tap target, named by its title.
+// placeholder with its title's first letter. A tile's status chip (D-334) sits on its picture's top corner, as a badge. With an `onOpen`, the whole tile is one tap target, named by its title.
 // The plumbing (rows, formulas, steps, headings, empty words) is AppList's, shared in appRecordParts.js.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true }
 });
-const { runtime, queryName, rows, loading, list, hasMore, said, pictureOf, pictureFailed, initialOf, groups, rowKey, opens, isPending, tapItem, empty } = useRecordPart(props);
+const { runtime, queryName, rows, loading, list, hasMore, said, pictureOf, pictureFailed, chipOf, initialOf, groups, rowKey, opens, isPending, tapItem, empty } = useRecordPart(props);
 </script>
 
 <template>
@@ -47,6 +48,7 @@ const { runtime, queryName, rows, loading, list, hasMore, said, pictureOf, pictu
               @error="pictureFailed(pictureOf(node.image, record))"
             >
             <div v-else class="app-gallery__placeholder" aria-hidden="true">{{ initialOf(said(node.title, record)) }}</div>
+            <AppStatusChip v-if="chipOf(record)" :chip="chipOf(record)" size="small" class="app-gallery__chip" />
             <div class="app-gallery__scrim">
               <div class="app-gallery__title">{{ said(node.title, record) }}</div>
               <div v-if="said(node.supporting, record)" class="app-gallery__supporting">{{ said(node.supporting, record) }}</div>
@@ -111,6 +113,14 @@ const { runtime, queryName, rows, loading, list, hasMore, said, pictureOf, pictu
   line-height: 28px;
   font-weight: 600;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+/* A tile's status chip on its picture's top corner, 8px in: a tonal chip's tint over the surface, so its words read on
+   any picture, in light and dark (a named colour's fill is its own). */
+.app-gallery__chip {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  background: rgb(var(--v-theme-surface));
 }
 /* Text protection (Material 3's image list): the words on a scrim of the inverse surface fading in from the picture,
    in its own on-colour, so they read in light and dark. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
-import { SETTINGS_SCREEN } from "../../packages/apps/src/shared/screenShape.js";
+import { SETTINGS_ON_SCREEN, SETTINGS_SCREEN } from "../../packages/apps/src/shared/screenShape.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { isListed, listedAccess, listedStored, narrowed, publicScripts, widening, withoutRemoved } from "../../packages/apps/src/shared/visitorAccess.js";
 import { field } from "../support/appFields.mjs";
@@ -86,6 +86,14 @@ test("a definition's own screen named settings is refused, saying the platform's
   assert.deepEqual(checkApp(definition, tables), [{ path: "screens.settings", message: SETTINGS_SCREEN }]);
 });
 
+// D-327: a Builder marked its settings screens themselves (chat 180, 21 Dec 2026), and its app had no Settings to reach.
+test("a screen marking itself a setting is refused, saying its navigation item carries the mark", () => {
+  const definition = app();
+  const [key] = Object.keys(definition.screens);
+  definition.screens[key].settings = true;
+  assert.deepEqual(checkApp(definition, tables), [{ path: `screens.${key}.settings`, message: SETTINGS_ON_SCREEN }]);
+});
+
 // D-173 (amends D-168, which still accepted and ignored it): the platform picks the navigation, so a definition never
 // says which; the templates lost it, and a cheap model wrote "rail" all the same.
 test("navigation.style is refused, saying the platform picks the navigation by the window", () => {
@@ -116,7 +124,7 @@ test("a screen, step, form field or chip of the wrong shape is refused at its pl
   const one = (screen) => ({ home: "a", screens: { a: screen } });
   const cases = [
     [{ home: "list", screens: { ...app().screens, sales: { ...app().screens.sales, parent: "list" }, broken: null } }, "screens.broken", 'is a screen: an object with its parts, such as { "content": [ … ] }.'],
-    [one({ content: [{ type: "button", label: "Go", do: [null] }] }), "screens.a.content[0].do[0]", "must be one of: go, create, update, markObsolete, notify, celebrate, openDialog, closeDialog, askBot, runScript, set, if."],
+    [one({ content: [{ type: "button", label: "Go", do: [null] }] }), "screens.a.content[0].do[0]", "must be one of: go, create, update, markObsolete, notify, celebrate, openDialog, closeDialog, askBot, runScript, set, if, open, copy, share."],
     [one({ content: [{ type: "form", table: "deals", fields: [null], buttons: [] }] }), "screens.a.content[0].fields[0]", 'is a field\'s name, or { "field": "<name>", … }.'],
     [one({ content: [{ type: "form", table: "deals", fields: "title", buttons: [] }] }), "screens.a.content[0].fields", 'is a list of the fields the form shows, each a field\'s name or { "field": "<name>", … }.'],
     [one({ params: { id: { type: "string" } }, content: [{ type: "record", from: "deals", name: "deal", chips: [null] }] }), "screens.a.content[0].chips", 'is a list, each { "value", "tone"?, "showIf"? }.']
@@ -128,7 +136,7 @@ test("a screen, step, form field or chip of the wrong shape is refused at its pl
 });
 
 // Each mistake a save check finds is reported where it is, in words, with a suggestion where a name is near one.
-const PARTS = "row, grid, text, chip, spacer, button, input, table, list, chips, select, fab, field, form, totals, chart, progress, tabs, dialog, view, calendars, address_books, " +
+const PARTS = "row, grid, text, chip, spacer, button, input, table, list, chips, select, segmented, fab, field, form, totals, chart, progress, callout, code, timer, tabs, dialog, view, calendars, address_books, " +
   "lines, cards, gallery, feed, header, focus, notice, board, calendar, timeline, supporting, actions";
 const MISTAKES = [
   ["a home that names no screen is refused, listing the screens", (broken) => { broken.home = "start"; },
@@ -272,7 +280,7 @@ const publicMistakes = (breakIt) => {
   breakIt(broken);
   return checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
 };
-const PUBLIC_STEPS = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.";
+const PUBLIC_STEPS = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, open an address, copy, share, or save a form; never ask a bot or mark records obsolete.";
 
 test("a public app whose screens fit its visitor access passes the save check", () => {
   assert.deepEqual(checkApp(publicApp(), tables), []);
@@ -370,7 +378,7 @@ test("a public edit form saves exactly what it shows", () => {
 test("a form is either an edit form or an add form, never both", () => {
   const both = app();
   both.screens.edit.content[1].table = "users";
-  assert.deepEqual(checkApp(both, tables).map((error) => error.message), ["a form needs exactly one of record (to edit) or table (to add a new record)."]);
+  assert.deepEqual(checkApp(both, tables).map((error) => error.message), ['a form needs exactly one of record (to edit) or table (to add a new record), or fields of its own ({ "key", "type", "label" }) that save no record.']);
 });
 
 test("a public app broken many ways reports every mistake at once, in order", () => {
@@ -797,9 +805,30 @@ test("a public screen's cards never wake a bot or mark records obsolete when one
       }
     }
   };
-  const never = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.";
+  const never = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, open an address, copy, share, or save a form; never ask a bot or mark records obsolete.";
   assert.deepEqual(checkApp(definition, tables, { bots: ["Otto"] }).filter((error) => error.path.includes(".onOpen")), [
     { path: "screens.join.content[0].onOpen[0]", message: never },
     { path: "screens.join.content[0].onOpen[1]", message: never }
   ]);
 });
+
+// D-328: cards may carry buttons (Material 3's card actions), checked as a list item's trailing button is; up to five on
+// the card (onCard), the rest in its menu.
+test("a card's buttons are checked: their words, steps and showIf, and how many show on the card", () => {
+  const cards = (extra) => {
+    const definition = app();
+    definition.screens.list.content[1] = { type: "cards", rows: "=data.people", title: "=row.name", empty: "No one yet.", ...extra };
+    return checkApp(definition, tables);
+  };
+  const leave = [{ update: { record: "=row", set: { status: "On leave" } } }];
+  assert.deepEqual(cards({ actions: [{ label: "On leave", icon: "add", do: leave, showIf: '=row.status == "Active"' }, { label: "Back", do: leave }], onCard: 1 }), []);
+  assert.deepEqual(cards({ actions: [{ label: "On leave", do: leave, colour: "red" }], onCard: 2 }), [
+    { path: "screens.list.content[1].onCard", message: "is how many of the buttons show on the card, 0 to 1; the rest are in its ⋮ menu." },
+    { path: "screens.list.content[1].actions[0].colour", message: "a card's button has only label, icon, do, confirm, undo and showIf." }
+  ]);
+  assert.deepEqual([...new Set(cards({ actions: [{ label: "On leave", do: [], showIf: "=row.nope" }] }).map((error) => error.path))].sort(), [
+    "screens.list.content[1].actions[0].do",
+    "screens.list.content[1].actions[0].showIf"
+  ]);
+});
+

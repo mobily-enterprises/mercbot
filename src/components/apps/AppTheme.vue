@@ -76,7 +76,8 @@ const defaults = computed(() => {
   const field = { rounded };
   return {
     global: { density: look.value.density === "compact" ? "compact" : undefined },
-    VBtn: { rounded },
+    // A button stays Material 3's 40px with its 48px target whatever the look's density: compact made it 28px.
+    VBtn: { rounded, density: "default" },
     VCard: { rounded },
     VTextField: field,
     VSelect: field,

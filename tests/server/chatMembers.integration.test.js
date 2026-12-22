@@ -348,6 +348,23 @@ test("the list gives each chat the person is in with its latest message and thei
   assert.equal(row.place.unread, false);
 });
 
+test("reading a chat that waited for the person tells their own pages alone; reading it again tells no one", async (context) => {
+  const { anna, chats, kitchen, heard, asAnna } = await kitchenService(context);
+  heard.length = 0;
+  // Ben's start line is unread for Anna: her reading it is heard by her other pages, so their marks go too.
+  await chats.markRead(kitchen.id, null, asAnna);
+  assert.deepEqual(heard, [{ keys: [anna], type: "chat", chatId: kitchen.id, change: "read" }]);
+  await chats.markRead(kitchen.id, null, asAnna);
+  assert.equal(heard.length, 1, "a chat already read tells no one");
+  // Marked unread from a menu, then read again: both are heard by her pages.
+  await chats.changePlace(kitchen.id, { unread: true }, asAnna);
+  await chats.markRead(kitchen.id, null, asAnna);
+  assert.deepEqual(heard.slice(1), [
+    { keys: [anna], type: "chat", chatId: kitchen.id, change: "read" },
+    { keys: [anna], type: "chat", chatId: kitchen.id, change: "read" }
+  ]);
+});
+
 test("a person's direct chat with a bot is made at their first [Message], where the bot introduces itself, once, and is in their list", async (context) => {
   const { chef, chats, asBen } = await kitchenService(context);
   const { chat: withChef } = await chats.direct(chef, asBen);

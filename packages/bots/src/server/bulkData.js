@@ -15,9 +15,11 @@ import {
   isRollup,
   levelWords,
   matchColumns,
+  noOverlapByNames,
   planToIds,
   refersToRemovedField,
   rollupByNames,
+  tableChecksByNames,
   rowsFromSheet,
   storedFieldIds,
   toCell
@@ -255,7 +257,11 @@ export function createBulkData({ apps, ctx, call, writes = (_table, _change, wri
             ...(field.options?.target ? { linksTo: tables.find((entry) => entry.id === field.options.target)?.key } : {}),
             ...(isCalculated(field) ? calculatedInfo(table, field) : {}),
             ...(isRollup(field) ? { rollup: rollupByNames(tables, field) } : {})
-          }))
+          })),
+        // Its checks across its fields (D-334), by names, which every save keeps to.
+        ...(tableChecksByNames(table).length ? { checks: tableChecksByNames(table) } : {}),
+        // Its ranges that may not overlap within a group (D-334), by names, which every save keeps to.
+        ...(noOverlapByNames(table) ? { noOverlap: noOverlapByNames(table) } : {})
       })),
       // A table the person themselves may not open is named as closed to them, so the bot never offers to make it; one
       // only someone else in the chat may not open is left out, unnamed, as anything kept from them is (D-112).

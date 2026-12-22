@@ -189,8 +189,15 @@ describe("a photo lost on the way back from the phone's camera app (D-230)", () 
   });
 });
 
+// The picture field and the page it's drawn on (Vuetify, Material 3) take a second to load the first time: loaded once
+// with the file, so the test times only its own work, and loads them again (after vi.resetModules, with the phone's
+// pointer) in a few milliseconds.
+await import("./ssrRendered.js");
+await import("../../src/components/apps/RecordFileField.vue");
+
 describe("an app's picture field (D-140, D-230)", () => {
   it("takes its photo inside the page too, never through the phone's camera app", async () => {
+    vi.resetModules();
     // A phone: its pointer is coarse.
     vi.doMock("@/browser.js", () => ({ pageMatchesMedia: (query) => query === "(pointer: coarse)" }));
     const { rendered } = await import("./ssrRendered.js");

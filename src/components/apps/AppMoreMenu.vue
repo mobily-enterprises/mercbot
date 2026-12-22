@@ -7,7 +7,8 @@ import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 // Settings page, then Ask Builder, Point and ask and App details), a divider only between two groups that both have
 // entries. An entry: { key, title, icon?, to?, active?, destructive?, disabled?, testid?, select? }; a destructive one
 // is in `error`; one with `to` is a link (Settings, opening as a page below the screen, so its Up comes back); a disabled
-// one says so and the keys still reach it (docs/ui-style.md, "Menus").
+// one says so and the keys still reach it (docs/ui-style.md, "Menus"). An entry's `select` is given the menu's `opener`
+// (MercbotMenu.vue), for one that asks first to put the focus back on the ⋮ before its question opens.
 const props = defineProps({
   groups: { type: Array, default: () => [] },
   testid: { type: String, default: "app-more" }
@@ -20,7 +21,7 @@ const shown = computed(() => props.groups.filter((group) => Array.isArray(group)
     <template #activator="{ props: activator }">
       <v-btn v-bind="activator" icon="$moreVert" variant="text" aria-label="More" :data-testid="testid" />
     </template>
-    <template #default="{ menu }">
+    <template #default="{ menu, opener }">
       <v-list v-bind="menu">
         <template v-for="(group, index) in shown" :key="index">
           <v-divider v-if="index > 0" class="my-2" role="separator" />
@@ -49,7 +50,7 @@ const shown = computed(() => props.groups.filter((group) => Array.isArray(group)
               class="app-more-menu__item"
               :class="{ 'app-bar-actions__item--destructive': entry.destructive }"
               :data-testid="entry.testid"
-              @click="entry.select()"
+              @click="entry.select({ opener })"
             />
           </template>
         </template>

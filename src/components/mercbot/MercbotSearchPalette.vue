@@ -5,12 +5,8 @@ import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import AppTile from "../apps/AppTile.vue";
-import { appsApi } from "../apps/appsApi.js";
-import { botsApi } from "./botsApi.js";
-import { chatsApi } from "./chatsApi.js";
-import { toChatRow } from "./chatDirectory.js";
 import { paletteCommands, paletteEntries } from "./paletteEntries.js";
-import { pluginsApi } from "./pluginsApi.js";
+import { usePaletteSources } from "./usePaletteSources.js";
 import { useShellInitials } from "./shellInitials.js";
 import { initialsOf } from "./messageAuthors.js";
 import { useReturnFocus } from "./useReturnFocus.js";
@@ -45,34 +41,8 @@ const query = ref("");
 const active = ref(0);
 const input = ref(null);
 const list = ref(null);
-const apps = ref([]);
-// The home's own apps (BotApps), read as the palette opens.
-const botApps = ref([]);
-const routines = ref([]);
-// The archived chats the server found by the typed letters: the shell's list leaves them out until shown.
-const archivedFound = ref([]);
-const messages = ref([]);
-// Files, charts and pages bots made in the person's chats, found by name before messages.
-const files = ref([]);
-const searching = ref(false);
-// The server's search of routines, archived chats, messages and files didn't answer.
-const searchFailed = ref(false);
-// The apps read as it opens (connected apps and the home's own) didn't answer: read again with the next search, and said
-// until one answers, so an app's name typed meanwhile never reads as matching nothing.
-const appsFailed = ref(false);
-// What the palette says, while something is typed, of what couldn't be searched: never that nothing matches.
-const searchProblem = computed(() => {
-  if (!query.value.trim()) return "";
-  const failed = [...(appsFailed.value ? ["apps"] : []), ...(searchFailed.value ? ["routines, archived chats, messages and files"] : [])].join(", ");
-  return failed ? `${failed[0].toUpperCase()}${failed.slice(1)} couldn't be searched just now. Try again.` : "";
-});
-async function readApps() {
-  const [installed, own] = await Promise.all([pluginsApi.installed().catch(() => null), appsApi.list().catch(() => null)]);
-  if (installed) apps.value = installed.plugins;
-  if (own) botApps.value = own.apps || [];
-  appsFailed.value = !installed || !own;
-}
-
+// What's read beyond the shell's lists: the apps as it opens, the server's search a moment after typing stops.
+const { apps, botApps, routines, archivedFound, messages, files, searching, searchProblem, readApps } = usePaletteSources({ open, query });
 watch(open, async (value) => {
   if (!value) return;
   query.value = "";
@@ -91,37 +61,8 @@ watch(open, async (value) => {
   readApps();
 }, { immediate: true });
 
-// Routines and archived chats (from the first letter), and message text and made files (from the second), are searched
-// on the server, a moment after typing stops.
-let messageTimer = null;
-watch(query, (text) => {
+watch(query, () => {
   active.value = 0;
-  clearTimeout(messageTimer);
-  routines.value = [];
-  archivedFound.value = [];
-  messages.value = [];
-  files.value = [];
-  searchFailed.value = false;
-  // Nothing is searched for a palette that closed as it took its search (Enter typed while it loaded).
-  if (!text.trim() || !open.value) {
-    searching.value = false;
-    return;
-  }
-  searching.value = true;
-  messageTimer = setTimeout(async () => {
-    const [found, tucked] = await Promise.all([
-      botsApi.search(text.trim()).catch(() => null),
-      chatsApi.archived({ q: text.trim() }).catch(() => null),
-      appsFailed.value ? readApps() : null
-    ]);
-    if (query.value !== text) return;
-    routines.value = found?.routines || [];
-    archivedFound.value = (tucked?.chats || []).map(toChatRow);
-    messages.value = found?.messages || [];
-    files.value = found?.files || [];
-    searchFailed.value = !found || !tucked;
-    searching.value = false;
-  }, 150);
 });
 
 const COMMANDS = computed(() => paletteCommands({ settingsSections: props.settingsSections, theme: props.theme, homes: props.homes }));

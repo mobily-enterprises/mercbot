@@ -4,7 +4,8 @@ import { useDisplay } from "vuetify";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import AppNode from "./AppNode.vue";
 import { APP_DIALOG_KEY, APP_SCREEN_KEY } from "./screenKeys.js";
-import { longForm, mainButtonIndex } from "./appDialogs.js";
+import { asksQuestion, dialogForm, longForm, mainButtonIndex } from "./appDialogs.js";
+import { dialogRows } from "@local/apps/shared";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // A dialog part (D-35). Holding a long or complex form (more than two fields, a file or picture, line items:
@@ -13,12 +14,17 @@ import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 // the basic one below, at the window's top and never taller than what the keyboard leaves of it, so its fields and its
 // actions stay in sight as the person types (the body scrolls when they don't fit). Wider it is Material 3's
 // basic dialog in Mercbot's frame (D-170, docs/ui-style.md): 16px corners, 24px in, its title headline-small on the type
-// scale (22px at 400), and, holding a form, the actions at its foot on the right as text buttons: Cancel, which closes
-// it, then the form's main action, offered as on a phone. Either way it opens over the whole page, where Vuetify puts it
-// (D-168): inside the app's area, whose CSS fence (`contain: paint`, appStyle.js) holds a fixed overlay, it was centred
-// on the area's whole height and opened below the window on a long screen. Full screen it covers the app's bars and
-// navigation too, as Material 3 draws it. It opens with openDialog and closes with closeDialog, Close, Cancel, Escape or
-// a tap outside.
+// scale (22px at 400), and its actions at its foot on the right as text buttons: holding a form (anywhere in it, a row's,
+// a grid's or a tab's too), Cancel, which closes it, then the form's main action, offered as on a phone; a form with no
+// buttons, whose files and pictures go on the record as they're chosen, Done. Holding none, one text button that closes
+// it: Cancel when it asks a question, a button of its own committing the answer (closing it or going to a screen, as
+// "Remove it?" with its Remove: Material 3's confirming dialog is dismissed with Cancel), else Done, as its controls act
+// at once. Either way it opens over the whole page, where Vuetify puts it (D-168): inside the app's area, whose CSS fence
+// (`contain: paint`, appStyle.js) holds a fixed overlay, it was centred on the area's whole height and opened below the
+// window on a long screen. Full screen it covers the app's bars and navigation too, as Material 3 draws it. It opens
+// with openDialog and closes with closeDialog, Close, Cancel, Done, Escape or a tap outside. Opened from a row with that
+// row (D-334, `{ "openDialog": { "key", "row": "=row" } }`), its parts read `row` as the row's own parts do, and its
+// buttons are pressed with the row's id.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true },
@@ -36,8 +42,20 @@ const open = computed({
     runtime.dialogs[key.value] = next;
   }
 });
+// What its parts see: the screen's, and the row it was opened with when its steps open it with one.
+const rowsQuery = computed(() => dialogRows(runtime.screen).get(props.node.key));
+const shownScope = computed(() => {
+  if (rowsQuery.value === undefined) return props.scope;
+  const row = runtime.rowScope(`=data.${rowsQuery.value}`, runtime.dialogRows[key.value] ?? null);
+  return { ...props.scope, ...row, variables: { ...props.scope.variables, ...row.variables }, values: { ...props.scope.values, ...row.values } };
+});
 const { xs } = useDisplay();
-const holdsForm = computed(() => (props.node.content || []).some((child) => child?.type === "form"));
+const form = computed(() => dialogForm(props.node.content));
+const holdsForm = computed(() => form.value !== null);
+// Its foot's Cancel closes it without what the person was answering or typing: a question (a button of its own commits
+// the answer) or a form with buttons to save it. A form with none puts what's chosen (a file, a picture) on the record at
+// once, as a dialog's controls without a form act at once: then it ends in Done.
+const cancels = computed(() => (holdsForm.value ? Array.isArray(form.value.buttons) && form.value.buttons.length > 0 : asksQuestion(props.node.content)));
 const tableOf = (form) => (form.table ? runtime.tableNamed(form.table) : runtime.queryTable(runtime.referenced(form.record))) || null;
 const fullscreen = computed(() => xs.value && holdsForm.value && longForm(props.node.content, tableOf));
 // A short form's dialog on a phone: as tall as the visible window at most, which the keyboard shortens.
@@ -64,18 +82,17 @@ onBeforeUnmount(() => {
 // Closed, it gives focus back to what opened it (a FAB, a row's button), so the keyboard keeps its place: its steps open
 // it, with no activator for Vuetify to return focus to.
 useReturnFocus(open);
-const title = computed(() => String(runtime.evaluate(props.node.title, props.scope) ?? ""));
+const title = computed(() => String(runtime.evaluate(props.node.title, shownScope.value) ?? ""));
 // Its title names it, for a screen reader as it opens.
 const titleId = useId();
 // The form's main action, in the top bar while the dialog fills the screen and at its foot otherwise: its words from the
 // form's button as it's written, until the form offers it with its own state ({ label, disabled, press }).
 const action = shallowRef(null);
 const main = computed(() => {
-  const form = (props.node.content || []).find((child) => child?.type === "form");
-  const index = mainButtonIndex(form);
-  return index >= 0 ? form.buttons[index] : null;
+  const index = mainButtonIndex(form.value);
+  return index >= 0 ? form.value.buttons[index] : null;
 });
-const barLabel = computed(() => action.value?.label ?? String(runtime.evaluate(main.value?.label, props.scope) ?? ""));
+const barLabel = computed(() => action.value?.label ?? String(runtime.evaluate(main.value?.label, shownScope.value) ?? ""));
 provide(APP_DIALOG_KEY, {
   fullscreen,
   // A form here offers its main action to the dialog, full screen or not.
@@ -98,10 +115,12 @@ provide(APP_DIALOG_KEY, {
       </header>
       <h2 v-else-if="node.title" class="app-dialog__headline mb-text-22" :id="titleId">{{ title }}</h2>
       <div class="d-flex flex-column ga-4" :class="fullscreen ? 'app-dialog__body' : 'app-dialog__content'">
-        <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
+        <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="shownScope" />
       </div>
-      <div v-if="holdsForm && !fullscreen" class="app-dialog__actions">
-        <v-btn variant="text" class="app-dialog__cancel" @click="open = false">Cancel</v-btn>
+      <!-- Material 3's basic dialog always ends in its actions: Cancel, then a form's main action, or Done alone. -->
+      <div v-if="!fullscreen" class="app-dialog__actions">
+        <v-btn v-if="cancels" variant="text" class="app-dialog__cancel" @click="open = false">Cancel</v-btn>
+        <v-btn v-else variant="text" color="primary" class="app-dialog__done" @click="open = false">Done</v-btn>
         <v-btn v-if="main" v-pending="Boolean(action?.pending)" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="!action.pending && action.press()">{{ barLabel }}</v-btn>
       </div>
     </v-card>

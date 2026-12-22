@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTrial } from "../../packages/apps/src/server/trial.js";
+import { shownTexts } from "../../packages/apps/src/server/appTests.js";
 import { field } from "../support/appFields.mjs";
 
 // What a tryout (app_try, D-71) says of a screen, which the Builder reads as a person sees it, and how it finds the button
@@ -78,6 +79,27 @@ test("a select with nothing picked says All", async () => {
   const { tryScreen } = trying(SELECT_SCREEN, { topics: THREE_TOPICS });
   const { shown } = await tryScreen();
   assert.deepEqual(shown.parts[0].picked, "All");
+});
+
+const VIEW_SCREEN = {
+  state: { view: { type: "string", default: "week" } },
+  content: [{ type: "segmented", label: "View", bind: "state.view", options: [{ value: "week", label: "Week" }, { value: "month", label: "Month" }] }]
+};
+
+test("a segmented button says its label, its options and the one chosen", async () => {
+  const { tryScreen } = trying(VIEW_SCREEN);
+  const { shown } = await tryScreen({ state: { view: "month" } });
+  assert.deepEqual(shown.parts, [{ segmented: "View", options: ["Week", "Month"], chosen: "Month", bind: "state.view" }]);
+});
+
+test("a saving box's place to save at is no words the screen shows, for an app's tests", async () => {
+  const { tryScreen } = trying({
+    params: { id: { type: "string" } },
+    data: { sale: { record: "sales", id: "=params.id" } },
+    content: [{ type: "input", label: "Item", value: "=data.sale.item", onSave: [{ update: { record: "=data.sale", set: { item: "=input.value" } } }] }]
+  });
+  const { shown } = await tryScreen({ params: { id: "1" } });
+  assert.deepEqual(shownTexts(shown).filter((text) => text.includes("onSave")), []);
 });
 
 test("totals past 8 groups show the first 8 and say how many more there are", async () => {
@@ -172,4 +194,63 @@ test("a button its showIf shows is pressed", async () => {
   const { pressed, tryScreen } = trying(FOLDER);
   const tried = await tryScreen({ press: "Close", state: { open: true } });
   assert.deepEqual([tried.pressed.ok, pressed], [true, ["content/0/do"]]);
+});
+
+// A list of a script's rows with a switch on each (D-330): the tryout names each row's switch as a screen reader does and
+// says whether it's on, and after a press shows the screen read again, so a flip shows on its row. The script stands in:
+// it answers the device switched on once the switch's steps have run.
+const DEVICES = {
+  data: { devices: { script: "devices_usage" } },
+  content: [{
+    type: "list",
+    rows: "=data.devices",
+    title: "=row.name",
+    trailing: { switch: { checked: "=row.in_use", label: "In use", do: [{ runScript: { script: "flip", input: { id: "=row.id" } } }], undo: [{ runScript: { script: "flip", input: { id: "=row.id" } } }] } }
+  }]
+};
+
+test("a row's switch is named by its label and the row's title, and a press shows the row as its steps left it", async () => {
+  let inUse = false;
+  const runtime = {
+    query: async () => ({ records: [{ id: "d1", name: "cli", in_use: inUse }], total: 1 }),
+    action: async () => {
+      inUse = !inUse;
+      return { effects: [], practice: { changes: [], wouldSend: [], simulated: [] } };
+    }
+  };
+  const trial = createTrial({ apps: {}, runtime, scripts: {} });
+  const prepared = { version: { draft: true }, definition: { home: "main", screens: { main: DEVICES } }, tables: [], functions: undefined };
+  const before = await trial.tryScreen({ options: {} }, { slug: "devices" }, { prepared });
+  const after = await trial.tryScreen({ options: {} }, { slug: "devices", press: "In use", row: "d1" }, { prepared });
+  assert.deepEqual([before.shown.parts[0].items, after.shown.parts[0].items], [
+    [{ id: "d1", title: "cli", switch: { name: "In use: cli", on: false } }],
+    [{ id: "d1", title: "cli", switch: { name: "In use: cli", on: true } }]
+  ]);
+});
+
+test("a saving box with a step says its step and the presses its − and + are, so the Builder finds them", async () => {
+  const { tryScreen } = trying({ content: [{ type: "input", label: "Left", inputType: "number", step: 10, value: "=40", onSave: [{ notify: "=string(input.value)" }] }] });
+  const { shown } = await tryScreen();
+  assert.deepEqual(shown.parts, [{ input: "Left", value: "40", save: "content/0/onSave", step: 10, presses: ["Left −", "Left +"] }]);
+});
+
+// A saving box's − and + (D-330, amended): pressed in a tryout by "<label> −" and "<label> +", each saving the value the
+// box shows minus or plus its step through the box's own save, as a person's tap does: a number box in its own units, a
+// money box in units though it keeps cents, and an empty box from 0.
+test("a saving box's − and + are pressed, each saving the value it shows minus or plus its step", async () => {
+  const typed = [];
+  const runtime = {
+    query: async () => ({ records: [], total: 0 }),
+    action: async (_ctx, ask) => {
+      typed.push([ask.path, ask.typed]);
+      return { effects: [], practice: { changes: [], wouldSend: [], simulated: [] } };
+    }
+  };
+  const trial = createTrial({ apps: {}, runtime, scripts: {} });
+  const box = (extra) => ({ type: "input", label: "Left", inputType: "number", step: 10, value: "=40", onSave: [{ notify: "=string(input.value)" }], ...extra });
+  const screen = { content: [box(), box({ label: "Price", inputType: "money", step: 1, value: "=1250" }), box({ label: "Share", step: 0.1, value: "=0.2" }), box({ label: "Count", step: 1, value: "=null" })] };
+  const prepared = { version: { draft: true }, definition: { home: "main", screens: { main: screen } }, tables: [], functions: undefined };
+  // "Left -", with the hyphen a keyboard types, is the box's −.
+  for (const press of ["Left +", "Left −", "Price +", "Share +", "Count −", "Left -"]) await trial.tryScreen({ options: {} }, { slug: "shop", press }, { prepared });
+  assert.deepEqual(typed, [["content/0/onSave", "50"], ["content/0/onSave", "30"], ["content/1/onSave", "13.5"], ["content/2/onSave", "0.3"], ["content/3/onSave", "-1"], ["content/0/onSave", "30"]]);
 });

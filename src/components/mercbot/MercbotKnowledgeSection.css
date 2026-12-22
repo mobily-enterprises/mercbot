@@ -33,8 +33,7 @@
   cursor: pointer;
 }
 
-.mb-knowledge__link:focus-visible,
-.mb-kedit__close:focus-visible {
+.mb-knowledge__link:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
@@ -160,107 +159,11 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-/* The editor: a pasted text or a piece opened, with its name, its whole text and what it'll be. */
-.mb-kedit {
-  display: flex;
-  flex-direction: column;
-  width: min(760px, calc(100vw - 48px));
-  height: 655px;
-  max-height: calc(100vh - 48px);
-  overflow: hidden;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-kedit--phone {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  border-radius: 0;
-}
-
-.mb-kedit__head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 55px;
-  padding: 0 14px 0 17px;
-  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
-}
-
-.mb-kedit--phone .mb-kedit__head {
-  gap: 4px;
-  height: 64px;
-  padding: 0 12px 0 4px;
-}
-
-.mb-kedit__title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mb-kedit--phone .mb-kedit__title {
-  font-size: 18px;
-}
-
-.mb-kedit__close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: pointer;
-}
-
-/* Drawn 24px on a desktop, it takes a 48px touch centred on it (the head is 55px tall). */
-.mb-kedit__close {
-  position: relative;
-}
-
-.mb-kedit__close::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 48px;
-  height: 48px;
-  transform: translate(-50%, -50%);
-}
-
-.mb-kedit__close:hover {
-  background: rgb(var(--v-theme-surface-container-high));
-}
-
-.mb-kedit--phone .mb-kedit__close {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-}
-
+/* The editor (on the shared dialog frame, which draws its head, close and foot): a pasted text or a piece opened, with
+   its name, its whole text and what it'll be. */
 .mb-kedit__body {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  min-height: 0;
-  padding: 16px 24px 12px;
-}
-
-.mb-kedit--phone .mb-kedit__body {
-  padding: 12px 16px;
 }
 
 .mb-kedit__label {
@@ -280,30 +183,12 @@
   width: 100%;
 }
 
-/* The text fills what's left of the editor, scrolling inside itself however long it is. */
-.mb-kedit__text {
-  flex: 1;
-}
-
-.mb-kedit__loading {
-  flex: 1;
-}
 
 .mb-kedit__hint {
   margin: 6px 2px 0;
   font-size: 12px;
   line-height: 16px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-kedit__foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 13px;
-  border-top: 1px solid rgb(var(--v-theme-outline-variant));
 }
 
 .mb-kedit__problem {

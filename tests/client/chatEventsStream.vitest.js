@@ -54,7 +54,7 @@ class Stream {
 }
 
 /** The shell's part that follows the news, mounted with stand-ins for what it changes. */
-function shellNews({ knows = () => true, loaded = {} } = {}) {
+function shellNews({ knows = () => true, loaded = {}, onConnected = () => {} } = {}) {
   const store = {
     knowsChat: knows,
     chatsNow: () => [],
@@ -75,7 +75,8 @@ function shellNews({ knows = () => true, loaded = {} } = {}) {
         onComputer: () => {},
         onRooms,
         onRoom: () => {},
-        archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} }
+        archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} },
+        onConnected
       });
       return () => h("div");
     }
@@ -125,6 +126,21 @@ describe("the home's news stream", () => {
     expect(chatsApi.list).not.toHaveBeenCalled();
     Stream.opened[1].send("open");
     expect(chatsApi.list.mock.calls).toEqual([[{ hidden: true }]]);
+    page.unmount();
+  });
+
+  // Item 17: news caught up on a connection, a reconnection's after a drop above all, calls without ringing; whoever
+  // keeps the calls hears of each connection before its catch-up reads anything.
+  it("tells of each connection, a reconnection too, before it catches up", async () => {
+    const heard = [];
+    const page = shellNews({ onConnected: () => heard.push(chatsApi.list.mock.calls.length) });
+    await streamsOpened();
+    Stream.opened[0].send("open");
+    Stream.opened[0].send("error");
+    await vi.advanceTimersByTimeAsync(1000);
+    await streamsOpened();
+    Stream.opened[1].send("open");
+    expect([heard, chatsApi.list.mock.calls.length]).toEqual([[0, 1], 2]);
     page.unmount();
   });
 

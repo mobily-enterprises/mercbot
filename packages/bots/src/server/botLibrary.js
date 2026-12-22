@@ -69,6 +69,18 @@ export function createBotLibrary({ records, apps, files }) {
     return { items: madeItems([...newest, ...olderPinned]).filter((item) => item.pinned || read.has(item.messageId)), older: true };
   }
 
+  /**
+   * What is pinned in one chat the person can open (its notice board, in amazing mode): every bot's pins there, newest
+   * first, in one read of the chat's pinned things whatever its bots, and only the pinned part of a card of several; a
+   * chat they can't open is a 404.
+   */
+  async function pinnedIn(chatId, options) {
+    const chat = await chats.get(chatId, options);
+    const rows = await messages.pinnedBefore(chat.id, null, options);
+    // readable-check: allow narrow-in-query - data: the read holds only messages with a pin; this keeps a card's pinned files or pictures among its others
+    return { items: madeItems(rows).filter((item) => item.pinned) };
+  }
+
   /** A made message of the bot's in a chat the person can open, of one of `kinds`, or null. */
   async function madeMessage(botId, messageId, options, kinds = MADE_KINDS) {
     const message = isId(messageId) ? await messages.messageById(String(messageId), options) : null;
@@ -166,16 +178,19 @@ export function createBotLibrary({ records, apps, files }) {
    * first; from two characters, up to 5 messages containing it, earliest match in the text first, and the made things
    * and views whose name holds it. With none, nothing. Each result names its chat, which it opens. A fixed number of
    * reads, whatever it finds, in three rounds: the searches together, their chats, then their bots' and people's names.
+   * `only: "files"` (the Find card's) searches the made things and views alone, with no routines or messages.
    */
-  async function search(query, options) {
+  async function search(query, options, { only = null } = {}) {
+    if (only != null && only !== "files") throw new BotsError(400, "Search can be narrowed to files alone.", { code: "bots_search_only_unknown" });
     const person = personOf(options);
     const text = String(query || "").trim().slice(0, 100);
     const words = text.length >= 2;
+    const everything = only == null;
     // The four searches are asked together: none needs another's answer. Made files come first in search, matched by
     // name; views (D-55) are every one in the home, whichever chat made it (D-66).
     const [routines, found, made, views] = await Promise.all([
-      text ? messages.searchRoutines(text, ROUTINES_FOUND, options) : [],
-      words ? messages.searchText(text, options) : [],
+      text && everything ? messages.searchRoutines(text, ROUTINES_FOUND, options) : [],
+      words && everything ? messages.searchText(text, options) : [],
       words ? messages.searchMade(text, MADE_FOUND, options) : [],
       words ? apps.apps.searchViews(text, options, { limit: 5 }) : []
     ]);
@@ -233,6 +248,7 @@ export function createBotLibrary({ records, apps, files }) {
 
   return Object.freeze({
     library,
+    pinnedIn,
     pinItem,
     deletePage,
     search

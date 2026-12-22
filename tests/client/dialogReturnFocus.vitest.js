@@ -104,13 +104,9 @@ for (const heavy of ["MercbotSettingsGeneral", "MercbotSettingsUsage", "MercbotS
 
 const DIALOGS = {
   MercbotNewBotDialog: { modelValue: true },
-  MercbotNewChat: { choice: { kind: "public", name: "", problem: "" } },
   MercbotAppsModal: { modelValue: true, onFailure: () => {} },
   MercbotSettingsDialog: { modelValue: true },
   MercbotSearchPalette: { modelValue: true, chats: [] },
-  MercbotNewHomeDialog: { open: true },
-  MercbotInviteDialog: { modelValue: true },
-  MercbotShortcutsDialog: { modelValue: true },
   MercbotDialogFrame: { open: true, title: "New record" }
 };
 // Loaded with the file (after the heavy settings panes' stand-ins above), so the test's time is only the mounts.
@@ -158,19 +154,13 @@ describe("every dialog in the app", () => {
     // A dialog in the shared frame (MercbotDialogFrame.vue, one of these) has the frame give focus back. A new v-dialog
     // joins this list.
     expect([withDialogs.sort(), missing]).toEqual([[
+      "apps/AppConfirm.vue",
       "apps/AppDialog.vue",
       "mercbot/MercbotAppsModal.vue",
-      "mercbot/MercbotChangeTemplateDialog.vue",
       "mercbot/MercbotDialogFrame.vue",
-      "mercbot/MercbotInviteDialog.vue",
-      "mercbot/MercbotKnowledgeSection.vue",
       "mercbot/MercbotNewBotDialog.vue",
-      "mercbot/MercbotNewChat.vue",
-      "mercbot/MercbotNewHomeDialog.vue",
       "mercbot/MercbotSettingsDialog.vue",
-      "mercbot/MercbotSettingsTemplates.vue",
-      "mercbot/MercbotShortcutsDialog.vue",
-      "mercbot/MercbotVaultImport.vue"
+      "mercbot/MercbotSettingsTemplates.vue"
     ], []]);
   });
 });

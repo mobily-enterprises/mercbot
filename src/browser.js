@@ -49,6 +49,44 @@ async function copiedText() {
   }
 }
 
+/**
+ * Opens an address (D-334) as a tapped link opens it: a web page in a new tab, and a call, mail, text message or map in
+ * the app the device has for it, which leaves this page where it is.
+ */
+function openAddress(address) {
+  const link = document.createElement("a");
+  link.href = address;
+  if (/^https?:/iu.test(address)) Object.assign(link, { target: "_blank", rel: "noopener noreferrer" });
+  link.click();
+}
+
+/** Puts words on the clipboard; false where the browser has no clipboard to write (a page not served over HTTPS) or refuses. */
+async function copyToClipboard(words) {
+  // readable-check: allow method-probe - platform object: navigator.clipboard exists only on secure origins
+  if (typeof navigator.clipboard?.writeText !== "function") return false;
+  try {
+    await navigator.clipboard.writeText(words);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opens the device's share sheet (Web Share): "shared" once it has, "closed" when the person closed it without sharing,
+ * and "unshared" where the browser has no share sheet (most computers' browsers) or refuses to open it.
+ */
+async function shareWithDevice(data) {
+  // readable-check: allow method-probe - platform object: navigator.share is missing from most computers' browsers
+  if (typeof navigator.share !== "function") return "unshared";
+  try {
+    await navigator.share(data);
+    return "shared";
+  } catch (error) {
+    return error?.name === "AbortError" ? "closed" : "unshared";
+  }
+}
+
 /** The page's speech synthesis; null outside a browser or where the browser has none. */
 function pageSpeechSynthesis() {
   return typeof window === "undefined" ? null : window.speechSynthesis || null;
@@ -95,9 +133,12 @@ function isPhone() {
 export {
   closestElement,
   copiedText,
+  copyToClipboard,
   enterLandscapeFullScreen,
   isPhone,
   leaveLandscapeFullScreen,
+  openAddress,
+  shareWithDevice,
   pageMatchesMedia,
   watchElementVisible,
   pageMediaDevices,

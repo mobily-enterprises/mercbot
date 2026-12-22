@@ -6,6 +6,7 @@ import { createRuns, createGoals, createSummaries } from "@jskit-ai/agent-runtim
 import { AGENT_TABLE_RESOURCES, lookingRuns } from "./agentTables.js";
 import { createArchiveRepository } from "./archiveRepository.js";
 import { createBotRepository } from "./botRepository.js";
+import { CHAT_INVITE_SEARCH, createChatInviteRepository } from "./chatInviteRepository.js";
 import { chatReaders, createChatRepository, membersAmong, severalIn } from "./chatRepository.js";
 import { createCallerReaders } from "./recordRows.js";
 import { createBotDirectory } from "./directory.js";
@@ -45,6 +46,7 @@ import {
   botResource,
   botRoutineResource,
   chatBotResource,
+  chatInviteResource,
   chatPersonResource,
   commonKnowledgeResource,
   botNoteResource,
@@ -86,6 +88,7 @@ const ROW_POLICIES = new Map([
 const SEARCH = new Map([
   [pushQueueResource, PUSH_QUEUE_SEARCH],
   [personBlockResource, BLOCK_SEARCH],
+  [chatInviteResource, CHAT_INVITE_SEARCH],
   [botResource, BOT_SEARCH],
   [conversationResource, CHAT_SEARCH],
   [chatPersonResource, CHAT_PERSON_SEARCH],
@@ -182,6 +185,8 @@ const BotRecordsFeature = defineFeature({
       chats: Object.freeze({ ...chats, membersAmong: (userIds, options) => membersAmong(memberships, homeOf(options), userIds, options) }),
       // The people each person blocked in the home (D-227).
       blocks,
+      // The room an invitation into the home brings its person into (J10), and who joined by one.
+      chatInvites: createChatInviteRepository({ resources, memberships }),
       // Everything said in a chat, and the notifications it queues for the chat's people (D-133).
       messages: createMessageRepository({ resources, systemContext, pushQueue }),
       pushQueue,

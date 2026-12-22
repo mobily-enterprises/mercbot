@@ -40,7 +40,8 @@ async function openPage() {
     onComputer: () => {},
     onRooms: () => {},
     onRoom: () => {},
-    archived: useArchivedChats({ store, count: 0 })
+    archived: useArchivedChats({ store, count: 0 }),
+    onConnected: () => {}
   });
   await streamsOpened();
   return FakeEvents.opened.at(-1);

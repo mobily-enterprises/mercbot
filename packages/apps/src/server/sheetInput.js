@@ -1,12 +1,47 @@
 import { isWorkedOut } from "../shared/calculated.js";
 import { isFileField } from "../shared/formulas.js";
+import { isMultiple } from "../shared/multiple.js";
 import { GateError } from "./validate.js";
+
+/**
+ * A cell's texts for its field: a field holding several (D-334) names its people or records comma-separated, as an
+ * export writes them ("Kim, Lee"), each trimmed; any other field's cell is one text. None for an empty cell.
+ */
+export function cellTexts(field, cell) {
+  const text = String(cell ?? "").trim();
+  if (!text) return [];
+  return isMultiple(field) ? text.split(",").map((each) => each.trim()).filter(Boolean) : [text];
+}
+
+/** A person cell's text as the member it names: their id as given, or the one member of that name. */
+function personOf(field, text, members) {
+  const ids = /^\d+$/u.test(text) ? [text] : members.get(text.toLowerCase()) || [];
+  if (ids.length > 1) {
+    throw new GateError(400, `${field.label}: ${ids.length} people in this home are called "${text}".`, {
+      code: "apps_person_value_ambiguous",
+      params: { field: field.label, count: ids.length, text }
+    });
+  }
+  return ids[0] || text;
+}
+
+/** A link cell's text as the record it names: the one record of that title (titles, lowercased), else the text (an id). */
+function linkOf(field, text, titles) {
+  const ids = titles.get(field.id)?.get(text.toLowerCase()) || [];
+  if (ids.length > 1) {
+    throw new GateError(400, `${field.label}: ${ids.length} records are called "${text}".`, {
+      code: "apps_link_value_ambiguous",
+      params: { field: field.label, count: ids.length, text }
+    });
+  }
+  return ids[0] || text;
+}
 
 /**
  * A spreadsheet cell as the gate expects it: money is written in units (12.50 → 1250 cents),
  * yes/no accepts yes, no, true, false, 1 and 0, a date may carry a time, a link is the linked
- * record's title (as exported) or its id, a person is a member's name (as exported) or id, and a date and time
- * without a zone is read as UTC.
+ * record's title (as exported) or its id, a person is a member's name (as exported) or id, several of them
+ * comma-separated for a field holding several (D-334), and a date and time without a zone is read as UTC.
  */
 export function fromSheet(table, row, titles, members = new Map()) {
   const input = {};
@@ -31,26 +66,14 @@ export function fromSheet(table, row, titles, members = new Map()) {
     } else if (field.type === "date") {
       input[fieldId] = /^\d{4}-\d{2}-\d{2}T/u.test(text) ? text.slice(0, 10) : text;
     } else if (field.type === "person") {
-      const ids = /^\d+$/u.test(text) ? [text] : members.get(text.toLowerCase()) || [];
-      if (ids.length > 1) {
-        throw new GateError(400, `${field.label}: ${ids.length} people in this home are called "${text}".`, {
-          code: "apps_person_value_ambiguous",
-          params: { field: field.label, count: ids.length, text }
-        });
-      }
-      input[fieldId] = ids[0] || text;
+      const ids = cellTexts(field, text).map((each) => personOf(field, each, members));
+      input[fieldId] = isMultiple(field) ? ids : ids[0];
     } else if (field.type === "datetime") {
       const plain = text.replace(" ", "T");
       input[fieldId] = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/u.test(plain) ? `${plain}Z` : plain;
     } else if (field.type === "link") {
-      const ids = titles.get(fieldId)?.get(text.toLowerCase()) || [];
-      if (ids.length > 1) {
-        throw new GateError(400, `${field.label}: ${ids.length} records are called "${text}".`, {
-          code: "apps_link_value_ambiguous",
-          params: { field: field.label, count: ids.length, text }
-        });
-      }
-      input[fieldId] = ids[0] || text;
+      const ids = cellTexts(field, text).map((each) => linkOf(field, each, titles));
+      input[fieldId] = isMultiple(field) ? ids : ids[0];
     } else {
       input[fieldId] = cell;
     }

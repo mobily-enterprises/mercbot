@@ -34,5 +34,8 @@ test("a route's constraint that fails is answered as something gone wrong, witho
   context.after(() => app.close());
   app.get("/api/notes", { constraints: { failing: "yes" } }, async () => ({ ok: true }));
   const answer = await app.inject({ method: "GET", url: "/api/notes?about=<script>" });
-  assert.deepEqual([answer.statusCode, answer.json()], [500, { message: "Something went wrong.", error: "Internal Server Error", statusCode: 500 }]);
+  // With the reference every unexpected failure carries, the X-Mercbot-Ref header's (D-312, 74bc3fc0).
+  const ref = answer.headers["x-mercbot-ref"];
+  assert.match(ref, /^[A-HJKMNP-Z2-9]{4}$/u);
+  assert.deepEqual([answer.statusCode, answer.json()], [500, { message: "Something went wrong.", error: "Internal Server Error", statusCode: 500, details: { ref } }]);
 });

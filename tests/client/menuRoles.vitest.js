@@ -68,9 +68,10 @@ function menuProblems(file) {
       if (rows.length && !file.endsWith("MercbotMenu.vue")) problems.push(`${file}:${menu.line} a plain v-menu of list rows: make it a MercbotMenu, its list binding the slot's menu`);
       continue;
     }
-    // The default slot's `menu`, by the name the slot gives it (`#default="{ menu }"`, or `{ menu: beside }` in a menu's).
+    // The default slot's `menu`, by the name the slot gives it (`#default="{ menu }"`, or `{ menu: beside }` in a menu's),
+    // beside the slot's other props (`{ menu, opener }`).
     const slot = menu.children.find((node) => node.tag === "template" && /(?:#default|v-slot(?::default)?)=/u.test(node.attrs));
-    const bound = /\{\s*menu\s*(?::\s*(\w+)\s*)?\}/u.exec(slot?.attrs ?? "");
+    const bound = /\{(?:[^}]*,)?\s*menu\s*(?::\s*(\w+)\s*)?(?:,[^}]*)?\}/u.exec(slot?.attrs ?? "");
     const name = bound ? bound[1] ?? "menu" : null;
     if (!name || ![...within(menu)].some((node) => new RegExp(`\\sv-bind="${name}"`, "u").test(node.attrs))) problems.push(`${file}:${menu.line} a MercbotMenu whose list doesn't bind the slot's menu: #default="{ menu }" and v-bind="menu" on its v-list`);
     for (const row of rows) {

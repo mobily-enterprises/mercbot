@@ -6,6 +6,8 @@ import {
   appResource,
   appScriptResource,
   appSendCountResource,
+  appSequenceResource,
+  appReminderResource,
   appTableResource,
   appVersionResource,
   appWatcheResource,
@@ -104,6 +106,15 @@ const appTableSearch = Object.freeze({
     type: "string",
     applyFilter(query, value, { column }) {
       query.where((either) => either.where(column("id"), value).orWhere(column("key"), value));
+    }
+  },
+  // The tables any of whose ids or keys is one of these, obsolete ones too: a new table's key and its links' targets, read
+  // together as it is made (registry.js createTable).
+  idsOrKeys: {
+    type: "array",
+    items: { type: "string" },
+    applyFilter(query, values, { column }) {
+      query.where((either) => either.whereIn(column("id"), values).orWhereIn(column("key"), values));
     }
   },
   // A table by id (obsolete too) or by its live key.
@@ -327,6 +338,26 @@ const PLATFORM_OWNS = Object.freeze([
     searchSchema: {
       dayBefore: { type: "date", actualField: "day", filterOperator: "<" },
       whats: { type: "array", items: { type: "string" }, actualField: "what", filterOperator: "in" }
+    }
+  },
+  // The sequence fields' counters (sequences.js, D-334): a table's several, locked together.
+  {
+    resource: appSequenceResource,
+    searchSchema: { fieldIds: { type: "array", items: { type: "string" }, actualField: "fieldId", filterOperator: "in" } }
+  },
+  // The date fields' reminders (reminders.js, D-334): a write's records' rows, the unsent ones whose time has come (by
+  // ix_app_reminders_due), and those whose moment is long past, pruned (ix_app_reminders_at).
+  {
+    resource: appReminderResource,
+    searchSchema: {
+      recordIds: { type: "array", items: { type: "string" }, actualField: "recordId", filterOperator: "in" },
+      due: {
+        type: "boolean",
+        applyFilter(query, due, { column }) {
+          if (due) query.whereNull(column("sentAt")).whereRaw("?? <= now()", [column("dueAt")]);
+        }
+      },
+      atBefore: { type: "dateTime", actualField: "at", filterOperator: "<" }
     }
   },
   // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js), and walked by id by the account's

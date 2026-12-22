@@ -177,6 +177,10 @@ export const appTableResource = defineTableResource({
     key: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
     label: { type: "string", maxLength: 120, noTrim: true, required: true },
     obsoleteAt: { type: "dateTime", nullable: true },
+    // The table's own options (D-334), by field ids: its `repeat` (shared/repeats.js), its `checks` across its fields
+    // (shared/tableChecks.js), its fields `unique` together (shared/uniqueTogether.js) and `noOverlap`, the ranges it
+    // refuses to let overlap (shared/noOverlap.js); null is none.
+    options: { type: "object", nullable: true, additionalProperties: true },
     titleFieldId: { type: "string", maxLength: 24, noTrim: true, nullable: true },
     updatedAt: { type: "dateTime" },
     workspaceId: { type: "id", hidden: true, search: true }
@@ -382,6 +386,40 @@ export const appSendCountResource = defineTableResource({
   }
 });
 
+/** app_sequences
+ * each sequence field's counter (D-334, sequences.js): the number its table's next record gets, the home's own
+ * (`copyId` '') or a practice copy's
+ */
+export const appSequenceResource = defineTableResource({
+  name: "appSequences",
+  tableName: "app_sequences",
+  ownership: "workspace",
+  schema: {
+    copyId: { type: "string", maxLength: 24, noTrim: true, search: true },
+    fieldId: { type: "string", maxLength: 24, noTrim: true, required: true, search: true },
+    next: { type: "integer", required: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
+/** app_reminders
+ * a date-and-time field's reminder of one record (D-334, reminders.js): its moment, when it goes, and when it was sent
+ */
+export const appReminderResource = defineTableResource({
+  name: "appReminders",
+  tableName: "app_reminders",
+  ownership: "workspace",
+  schema: {
+    at: { type: "dateTime", required: true },
+    dueAt: { type: "dateTime", required: true },
+    fieldId: { type: "string", maxLength: 24, noTrim: true, required: true, search: true },
+    recordId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
+    sentAt: { type: "dateTime", nullable: true },
+    tableId: { type: "string", maxLength: 24, noTrim: true, required: true, search: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** app_practices
  * a draft's practice copy (D-71): its records are AnyAPI's, under the copy's own tenant
  */
@@ -486,6 +524,8 @@ export const TABLE_RESOURCES = Object.freeze([
   appPracticeResource,
   appConnectedConfirmResource,
   appSendCountResource,
+  appSequenceResource,
+  appReminderResource,
   appWebhookResource,
   appWebhookCallResource,
   layerLinkResource,

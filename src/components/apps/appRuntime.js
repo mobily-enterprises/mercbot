@@ -1,5 +1,5 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, sameState, showValue as showSharedValue, stateHolds, stateStart, stateType } from "@local/apps/shared";
+import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, sameState, showValue as showSharedValue, fieldAsShown, stateHolds, stateStart, stateType } from "@local/apps/shared";
 import { APP_ICON_NAMES } from "@local/apps/shared/appIcons";
 import { appGlyph } from "./appGlyph.js";
 import { appsApi, errorText } from "./appsApi.js";
@@ -59,6 +59,24 @@ export const ICON_PATHS = {
   idea: appGlyph("lightbulb")
 };
 
+/**
+ * What a screen's box sending what was typed (a quick add, a box saving one stored value) is drawn with, Material 3's
+ * outlined text field: its `hint` the helper text under it, its `suffix` the unit after the value, and the words of a
+ * value the server refused (`problem`) under it in the hint's place.
+ */
+export const sendingBox = (node, problem) => ({
+  hint: node.hint || undefined,
+  persistentHint: Boolean(node.hint),
+  suffix: node.suffix || undefined,
+  density: "comfortable",
+  variant: "outlined",
+  hideDetails: !node.hint && !problem,
+  errorMessages: problem || undefined,
+  autocomplete: "off",
+  enterkeyhint: "done",
+  class: "app-input"
+});
+
 /** A query's rows or record named whole ("=data.<query>"). */
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 
@@ -82,7 +100,7 @@ export const isDay = (text) => typeof text === "string" && DAY.test(text) && !Nu
 export const dayText = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" });
 
 /** How a plain field value is shown, by type, as the shared words have it, with a date in the person's locale. */
-export const showValue = (field, value) => (field?.type === "date" && isDay(value) ? dayText(value) : showSharedValue(field, value));
+export const showValue = (field, value) => (fieldAsShown(field)?.type === "date" && isDay(value) ? dayText(value) : showSharedValue(field, value));
 /**
  * A title or subtitle that reads one field of a query's record ("=data.<query>.<field>") as that field shows it: a link
  * by the linked record's name, a date in words. Null for anything else, which the formula says itself.
@@ -345,6 +363,9 @@ export function createScreenRuntime({
   const grandTotals = reactive({});
   const busy = ref(false);
   const dialogs = reactive({});
+  // The row each dialog was opened with (D-334, `{ "openDialog": { "key", "row": "=row" } }`), as the screen's rows come,
+  // by the dialog's place in `dialogs`; null for one opened by its key alone.
+  const dialogRows = reactive({});
   // The screen's forms as they are now, typed but unsaved text included, by path: what the app's chat sends its bot
   // with each message (D-147, appSnapshot.js). Each AppForm keeps its own entry while it's shown.
   const forms = new Map();
@@ -382,8 +403,14 @@ export function createScreenRuntime({
     }
     return built;
   });
+  // The screen's values as formulas read them, as the server's do (runtime.js pageValues): one not of its declared type (a
+  // cleared number box's null) reads as where the screen starts, though the part keeps it as it is.
+  const stateValues = computed(() => Object.fromEntries(Object.entries(state).map(([name, value]) => {
+    const def = screen.state?.[name];
+    return [name, !def || stateHolds(def, value) ? value : startOf(def)];
+  })));
   function values(extra = {}) {
-    return { state: { ...state }, params: { ...params }, data: dataValues.value, ...(visitor ? { visitor } : me ? { me } : {}), ...extra };
+    return { state: stateValues.value, params: { ...params }, data: dataValues.value, ...(visitor ? { visitor } : me ? { me } : {}), ...extra };
   }
 
   // scope = { variables, values } added by a table row or a form.
@@ -403,6 +430,12 @@ export function createScreenRuntime({
     const table = screen.data?.[name]?.groupBy ? null : queryTable(name);
     if (!table) return { variables: { row: "map" }, values: { row: record || {} }, record, table: null };
     return { variables: { row: celSchema(table) }, values: { row: formulaRecord(table, record) }, record, table };
+  }
+
+  /** Opens dialog `key`, with the row a button's steps opened it with (`row`, a record as the screen's rows come) or none. */
+  function openDialog(key, row = null) {
+    dialogRows[`dialog:${key}`] = row;
+    dialogs[`dialog:${key}`] = true;
   }
 
   // stop() ends the screen's reads once the page no longer needs them: one still on its way is dropped, unanswered,
@@ -634,10 +667,13 @@ export function createScreenRuntime({
 
   // `typed`: what a quick-add box's Enter adds (D-165), which its steps read as input.value. `saysItself`: the caller
   // shows the steps' notify itself (a row's Undo snackbar says it), so the frame's snackbar doesn't say it too.
-  async function run(path, { row = null, formValues = null, typed = "", saysItself = false } = {}) {
+  // `refused`: a box that says a refusal under itself (a quick add, a box saving one value) gets its words in place of
+  // the frame's snackbar. `rows`: the ids of the rows picked on a list, which its selection's action runs on (D-334).
+  async function run(path, { row = null, rows = null, formValues = null, typed = "", saysItself = false, refused = null } = {}) {
     busy.value = true;
     try {
-      const result = await api.action(slug, { version, screen: screenKey, path, row, values: formValues || {}, ...(typed ? { typed } : {}), state: { ...state }, params });
+      const picked = rows ? { rows } : {};
+      const result = await api.action(slug, { version, screen: screenKey, path, row, ...picked, values: formValues || {}, ...(typed ? { typed } : {}), state: { ...state }, params });
       // A screen being left reads nothing again; one staying reads again quietly, what it shows kept until the new
       // answers arrive, so a button never flashes the screen's parts into skeletons (D-161).
       if (!result.dryRun && !leaves(result.effects)) await loadAll({ quiet: true });
@@ -647,7 +683,8 @@ export function createScreenRuntime({
       onEffects(saysItself ? { ...result, effects: (result.effects || []).filter((effect) => !effect?.notify) } : result);
       return result;
     } catch (error) {
-      onError(error);
+      if (refused) refused(errorText(error, "That wasn't saved. Try again."));
+      else onError(error);
       return false;
     } finally {
       busy.value = false;
@@ -718,7 +755,7 @@ export function createScreenRuntime({
   // Cards move where the screen's routes can move them, never in a view (it only shows).
   const moves = Boolean(api.move) && !readOnly;
   return {
-    slug, state, data, grandTotals, attention, refusals, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
+    slug, state, data, grandTotals, attention, refusals, loading, busy, dialogs, dialogRows, openDialog, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
     rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, calendars, addressBooks, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
     filtering, clearFilters,
     attachesFiles, filesOnNew, attachNew, showsPictures

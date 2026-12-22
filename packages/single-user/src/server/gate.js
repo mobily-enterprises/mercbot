@@ -12,7 +12,8 @@ import { keyMatcher } from "./key.js";
 //      own key; a page's sealed frame (D-74), whose address carries its own signed token, since the frame is
 //      credentialless and sends no cookie; the providers' return from a connection, which its OAuth state proves; and
 //      the page GitHub shows after installing the copy's GitHub App (D-128), which says only that, and comes from
-//      github.com without the key's cookie.
+//      github.com without the key's cookie; and a draft screen's picture page (D-334), which the server's own browser
+//      opens with a one-time ticket the apps' hook checks before anything answers it (pictureTickets.js).
 //   3. /open?key=<the key> opens Mercbot (SingleUserFeature).
 //   4. Anything that changes something, and every websocket, comes from Mercbot's own page (its Origin), beside JSKIT's
 //      CSRF token.
@@ -31,7 +32,8 @@ const OWN_PROOF = [
   /^\/api\/files\/drive-token(?:\?|$)/u,
   /^\/api\/pages\//u,
   /^\/api\/connections\/callback(?:\?|$)/u,
-  /^\/api\/connections\/github\/installed(?:\?|$)/u
+  /^\/api\/connections\/github\/installed(?:\?|$)/u,
+  /^\/w\/[^?#]+\?(?:[^#]*&)?in=picture(?:[&#]|$)/u
 ];
 const NOT_ON_ONE_COMPUTER = [
   /^\/api\/(?:register|login|logout|password|oauth|dev-auth)(?:[/?#]|$)/u,

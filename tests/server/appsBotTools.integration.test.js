@@ -54,8 +54,8 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
       "appCall", "appCreate", "appDataUpgrade", "appGet", "appSaveDraft", "appSetIcon", "appTestRun", "appTestSave",
       "appTry", "appsOverview", "calendarsLink", "dataAttachFile", "dataChangeMany", "dataCreate", "dataExport", "dataImport",
       "dataMarkObsolete", "dataQuery", "dataTables", "dataUpdate", "fieldAdd", "fieldChecks", "fieldFormula", "fieldRemove",
-      "fieldRename", "scriptList", "scriptRemove", "scriptSave", "scriptWrite", "tableCreate", "tableEnsure", "tableExtend",
-      "tableFieldAdd", "templateCheck", "templateCompare", "templateInstall", "templateList", "templateUpdate", "viewGet", "viewList",
+      "fieldRename", "scriptList", "scriptRemove", "scriptRename", "scriptSave", "scriptWrite", "tableChecks", "tableCreate", "tableEnsure", "tableExtend",
+      "tableFieldAdd", "tableNoOverlap", "templateCheck", "templateCompare", "templateInstall", "templateList", "templateUpdate", "viewGet", "viewList",
       "viewSave", "watchCreate", "watchList", "watchPause", "watchRemove", "watchResume"
     ]);
   });
@@ -128,6 +128,22 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     const renamed = await run(builder.fieldRename, { table: "suppliers", field: "name", label: "Supplier name" });
     assert.equal(renamed.label, "Supplier name");
     assert.deepEqual([...new Set(attempted)].sort(), ["app_create", "app_save_draft", "app_try", "field_rename", "script_save", "table_create"], "changing tools note that they ran; reads don't");
+  });
+
+  // Chat 180, 21 Dec 2026: the Builder saved the live app again as a draft no Publish changed, and couldn't tell live from draft.
+  await context.test("the Builder reads which version is live, and saves no draft that is the live version again", async () => {
+    await apps.apps.publish({ type: "person", id: userId, name: "Pat" }, "suppliers", {}, call);
+    const live = await run(builder.appGet, { slug: "suppliers" });
+    assert.deepEqual(live.versions, { live: { number: 1, publishedAt: live.versions.live.publishedAt }, draft: null });
+    const cards = after.length;
+    const again = await run(builder.appSaveDraft, { slug: "suppliers", definition: live.definition, summary: "Same again" });
+    assert.deepEqual(again.status, "unchanged");
+    assert.equal(after.length, cards, "no card for a draft not saved");
+    assert.equal((await apps.apps.find("suppliers", call)).draftVersionId, null);
+    const changed = { ...live.definition, brief: "Suppliers and what they sell." };
+    assert.equal((await run(builder.appSaveDraft, { slug: "suppliers", definition: changed, summary: "A brief" })).status, "draft saved");
+    const waiting = await run(builder.appGet, { slug: "suppliers", version: "live" });
+    assert.deepEqual([waiting.version.number, waiting.versions.live.number, waiting.versions.draft.summary], [1, 1, "A brief"]);
   });
 
   await context.test("checking a saved draft's screens loads the draft once, for 1 screen as for 6 of 2 lists each", async () => {
@@ -203,7 +219,9 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     assert.deepEqual(saved, { status: "saved", script: { key: "initials", kind: "function", version: 1 } });
     assert.deepEqual(attempted.slice(earlier), ["script_save", "script_save"], "the refused save was tried too");
     assert.deepEqual(await run(builder.scriptRemove, { app: "hiring-pipeline", key: "nope" }), { error: 'No script "nope".' });
-    assert.equal((await run(builder.scriptList, { app: "hiring-pipeline" })).scripts[0].key, "initials");
+    // Nothing in the draft calls initials yet: script_list marks it unused, so a Builder sees what to clear out.
+    const [listed] = (await run(builder.scriptList, { app: "hiring-pipeline" })).scripts;
+    assert.deepEqual([listed.key, listed.unused], ["initials", true]);
     const writer = toolsOf({ ...asBuilder, scriptModel: async () => ({ summary: "Doubles", code: "function main(n) { return n * 2 }", tests: [{ name: "two", input: [2], expect: 4 }] }) });
     const written = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "twice", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });
     assert.equal(written.status, "saved", JSON.stringify(written));

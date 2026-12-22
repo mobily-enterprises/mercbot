@@ -51,7 +51,7 @@ vi.mock("@/components/mercbot/MercbotShell.vue", () => ({
 }));
 vi.mock("@/components/mercbot/MercbotIntro.vue", () => ({ default: { name: "MercbotIntro", emits: ["finish"], render: () => h("div", "The intro slides") } }));
 vi.mock("@/components/mercbot/MercbotAvatar.vue", () => ({
-  default: { props: ["bot", "size"], setup: (props) => () => h("span", `${props.bot.name}'s face, ${props.bot.color}, ${props.size}px`) }
+  default: { props: ["bot", "size"], setup: (props) => () => h("span", `${props.bot.name}'s face, ${props.bot.shape} ${props.bot.color}, ${props.size}px`) }
 }));
 const { default: HomePage } = await import("../../src/pages/w/[workspaceSlug]/index.vue");
 const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
@@ -110,7 +110,7 @@ describe("a person's first visit to their first home", () => {
       void setup.enter();
       await vi.advanceTimersByTimeAsync(1999);
     });
-    expect(text).toBe("Mercbot's face, #1C1C1C, 74px");
+    expect(text).toBe("Mercbot's face, mercbot #FD690F, 74px");
   });
 
   it("opens the shell on the welcome chat once Mercbot's face has shown for two seconds", async () => {
@@ -133,7 +133,7 @@ describe("a person's first visit to a home when they have another", () => {
       void setup.load();
       await vi.advanceTimersByTimeAsync(1999);
     });
-    expect([text, world.welcomed, world.kept.intro]).toEqual(["Mercbot's face, #1C1C1C, 74px", 1, undefined]);
+    expect([text, world.welcomed, world.kept.intro]).toEqual(["Mercbot's face, mercbot #FD690F, 74px", 1, undefined]);
   });
 
   it("opens the shell on the welcome chat once Mercbot's face has shown for two seconds", async () => {

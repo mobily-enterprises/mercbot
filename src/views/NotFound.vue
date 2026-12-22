@@ -1,20 +1,27 @@
 <script setup>
+import { computed } from "vue";
+import { useRoute } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 
 // An address Mercbot doesn't have: a card on the page (docs/ui-style.md: 12px corners, 1px outline-variant border, the
-// page's title at 22px/600) with Open Mercbot as the dark pill.
+// page's title at 22px/600) with Open Mercbot as the dark pill. A home's address (/w/<home>/…) the person isn't in, which
+// is all a home they can't open shows, says so as a home and offers their own homes; whether that home exists stays
+// unsaid.
 const paths = usePaths();
-const title = "Page not found";
-const message = "There's nothing at this address. Check the link, or open Mercbot and find it from there.";
+const route = useRoute();
+const aHome = computed(() => /^\/w\/[^/]+/u.test(route?.path || ""));
+const said = computed(() => (aHome.value
+  ? { title: "You're not in this home", message: "There's no home of yours at this address. If someone shared it with you, ask them to invite you.", button: "Go to your homes" }
+  : { title: "Page not found", message: "There's nothing at this address. Check the link, or open Mercbot and find it from there.", button: "Open Mercbot" }));
 </script>
 
 <template>
   <main class="mb-not-found">
     <section class="mb-not-found__card">
-      <h1 class="mb-not-found__title">{{ title }}</h1>
-      <p class="mb-not-found__text">{{ message }}</p>
-      <MercbotPill tone="dark" :to="paths.page('/', { surface: 'start' })">Open Mercbot</MercbotPill>
+      <h1 class="mb-not-found__title">{{ said.title }}</h1>
+      <p class="mb-not-found__text">{{ said.message }}</p>
+      <MercbotPill tone="dark" :to="paths.page('/', { surface: 'start' })">{{ said.button }}</MercbotPill>
     </section>
   </main>
 </template>

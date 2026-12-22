@@ -7,8 +7,11 @@ import MercbotShell from "@/components/mercbot/MercbotShell.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import extensions from "@/components/mercbot/extensions.js";
 import { beforeShell, showsIntroSlides } from "@/components/mercbot/shellChat.js";
-import { ONBOARDING_BLACK } from "@/theme/palettes.js";
+import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
+import { BRAND_ORANGE } from "@/theme/palettes.js";
+import { SPECIAL_SHAPE } from "@/components/mercbot/avatarShapes.js";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
+import { noteWelcomeChat } from "@/components/mercbot/amazingWelcome.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { takeBrowserTimeZone } from "@/components/mercbot/browserTimeZone.js";
@@ -26,7 +29,8 @@ const sections = ref([]);
 const archivedCount = ref(0);
 // Why the chats couldn't be read (the shared rule), said on the loading surface with Try again; "" while none failed.
 const loadFailed = ref("");
-const firstBot = { name: "Mercbot", color: ONBOARDING_BLACK };
+// The home's main bot as it is made: Mercbot's own cloud in its orange, the logo (mainBot.js MAIN_BOT, D-44).
+const firstBot = { name: "Mercbot", color: BRAND_ORANGE, shape: SPECIAL_SHAPE.id };
 const { load: loadHomes } = useHomes();
 let ready = Promise.resolve();
 // The welcome chat, which the shell opens on: the everyone chat comes first in the list (D-294).
@@ -50,9 +54,12 @@ async function load() {
       phase.value = "shell";
       return;
     }
-    welcomeChatId = String((await chatsApi.welcome())?.chat?.id ?? "");
-    // A new home of someone who already has one skips the slides (D-36), as does a copy with its own (D-142).
-    if (showsIntroSlides((await loadHomes()).length, extensions)) phase.value = "intro";
+    const welcomed = (await chatsApi.welcome())?.chat;
+    welcomeChatId = String(welcomed?.id ?? "");
+    noteWelcomeChat(welcomed);
+    // A new home of someone who already has one skips the slides (D-36), as does a copy with its own (D-142) and amazing
+    // mode (D-322).
+    if (showsIntroSlides((await loadHomes()).length, extensions, shellPreferences.mode)) phase.value = "intro";
     else await enter();
   } catch (error) {
     loadFailed.value = saidByServer(error, "Your chats didn't load.");

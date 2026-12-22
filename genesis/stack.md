@@ -198,7 +198,7 @@
 
 ## Workspace setup
 
-- Prepare `Install dependencies` from `package.json` `package-lock.json` `packages/*/package.json` `patches` with `nodejs` when `package.json` exists: `npm` `ci`
+- Prepare `Install dependencies` from `package.json` `package-lock.json` `packages/*/package.json` with `nodejs` when `package.json` exists: `npm` `ci`
 - Prepare `Install the bots' computer tools` with `nodejs` when `package.json` exists: `npm` `run` `tools:install`
 - Prepare `Install the tests' tools` with `nodejs` when `package.json` exists: `npm` `run` `tools:test-install`
 - Prepare `Prepare database` with `nodejs` when `package.json` exists: `npm` `run` `db:prepare`

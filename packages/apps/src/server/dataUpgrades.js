@@ -7,6 +7,7 @@ import { applyPlan } from "./sqlPlan.js";
 import { GateError, cleanRecord, cleanValueOf, isRefusal } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 import { celSchema } from "../shared/formulas.js";
+import { choiceValue } from "../shared/choiceLooks.js";
 import { compileWhere, planToIds } from "../shared/where.js";
 import { OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 
@@ -52,7 +53,7 @@ const NOTE_MAX = 300;
 const PAGE_WORDS = /\b(state|params|me|visitor)\s*\./u;
 const NO_VALUE = ["file", "image", "link", "person"];
 // Fields that hold words, which a fill `by` matches.
-const WORDS = ["text", "longtext", "email", "phone", "url", "choice"];
+const WORDS = ["text", "longtext", "email", "phone", "url", "choice", "address", "colour"];
 
 /** The words of a value the person reads: "Name", "Shopping items". */
 const tableWords = (table) => table.label || table.key;
@@ -61,7 +62,8 @@ const tableWords = (table) => table.label || table.key;
 const fieldsByKey = (fields) => new Map(fields.map((field) => [field.key, fieldShape(field, field.target)]));
 
 /**
- * A field as the checks read it: `{ key, label, type, target (a table key), choices, required, unique, owner, computed }`.
+ * A field as the checks read it: `{ key, label, type, target (a table key), choices, required, unique, multiple, owner,
+ * computed }`.
  * A table as they read it is its key, words, whether it's each person's own, and these, its live fields, by key.
  */
 const fieldShape = (field, targetKey) => ({
@@ -69,9 +71,12 @@ const fieldShape = (field, targetKey) => ({
   label: field.label || field.key,
   type: field.type,
   target: field.type === "link" ? targetKey : null,
-  choices: field.choices || field.options?.choices || null,
+  // A template's choices may carry looks (D-334): the checks compare their words.
+  choices: (field.choices || field.options?.choices)?.map(choiceValue) ?? null,
   required: Boolean(field.required ?? field.options?.required),
   unique: Boolean(field.unique ?? field.options?.unique),
+  // A person or link field holding several (D-334) holds a list, which a single one can't take, nor give.
+  multiple: Boolean(field.multiple ?? field.options?.multiple),
   owner: Boolean(field.options?.owner),
   computed: Boolean(field.formula || field.rollup || field.options?.formula || field.options?.rollup)
 });
@@ -119,15 +124,17 @@ function templateShapes(template) {
 
 /** Whether a `from` field's values fit a `to` field as they are: the same kind of value, and every one the field takes. */
 function fits(to, from) {
-  if (STORAGE_TYPES[to.type] !== STORAGE_TYPES[from.type]) return false;
+  if (STORAGE_TYPES[to.type] !== STORAGE_TYPES[from.type] || to.multiple !== from.multiple) return false;
   if (to.type === from.type) {
     if (to.type === "link") return to.target === from.target;
     if (to.type === "choice" || (to.type === "tags" && to.choices?.length)) return (from.choices || []).length > 0 && from.choices.every((choice) => to.choices.includes(choice));
     return true;
   }
-  // Words go into words: a short text takes any short value, notes take any but a link or a person.
-  if (to.type === "text") return ["email", "phone", "url", "choice"].includes(from.type);
-  if (to.type === "longtext") return ["text", "email", "phone", "url", "choice"].includes(from.type);
+  // Words go into words: a short text takes any short value, notes take any but a link or a person, and an address any
+  // text (D-334).
+  if (to.type === "text") return ["email", "phone", "url", "choice", "address", "colour"].includes(from.type);
+  if (to.type === "longtext") return ["text", "email", "phone", "url", "choice", "address", "colour"].includes(from.type);
+  if (to.type === "address") return from.type === "text";
   return false;
 }
 
@@ -668,7 +675,8 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
       action: "create",
       changes: fromNothing(values)
     })), ctx.txOptions);
-    await followed(ctx, targetApi, tables, target, checked.map((values) => [null, values]), ctx.txOptions);
+    const copies = checked.map((values, index) => [null, { ...values, id: created[index].id }]);
+    await followed(ctx, targetApi, tables, target, copies, ctx.txOptions);
     let marked = 0;
     if (step.markSource && rows.length) {
       const values = cleanRecord(source, step.markSource);

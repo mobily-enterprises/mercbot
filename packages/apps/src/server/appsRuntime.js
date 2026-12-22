@@ -16,6 +16,7 @@ import { createAccountLayers } from "./accountLayers.js";
 import { createHomeZone } from "./homeZone.js";
 import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
+import { createReminderSends } from "./reminders.js";
 import { createRuntime } from "./runtime.js";
 import { createScripts } from "./scripts.js";
 import { createAppWebhooks } from "./appWebhooks.js";
@@ -147,6 +148,10 @@ export function createAppsRuntime({
     webhooks,
     layerSchedule
   });
+  // Date fields' due reminders (D-334), sent through the apps' sending as notices from the home's main bot.
+  const reminders = createReminderSends({
+    appReminders: resources.appReminders, systemContext, registry, anyapi, sending: () => scripts.sending, homeZone
+  });
   const connectedAccess = createAppConnectedAccess({ resources, apps, connected });
   // The home's connected mailboxes an app's email may go from (D-137), for its owners and admins to choose.
   const connectedMailboxes = (options) => connected().mailboxes(options);
@@ -230,15 +235,17 @@ export function createAppsRuntime({
     return apps.publish(ctx.actor, slug, { canManage }, ctx.options);
   };
   /**
-   * The background loop's due work besides watches (AppsFeature): the scripts' due jobs, then the layers' links whose turn
-   * has come (D-254), each a part of its own as the loop's are (watches.js start): one's failure is said in the server's
-   * log and never keeps the other from its turn. Answers whether either stopped at its most, with more maybe due.
+   * The background loop's due work besides watches (AppsFeature): the scripts' due jobs, the layers' links whose turn
+   * has come (D-254), then the date fields' due reminders (D-334), each a part of its own as the loop's are (watches.js
+   * start): one's failure is said in the server's log and never keeps the others from their turns. Answers whether any
+   * stopped at its most, with more maybe due.
    */
   const runDue = async ({ matchChanges }) => {
     let more = false;
     const parts = [
       ["run the scripts' due jobs", () => scripts.runDue({ matchChanges })],
-      ["bring the linked calendars and address books up to date", () => layerSchedule.runDue()]
+      ["bring the linked calendars and address books up to date", () => layerSchedule.runDue()],
+      ["send the date fields' due reminders", () => reminders.runDue()]
     ];
     for (const [what, work] of parts) {
       try {
@@ -270,6 +277,8 @@ export function createAppsRuntime({
     layerSchedule,
     homeLayers,
     runDue,
+    // Date fields' reminders (D-334): runDue(), the background loop's, and prune(), the hourly sweep's.
+    reminders,
     connectedAccess,
     connectedMailboxes,
     installTemplate: installTemplateFor,

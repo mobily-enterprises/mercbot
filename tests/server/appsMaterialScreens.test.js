@@ -22,7 +22,8 @@ const tables = [
 ];
 // A table people act on compares figures (D-173): what each costs and how many.
 const figures = [{ label: "Item", value: "=row.name" }, { label: "How many", value: "=row.qty" }, { label: "Price", value: "=row.price" }];
-const remove = { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }] };
+// Putting a record away says so, with Undo in the snackbar (D-232).
+const remove = { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }, { notify: "Removed." }] };
 const list = (extra = {}) => ({
   type: "list",
   rows: "=data.all",
@@ -65,8 +66,8 @@ test("a list's lines, leading, trailing, open and empty are each said wrong in w
   assert.deepEqual(messages(app([broken])), [
     "screens.list.content[0].title: is each item's first line: words, or a formula of the row such as \"=row.name\".",
     'screens.list.content[0].supporting: is a line of each item: words, or a formula of the row such as "=row.name".',
-    'screens.list.content[0].leading: is one of { "icon": "check" }, { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.',
-    'screens.list.content[0].trailing: is one of { "text": "=row.amount" }, { "chip": { "value": "=row.state", "tone": "=row.late ? \\"danger\\" : \\"neutral\\"" } }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.',
+    'screens.list.content[0].leading: is one of { "icon": "check" } (or a formula of the row giving an icon, with a "tone"), { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.',
+    'screens.list.content[0].trailing: is one of { "text": "=row.amount" }, { "chip": { "value": "=row.state", "tone": "=row.late ? \\"danger\\" : \\"neutral\\"" } }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } }, { "menu": [{ "label": "Edit", "do": [steps] }] } or { "switch": { "checked": "=row.on", "do": [steps], "undo": [steps] } }.',
     "screens.list.content[0].onOpen: needs at least one step, run on the item's row, opening it.",
     'screens.list.content[0].empty: is what the list says when it has nothing, in plain words (at most 120 characters), such as "Nothing to buy."'
   ]);
@@ -151,16 +152,18 @@ test("one purpose a screen: two forms outside dialogs are refused", () => {
 });
 
 test("one purpose a screen: a form beside a list or table whose rows are changed in place is refused", () => {
-  const table = { type: "table", rows: "=data.all", columns: figures, rowActions: [{ type: "button", label: "Remove", do: [{ markObsolete: { record: "=row" } }] }], empty: "Nothing yet." };
+  const table = { type: "table", rows: "=data.all", columns: figures, rowActions: [{ type: "button", label: "Remove", do: remove.do }], empty: "Nothing yet." };
   assert.deepEqual(messages(itemScreen([editForm, table])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
   assert.deepEqual(messages(itemScreen([editForm, list({ leading: undefined, onOpen: undefined, trailing: { button: remove } })])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
+  const flip = [{ update: { record: "=row", set: { done: "=row.done != true" } } }];
+  assert.deepEqual(messages(itemScreen([editForm, list({ leading: undefined, onOpen: undefined, trailing: { switch: { checked: "=row.done", do: flip, undo: flip } } })])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
   // Rows that only open, or a form in a dialog, leave the screen one purpose.
   assert.deepEqual(messages(itemScreen([editForm, { ...table, rowActions: undefined }])), []);
   assert.deepEqual(messages(itemScreen([{ type: "dialog", key: "edit", content: [editForm] }, table])), []);
 });
 
 test("one purpose a screen: each tab is a page of its own", () => {
-  const table = { type: "table", rows: "=data.all", columns: figures, swipe: { label: "Remove", do: [{ markObsolete: { record: "=row" } }] }, empty: "Nothing yet." };
+  const table = { type: "table", rows: "=data.all", columns: figures, swipe: { label: "Got it", do: [{ update: { record: "=row", set: { done: true } } }] }, empty: "Nothing yet." };
   assert.deepEqual(messages(itemScreen([{ type: "tabs", tabs: [{ title: "Items", content: [table] }, { title: "Change", content: [editForm] }] }])), []);
   assert.deepEqual(messages(itemScreen([editForm, { type: "tabs", tabs: [{ title: "Items", content: [table] }] }])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
 });

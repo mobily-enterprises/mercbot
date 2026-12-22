@@ -1,7 +1,8 @@
 import { isPersonal } from "./tableAccess.js";
 import { calculatedFrom, isCalculated, isRollup, isWorkedOut } from "./calculated.js";
+import { isLookup } from "./lookups.js";
 import { BOARD_FIELDS, MOVED_FIELDS, ROW_FORMULAS, isBoard } from "./boards.js";
-import { DATA_REFERENCE, fieldsIn, formFieldKey, isObject } from "./definitions.js";
+import { DATA_REFERENCE, fieldsIn, formFieldKey, isFormHeading, isObject } from "./definitions.js";
 import { VISITOR, celSchema, checkFormula, isFixedFormula, isFormula } from "./formulas.js";
 import { compileWhere } from "./where.js";
 
@@ -23,7 +24,7 @@ import { compileWhere } from "./where.js";
 export const OPERATIONS = ["list", "get", "create", "update", "delete"];
 const SETTINGS = ["can", "rows", "owner", "read", "write"];
 // Settings of a part that hold other parts, steps or columns, walked on their own below.
-const STRUCTURE = new Set(["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter", "groupBy"]);
+const STRUCTURE = new Set(["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter", "onSave", "groupBy"]);
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 
@@ -136,6 +137,8 @@ function screenUses(definition, tables) {
         }
         if (item.move !== false) note("can", inner.row, "update", path);
         for (const key of ROW_FORMULAS) reads(item[key], inner, `${path}.${key}`);
+        // A board card's status chip (D-334) reads its record too.
+        if (isObject(item.chip)) for (const [name, value] of Object.entries(item.chip)) reads(value, inner, `${path}.chip.${name}`);
       }
       if (item.type === "form" && typeof item.table === "string") {
         // A new record's form holds what the visitor types, never a stored record.
@@ -146,7 +149,7 @@ function screenUses(definition, tables) {
         inner = { ...scope, form: form.table };
       }
       for (const [key, value] of Object.entries(item)) {
-        if (STRUCTURE.has(key) || (isBoard(item) && [...ROW_FORMULAS, ...BOARD_FIELDS[item.type]].includes(key))) continue;
+        if (STRUCTURE.has(key) || (isBoard(item) && [...ROW_FORMULAS, "chip", ...BOARD_FIELDS[item.type]].includes(key))) continue;
         if (isObject(value)) for (const [name, inside] of Object.entries(value)) reads(inside, scope, `${path}.${key}.${name}`);
         else reads(value, scope, `${path}.${key}`);
       }
@@ -156,6 +159,7 @@ function screenUses(definition, tables) {
       if (form) {
         const formTable = tables.find((table) => !table.obsolete && table.key === form.table);
         listOf(item.fields).forEach((entry, index) => {
+          if (isFormHeading(entry)) return; // a section heading names no field
           const at = `${path}.fields[${index}]`;
           const name = formFieldKey(entry);
           // A calculated field (D-78) or a roll-up (D-140) only shows: worked out from what the visitor types, or read with the record.
@@ -175,6 +179,7 @@ function screenUses(definition, tables) {
       steps(item.onClick, inner, `${path}.onClick`);
       if (isObject(item.swipe)) for (const key of ["do", "undo"]) steps(item.swipe[key], inner, `${path}.swipe.${key}`);
       steps(item.onEnter, scope, `${path}.onEnter`);
+      steps(item.onSave, scope, `${path}.onSave`);
       listOf(item.rowActions).forEach((child, index) => node(child, inner, `${path}.rowActions[${index}]`));
       listOf(item.buttons).forEach((child, index) => node(child, inner, `${path}.buttons[${index}]`));
       listOf(item.content).forEach((child, index) => node(child, scope, `${path}.content[${index}]`));
@@ -395,6 +400,7 @@ function checkRule(definition, tables, table, rule, at, report) {
     const field = fieldNamed(name);
     if (isCalculated(field)) report(`${at}.write`, `${name} is a calculated field, worked out from the record's other fields: leave it out of write.`);
     if (isRollup(field)) report(`${at}.write`, `${name} is a roll-up, which adds up the records linked to this one: leave it out of write.`);
+    if (isLookup(field)) report(`${at}.write`, `${name} is a lookup, shown from the record its link points to: leave it out of write.`);
     if (name === rule.owner) report(`${at}.write`, `${name} is the owner, which the server fills in with the visitor's email: leave it out of write.`);
     const target = field?.type === "link" && tables.find((entry) => entry.id === field.options?.target && !entry.obsolete);
     if (target && !definition.public.tables[target.key]) report(`${at}.write`, `${name} links to ${target.key}: list ${target.key} in public.tables too.`);

@@ -158,3 +158,9 @@ test("a test step refused for the person's reason still fails the test, in the r
   const outcome = await tests.run({ options: {} }, { slug: "shop" });
   assert.deepEqual(outcome.results, [{ name: "Typing adds an item", ok: false, step: 1, why: 'Test "Typing adds an item", step 1: Type something to add first.' }]);
 });
+
+test("a saved test presses a box's − typed with a keyboard's hyphen", () => {
+  const box = { type: "input", label: "Left", inputType: "number", step: 10, value: "=40", onSave: [{ notify: "=string(input.value)" }] };
+  const steps = (press) => checkApp({ home: "box", screens: { box: { content: [box] } }, tests: [{ name: "Less", steps: [{ press, expect: { notify: "30" } }] }] }, tables).map((error) => [error.path, error.message]);
+  assert.deepEqual([steps("Left −"), steps("Left -")], [[], []]);
+});

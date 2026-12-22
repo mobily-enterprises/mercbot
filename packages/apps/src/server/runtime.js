@@ -12,18 +12,23 @@ import {
   plainValue
 } from "../shared/formulas.js";
 import { pageParamOf } from "../shared/check.js";
-import { DATA_REFERENCE, formFieldKey } from "../shared/definitions.js";
+import { DATA_REFERENCE, dialogRows, formFieldKey, openedDialog } from "../shared/definitions.js";
 import { isFixedPreset } from "../shared/visitorAccess.js";
 import { withPresets } from "./visitorAccess.js";
 import { expandLines } from "../shared/lines.js";
-import { isBoard, movedValues } from "../shared/boards.js";
-import { SHOWN_RECORDS, checkboxUndo, fromScript, pickedAnswer, scriptAnswer, scriptRowRefusal } from "../shared/listParts.js";
+import { openable, webAddress } from "../shared/addresses.js";
+import { isBoard } from "../shared/boards.js";
+import { createRecordMoves } from "./recordMoves.js";
+import { SHOWN_RECORDS, checkboxUndo, fromScript, pickedAnswer, savedInput, savedValueType, scriptAnswer, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
+import { freeFormEntries } from "../shared/freeForms.js";
+import { freeFormHeld, freeFormSubmits } from "./freeForms.js";
 import { stateHolds, stateStart, stateType, wordsOf } from "../shared/screenState.js";
 import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, limitProblem, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError, cleanValueOf } from "./validate.js";
+import { changePicked, isSelectPlace, pickedIds, readPicked } from "./pickedRows.js";
 
 // Running screens (D-35). The server is in charge: the browser names a screen and a query or a
 // button, and the server runs only what the stored app version says, through the data gate. A
@@ -32,6 +37,28 @@ import { GateError, cleanValueOf } from "./validate.js";
 // call that changes something) is only reported. Screens are forgiving: a query that touches a
 // removed field fails closed (no records, a note) instead of showing too much.
 const DATA_STEPS = new Set(["create", "update", "markObsolete"]);
+// What an open or a share says instead of opening an address of another kind (D-334), and the most a copy or a share
+// carries.
+const OPEN_REFUSED = "This button can't open that address: it opens only https, http, tel, mailto, sms and geo addresses.";
+const SHARE_REFUSED = "This button can't share that address: it shares only https and http addresses.";
+const SHARED_MAX = 10000;
+const DEVICE_STEPS = new Set(["open", "copy", "share"]);
+
+/**
+ * An open, copy or share step as the person's device carries it out (D-334): an address only of the kinds a step may
+ * open and a share's only a web page's, whatever its formula gave, else the words saying why nothing opened.
+ */
+function deviceEffect(kind, step, evaluate) {
+  const words = (value) => String(wordsOf(evaluate(value)) ?? "");
+  if (kind === "open") {
+    const address = words(step.open).trim();
+    return openable(address) ? { open: address } : { notify: OPEN_REFUSED };
+  }
+  if (kind === "copy") return { copy: words(step.copy).slice(0, SHARED_MAX) };
+  const url = step.share.url === undefined ? "" : words(step.share.url).trim();
+  if (url && !webAddress(url)) return { notify: SHARE_REFUSED };
+  return { share: { text: words(step.share.text).slice(0, SHARED_MAX), ...(url ? { url } : {}) } };
+}
 const PAGE_SIZE = 100;
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/u;
 // A step refused on a row a script or a totals query worked out (scriptRowRefusal), in the person's words.
@@ -125,9 +152,27 @@ function formHolds(formNode, table, values, current, asShown) {
 /** The attaches a tryout's or test's created record would get, as the browser puts its chosen files on (pickedFiles). */
 const attachesOf = (picked, files) => files.filter((key) => Object.hasOwn(picked, key)).map((key) => `attach ${picked[key]} as its ${key}`);
 
+/**
+ * What a record's form holds as a press's formulas read it: its table, what it was given (`values`, formHolds) and the
+ * files a tryout or test chose (`picked`), and `form` as its formulas see it (`variables`) and work it out, its calculated
+ * fields from what it holds now, as the browser shows them. `target` is an edit form's record ({ table, id }).
+ */
+function tableFormHeld(loaded, formNode, target, scope, given, asShown) {
+  const place = formNode.table ? { table: loaded.tableNamed(formNode.table), id: null } : target;
+  if (formNode.table && !place.table) {
+    throw new GateError(409, "This form's table has been removed: ask the Builder to fix the form.", { code: "apps_form_table_removed" });
+  }
+  if (!place) throw new GateError(404, "This form's record is missing.", { code: "apps_form_record_missing" });
+  const current = formNode.table ? null : scope.data[DATA_REFERENCE.exec(formNode.record)[1]];
+  const { formValues: values, picked, merged } = formHolds(formNode, place.table, given, current, asShown);
+  const record = calculate(place.table, formulaRecord(place.table, { ...merged, id: current?.id ?? "" }), { asFormulas: true });
+  const variables = { ...celSchema(place.table), valid: "bool", changed: "bool", values: "map" };
+  return { table: place.table, values, picked, variables, form: { ...record, valid: true, changed: true, values } };
+}
+
 /** A new record's form field's start (AppForm.vue presets): its buttons' create presets, a link's left out; else empty. */
 function presetOf(formNode, field, evaluate) {
-  if (field.type === "link") return undefined;
+  if (field.type === "link" || !formNode.table) return undefined; // a form of its own fields (D-334) adds no record
   const flat = (list) => (Array.isArray(list) ? list : [])
     .flatMap((step) => (step?.if ? [...flat(step.if.then), ...flat(step.if.else)] : [step]));
   const adding = (formNode.buttons || []).flatMap((button) => flat(button?.do))
@@ -145,8 +190,10 @@ function buttonOff(owner, formNode, scope, table, formValues, evaluate, picked) 
   if (!isFormula(owner?.disabled)) return false;
   try {
     if (formNode && scope.form && table) {
-      const current = formNode.table ? null : scope.data[DATA_REFERENCE.exec(formNode.record)[1]];
-      Object.assign(scope.form, formAsShown(formNode, table, current, formValues, evaluate, picked));
+      // A form of its own fields (D-334) has no record, and names its fields by their keys.
+      const current = formNode.table || table.free ? null : scope.data[DATA_REFERENCE.exec(formNode.record)[1]];
+      const shown = table.free ? { ...formNode, fields: freeFormEntries(formNode) } : formNode;
+      Object.assign(scope.form, formAsShown(shown, table, current, formValues, evaluate, picked));
     }
     return evaluate(owner.disabled) === true;
   } catch {
@@ -219,6 +266,15 @@ export function windowWhere(table, windows) {
   return { plan: items.length === 1 ? items[0] : { kind: "or", items }, variables: {}, values: {} };
 }
 
+/**
+ * A list query's own sort: its field, or a records piece's sort menu's (D-334, pieceSearch.js), the order picked, a
+ * screen value; one that orders nothing leaves the list as the database keeps it.
+ */
+function screenSort(query, page, functions) {
+  if (!isFormula(query.sort)) return query.sort || "";
+  return String(plainValue(evaluateFormula(page.variables, query.sort, page.values, functions)) ?? "");
+}
+
 /** A script's input: each setting (a value or a formula) worked out, as plain JSON. */
 const scriptInput = (settings, evaluate) =>
   jsonValue(Object.fromEntries(Object.entries(settings || {}).map(([key, value]) => [key, evaluate(value)])));
@@ -257,15 +313,27 @@ function reachOf(ctx) {
   return ctx.memo ? { ...read, memo: ctx.memo } : read;
 }
 
+/**
+ * Who a member using a screen is (`me`): their id and name, and their role in the home from their own signed-in
+ * membership, which JSKIT read for the request (as scriptPeople.js whoActed reads it), never anything the browser sends.
+ * A person whose call carries no membership of the home is a member; a bot or a script is no one ("").
+ */
+export function meOf(ctx) {
+  const actor = ctx?.actor;
+  if (actor?.type !== "person") return { id: "", name: String(actor?.name || ""), role: "" };
+  const context = ctx.options?.context;
+  const signedIn = context?.actor?.id != null && String(context.actor.id) === String(actor.id);
+  return { id: String(actor.id), name: String(actor.name || ""), role: String((signedIn && context.membership?.roleSid) || "member") };
+}
+
 // A visitor's page reads `visitor`; a member's reads `me`, who they are in the home.
-const withVisitor = (page, visitor, actor = null) => {
-  if (visitor) return { variables: { ...page.variables, visitor: VISITOR }, values: { ...page.values, visitor } };
-  const me = { id: String(actor?.type === "person" ? actor.id : ""), name: String(actor?.name || "") };
-  return { variables: { ...page.variables, me: ME }, values: { ...page.values, me } };
+const withVisitor = (page, ctx) => {
+  if (ctx.visitor) return { variables: { ...page.variables, visitor: VISITOR }, values: { ...page.values, visitor: ctx.visitor } };
+  return { variables: { ...page.variables, me: ME }, values: { ...page.values, me: meOf(ctx) } };
 };
 
 // The kinds of field a list's search box looks in.
-const SEARCHED = new Set(["text", "email", "phone", "choice", "longtext", "url"]);
+const SEARCHED = new Set(["text", "email", "phone", "choice", "longtext", "url", "sequence", "address"]);
 
 /** A list's search box: every stored text field holds the words, case-insensitively, as the Data tab's search; or null. */
 function listSearch(table, search) {
@@ -337,6 +405,33 @@ async function readLocked(gate, actx, group, { referenced, scope, txOptions }) {
   }
 }
 
+/** The table of a part's rows, `=data.<list>`. */
+const rowsTable = (loaded, screen, rows) => loaded.tableNamed(screen.data?.[DATA_REFERENCE.exec(String(rows))?.[1]]?.from);
+
+/**
+ * The rows, `=data.<list>`, whose row the steps at `path` run on when they are in a dialog opened with its row (D-334), as
+ * the row's own steps run on it: the opening rows', unless a part of rows inside the dialog holds them; else null.
+ */
+function dialogRowsAt(screen, path) {
+  let node = screen;
+  let dialog = null;
+  for (const part of String(path || "").split("/").filter(Boolean)) {
+    if (node === null || typeof node !== "object") break;
+    if (node.type === "dialog") dialog = node;
+    else if (typeof node.rows === "string") dialog = null;
+    node = Array.isArray(node) ? node[Number(part)] : node[part];
+  }
+  const opened = dialog ? dialogRows(screen).get(dialog.key) : undefined;
+  return opened === undefined ? null : `=data.${opened}`;
+}
+
+/** A dialog step's effect: one opened with its row (D-334) takes the row, as the screen's rows come, for its parts. */
+function dialogEffect(step, rowTarget) {
+  if (Object.hasOwn(step, "closeDialog")) return { closeDialog: step.closeDialog };
+  const opened = { openDialog: openedDialog(step.openDialog) };
+  return step.openDialog?.row === "=row" && rowTarget ? { ...opened, row: rowTarget.shown } : opened;
+}
+
 /**
  * A screen query a script answers (`scripts`, the scripts feature): its own run, or a list picked from another entry's run
  * (`of`), which runs that entry's script; the browser asks once for all the lists it picks from it (appRuntime.js), and a
@@ -379,10 +474,88 @@ function refuseHiddenOnRow(screen, path, tableNode, owner, evaluate) {
   }
 }
 
+/**
+ * A list query's `where` as the data gate narrows by it, with the page's values, or null: its formula over the table's
+ * stored fields, a record's own id matched too (D-166), such as the records picked in a screen value. Throws
+ * NeedsAttention when it reads a field no longer there.
+ */
+function queryWhere(table, query, page) {
+  if (!query.where) return null;
+  const compiled = compileWhere({ ...celSchema(table), ...page.variables }, query.where, { calculated: calculatedFormulas(table) });
+  return { plan: planToIds(compiled, new Map([...storedFieldIds(table), ["id", "id"]])), variables: page.variables, values: page.values };
+}
+
 /** A record a create step made, as its form's sends read it (D-137): a visitor's own is theirs, kept as their email. */
 function savedValues(actx, table, input) {
   const owner = actx.visitor ? live(table).find((field) => field.id === actx.access?.tables?.get(table.id)?.owner) : null;
   return owner ? { ...input, [owner.key]: actx.visitor.signedIn ? actx.visitor.email : null } : input;
+}
+
+/**
+ * A script's row as its steps read it (D-166): the fields the browser sent, plain values only (a text cut at 2,000
+ * characters), at most 50 of them; anything else isn't a row.
+ */
+function scriptRowValues(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) throw new GateError(400, "Which row?", { code: "apps_form_row_missing" });
+  const plain = Object.entries(row)
+    .filter(([key, value]) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(key) && (value === null || ["string", "number", "boolean"].includes(typeof value)))
+    .slice(0, 50)
+    .map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 2000) : typeof value === "number" && !Number.isFinite(value) ? null : value]);
+  return Object.fromEntries(plain);
+}
+
+/** The part a path points at ("content/1"), or undefined. */
+function nodeAt(screen, path) {
+  let node = screen;
+  for (const part of String(path || "").split("/").filter(Boolean)) node = Array.isArray(node) ? node[Number(part)] : node?.[part];
+  return node;
+}
+
+/**
+ * Finds the steps a path points at ("content/1/buttons/0/do"), with the table row and form
+ * around them. Only `do`, `onRowClick` and a card's `onClick` lists can be run, and (D-165) a row's swipe and its
+ * Undo ("content/1/swipe/do", "content/1/swipe/undo") and a quick-add box's Enter ("content/0/onEnter"), which
+ * answers `adding`; and (D-167) a list's item's open ("content/0/onOpen"), its checkbox's tick and untick
+ * ("content/0/leading/checkbox/do", ".../undo"), its trailing button's and menu's ("content/0/trailing/menu/1/do"), the
+ * trailing button's Undo ("content/0/trailing/button/undo", D-171) and its switch's flip and Undo
+ * ("content/0/trailing/switch/do", ".../undo") and a chip's tap ("content/0/do"), and (D-328) a card's button and its
+ * Undo ("content/0/actions/1/do", ".../undo"), each on the row, as a table's are; (D-334) a record page's bar action's
+ * Undo ("content/2/content/0/undo"); a box saving one stored value ("content/0/onSave"), which answers `saving`, with
+ * the box (`owner`); and (D-334) a list's selection's action and its Undo ("content/0/select/actions/0/do",
+ * ".../undo"), which answers `picking`, run on the rows picked.
+ */
+export function stepsAt(screen, path) {
+  const parts = String(path || "").split("/").filter(Boolean);
+  let node = screen;
+  let parent = null;
+  let tableNode = null;
+  let formNode = null;
+  let barNode = null;
+  for (const part of parts) {
+    if (node === null || typeof node !== "object") break;
+    if (node.type === "table" || node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type) || isBoard(node)) tableNode = node;
+    if (node.type === "form") formNode = node;
+    if (node.type === "actions") barNode = node;
+    parent = node;
+    node = Array.isArray(node) ? node[Number(part)] : Object.hasOwn(node, part) ? node[part] : undefined;
+  }
+  const last = parts.at(-1);
+  // A checkbox without undo steps is unticked by setting back what its tick set (D-173, listParts.js checkboxUndo).
+  if (node === undefined && tableNode?.type === "list" && last === "undo" && parts.at(-2) === "checkbox") node = checkboxUndo(parent);
+  const adding = last === "onEnter" && parent?.type === "input";
+  const saving = last === "onSave" && parent?.type === "input";
+  const listed = tableNode?.type === "table" || tableNode?.type === "list";
+  // A record page's action in the bar and its Undo (D-334): "content/2/content/0/undo".
+  const barUndo = last === "undo" && barNode !== null && parent?.type === "button" && parts.at(-3) === "content";
+  const picking = tableNode?.type === "list" && isSelectPlace(parts);
+  const runnable = ["do", "onRowClick", "onClick"].includes(last) || adding || saving || barUndo || picking ||
+    (last === "undo" && parts.at(-2) === "swipe" && listed) ||
+    (SHOWN_RECORDS.has(tableNode?.type) && (last === "onOpen" || (last === "undo" && parts.at(-3) === "actions"))) ||
+    (tableNode?.type === "list" && (last === "onOpen" || (last === "undo" && (parts.at(-2) === "checkbox" || (["button", "switch"].includes(parts.at(-2)) && parts.at(-3) === "trailing")))));
+  if (!Array.isArray(node) || !runnable) {
+    throw new GateError(404, "That isn't a button of this screen.", { code: "apps_button_not_found" });
+  }
+  return { steps: node, owner: parent, tableNode, formNode, adding, saving, picking };
 }
 
 /**
@@ -493,17 +666,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const measured = new Map(live(table).map((field) => [field.key, field.id]));
     let where = null;
     try {
-      if (query.where) {
-        where = {
-          // A record's own id is matched too (D-166), such as the records picked in a screen value.
-          plan: planToIds(
-            compileWhere({ ...celSchema(table), ...page.variables }, query.where, { calculated: calculatedFormulas(table) }),
-            new Map([...keyToId, ["id", "id"]])
-          ),
-          variables: page.variables,
-          values: page.values
-        };
-      }
+      where = queryWhere(table, query, page);
       if (query.groupBy && query.every) return await everyData(ctx, table, query, where, keyToId);
       if (query.groupBy) {
         const groupBy = keyToId.get(query.groupBy);
@@ -538,7 +701,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       return expr ? { expr } : null;
     };
     const asked = String(sortAsked || "");
-    const sortBy = asked && orderOf(asked.replace(/^-/u, "")) ? asked : query.sort || "";
+    const sortBy = asked && orderOf(asked.replace(/^-/u, "")) ? asked : screenSort(query, page, loaded.functions);
     const order = sortBy ? orderOf(sortBy.replace(/^-/u, "")) : null;
     const sort = order ? [{ ...order, desc: sortBy.startsWith("-") }] : [];
     // A calendar's or timeline's days narrow it before its page, so the records it places are those it reads; a saved
@@ -574,65 +737,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const { slug, version, screen: screenKey, query: name, state, params, page: pageNumber, sort, search, loaded = null } = request;
     const { pages, windows, testRow = null } = request;
     const { loaded: app, actx } = await screenFor(ctx, slug, version, screenKey, loaded);
-    const page = withVisitor(pageValues(app.screen, state, params), ctx.visitor, ctx.actor);
+    const page = withVisitor(pageValues(app.screen, state, params), ctx);
     return runQuery(actx, app, page, name, Math.max(1, Math.trunc(Number(pageNumber)) || 1), { sort, search, pages, windows, testRow });
-  }
-
-  /**
-   * A script's row as its steps read it (D-166): the fields the browser sent, plain values only (a text cut at 2,000
-   * characters), at most 50 of them; anything else isn't a row.
-   */
-  function scriptRowValues(row) {
-    if (!row || typeof row !== "object" || Array.isArray(row)) throw new GateError(400, "Which row?", { code: "apps_form_row_missing" });
-    const plain = Object.entries(row)
-      .filter(([key, value]) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(key) && (value === null || ["string", "number", "boolean"].includes(typeof value)))
-      .slice(0, 50)
-      .map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 2000) : typeof value === "number" && !Number.isFinite(value) ? null : value]);
-    return Object.fromEntries(plain);
-  }
-
-  /** The part a path points at ("content/1"), or undefined. */
-  function nodeAt(screen, path) {
-    let node = screen;
-    for (const part of String(path || "").split("/").filter(Boolean)) node = Array.isArray(node) ? node[Number(part)] : node?.[part];
-    return node;
-  }
-
-  /**
-   * Finds the steps a path points at ("content/1/buttons/0/do"), with the table row and form
-   * around them. Only `do`, `onRowClick` and a card's `onClick` lists can be run, and (D-165) a row's swipe and its
-   * Undo ("content/1/swipe/do", "content/1/swipe/undo") and a quick-add box's Enter ("content/0/onEnter"), which
-   * answers `entered`; and (D-167) a list's item's open ("content/0/onOpen"), its checkbox's tick and untick
-   * ("content/0/leading/checkbox/do", ".../undo"), its trailing button's and menu's ("content/0/trailing/menu/1/do"), the
-   * trailing button's Undo ("content/0/trailing/button/undo", D-171)
-   * and a chip's tap ("content/0/do"), each on the row, as a table's are.
-   */
-  function stepsAt(screen, path) {
-    const parts = String(path || "").split("/").filter(Boolean);
-    let node = screen;
-    let parent = null;
-    let tableNode = null;
-    let formNode = null;
-    for (const part of parts) {
-      if (node === null || typeof node !== "object") break;
-      if (node.type === "table" || node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type) || isBoard(node)) tableNode = node;
-      if (node.type === "form") formNode = node;
-      parent = node;
-      node = Array.isArray(node) ? node[Number(part)] : Object.hasOwn(node, part) ? node[part] : undefined;
-    }
-    const last = parts.at(-1);
-    // A checkbox without undo steps is unticked by setting back what its tick set (D-173, listParts.js checkboxUndo).
-    if (node === undefined && tableNode?.type === "list" && last === "undo" && parts.at(-2) === "checkbox") node = checkboxUndo(parent);
-    const entered = last === "onEnter" && parent?.type === "input";
-    const listed = tableNode?.type === "table" || tableNode?.type === "list";
-    const runnable = ["do", "onRowClick", "onClick"].includes(last) || entered ||
-      (last === "undo" && parts.at(-2) === "swipe" && listed) ||
-      (SHOWN_RECORDS.has(tableNode?.type) && last === "onOpen") ||
-      (tableNode?.type === "list" && (last === "onOpen" || (last === "undo" && (parts.at(-2) === "checkbox" || (parts.at(-2) === "button" && parts.at(-3) === "trailing")))));
-    if (!Array.isArray(node) || !runnable) {
-      throw new GateError(404, "That isn't a button of this screen.", { code: "apps_button_not_found" });
-    }
-    return { steps: node, owner: parent, tableNode, formNode, entered };
   }
 
   /**
@@ -641,11 +747,12 @@ export function createRuntime({ apps, gate, scripts, practices }) {
    * visitor access (D-66). `pretend` runs it without writing anything (a caught spam bot sees what a
    * person would). A draft's action runs on its practice copy and answers `practice`: what it changed
    * there (`changes`, by field id), the bots' tasks it would send (`wouldSend`) and what its scripts
-   * only pretended to send (`simulated`). With no draft to preview, it writes nothing (`dryRun`).
+   * only pretended to send (`simulated`). With no draft to preview, it writes nothing (`dryRun`). A list's selection's
+   * action (D-334) runs on the rows it names by id (`rows`, pickedRows.js).
    */
   async function action(ctx, {
-    slug, version, screen: screenKey, path, row: rowId = null, values, typed = "", state, params, pretend = false, loaded: given = null,
-    asShown = false
+    slug, version, screen: screenKey, path, row: rowId = null, rows: rowIds = null, values, typed = "", state, params, pretend = false,
+    loaded: given = null, asShown = false
   }) {
     const publicOnly = Boolean(ctx.visitor);
     const { loaded, actx } = await screenFor(ctx, slug, version, screenKey, given);
@@ -653,16 +760,21 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const { practice = null } = actx;
     const dryRun = pretend || (!publicOnly && version === "draft" && !practice);
     const { screen } = loaded;
-    const page = withVisitor(pageValues(screen, state, params), ctx.visitor, ctx.actor);
-    const { steps, owner, tableNode, formNode, entered } = stepsAt(screen, path);
+    const page = withVisitor(pageValues(screen, state, params), ctx);
+    const { steps, owner, tableNode, formNode, adding, saving, picking } = stepsAt(screen, path);
     // What a quick-add box's Enter adds (D-165): the typed text, as its steps read it, `input.value`.
-    const text = entered ? String(typed ?? "").trim().slice(0, 500) : "";
-    if (entered && !text) throw new GateError(400, "Type something to add first.", { code: "apps_input_empty" });
+    const text = adding ? String(typed ?? "").trim().slice(0, 500) : "";
+    if (adding && !text) throw new GateError(400, "Type something to add first.", { code: "apps_input_empty" });
+    // What a box saving one stored value saves (listParts.js savedInput): its words, or in a number or money box a number
+    // (money typed in units, saved in cents), refused in words when what was typed can't be saved.
+    const saved = saving ? savedInput(owner, typed) : null;
+    if (saved?.refused) throw new GateError(400, saved.refused, { code: saved.code });
+    const input = adding ? { type: "string", value: text } : saving ? { type: savedValueType(owner), value: saved.value } : null;
     if (publicOnly) {
       const screens = loaded.definition.screens;
       const allowed = (step) => {
         const [kind] = Object.keys(step || {});
-        if (["notify", "celebrate", "openDialog", "closeDialog", "set"].includes(kind)) return true;
+        if (["notify", "celebrate", "openDialog", "closeDialog", "set", "open", "copy", "share"].includes(kind)) return true;
         if (kind === "if") return [...(step.if?.then || []), ...(step.if?.else || [])].every(allowed);
         if (kind === "go") return screens[step.go?.screen]?.public === true;
         if (kind === "create") {
@@ -686,8 +798,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     }
 
     // What formulas can see: page values, this screen's single records, the row, the form.
-    const variables = { ...page.variables, data: {}, ...(entered ? { input: { value: "string" } } : {}) };
-    const scope = { ...page.values, data: {}, ...(entered ? { input: { value: text } } : {}) };
+    const variables = { ...page.variables, data: {}, ...(input ? { input: { value: input.type } } : {}) };
+    const scope = { ...page.values, data: {}, ...(input ? { input: { value: input.value } } : {}) };
     const recordTables = {};
     // The screen's single records, read together: none waits for another.
     const singles = Object.entries(screen.data || {}).filter(([, query]) => query.record && loaded.tableNamed(query.record));
@@ -709,8 +821,15 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     // A step's record: one of the screen's single-record queries, or (in a row's actions) the row itself.
     let rowTarget = null;
     const referenced = (reference) => (reference === "=row" ? rowTarget : recordTables[DATA_REFERENCE.exec(String(reference || ""))?.[1]]);
+    const rows = tableNode ? tableNode.rows : dialogRowsAt(screen, path); // a row's, or its dialog's (D-334)
     const rowsQuery = tableNode ? screen.data?.[DATA_REFERENCE.exec(String(tableNode.rows))?.[1]] : null;
-    if (fromScript(rowsQuery) || rowsQuery?.groupBy) {
+    let selection = null; // the rows picked on a list, for a selection's action (D-334)
+    if (picking) {
+      const whereOf = (table) => queryWhere(table, rowsQuery, page);
+      selection = await readPicked(gate, actx, { table: rowsTable(loaded, screen, rows), whereOf, ids: pickedIds(rowIds, rowId), against: path.endsWith("/do") });
+      variables.rows = "list";
+      selection.rows = scope.rows = selection.records.map((record) => formulaRecord(selection.table, record));
+    } else if (fromScript(rowsQuery) || rowsQuery?.groupBy) {
       // A script's row (D-166), or a totals query's group (D-198, a filter chip's): no table to read it again from, so
       // what the browser sends of it is only ever handed to a script, which works through the gate as the person, or
       // shown; a step that would change it is refused, in the person's words (the Builder's are scriptRowMessage).
@@ -718,45 +837,36 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       if (refused) throw new GateError(400, WORKED_OUT_ROW, { code: "apps_script_row_step", params: { step: refused } });
       variables.row = "map";
       scope.row = scriptRowValues(rowId);
-    } else if (tableNode) {
-      const table =
-        referenced(tableNode.rows)?.table ?? loaded.tableNamed(screen.data?.[DATA_REFERENCE.exec(String(tableNode.rows))?.[1]]?.from);
+    } else if (rows) {
+      const table = referenced(rows)?.table ?? rowsTable(loaded, screen, rows);
       // A table's row is only ever named by its id, and read again here: a row the browser sends whole is never taken.
       if (!table || !rowId || !["string", "number"].includes(typeof rowId)) throw new GateError(400, "Which row?", { code: "apps_form_row_missing" });
       const record = await gate.get(actx, table.id, String(rowId));
-      rowTarget = { table, id: String(record.id) };
+      rowTarget = { table, id: String(record.id), shown: screenRecord(table, record) };
       variables.row = celSchema(table);
       scope.row = formulaRecord(table, record);
     }
-    let formValues = {};
-    let picked = {}; // the files a tryout's or test's form chose, by field (pickedFiles)
-    if (formNode) {
-      const target = formNode.table ? { table: loaded.tableNamed(formNode.table), id: null } : referenced(formNode.record);
-      if (formNode.table && !target.table) {
-        throw new GateError(409, "This form's table has been removed: ask the Builder to fix the form.", { code: "apps_form_table_removed" });
-      }
-      if (!target) throw new GateError(404, "This form's record is missing.", { code: "apps_form_record_missing" });
-      const current = formNode.table ? null : scope.data[DATA_REFERENCE.exec(formNode.record)[1]];
-      let merged;
-      ({ formValues, picked, merged } = formHolds(formNode, target.table, values, current, asShown));
-      variables.form = { ...celSchema(target.table), valid: "bool", changed: "bool", values: "map" };
-      // The form's calculated fields are worked out from what it holds now, as the browser shows them.
-      const record = calculate(target.table, formulaRecord(target.table, { ...merged, id: current?.id ?? "" }), { asFormulas: true });
-      scope.form = { ...record, valid: true, changed: true, values: formValues };
-    }
-    const evaluate = (setting) => (isFormula(setting) ? plainValue(evaluateFormula(variables, setting, scope, loaded.functions)) : setting);
+    // What the form holds as formulas read it: a record's form's (tableFormHeld) or one of its own fields' (D-334).
+    const free = freeFormHeld(formNode, values);
+    const held = free ?? (formNode ? tableFormHeld(loaded, formNode, referenced(formNode.record), scope, values, asShown) : null);
+    if (held) [variables.form, scope.form] = [held.variables, held.form];
+    const { values: formValues = {}, picked = {} } = held ?? {}; // picked: the files a tryout's or test's form chose
+    // A formula as the steps see it, or `over` another row's (a picked record's, D-334).
+    const evaluate = (setting, over = { variables, scope }) =>
+      (isFormula(setting) ? plainValue(evaluateFormula(over.variables, setting, over.scope, loaded.functions)) : setting);
     // A draft's tryout and an app's tests (`asShown`, trial.js) press a button as the screen shows it (D-175).
-    const formTable = referenced(formNode?.record)?.table ?? loaded.tableNamed(formNode?.table);
+    const formTable = held?.table;
     if (asShown && tableNode) refuseHiddenOnRow(screen, path, tableNode, owner, evaluate);
     if (asShown && buttonOff(owner, formNode, scope, formTable, formValues, evaluate, picked)) {
       throw new GateError(409, "This button is turned off on the screen right now, so it can't be pressed.", { code: "apps_button_disabled" });
     }
-    const valuesOf = (setting) => {
+    const submitsFree = free ? freeFormSubmits(formNode, free, steps, evaluate) : false; // its onSubmit then sends (D-334)
+    const valuesOf = (setting, over = undefined) => {
       if (typeof setting === "string") {
-        const result = evaluate(setting);
+        const result = evaluate(setting, over);
         return result instanceof Map ? Object.fromEntries(result) : { ...result };
       }
-      return Object.fromEntries(Object.entries(setting || {}).map(([key, value]) => [key, evaluate(value)]));
+      return Object.fromEntries(Object.entries(setting || {}).map(([key, value]) => [key, evaluate(value, over)]));
     };
 
     const effects = [];
@@ -788,6 +898,11 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         created.push({ table: table.key, id: String(made.id), values, ...(files.length ? { files } : {}) });
         // A file a tryout or test chose goes on once the record exists, as the browser puts it on: only said, never uploaded.
         if (practice && typed === formValues) practice.simulated.push(...attachesOf(picked, files));
+      } else if (selection && step[kind].record === "=rows") {
+        // Each picked record's set worked out on it, as `row`.
+        const on = (row) => ({ variables: { ...variables, row: celSchema(selection.table) }, scope: { ...scope, row } });
+        const set = (row) => valuesOf(step.update.set, on(row));
+        await changePicked(gate, actx, kind, selection, { set, txOptions, dryRun, writes, removed: practice ? null : removed });
       } else {
         const target = referenced(step[kind].record);
         if (!target?.id) throw new GateError(404, "This button's record is missing.", { code: "apps_button_record_missing" });
@@ -838,8 +953,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       } else if (kind === "celebrate") {
         // Confetti and its words (D-143), drawn by the browser.
         effects.push({ celebrate: String(evaluate(step.celebrate) ?? "").slice(0, 500) });
-      } else if (kind === "openDialog" || kind === "closeDialog") {
-        effects.push({ [kind]: step[kind] });
+      } else if (DEVICE_STEPS.has(kind) || kind === "openDialog" || kind === "closeDialog") {
+        effects.push(DEVICE_STEPS.has(kind) ? deviceEffect(kind, step, evaluate) : dialogEffect(step, rowTarget));
       } else if (kind === "set") {
         // A screen value, set in the browser as an input sets it: only a declared one, as its type.
         const declared = screen.state?.[step.set?.state];
@@ -880,7 +995,9 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     // What a create form sends once its button added the record (D-137): after every step succeeded, never in a preview.
     const made = formNode?.onSubmit && !dryRun && !practice ? created.find((entry) => entry.table === formNode.table) : null;
     const seen = { variables, scope, functions: loaded.functions };
-    if (made) effects.push(...(await sendOnSubmit(scripts, actx, loaded, formNode, made, seen)));
+    if (made || (submitsFree && !dryRun && !practice)) {
+      effects.push(...(await sendOnSubmit(scripts, actx, loaded, formNode, made || null, seen)));
+    }
     // Tasks go out only once every step has succeeded, and never from a draft preview.
     const record = scope.form || scope.row;
     for (const { bot, task } of dryRun || practice ? [] : handoffs) {
@@ -931,7 +1048,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const entry = (node.fields || []).find((item) => formFieldKey(item) === key);
     const list = DATA_REFERENCE.exec(String(entry?.choices || ""))?.[1];
     if (list) {
-      const page = withVisitor(pageValues(loaded.screen, state, params), ctx.visitor, ctx.actor);
+      const page = withVisitor(pageValues(loaded.screen, state, params), ctx);
       const { records = [] } = await runQuery(actx, loaded, page, list, 1, { search: text });
       const title = target.fields.find((item) => item.id === target.titleFieldId)?.key;
       return { items: records.map((record) => ({ value: String(record.id), title: String(record[title] ?? `#${record.id}`) })) };
@@ -948,33 +1065,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     return { items: records.map((record) => ({ value: String(record.id), title: String(record[target.titleFieldId] ?? `#${record.id}`) })) };
   }
 
-  /**
-   * A card moved on a board, calendar or timeline (`path`: the part; boards.js): its record (`row`) takes the column's
-   * choice, or its dates move by `to` days, through the data gate as an edit of those fields (its checks, the table's
-   * rules, a visitor's access, a draft's practice copy). A view, and a part with `move: false`, only show. Answers
-   * `{ dryRun }` when a draft has nothing to preview on, as its buttons do.
-   */
-  async function move(ctx, { slug, version, screen: screenKey, path, row: rowId, to, loaded: given = null }) {
-    const { loaded, actx } = await screenFor(ctx, slug, version, screenKey, given);
-    if (loaded.app.kind === "view") throw new GateError(403, "A view only shows things.", { code: "apps_view_read_only" });
-    const node = nodeAt(loaded.screen, path);
-    if (!isBoard(node) || node.move === false) {
-      throw new GateError(404, "That isn't a board, calendar or timeline whose cards move.", { code: "apps_move_not_found" });
-    }
-    const table = loaded.tableNamed(loaded.screen.data?.[DATA_REFERENCE.exec(String(node.rows))?.[1]]?.from);
-    // Named as boards.js names it ("this board"), never the Builder's word "part".
-    if (!table) throw new GateError(409, `This ${node.type}'s table has been removed: ask the Builder to fix it.`, { code: "apps_form_table_removed" });
-    const record = await gate.get(actx, table.id, String(rowId ?? ""));
-    let values;
-    try {
-      values = movedValues(node, table, record, to);
-    } catch (error) {
-      throw new GateError(400, error.message, { code: "apps_move_invalid" });
-    }
-    if (!ctx.visitor && version === "draft" && !actx.practice) return { dryRun: true };
-    await gate.update(actx, table.id, record.id, values);
-    return { moved: true };
-  }
+  // A card moved on a board, calendar or timeline, or a record in a list's or cards' own order (recordMoves.js).
+  const { move } = createRecordMoves({ gate, screenFor, nodeAt, runQuery, pageValues });
 
   return Object.freeze({
     linkChoices,

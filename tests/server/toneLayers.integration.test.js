@@ -199,11 +199,16 @@ test("a bot's direct chat and a room with it follow its own tone, else its home'
   assertTone(await replyRequest(home.person, `${home.base}/chats/${chat.id}`, ASKED), "serious", "Longhand in a room");
 });
 
+// The Builder's own chat with a person is their Making apps chat with the home's main bot, the one place it makes apps
+// (a6619d57).
 test("the Builder in its own chat follows the home's tone like any bot", async () => {
   const home = await homeOn("very_playful");
-  const welcome = await made(home.person, "POST", `${home.base}/chats/welcome`);
-  const request = await replyRequest(home.person, `${home.base}/chats/${welcome.chat.id}`, "Make me an app to track my plants.");
-  assert.ok(request.tools.some((tool) => tool.function.name === "appCreate"), "the home's main bot builds its apps");
+  await made(home.person, "POST", `${home.base}/chats/welcome`);
+  const main = (await made(home.person, "GET", `${home.base}/bots`)).bots.find((bot) => bot.isMain);
+  assert.equal(main.isBuilder, true, "the home's main bot is its Builder");
+  const { chat } = await made(home.person, "POST", `${home.base}/bots/${main.id}/making-apps`);
+  const request = await replyRequest(home.person, `${home.base}/chats/${chat.id}`, "Make me an app to track my plants.");
+  assert.ok(request.tools.some((tool) => tool.function.name === "appCreate"), "the home's main bot builds its apps there");
   assertTone(request, "very_playful", "the Builder");
 });
 

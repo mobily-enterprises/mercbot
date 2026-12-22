@@ -2,7 +2,8 @@
 
 What a bot can do in a turn besides talking (D-20, D-31, D-42, D-77, D-93): its files and the office apps, pages,
 pictures, charts and voice memos, its computer and the web, signing in, the home's connected accounts, Sedna, coding,
-skills and teaching. Every tool works in the chat the turn is in, for the person it works for, and never reaches what
+skills and teaching, and, in the person's own turn, Mercbot as their assistant in the app (`manage`, `help_search`,
+`suggest_replies`). Every tool works in the chat the turn is in, for the person it works for, and never reaches what
 that chat may not read (D12, D13, D14).
 
 ## Sources
@@ -11,6 +12,9 @@ that chat may not read (D12, D13, D14).
 - `packages/account/src/shared/fenced.js`
 - `packages/bots/src/server/fileTools.js`
 - `packages/bots/src/server/roomTools.js`
+- `packages/bots/src/server/assistantTools.js`
+- `packages/bots/src/server/placeTools.js`
+- `packages/bots/src/server/hireTools.js`
 - `packages/bots/src/server/botTalk.js`
 - `packages/bots/src/server/commandTools.js`
 - `packages/bots/src/server/webTools.js`
@@ -65,6 +69,8 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/skills/saving-skills.md`
 - `src/components/mercbot/MercbotVoiceMemo.vue`
 - `src/components/mercbot/MercbotRoomProposal.vue`
+- `src/components/mercbot/MercbotHireCard.vue`
+- `src/components/mercbot/MercbotUndoChip.vue`
 - `packages/files/src/server/fileStore.js`
 
 ## Public contract
@@ -113,7 +119,8 @@ bot's chats (a main bot that is the Builder too, with `make_app_in_making_apps`)
 (`buildsApps`); and the Builder's other turns (`buildersRole`). Each set is built in one order whatever the turn's
 kind, the same word for word from turn to turn and from home to home; within it a turn varies only as every bot's do,
 by leading the chat (routines, the computer, sign-in codes, coding), being seated in it (the command line, planning,
-goals) and the tools its kind can't use (a person's turn's memory, `change_additions`, `start_room` and goals; a
+goals) and the tools its kind can't use (a person's turn's memory, `change_additions`, `start_room`, the assistant's
+tools and goals; a
 routine's `nothing_new`; a request's answers), the same variations as before, each its own kind of turn with its own
 cached start. A Builder's role sets no longer begin with the shared start a warm-up sends (the home's accounts come
 early in it), so those turns aren't warmed: they share their start with every home's Builder's turns of the same kind.
@@ -121,14 +128,17 @@ The main bot's set does begin with it, a main bot's that is the Builder too incl
 `make_app_in_making_apps`, comes after the whole shared start, in the bot's layer, so it sends the warm-up's start in
 every turn it acts as the main bot (its chats, rooms, routines and requests; `sharedStartAcrossHomes.integration.test.js`).
 Counted at their most (every app connected, Sedna's tools and a self-hosted connector app's included, knowledge
-searched, the memory, notes and goals), another bot's turns offer at most 123 (a person's chat with it inside an app);
-a Builder of its own 86 making apps in its own chat and at most 98 in its other turns (leading a room, an app's chat or
-its welcome; 97 a request in a chat it leads, 84 a room another bot leads, 83 an app's task or a request in a chat
-another leads, 82 a routine's run, 74 a request from outside the chat); and a main bot that is the Builder too 86
-making apps in a Making apps chat, 98 in an app's chat it leads, and elsewhere another bot's count and one: 123 a
-person's turn or a goal round in a chat it leads, its welcome included, 122 a request in a chat it leads, 109 a room
-another bot leads, 108 a routine's run, an app's task or a request in a chat another leads, 99 a request from outside
-the chat (`turnToolCount.test.js`).
+searched, the memory, notes and goals), another bot's turns offer at most 126 (a person's chat with it inside an app):
+125 a person's turn or a goal round in their own chat with it or a room it leads, 124 a request in a chat it leads, 111
+a room another bot leads, 110 a request in a chat another leads, 107 a routine's run or an app's task, 101 a request
+from outside the chat; a Builder of its own 89 making apps in its own chat and at most 101 in its other turns (leading a
+room, an app's chat or its welcome; 100 a request in a chat it leads, 87 a room another bot leads, 86 a request in a
+chat another leads, 83 an app's task, 82 a routine's run, 77 a request from outside the chat); and a main bot that is
+the Builder too 89 making apps in a Making apps chat, 101 in an app's chat it leads, and elsewhere another bot's count
+and one: 126 a person's turn or a goal round in a chat it leads, its welcome included, 125 a request in a chat it
+leads, 112 a room another bot leads, 111 a request in a chat another leads, 108 a routine's run or an app's task, 102 a
+request from outside the chat (`turnToolCount.test.js`). The person's assistant (below) is one tool, `manage`, with
+`help_search` and `suggest_replies`, so that every kind of turn stays within the 128.
 Every change that needs approval goes through approvals as an `ACTIONS` entry (`genesis/program/bots/turns.md`) and
 leaves an event line.
 
@@ -255,6 +265,47 @@ sign-in page first), `ask_for_login` (a
 `secure_form` card), then `ask_for_help`. At each sign-in the chat gets D14's one line, naming the site (D-233,
 `signInLine`): "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it.", and the
 computer notes it in its sign-ins list.
+
+**The person's assistant** (`assistantTools.js`; built for amazing mode, D-322, and offered in every person's own turn,
+in either mode): one tool, `manage {action, …}`, for every change the person asks of the app itself, so many abilities
+cost one of the model's 128 tools (D-42); its `action` picks one, only that action's fields are read, and each is
+checked and run exactly as it would be as a tool of its own, as the person, through the functions Classic's routes
+call, so who may is decided as there and refused in its words. What can be put back is done at once and said in a line
+with Undo (`body.undo`, which the page runs through Classic's own routes); archiving or deleting a room, taking a
+person out, deleting a file, archiving a bot and adding knowledge are never done by the tool, but come back as a card
+the person presses. Its actions:
+- the person's own place in a room (`mute`/`unmute`, `pin`/`unpin`, `put_away`/`bring_back`,
+  `mark_read`/`mark_unread`), and for everyone `rename_room`, `join_in_on`/`join_in_off`; `archive_room` and
+  `delete_room` as cards (`roomTools.js` `buildRoomChanges`, by the room's name, this chat when none is named);
+- members: `take_bot_out`, `make_leader`, and `take_person_out` as a card;
+- the bot's files: `make_folder`, `rename_file`, and `delete_file` as a card;
+- `set_preferences`: the person's own theme, accent, reply language and time zone, checked as Settings → General offers
+  them, said in a line for that person alone (`forUserId`) that their page applies as Settings would, the model told
+  what the device had so it can put them back; `set_home_tone`, the home's owners alone, outside the welcome chat
+  (whose own `set_home_tone`, `gettingToKnow.js`, does it there);
+- `go_to` (a room, den, quiet corner, app, page or home, by name or path) and `show_card` (a room's, bot's or person's
+  card, people, an invitation with its email filled in and never sent, Settings or one section the person's role lists,
+  accounts, homes, apps, files, a page's Share or versions, Find, the setup cards; `placeTools.js` `CARD_TARGETS`,
+  `SETTINGS_SECTIONS`): neither changes anything. Each posts a line in the chat for the person alone with an Open chip
+  (`body.open`) that opens it whenever pressed, and tells that person's own pages, and nobody else's, to open it now
+  (the `nudge` news on bot-events); a page acts on it only while it still shows that chat and its composer is empty
+  and unfocused. Only what the person could open themselves is ever opened;
+- bots (`hireTools.js`): `propose_bots` (one to three of Mercbot's or the home's templates, with why) posts a Hire card
+  (a `hire` message, `MercbotHireCard.vue`) whose Add, the person's own press, adds the bot through Add bots' route
+  and, when the card is in a room the person may add bots to, into that room too (`chats/:id/bots`); nothing is added
+  by the tool. `rename_bot`, `set_bot_tone` (the home's owners alone) and `resume_bot` are done with
+  Undo; `archive_bot` and `add_knowledge` (text or a file's path) are cards;
+- the actions a copy built on Mercbot adds (`mercbot.added-actions`, optional: a list of `types.js` `AddedAction`,
+  `useAddedActions`), each `{ action, words, run }`: offered beside Mercbot's in every turn alike, a name already
+  offered refused, and `run` given who asked (`AddedActionAsker`: the home, the person, and whether they manage it, as
+  their own request would say). They only read what the person could see in the app themselves; Mercbot adds none.
+`help_search {question}` answers from Mercbot's help pages and a copy's (`help/index.json`, `help/extensions.json`),
+scored as the help centre scores them, at most a few pages, each with an excerpt and its link. `suggest_replies
+{suggestions}` (`cardTools.js`) offers one to three short replies as chips under the reply, the newest reply's only,
+sent as the person's message when tapped; kept with the reply's cards until it's posted, the latest replacing them.
+A person's chat with a bot inside an app offers all three, its start being a person's own turn's (D-274); work another
+bot asked for offers `manage` and `suggest_replies` and refuses them (`PERSONS_OWN_TOOLS`); a routine's run and an
+app's task have none of the three.
 
 **Question cards** (`cardTools.js`): `ask_with_options {question, options, multi?}` posts one `choice` card a reply
 (a second ask answers "already asked"). A question that calls itself a placeholder, dummy or lorem ipsum, or tells
@@ -583,6 +634,14 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 
 ## Proved by
 
+- `tests/server/helpAndPreferenceTools.test.js`
+- `tests/server/roomTools.integration.test.js`
+- `tests/server/goToTool.test.js`
+- `tests/server/showCardTool.test.js`
+- `tests/server/hireAndBotTools.integration.test.js`
+- `tests/server/fileChangeTool.integration.test.js`
+- `tests/server/homeToneTurn.integration.test.js`
+- `tests/server/suggestedReplies.test.js`
 - `tests/server/onlyConnectorWrites.test.js` (an account its connector keeps: another member's bot refused a send, a draft card, an event and a link, no card; the connector's own bot sends; reading stays shared)
 - `tests/server/turnToolCount.test.js` (each kind of turn's tools counted at their most against the model's 128, D-42: another bot's, and the Builder making apps with its role's alone)
 - `tests/server/builderOwnChatTools.test.js` (only a person's own turn in the own chat of a Builder that isn't the main bot makes apps, without mail or the computer's tools)

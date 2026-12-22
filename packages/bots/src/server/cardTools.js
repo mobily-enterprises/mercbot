@@ -17,6 +17,10 @@ const ASK_WITH_OPTIONS_INPUT = z.object({
   options: z.array(z.string().min(1).max(60)).min(2).max(5),
   multi: z.boolean().optional().describe("True if they may pick several")
 });
+const SUGGEST_REPLIES_INPUT = z.object({
+  suggestions: z.array(z.string().min(1).max(60)).min(1).max(3)
+    .describe("One to three short replies in the person's own words, e.g. Make an app")
+});
 
 // A question that calls itself a placeholder, or tells the person to ignore it ("Placeholder — ignore.", "Ignore this"):
 // no question at all, but a bot trying the tool out, whose card the person would still get. Only the question naming
@@ -56,6 +60,19 @@ export function connectCard(plugin, task) {
       task: task.trim()
     }
   };
+}
+
+/**
+ * The reply's suggested replies, as its text message's body has them (`{ suggestions }`, or nothing): taken out of the
+ * reply's cards `after`, where suggest_replies keeps them until the reply is posted, so they never post on their own.
+ * They ride in `after` meanwhile so that what keeps Vault values out of the reply's cards (D-263) reads them too.
+ * @param {object[]} after
+ */
+export function takeSuggestions(after) {
+  const index = after.findIndex((message) => message.kind === "suggestions");
+  if (index < 0) return {};
+  const [message] = after.splice(index, 1);
+  return { suggestions: message.body.suggestions };
 }
 
 /**
@@ -141,4 +158,37 @@ export function buildCardTools({ integrations, after, call }) {
   );
 
   return tools;
+}
+
+/**
+ * suggest_replies: up to three replies the person might send next, shown as chips under the reply (the newest one only)
+ * and sent as their message when tapped: a next step to take, as after the first top-up. Asked again, the latest replace
+ * them. Kept with the reply's cards until it's posted (takeSuggestions). Offered in the person's own turn, a chat inside
+ * an app's among them (the same tools as their own turn's, D-274); work another bot asked for offers it and refuses it
+ * (PERSONS_OWN_TOOLS), and a routine's run and an app's task don't offer it (botTools.js): no one there taps them.
+ * @param {{ after: object[] }} shared the reply's cards
+ */
+export function buildSuggestReplies({ after }) {
+  async function suggestReplies({ suggestions }) {
+    const seen = new Set();
+    const kept = suggestions.map((suggestion) => suggestion.trim()).filter((suggestion) => {
+      const key = suggestion.toLowerCase();
+      if (!suggestion || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!kept.length) return { error: "Give one to three short replies the person might send next." };
+    takeSuggestions(after);
+    after.push({ kind: "suggestions", role: "bot", body: { suggestions: kept } });
+    return { status: "shown", note: "They show as buttons under your message; don't list them in it too." };
+  }
+  return {
+    suggestReplies: createTool(Object.freeze({
+      id: "suggest_replies",
+      description:
+        "Offer one to three short replies the person can tap to send, under your message, when there's an obvious next step (e.g. Make an app, Connect my email). Not for a question that needs an answer: use ask_with_options.",
+      inputSchema: SUGGEST_REPLIES_INPUT,
+      execute: (input) => suggestReplies(input)
+    }))
+  };
 }

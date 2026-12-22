@@ -35,9 +35,9 @@ export async function seedHome(knex, ownerId, members = []) {
     ...members.map((userId) => ({ workspace_id: home.id, user_id: userId, role_sid: "member", status: "active" }))
   ]);
   await knex("workspace_settings").insert({ workspace_id: home.id });
-  const { name, color, template } = MAIN_BOT;
+  const { name, color, shape, template } = MAIN_BOT;
   const [main] = await knex("bots")
-    .insert({ workspace_id: home.id, made_by: ownerId, name, color, is_main: true, library_template: template, template_since: new Date() })
+    .insert({ workspace_id: home.id, made_by: ownerId, name, color, shape, is_main: true, library_template: template, template_since: new Date() })
     .returning("id");
   return Object.freeze({ id: String(home.id), slug, url: `/api/w/${slug}`, mainBotId: String(main.id) });
 }

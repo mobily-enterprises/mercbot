@@ -1,5 +1,5 @@
-import { isObject } from "./definitions.js";
-import { isFormula } from "./formulas.js";
+import { isObject, someStep } from "./definitions.js";
+import { ME, checkFormula, isFormula } from "./formulas.js";
 import { ICON_REFUSAL } from "./appIcons.js";
 
 // Screens that make sense (D-167, Material 3). The platform gives every screen below the top level its back arrow and
@@ -12,6 +12,8 @@ const BACK_BUTTON = "the platform's back arrow does this: remove the button.";
  * Why a definition's own screen named `settings` is refused (D-168): the platform draws the app's Settings page at
  * that address, listing the screens its navigation marks `"settings": true`.
  */
+/** A screen marking itself a setting (D-327): only the navigation item's mark puts a screen on the Settings page. */
+export const SETTINGS_ON_SCREEN = 'isn\'t a screen\'s own: a screen goes on the app\'s Settings page when its navigation item says "settings": true. Remove it here and add { "screen": "<this screen>", "label": "…", "icon": "…", "settings": true } to navigation.items.';
 export const SETTINGS_SCREEN = 'is the platform\'s own Settings page (/apps/<app>/settings), which lists the screens your navigation marks "settings": true: give this screen another name, and mark it "settings": true in the navigation.';
 /** Why a screen holding a form beside another form, or beside a list people change, is refused (D-167). */
 export const ONE_PURPOSE = "one purpose a screen (Material 3): show the record, and edit it or add to its lists in dialogs.";
@@ -73,7 +75,20 @@ export function checkNavigationShape(definition, { report, screens = {}, icons =
     if (item.settings !== undefined && typeof item.settings !== "boolean") {
       report(`navigation.items[${index}].settings`, "is true to list this screen on the app's Settings page, apart from its everyday screens.");
     }
+    if (item.showIf !== undefined) checkNavigationShowIf(`navigation.items[${index}].showIf`, item.showIf, report);
   });
+}
+
+// Who a navigation item is for: the navigation shows before any screen's data or values, so its formula sees `me` alone.
+const NAVIGATION_ME = { me: ME };
+const NAVIGATION_SHOW_IF = 'sees only who is using the app, `me` (me.id, me.name, me.role: "owner", "admin" or "member"), such as =me.role != "member"';
+
+/** The save check of a navigation item's `showIf`: true or false from `me` alone, so an item shows only to the roles it's for. */
+function checkNavigationShowIf(path, value, report) {
+  if (!isFormula(value)) return report(path, `is a formula that ${NAVIGATION_SHOW_IF}.`);
+  const result = checkFormula(NAVIGATION_ME, value);
+  if (result.error) report(path, `${NAVIGATION_SHOW_IF}: ${result.error}`);
+  else if (result.type !== "bool" && result.type !== "dyn") report(path, `must be true or false, but this formula gives ${result.type}.`);
 }
 
 /** The top-level screens: the app's first screen and those in its navigation, its Settings ones included. */
@@ -228,10 +243,10 @@ export function checkScreenPlaces(definition, { report, icons = [], readOnly = f
   }
 }
 
-/** Whether a table's or list's rows are changed in place: buttons or a menu on each row, or a swipe. */
+/** Whether a table's or list's rows are changed in place: buttons, a menu or a switch on each row, or a swipe. */
 function changesRows(node) {
   if (node.type === "table") return (Array.isArray(node.rowActions) && node.rowActions.length > 0) || node.swipe !== undefined;
-  if (node.type === "list") return node.swipe !== undefined || (isObject(node.trailing) && (node.trailing.button !== undefined || node.trailing.menu !== undefined));
+  if (node.type === "list") return node.swipe !== undefined || (isObject(node.trailing) && (node.trailing.button !== undefined || node.trailing.menu !== undefined || node.trailing.switch !== undefined));
   return false;
 }
 
@@ -272,9 +287,7 @@ export function checkOnePurpose(base, screen, { report }) {
 export const MOST_BAR_ACTIONS = 6;
 
 /** Whether steps put a record away (`markObsolete`, an `if`'s branches included): a destructive action. */
-function putsAway(steps) {
-  return (Array.isArray(steps) ? steps : []).some((step) => isObject(step) && ("markObsolete" in step || (isObject(step.if) && (putsAway(step.if.then) || putsAway(step.if.else)))));
-}
+const putsAway = (steps) => someStep(steps, (step) => "markObsolete" in step);
 
 /** The settings of a screen's supporting pane and of its bar actions, for the save check's catalog. */
 export const PANE_CATALOG = Object.freeze({ supporting: ["label", "content", "narrow"], actions: ["content"] });
@@ -297,9 +310,16 @@ const PANE_PARTS = {
 export const UNDONE_REMOVES = new WeakSet();
 
 /**
+ * The bar buttons a record page piece makes from its own actions that offer Undo (`undo`, D-334, library.js): its steps,
+ * run on the shown record after the button ran, from the snackbar. Only these buttons take an `undo`; a free button
+ * doesn't.
+ */
+export const BAR_UNDOES = new WeakSet();
+
+/**
  * The save check of a screen's `actions` part's buttons: icon buttons named by their labels, a destructive one asking
- * first (or a piece's own Remove, offering Undo). `placeOf` names a button a records piece made at what the piece wrote
- * for it.
+ * first (or a piece's own Remove, or a record page's action with its own Undo, offering Undo). `placeOf` names a button
+ * a records piece made at what the piece wrote for it.
  */
 function checkBarButtons(path, buttons, { report, icons, placeOf }) {
   if (!Array.isArray(buttons) || !buttons.length) return report(`${path}.content`, 'is the bar\'s buttons, e.g. [{ "type": "button", "label": "Edit", "icon": "edit", "do": [{ "openDialog": "edit" }] }].');
@@ -310,7 +330,7 @@ function checkBarButtons(path, buttons, { report, icons, placeOf }) {
     if (typeof button.label !== "string" || !/^[^=\s].{0,39}$/su.test(button.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Edit": its icon\'s name and tooltip.');
     if (button.emphasis !== undefined) report(`${at}.emphasis`, "the bar's actions are icon buttons: leave emphasis out (the screen's one main action is its FAB).");
     if (putsAway(button.do)) {
-      if (button.confirm === undefined && !UNDONE_REMOVES.has(button)) report(`${at}.confirm`, 'puts a record away, so it asks first: give it "confirm", such as "Remove this item?". It shows in the bar\'s overflow menu, in red.');
+      if (button.confirm === undefined && button.undo === undefined && !UNDONE_REMOVES.has(button)) report(`${at}.confirm`, 'puts a record away, so it asks first: give it "confirm", such as "Remove this item?". It shows in the bar\'s overflow menu, in red.');
     } else if (!icons.includes(button.icon)) {
       report(`${at}.icon`, `shows as an icon button in the bar, so it ${ICON_REFUSAL}`);
     }
@@ -372,13 +392,161 @@ function partsOutsideDialogs(nodes, path, found = [], inForm = false) {
   return found;
 }
 
+/** Every spacer in a list of parts, dialogs included, whose parent isn't a row; a form's buttons are a row of their own. */
+function spacersOutsideRows(nodes, path, inRow = false, found = []) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!isObject(node)) return;
+    const at = `${path}[${index}]`;
+    if (node.type === "spacer" && !inRow) found.push(at);
+    spacersOutsideRows(node.content, `${at}.content`, node.type === "row", found);
+    spacersOutsideRows(node.buttons, `${at}.buttons`, true, found);
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => spacersOutsideRows(tab?.content, `${at}.tabs[${tabIndex}].content`, false, found));
+  });
+  return found;
+}
+
+/**
+ * The save check of a screen's spacers (Material 3): a spacer pushes a row's parts apart; anywhere else (a screen, a
+ * dialog, a tab, a grid, a pane), where the screen and its dialogs space their parts already, it only adds a gap. An
+ * app's screens only: a view (checkView, read-only) isn't held to it.
+ */
+export function checkSpacers(base, screen, { report }) {
+  for (const path of spacersOutsideRows(screen?.content, `${base}.content`)) {
+    report(path, "a spacer pushes apart the parts of a row; anywhere else it only adds a gap (the screen spaces its parts already): leave it out, or put it in a row.");
+  }
+}
+
+// The names of the buttons a dialog draws itself (AppDialog): Cancel (holding a form with buttons, or asking a question)
+// or Done (otherwise); and Close and Back, which a dialog needs no more than these, as it closes on a tap outside or Escape too.
+const DIALOG_OWN_BUTTONS = new Set(["cancel", "close", "done", "back"]);
+const closesDialog = (step) => isObject(step) && Object.keys(step).join() === "closeDialog";
+const LEAVE_OUT = "the dialog draws its own button that closes it, at its foot (Cancel when it holds a form with buttons or asks a question, Done otherwise), and closes on a tap outside or Escape: leave this button out.";
+const RENAME = 'is a name of the dialog\'s own buttons (Cancel, Close, Done, Back), which only close it, and this button does more: rename it to what it does, such as "Mark it done".';
+
+/**
+ * The save check of a dialog's buttons (Material 3): the dialog draws its own Cancel (holding a form with buttons, or
+ * asking a question) or Done (otherwise), so a button of the app's whose steps only close it is refused; one called
+ * Cancel, Close, Done or Back that does more is refused for its name alone, as it would read as the dialog's own; and a
+ * dialog's main action is its form's button, drawn at its foot, so a primary button elsewhere in it is refused.
+ */
+function checkDialogButtons(nodes, path, { report }) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!isObject(node)) return;
+    const at = `${path}[${index}]`;
+    if (node.type !== "dialog") {
+      checkDialogButtons(node.content, `${at}.content`, { report });
+      (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => checkDialogButtons(tab?.content, `${at}.tabs[${tabIndex}].content`, { report }));
+      return;
+    }
+    for (const { node: button, path: place, inForm } of partsOutsideDialogs(node.content, `${at}.content`)) {
+      if (button.type !== "button") continue;
+      const named = DIALOG_OWN_BUTTONS.has(typeof button.label === "string" ? button.label.trim().toLowerCase() : "");
+      const steps = Array.isArray(button.do) ? button.do : [];
+      const onlyCloses = steps.every(closesDialog) && (named || steps.length > 0);
+      if (onlyCloses) {
+        report(place, LEAVE_OUT);
+      } else if (named) {
+        report(`${place}.label`, RENAME);
+      } else if (button.emphasis === "primary" && !inForm) {
+        report(`${place}.emphasis`, 'a dialog\'s main action is its form\'s button, at its foot: leave emphasis out here, or make it "secondary" or "subtle".');
+      }
+    }
+  });
+}
+
+const notifies = (step) => isObject(step) && "notify" in step;
+/**
+ * Whether every removal (`markObsolete`) in steps says what it did, its notice offering Undo (D-232): a `notify` runs
+ * whenever it does, in the same steps, or after the `if` holding it in the steps around that (`said`). One in the `if`'s
+ * other branch, or before it, isn't run with it (the server runs the branch chosen).
+ */
+function removalsSaid(steps, said = false) {
+  const list = Array.isArray(steps) ? steps : [];
+  const here = said || list.some(notifies);
+  return list.every((step, index) => {
+    if (!isObject(step)) return true;
+    if ("markObsolete" in step && !here) return false;
+    const after = said || list.slice(index + 1).some(notifies);
+    return !isObject(step.if) || (removalsSaid(step.if.then, after) && removalsSaid(step.if.else, after));
+  });
+}
+const SAYS_SO = 'a "notify" step that runs whenever it does (in the same steps, or after the "if" holding it), such as { "notify": "Removed." }, whose snackbar offers Undo.';
+
+/**
+ * Every action in a list of parts that may put a record away, with its place and what it takes to be safe: a button
+ * (a table's row actions too) and a list row's menu item ask first (`confirm`); a list row's trailing button offers its
+ * own Undo (`undo`), and a card's button either (`either`, D-334); a swipe, whose own snackbar says what it did, offers only its own Undo
+ * (`swipe`); and a tap that can't ask first (a table's row, a list's item, a FAB, chips, an input's Enter or save, a
+ * row's switch flipped or undone) never puts one away (`never`), each found as its steps' place. The bar's actions have
+ * their own rule (checkBarButtons).
+ */
+function actionsIn(nodes, path, found = []) {
+  const take = (action, at, takes) => {
+    if (isObject(action)) found.push({ action, path: at, takes });
+  };
+  const tap = (steps, at) => take({ do: steps }, at, "never");
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!isObject(node) || node.type === "actions") return;
+    const at = `${path}[${index}]`;
+    if (node.type === "button") take(node, at, "confirm");
+    if (node.type === "fab" || node.type === "chips") tap(node.do, `${at}.do`);
+    for (const key of ["onRowClick", "onOpen", "onEnter", "onSave"]) tap(node[key], `${at}.${key}`);
+    take(node.swipe, `${at}.swipe`, "swipe");
+    const trailing = isObject(node.trailing) ? node.trailing : {};
+    take(trailing.button, `${at}.trailing.button`, "undo");
+    (Array.isArray(trailing.menu) ? trailing.menu : []).forEach((item, place) => take(item, `${at}.trailing.menu[${place}]`, "confirm"));
+    if (isObject(trailing.switch)) for (const key of ["do", "undo"]) tap(trailing.switch[key], `${at}.trailing.switch.${key}`);
+    (Array.isArray(node.rowActions) ? node.rowActions : []).forEach((button, place) => take(button, `${at}.rowActions[${place}]`, "confirm"));
+    if (node.type === "cards") (Array.isArray(node.actions) ? node.actions : []).forEach((button, place) => take(button, `${at}.actions[${place}]`, "either"));
+    // A list's selection actions (D-334) ask first or offer Undo, as a menu item does.
+    if (isObject(node.select) && Array.isArray(node.select.actions)) node.select.actions.forEach((action, place) => take(action, `${at}.select.actions[${place}]`, "confirm"));
+    actionsIn(node.content, `${at}.content`, found);
+    actionsIn(node.buttons, `${at}.buttons`, found);
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => actionsIn(tab?.content, `${at}.tabs[${tabIndex}].content`, found));
+  });
+  return found;
+}
+
+/**
+ * The save check of putting a record away (Material 3, D-232): wherever it is, an action whose steps put a record away
+ * is one that can ask (never a tap: `never`), and it asks first (`confirm`, where it takes one: words or a formula,
+ * anything else refused where it is given) or offers Undo (its own `undo`, or a `notify` step run with every removal,
+ * whose snackbar offers Undo for it: removalsSaid; a swipe says what it did in its own snackbar, so only its `undo`
+ * counts), so a slip is never final.
+ */
+function checkPutsAway(nodes, path, { report }) {
+  for (const { action, path: at, takes } of actionsIn(nodes, path)) {
+    if (!putsAway(action.do)) continue;
+    if (takes === "never") {
+      report(at, 'puts a record away at a tap, which can\'t ask first: use a button or ⋮ menu item with "confirm" for it, such as { "type": "button", "label": "Remove", "confirm": "Remove this item?", "do": [its steps] }.');
+      continue;
+    }
+    const asked = (takes === "confirm" || takes === "either") && action.confirm !== undefined;
+    if (asked || action.undo !== undefined || (takes !== "swipe" && removalsSaid(action.do))) continue;
+    if (takes === "swipe") {
+      report(`${at}.undo`, 'puts a record away, so it offers Undo: give it "undo" steps that bring the record back, or make it a row\'s button or menu item that asks first ("confirm").');
+    } else if (takes === "confirm") {
+      report(`${at}.confirm`, `puts a record away, so it asks first or offers Undo: give it "confirm", such as "Remove this item?", or ${SAYS_SO}`);
+    } else if (takes === "either") {
+      report(`${at}.undo`, `puts a record away, so it asks first or offers Undo: give it "confirm", such as "Remove this item?", "undo" steps that bring it back, or ${SAYS_SO}`);
+    } else {
+      report(`${at}.undo`, `puts a record away, so it offers Undo: give it "undo" steps that bring it back, or ${SAYS_SO}`);
+    }
+  }
+}
+
 /**
  * The save check of what each part is for (Material 3, D-170 amended), over the screen as it runs: a table compares
  * columns, so one column of things to open is a list; a screen's FAB is its one main action, so no other button
- * outside a form is primary beside it; and the search bar is for finding things, so a quick add (an input adding on
- * Enter) never wears the search icon. A public screen keeps its one-column tables: it can't have a list yet.
+ * outside a form is primary beside it; the search bar is for finding things, so a quick add (an input adding on
+ * Enter) never wears the search icon; a dialog draws its own Cancel or Done and its form's main action
+ * (checkDialogButtons); and putting a record away asks first or offers Undo (checkPutsAway). A public screen keeps its
+ * one-column tables: it can't have a list yet.
  */
 export function checkMaterialParts(base, screen, { report }) {
+  checkDialogButtons(screen?.content, `${base}.content`, { report });
+  // A public screen never puts a record away (checkPublicScreen refuses the step itself).
+  if (screen?.public !== true) checkPutsAway(screen?.content, `${base}.content`, { report });
   const parts = partsOutsideDialogs(screen?.content, `${base}.content`);
   const hasFab = parts.some(({ node }) => node.type === "fab");
   for (const { node, path, inForm } of parts) {
@@ -388,7 +556,7 @@ export function checkMaterialParts(base, screen, { report }) {
       report(path, `a table compares columns side by side (figures, dates, money); one column of things to open is a list (Material 3): ${list}.`);
     }
     if (hasFab && node.type === "button" && node.emphasis === "primary" && !inForm) {
-      report(`${path}.emphasis`, 'the screen\'s FAB is its one main action (Material 3): leave emphasis out here, or make it "subtle".');
+      report(`${path}.emphasis`, 'the screen\'s FAB is its one main action (Material 3): leave emphasis out here, or make it "secondary" or "subtle".');
     }
     if (node.type === "input" && node.onEnter !== undefined && node.icon === "search") {
       report(`${path}.icon`, 'an input that adds on Enter is a text field with the "add" icon; the search bar (icon "search") is only for finding things.');
@@ -397,7 +565,8 @@ export function checkMaterialParts(base, screen, { report }) {
 }
 
 // What a table compares (D-173): figures, amounts and dates, by a column's field's type or what its formula gives.
-const COMPARABLE_FIELDS = new Set(["number", "money", "date", "datetime"]);
+// `FIGURE_TYPES` are those fields' types, whose columns a table also shows as figures (AppNode.vue).
+export const FIGURE_TYPES = new Set(["number", "money", "date", "datetime", "rating", "duration", "time"]);
 const COMPARABLE_CALL = /\b(?:formatMoney|formatDate|daysSince|daysBetween|yearsSince|addDays|addMonths|startOfWeek|startOfMonth)\s*\(/u;
 
 /** Why a list or table needs its empty words (D-173): every empty state has an icon and words (Material 3). */
@@ -410,7 +579,7 @@ function comparableColumn(column, table, typeOf) {
   if (!isObject(column) || column.display === "chip" || typeof column.value !== "string" || !isFormula(column.value)) return false;
   const name = /^=row\.([A-Za-z_]\w*)$/u.exec(column.value)?.[1];
   const field = name && table ? table.fields.find((entry) => !entry.obsolete && entry.key === name) : null;
-  if (field) return COMPARABLE_FIELDS.has(field.type);
+  if (field) return FIGURE_TYPES.has(field.type);
   if (COMPARABLE_CALL.test(column.value)) return true;
   return ["int", "double"].includes(typeOf(column.value));
 }

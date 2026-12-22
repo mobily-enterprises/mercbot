@@ -2,7 +2,7 @@ import { likeLiteral } from "@local/account/like-literal";
 // The filters the bots' repositories read by beyond each table's own search fields (records/tableResources.js): id
 // lists, id bounds and the few values kept inside a message body. Server-only: they go in BotRecordsFeature's owns.
 
-const idList = (actualField) => Object.freeze({ type: "array", actualField, filterOperator: "in", items: { type: "id" } });
+export const idList = (actualField) => Object.freeze({ type: "array", actualField, filterOperator: "in", items: { type: "id" } });
 /**
  * Exact pairs of two id fields, each `"<first>:<second>"` (D-133's notifications: a person's place in a chat, or their
  * notifications for it), so a read of several people in several chats gets those pairs and not every combination.

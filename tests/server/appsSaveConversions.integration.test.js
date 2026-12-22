@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Environment } from "@marcbachmann/cel-js";
+import { Environment } from "@mobily-enterprises/cel-js";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds } from "../../packages/apps/src/shared/definitions.js";
 import { appsHome } from "../support/appsHome.mjs";

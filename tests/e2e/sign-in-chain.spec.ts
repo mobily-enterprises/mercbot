@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { chromium, expect, test } from "@playwright/test";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { WebSocket, WebSocketServer } from "ws";
-import { buildSignInCodeTools, SIGN_IN_CODE_ACTIONS } from "../../packages/bots/src/server/signInCodes.js";
+import { buildSignInCodeTools, SIGN_IN_CODE_ACTIONS, signInsWaiting } from "../../packages/bots/src/server/signInCodes.js";
 import { accessOf } from "../support/appKey.mjs";
 import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
@@ -214,15 +214,18 @@ function personTurn(said = "Please sign in to example.com for me") {
   const reach = { userId: "7", homeId: "3", personal: true };
   // Pat's turn: the call's actor is the person whose turn it is.
   const call = { context: { actor: { id: "7" } } };
+  // What the person said, and no earlier sign-in typed from a card waiting in the chat.
+  const turns = { messages: async () => [{ body: { text: said } }], latestMessage: async () => null };
   const signIns = buildSignInCodeTools({
     appFor: () => ({ integrations, reach, skip: [], call }),
     computer: manager,
     computerId: COMPUTER,
     chatId: "4",
     userId: "7",
-    // D14's line on the chat that its computer signed in: not what this spec checks.
-    signedIn: async () => {},
-    turns: { messages: async () => [{ body: { text: said } }] },
+    // The turn's typed sign-ins, whose D14 line says the computer signed in once a page shows the site accepted it
+    // (e7390ce8, bug 60): not what this spec checks.
+    signIns: signInsWaiting({ signedIn: async () => {}, turns, chatId: "4", call }),
+    turns,
     call,
     inTime: (work: Promise<unknown>) => work,
     before,

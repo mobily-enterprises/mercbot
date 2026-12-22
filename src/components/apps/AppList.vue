@@ -3,24 +3,30 @@ import { computed, inject, reactive, ref, watch } from "vue";
 import { useDisplay, useTheme } from "vuetify";
 import AppLife from "./AppLife.vue";
 import { lifeScale } from "./appLife.js";
-import { TONE_COLOURS, TONE_ICONS, namedColourStyle } from "./appColours.js";
+import { chipLook, lookColour, namedColourStyle, rowIconLook, valueChipLook } from "./appColours.js";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
+import AppConfirm from "./AppConfirm.vue";
+import AppSelectBar from "./AppSelectBar.vue";
+import { useSelectMany } from "./useSelectMany.js";
+import { useAsking } from "./useAsking.js";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
 import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
 import { useRecordPart } from "./appRecordParts.js";
-import { APP_PANE_KEY, NO_APP_PANE } from "./appPanes.js";
+import { useRecordOrder } from "./appRecordOrder.js";
+import { APP_PANE_KEY, NO_APP_PANE, destructive } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { EVERY_GROUPS, checkboxUndo } from "@local/apps/shared";
+import { EVERY_GROUPS, checkboxUndo, headingOrder, referencedLook, rowControlName, valueHref } from "@local/apps/shared";
+import { linkTarget } from "./appOpenCopyShare.js";
 
 // A Material 3 list (D-167): one, two or three lines an item, under headings, with a leading icon, avatar or checkbox and
-// trailing text, button or menu. A tap on the item has one meaning: it opens the item (a chevron when that goes to a
-// screen), or, in a checklist without an open, it ticks. The checkbox, the trailing button and the menu run their own
-// steps and never open the item (their taps stop where they are, before the row's). A swipe and its Undo are a table's
+// trailing text, chip, button, menu or switch. A tap on the item has one meaning: it opens the item (a chevron when that goes to a
+// screen), or, in a checklist without an open, it ticks. The checkbox, the trailing button, the menu and the switch run
+// their own steps and never open the item (their taps stop where they are, before the row's). A swipe and its Undo are a table's
 // (D-165), and a tap that ended a swipe is no tap (AppSwipeRow). Each runs on the item's row: its record's
 // id, or a script's row itself (D-166).
 const props = defineProps({
@@ -33,8 +39,16 @@ const props = defineProps({
 // Show more (`hasMore`), which reads the next page into it, and says how many of how many it shows, to a screen reader
 // too as each page comes in.
 const { runtime, queryName, rows, loading, list, hasMore, rowScope, sentRow, empty } = useRecordPart(props);
+// A list in its own order (D-334, appRecordOrder.js): each row dragged onto another, or moved up and down from its ⋮ menu.
+const { orders, canMoveUp, canMoveDown, moveUp, moveDown, rowDrag } = useRecordOrder(props, runtime, { rows, hasMore });
 /** @type {{ selected: (node: Record<string, any>, record: Record<string, any>) => boolean }} In a list pane beside the item it opens (list-detail), that item is the selected one. */
 const pane = inject(APP_PANE_KEY, NO_APP_PANE);
+// Rows picked together (D-334, useSelectMany.js): while selecting, each row leads with its checkbox, a tap picks it, and
+// the bar over the list holds the actions; its own controls rest until the selection ends.
+const {
+  actions: selectActions, selectable, selecting, pickedCount, isPicked, allPicked, startSelecting, stopSelecting, togglePicked, pickAll,
+  confirming: confirmingSelected, asking: selectedAsking, question, asksDanger, running: runningSelected, undo: selectedUndo, pressSelected, confirmSelected, undoSelected
+} = useSelectMany(props, { runtime, rows, rowScope });
 
 // A plain field reference is shown by the field's type (dates, money, links), as a table's cells are.
 function shown(setting, record) {
@@ -48,26 +62,55 @@ function shown(setting, record) {
   // A script's day ("2026-12-03") reads as the person's locale writes it, as a date field's does.
   return isDay(result) ? dayText(result) : String(result);
 }
+// A line that is a plain reference to a phone, email or web address field is a link (D-334): its tap calls, writes or
+// opens it, never the item's own.
+function hrefOf(setting, record) {
+  const key = FIELD_REFERENCE.exec(String(setting ?? ""))?.[1];
+  const field = key && rowScope(record).table?.fields.find((entry) => entry.key === key);
+  return field ? valueHref(field.type, record[key]) : null;
+}
 const lines = computed(() => lineCount(props.node));
-// A row's overline, "" when the list has none or this row's says nothing: then it isn't drawn and its item is a line shorter.
+// A row's overline and supporting text, "" when the list has none or this row's says nothing: then it isn't drawn and
+// its item is a line shorter. Each row's supporting text is worked out once a change of the screen's data, however
+// often the row asks for it (its lines, whether it shows, its words).
 const overlineOf = (record) => (props.node.overline === undefined ? "" : shown(props.node.overline, record));
+const supportingTexts = computed(() => new Map(props.node.supporting === undefined ? [] : rows.value.map((record) => [record, shown(props.node.supporting, record)])));
+const supportingOf = (record) => supportingTexts.value.get(record) ?? "";
 const tap = computed(() => itemTap(props.node));
 // A row's trailing end holds its actions or the chevron saying a tap opens it, never both (Material 3): beside a button,
-// a menu or a swipe's button the chevron only crowds the words; the row still opens on a tap.
-const chevron = computed(() => opensScreen(props.node) && !props.node.trailing?.button && !props.node.trailing?.menu && !props.node.swipe);
+// a menu, a switch or a swipe's button the chevron only crowds the words; the row still opens on a tap.
+const chevron = computed(() => opensScreen(props.node) && !props.node.trailing?.button && !props.node.trailing?.menu && !props.node.trailing?.switch && !props.node.swipe && !orders.value);
 const checkbox = computed(() => props.node.leading?.checkbox || null);
 const checked = (record) => runtime.evaluate(checkbox.value.checked, rowScope(record)) === true;
 const trailing = computed(() => props.node.trailing || {});
-// A trailing chip's tone, from its words or a formula of the row; its colour and icon are the chip part's (AppNode.vue).
-const chipToneOf = (record) => {
-  const tone = trailing.value.chip?.tone;
-  return typeof tone === "string" && tone.startsWith("=") ? runtime.evaluate(tone, rowScope(record)) : tone;
+// A trailing chip's look from its tone, its words or a formula of the row, as a chip part's (appColours.js chipLook): a
+// named colour ("Orange") filled with its tonal pair, a tone with its colour and icon. Without a tone, a chip of a choice
+// field ("=row.status") takes its value's own look (D-334). Each row's is worked out once a change of the screen's data,
+// however often its chip asks for it.
+const chipLooks = computed(() => {
+  const chip = trailing.value.chip;
+  if (!chip) return new Map();
+  return new Map(rows.value.map((record) => {
+    const scope = rowScope(record);
+    const tone = chip.tone === undefined ? undefined : runtime.evaluate(chip.tone, scope);
+    return [record, valueChipLook(tone, referencedLook(chip.value, scope.table, record), theme.current.value.dark)];
+  }));
+});
+const chipLookOf = (record) => chipLooks.value.get(record) ?? chipLook(undefined, theme.current.value.dark);
+// A leading icon may be a formula of the row giving its name, toned by another (D-334): a green tick when done, an amber
+// clock while waiting; a name the platform has no icon for is the neutral dot. A list's one plain icon is the same on
+// every row, in on-surface-variant as ever. Each row's is worked out once a change of the screen's data.
+const iconLookOf = (record) => {
+  const { icon, tone } = props.node.leading;
+  const scope = rowScope(record);
+  return rowIconLook(runtime.evaluate(icon, scope), tone === undefined ? undefined : runtime.evaluate(tone, scope), theme.current.value.dark);
 };
-const chipTone = (record) => (Object.hasOwn(TONE_COLOURS, chipToneOf(record)) ? chipToneOf(record) : "neutral");
-// A chip in a named colour ("Orange", appColours.js) is filled with its tonal pair.
-const chipStyle = (record) => namedColourStyle(chipToneOf(record), theme.current.value.dark);
+const iconLooks = computed(() => new Map(props.node.leading?.icon === undefined ? [] : rows.value.map((record) => [record, iconLookOf(record)])));
+const rowIcon = (record) => iconLooks.value.get(record) ?? iconLookOf(record);
 // A trailing button may show on some rows only (its `showIf`, D-171).
 const showsButton = (record) => !trailing.value.button?.showIf || runtime.evaluate(trailing.value.button.showIf, rowScope(record)) === true;
+// A menu item may too (a choice field's moves, D-334): a row whose items are all hidden has no ⋮.
+const showsItem = (item, record) => !item.hidden && (!item.showIf || runtime.evaluate(item.showIf, rowScope(record)) === true);
 
 // An item's life indicator (D-171): its ring leads the item and its words start the second line, in the colour of the
 // app's own life scale (appLife.js), from the scheme on show, light or dark: its band by its days left when the list
@@ -83,13 +126,20 @@ const lifeWords = (record) => shown(props.node.life.label, record);
 
 // One keyline for the screen's words (Material 3): a screen's own list reaches into the screen's margin, so its items'
 // words start where the headings, chips and fields do, in a supporting pane too; and a list without a leading control keeps the leading slot when
-// another list in its pane has one, so the two lists' words line up (a supporting pane's lists among themselves).
+// another list in its pane has one, so the two lists' words line up (a supporting pane's lists among themselves, a
+// dialog's among its own): 40px wide beside an avatar or a life ring, 24px beside an icon or a checkbox.
 const bleeds = computed(() => bleedsToKeyline(props.path, runtime.screen?.content));
 const keepsSlot = computed(() => keepsLeadingSlot(props.node, props.path, runtime.screen?.content));
 
 // An avatar in the record's own colour (`colour`, a named colour such as the list's "Orange"), else the secondary
-// container (appColours.js).
-const avatarStyle = (record) => (props.node.colour === undefined ? undefined : namedColourStyle(shown(props.node.colour, record), theme.current.value.dark));
+// container (appColours.js). A colour of a choice field ("=row.status"), or with none an avatar of one, is its value's own
+// colour when its choice has one (D-334).
+function avatarStyle(record) {
+  const table = rowScope(record).table;
+  const setting = props.node.colour ?? props.node.leading?.avatar;
+  const colour = lookColour(referencedLook(setting, table, record)) ?? (props.node.colour === undefined ? undefined : shown(props.node.colour, record));
+  return colour === undefined ? undefined : namedColourStyle(colour, theme.current.value.dark);
+}
 
 // A leading picture: a plain reference to a picture field shows it, and the title's first letter while it has none;
 // anything else, its own first letter. A picture that couldn't load (`pictureFailed`, by its file's path) shows the
@@ -109,18 +159,16 @@ function avatarOf(record) {
 const display = useDisplay();
 const compact = computed(() => display.xs.value);
 // A row's actions are named with its item ("Used up: Milk"), as its menu is, so a screen reader hears which row's.
-const actionName = (label, record) => {
-  const title = shown(props.node.title, record);
-  return title ? `${label}: ${title}` : label;
-};
+const actionName = (label, record) => rowControlName(label, shown(props.node.title, record));
 
 const groups = computed(() => {
   if (!props.node.groupBy) return [{ heading: null, rows: rows.value }];
-  // An empty field shows as a dash; as a heading it is no value, so its items go last under Other, as a table's do.
+  // An empty field shows as a dash; as a heading it is no value, so its items go last under Other, as a table's do. A
+  // date's bands come in their own order (headingOrder).
   return groupRows(rows.value, (record) => {
     const heading = shown(props.node.groupBy, record);
     return heading === "—" ? "" : heading;
-  });
+  }, headingOrder(props.node.groupBy));
 });
 // The groups' headings and rows as one keyed run: a row changing group moves there, with motion.
 const entries = computed(() => listEntries(groups.value));
@@ -186,7 +234,8 @@ async function tick(record) {
   if (snackbar) Object.assign(undo, { open: true, row: sentRow(record), ...snackbar });
 }
 function tapItem(record) {
-  if (tap.value === "open") run("onOpen", record);
+  if (selecting.value) togglePicked(record);
+  else if (tap.value === "open") run("onOpen", record);
   else if (tap.value === "tick") tick(record);
 }
 
@@ -206,6 +255,38 @@ async function pressButton(record) {
   const said = await run("trailing/button/do", record, "button", { saysItself: Boolean(button.undo) });
   if (said && button.undo) Object.assign(undo, { open: true, row: sentRow(record), label: undoWords(said, button.label, shown(props.node.title, record)), place: "trailing/button/undo" });
 }
+// An on/off setting at the row's end (Material 3's switch): a flip saves at once, running its `do` on the row (whose steps
+// read the row to know which way it goes, "=row.on != true"), and shows the new state while they run, as a tick does;
+// then the snackbar says what happened ("Turned on: Reminders", or its label's "Email off: Reminders", or the steps' own
+// notify) with Undo running its `undo` on the same row.
+const switchOn = (record) => runtime.evaluate(trailing.value.switch.checked, rowScope(record)) === true;
+const flips = reactive(new Map());
+const shownOn = (record) => flips.get(control(record, "switch")) ?? switchOn(record);
+// It is named as the row's other actions are ("Email: Reminders"), or by the row's title alone when it has no label.
+const switchName = (record) => actionName(trailing.value.switch.label, record) || "On or off";
+async function flipSwitch(record) {
+  const key = control(record, "switch");
+  if (pending.has(key)) return;
+  const turning = !switchOn(record);
+  flips.set(key, turning);
+  let said;
+  try {
+    said = await run("trailing/switch/do", record, "switch", { saysItself: true });
+  } finally {
+    flips.delete(key);
+  }
+  const { label } = trailing.value.switch;
+  const words = label ? `${label} ${turning ? "on" : "off"}` : `Turned ${turning ? "on" : "off"}`;
+  if (said) Object.assign(undo, { open: true, row: sentRow(record), label: undoWords(said, words, shown(props.node.title, record)), place: "trailing/switch/undo" });
+}
+// A row's menu item that puts a record away is in error (Material 3's menus), and one with `confirm` asks first in its own
+// words, a formula of the row, in Material 3's basic dialog (AppConfirm), then runs its steps on that row.
+const { asking, confirming, ask } = useAsking();
+function pressMenuItem(item, place, record, opener) {
+  if (item.confirm) ask({ item, place, record }, opener);
+  else run(`trailing/menu/${place}/do`, record, "menu");
+}
+const confirmed = () => run(`trailing/menu/${asking.value.place}/do`, asking.value.record, "menu");
 function undoLast() {
   undo.open = false;
   runtime.run(`${props.path}/${undo.place}`, { row: undo.row });
@@ -218,7 +299,20 @@ function undoLast() {
       <v-skeleton-loader v-for="index in 3" :key="index" :type="lines === 'one' ? 'list-item' : 'list-item-two-line'" />
     </div>
     <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" :action="empty.clear ? 'Clear filters' : ''" @act="runtime.clearFilters(queryName)" />
-    <v-list v-else ref="items" :lines="lines" bg-color="transparent" class="app-list__items py-0" :class="{ 'app-list--bleed': bleeds }">
+    <AppSelectBar
+      v-if="selectable && selecting && rows.length"
+      :count="pickedCount"
+      :actions="selectActions"
+      :all-picked="allPicked"
+      :running="runningSelected"
+      @close="stopSelecting"
+      @all="pickAll"
+      @press="pressSelected"
+    />
+    <div v-else-if="selectable && !loading && rows.length" class="app-list__select">
+      <v-btn variant="text" prepend-icon="$check" @click="startSelecting">Select</v-btn>
+    </div>
+    <v-list v-if="!loading && rows.length" ref="items" :lines="lines" bg-color="transparent" class="app-list__items py-0" :class="{ 'app-list--bleed': bleeds }">
       <!-- One keyed run of headings and rows: a row that changes group moves there, one that leaves fades as the rest
            close up (FLIP, transform and opacity only), and with reduced motion each jumps. -->
       <TransitionGroup name="app-list-row" move-class="app-list-row-still">
@@ -232,21 +326,30 @@ function undoLast() {
             :icon="swipeIcon"
             :label="node.swipe?.label || ''"
             :holding="isPending(entry.record, 'swipe')"
+            v-bind="rowDrag(entry.record)"
             @swipe="swipeRow(entry.record)"
             @click="tapItem(entry.record)"
           >
             <v-list-item
-              :lines="lineCount(node, Boolean(overlineOf(entry.record)))"
+              :lines="lineCount(node, Boolean(overlineOf(entry.record)), Boolean(supportingOf(entry.record)))"
               :link="Boolean(tap)"
-              :active="pane.selected(node, entry.record)"
+              :active="pane.selected(node, entry.record) || (selecting && isPicked(entry.record))"
               class="app-list__item"
               :class="{ 'app-list__item--done': checkbox && shownTicked(entry.record) }"
             >
-              <template v-if="node.leading || node.life || keepsSlot" #prepend>
+              <template v-if="node.leading || node.life || keepsSlot || selecting" #prepend>
                 <!-- Vuetify's spacer puts the words 16px after a leading part: Material 3's 72px for a 40px ring or
-                     avatar, 56px for a 24px icon. -->
-                <AppLife v-if="node.life" :shade="lifeOf(entry.record)" />
-                <span v-else-if="keepsSlot" class="app-list__slot" aria-hidden="true" />
+                     avatar, 56px for a 24px icon. While picking rows, each leads with its checkbox, its own target. -->
+                <span v-if="selecting" class="app-list__checkbox" @click.stop @pointerdown.stop @keydown.stop>
+                  <v-checkbox-btn
+                    :model-value="isPicked(entry.record)"
+                    :aria-label="`Select ${shown(node.title, entry.record)}`"
+                    color="primary"
+                    @update:model-value="togglePicked(entry.record)"
+                  />
+                </span>
+                <AppLife v-else-if="node.life" :shade="lifeOf(entry.record)" />
+                <span v-else-if="keepsSlot" class="app-list__slot" :class="{ 'app-list__slot--wide': keepsSlot === 40 }" aria-hidden="true" />
                 <!-- The checkbox is its own target: its tap ticks and never reaches the item. -->
                 <span v-else-if="checkbox" class="app-list__checkbox" @click.stop @pointerdown.stop @keydown.stop>
                   <v-checkbox-btn
@@ -258,31 +361,30 @@ function undoLast() {
                     @update:model-value="tick(entry.record)"
                   />
                 </span>
-                <v-icon v-else-if="node.leading.icon" :icon="ICON_PATHS[node.leading.icon]" color="on-surface-variant" />
+                <v-icon v-else-if="node.leading.icon" :icon="rowIcon(entry.record).icon" :color="rowIcon(entry.record).color" :style="rowIcon(entry.record).style" />
                 <v-avatar v-else :color="avatarStyle(entry.record) ? undefined : 'secondary-container'" :style="avatarStyle(entry.record)" size="40">
                   <v-img v-if="avatarOf(entry.record).src" :src="avatarOf(entry.record).src" :alt="avatarOf(entry.record).name" cover @error="pictureFailed(avatarOf(entry.record).path)" />
                   <span v-else class="mb-text-15" :role="avatarOf(entry.record).failed ? 'img' : undefined" :aria-label="avatarOf(entry.record).failed || undefined">{{ avatarOf(entry.record).letter }}</span>
                 </v-avatar>
               </template>
-              <div v-if="overlineOf(entry.record)" class="app-list__overline mb-text-12 text-on-surface-variant">{{ overlineOf(entry.record) }}</div>
-              <v-list-item-title class="app-list__title">{{ shown(node.title, entry.record) }}</v-list-item-title>
+              <div v-if="overlineOf(entry.record)" class="app-list__overline mb-text-12 text-on-surface-variant"><a v-if="hrefOf(node.overline, entry.record)" :href="hrefOf(node.overline, entry.record)" v-bind="linkTarget(hrefOf(node.overline, entry.record))" class="app-list__link" @click.stop @pointerdown.stop>{{ overlineOf(entry.record) }}</a><template v-else>{{ overlineOf(entry.record) }}</template></div>
+              <v-list-item-title class="app-list__title"><a v-if="hrefOf(node.title, entry.record)" :href="hrefOf(node.title, entry.record)" v-bind="linkTarget(hrefOf(node.title, entry.record))" class="app-list__link" @click.stop @pointerdown.stop>{{ shown(node.title, entry.record) }}</a><template v-else>{{ shown(node.title, entry.record) }}</template></v-list-item-title>
               <v-list-item-subtitle v-if="node.life" class="app-list__supporting app-list__supporting--life">
                 <span class="app-life__words" :style="{ color: lifeOf(entry.record).color }">{{ lifeWords(entry.record) }}</span>
-                <template v-if="node.supporting !== undefined && shown(node.supporting, entry.record)"> · {{ shown(node.supporting, entry.record) }}</template>
+                <template v-if="supportingOf(entry.record)"> · <a v-if="hrefOf(node.supporting, entry.record)" :href="hrefOf(node.supporting, entry.record)" v-bind="linkTarget(hrefOf(node.supporting, entry.record))" class="app-list__link" @click.stop @pointerdown.stop>{{ supportingOf(entry.record) }}</a><template v-else>{{ supportingOf(entry.record) }}</template></template>
               </v-list-item-subtitle>
-              <v-list-item-subtitle v-else-if="node.supporting !== undefined && shown(node.supporting, entry.record)" class="app-list__supporting">{{ shown(node.supporting, entry.record) }}</v-list-item-subtitle>
-              <template v-if="trailing.text !== undefined || trailing.chip || trailing.button || trailing.menu || node.swipe || chevron" #append>
+              <v-list-item-subtitle v-else-if="supportingOf(entry.record)" class="app-list__supporting"><a v-if="hrefOf(node.supporting, entry.record)" :href="hrefOf(node.supporting, entry.record)" v-bind="linkTarget(hrefOf(node.supporting, entry.record))" class="app-list__link" @click.stop @pointerdown.stop>{{ supportingOf(entry.record) }}</a><template v-else>{{ supportingOf(entry.record) }}</template></v-list-item-subtitle>
+              <template v-if="!selecting && (trailing.text !== undefined || trailing.chip || trailing.button || trailing.menu || trailing.switch || node.swipe || chevron || orders)" #append>
                 <!-- Each action's button is 40px with a 48px target, 8px apart, so the targets meet and never overlap. -->
                 <span class="app-list__actions d-flex align-center ga-2" @click.stop @pointerdown.stop @keydown.stop>
                   <span v-if="trailing.text !== undefined" class="app-list__trailing-text mb-text-12 text-on-surface-variant">{{ shown(trailing.text, entry.record) }}</span>
                   <!-- A row's status in colour (D-177, amended): a tonal chip, its icon by its tone, its words always shown. -->
                   <v-chip
                     v-if="trailing.chip && shown(trailing.chip.value, entry.record)"
-                    size="small"
-                    :variant="chipStyle(entry.record) ? 'flat' : 'tonal'"
-                    :style="chipStyle(entry.record)"
-                    :color="chipStyle(entry.record) ? undefined : TONE_COLOURS[chipTone(entry.record)]"
-                    :prepend-icon="TONE_ICONS[chipTone(entry.record)]"
+                    :variant="chipLookOf(entry.record).variant"
+                    :style="chipLookOf(entry.record).style"
+                    :color="chipLookOf(entry.record).color"
+                    :prepend-icon="chipLookOf(entry.record).icon"
                     class="app-list__chip"
                   >{{ shown(trailing.chip.value, entry.record) }}</v-chip>
                   <!-- On a compact window, where nothing hovers, a trailing button says its name: Material 3's tonal button. -->
@@ -318,26 +420,47 @@ function undoLast() {
                     class="app-list__action"
                     @click="pressButton(entry.record)"
                   >{{ trailing.button.label }}</v-btn>
-                  <MercbotMenu v-if="trailing.menu?.some((item) => !item.hidden)" location="bottom end">
+                  <MercbotMenu v-if="trailing.menu?.some((item) => showsItem(item, entry.record)) || orders" location="bottom end">
                     <template #activator="{ props: activator }">
                       <v-btn v-bind="activator" icon="$moreVert" variant="text" size="small" class="app-list__action" :aria-label="`More actions for ${shown(node.title, entry.record)}`" v-pending="isPending(entry.record, 'menu')" />
                     </template>
                     <!-- Material 3's menu: 48dp items, and a menu of menu items to a screen reader, named by its button. -->
-                    <template #default="{ menu }">
+                    <template #default="{ menu, opener }">
                       <v-list v-bind="menu">
                         <template v-for="(item, place) in trailing.menu" :key="place">
                           <v-list-item
-                            v-if="!item.hidden"
+                            v-if="showsItem(item, entry.record)"
                             role="menuitem"
                             :prepend-icon="ICON_PATHS[item.icon]"
                             :title="item.label"
+                            :base-color="destructive(item.do) ? 'error' : undefined"
                             class="app-list__menu-item"
-                            @click="run(`trailing/menu/${place}/do`, entry.record, 'menu')"
+                            @click="pressMenuItem(item, place, entry.record, opener)"
                           />
                         </template>
+                        <!-- In its own order, the keyboard's and a phone's way to move the row a place (D-334). -->
+                        <v-list-item v-if="canMoveUp(entry.record)" role="menuitem" prepend-icon="$arrowup" title="Move up" class="app-list__menu-item" @click="moveUp(entry.record)" />
+                        <v-list-item v-if="canMoveDown(entry.record)" role="menuitem" prepend-icon="$arrowdown" title="Move down" class="app-list__menu-item" @click="moveDown(entry.record)" />
                       </v-list>
                     </template>
                   </MercbotMenu>
+                  <!-- Its drag handle (Material 3's drag indicator): the row is dragged by it, or anywhere; the menu moves it too. -->
+                  <v-icon v-if="orders" icon="$dragIndicator" color="on-surface-variant" class="app-list__handle" aria-hidden="true" />
+                  <!-- Material 3's switch (inset, primary when on), named by its label and the row's title. Compact, its
+                       40px box fits a one-line row's 56px; its 48dp target is the material layer's at every density. -->
+                  <v-switch
+                    v-if="trailing.switch"
+                    :model-value="shownOn(entry.record)"
+                    v-pending="isPending(entry.record, 'switch')"
+                    :aria-label="switchName(entry.record)"
+                    role="switch"
+                    inset
+                    color="primary"
+                    density="compact"
+                    hide-details
+                    class="app-list__switch"
+                    @update:model-value="flipSwitch(entry.record)"
+                  />
                   <MercbotTooltip v-if="node.swipe && swipeIcon" :text="node.swipe.label">
                     <template #default="{ props: tip }">
                       <v-btn
@@ -368,9 +491,32 @@ function undoLast() {
       <v-btn variant="text" prepend-icon="$expand" class="app-list__more" v-pending="list.extending" @click="!list.extending && runtime.showMore(queryName)">Show more</v-btn>
     </div>
     <p v-else-if="!loading && list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
+    <AppConfirm
+      v-if="trailing.menu?.some((item) => item.confirm)"
+      v-model="confirming"
+      :title="asking ? String(runtime.evaluate(asking.item.confirm, rowScope(asking.record)) ?? '') : ''"
+      :confirm-label="asking ? asking.item.label : ''"
+      :danger="Boolean(asking && destructive(asking.item.do))"
+      @confirm="confirmed"
+    />
+    <!-- A selection's action that asks first, in its own words worked out for the rows picked (D-334). -->
+    <AppConfirm
+      v-if="selectActions.some((action) => action.confirm)"
+      v-model="confirmingSelected"
+      :title="question"
+      :confirm-label="confirmingSelected ? selectedAsking.label : ''"
+      :danger="asksDanger"
+      @confirm="confirmSelected"
+    />
+    <v-snackbar v-if="selectActions.some((action) => action.undo)" v-model="selectedUndo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
+      {{ selectedUndo.label }}
+      <template #actions>
+        <v-btn variant="text" @click="undoSelected">Undo</v-btn>
+      </template>
+    </v-snackbar>
     <!-- Over the page as every app snackbar is, above a phone's navigation bar and a FAB by the frame's variable
          (--app-snackbar-bottom, useAppPanes.js), 8px clear; Vuetify keeps it clear of the home bar itself. -->
-    <v-snackbar v-if="node.swipe || trailing.button?.undo || tickUndoes" v-model="undo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
+    <v-snackbar v-if="node.swipe || trailing.button?.undo || trailing.switch || tickUndoes" v-model="undo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
       {{ undo.label }}
       <!-- Undo only when what just ran has a way back: a swipe without undo steps beside a button with them says what
            happened and nothing more, never an Undo that does nothing. -->
@@ -405,6 +551,11 @@ function undoLast() {
 .app-list__item.v-list-item--three-line {
   min-height: 88px;
   padding-block: 12px;
+}
+/* A line's link (D-334) reads as one: the primary colour, underlined, as Material 3's inline links are. */
+.app-list__link {
+  color: rgb(var(--v-theme-primary));
+  text-decoration: underline;
 }
 .app-list__title {
   font-size: 15px;
@@ -474,6 +625,14 @@ function undoLast() {
   display: inline-block;
   width: 24px;
 }
+/* Beside a list of avatars or life rings, the slot is theirs, 40px, so the words start 72px in on both lists. */
+.app-list__slot--wide {
+  width: 40px;
+}
+/* A row's switch keeps its own width at the row's end, never stretching into the words. */
+.app-list__switch {
+  flex: none;
+}
 .app-list__chevron {
   margin-inline-start: 4px;
 }
@@ -524,7 +683,17 @@ function undoLast() {
 .app-list__menu-item {
   min-height: 48px;
 }
+/* A row in its own order is picked up to be moved: its handle says so to the pointer. */
+.app-list__handle {
+  cursor: grab;
+}
 /* The list's end: how many of how many on the keyline, Show more (a 40dp text button, 48dp target) beside it. */
+/* Select sits at the list's end edge, over its first row, a text button on the 8px grid. */
+.app-list__select {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
 .app-list__more-row {
   display: flex;
   align-items: center;

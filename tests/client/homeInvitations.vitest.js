@@ -258,7 +258,8 @@ describe("telling the person they're invited", () => {
           work: { chatFromServer: () => {} },
           team: { load: async () => {} },
           onDropped: () => {}, onComputer: () => {}, onRooms: () => {}, onRoom: () => {},
-          archived: { archivedCount: { value: 0 }, changed: async () => {}, counted: () => {} }
+          archived: { archivedCount: { value: 0 }, changed: async () => {}, counted: () => {} },
+          onConnected: () => {}
         });
         return () => null;
       }

@@ -337,3 +337,42 @@ test("in an archived chat, a Library entry is neither pinned nor deleted, and no
   assert.deepEqual([body.pinned, body.removed], [undefined, undefined]);
   assert.deepEqual(kit.calls.files, [], "no file was removed");
 });
+
+test("what is pinned in a room is read in one go for the chat, whatever its bots, and never another chat's pins", async (context) => {
+  const { kit, homeId, anna, ben, as, bot, chef, secret, made } = await kitchen(context);
+  /** A room of `count` bots, each having made a pinned page and an unpinned one there. */
+  const roomOf = async (title, count) => {
+    const bots = [chef, ...(await Promise.all(Array.from({ length: count - 1 }, (_, at) => bot(`${title} ${at}`))))];
+    const room = await seedChat(knex, { homeId, title, people: [anna, ben], bots });
+    for (const [at, botId] of bots.entries()) {
+      await made(room, [
+        ["page", { path: `/files/chat/Pages/${title}-${at}.md`, title: `${title} ${at}`, summary: "", pinned: true }],
+        ["page", { path: `/files/chat/Pages/${title}-loose-${at}.md`, title: "Loose", summary: "" }]
+      ], botId);
+    }
+    return room;
+  };
+  const small = await roomOf("Small", 2);
+  const big = await roomOf("Big", 10);
+  await made(secret, [["page", { path: "/files/chat/Pages/secret.md", title: "Secret", summary: "", pinned: true }]]);
+
+  const { items } = await kit.library.pinnedIn(small.id, as("ben"));
+  assert.deepEqual(items.map((item) => [item.name, item.chatId, item.pinned]), [["Small 1", small.id, true], ["Small 0", small.id, true]]);
+  assert.equal(items[1].botId, chef, "each names the bot that made it");
+  const reads = (chatId) => queriesDuring(knex, () => kit.library.pinnedIn(chatId, as("ben")));
+  assert.equal(await reads(big.id), await reads(small.id), "the same reads for 10 bots as for 2");
+  await assert.rejects(kit.library.pinnedIn(secret.id, as("ben")), { statusCode: 404 }, "a chat Ben can't open");
+});
+
+test("search for files alone reads no routines and no messages' words", async (context) => {
+  const { kit, homeId, ben, as, kitchenChat, made } = await kitchen(context);
+  await seedMessage(knex, { homeId, chatId: kitchenChat.id, userId: ben, body: { text: "qzk plan" } });
+  await made(kitchenChat, [["page", { path: "/files/chat/Pages/qzk.md", title: "qzk", summary: "" }]]);
+  const wordsOrRoutines = /->> 'text' ilike|from "bot_routines"/u;
+  let found = null;
+  const statements = await statementsDuring(knex, async () => { found = await kit.library.search("qzk", as("anna"), { only: "files" }); }, wordsOrRoutines);
+  assert.deepEqual([statements.length, found.files.map((file) => file.name), found.messages, found.routines], [0, ["qzk"], [], []]);
+  const everything = await kit.library.search("qzk", as("anna"));
+  assert.deepEqual(everything.messages.map((message) => message.text), ["qzk plan"], "without it, messages too");
+  await assert.rejects(kit.library.search("qzk", as("anna"), { only: "chairs" }), { statusCode: 400, code: "bots_search_only_unknown" });
+});

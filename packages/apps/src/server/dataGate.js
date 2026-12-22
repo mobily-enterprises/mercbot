@@ -1,6 +1,6 @@
 // readable-check: allow no-transaction-reader - infrastructure: AnyAPI writes a home's runtime tables (no table resource describes them) in the transaction the audit_events handle opened, which it takes as its own Knex transaction
 import { publishIn } from "@local/notices/server/publishIn";
-import { IMPORT_LIMITS, PAGE_MAX, isCalculated, isFileField, withCalculated } from "../shared/index.js";
+import { IMPORT_LIMITS, PAGE_MAX, defaultOf, isCalculated, isFileField, isWorkedOut, linkedTables, withCalculated } from "../shared/index.js";
 import { OBSOLETE } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { createCalculatedMeasure } from "./calculatedTotals.js";
@@ -12,16 +12,26 @@ import { followRollups, rollupStarts, rollupTables } from "./rollups.js";
 import { exprFields } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError, cleanRecord, pageBefore } from "./validate.js";
-import { fromSheet } from "./sheetInput.js";
+import { cellTexts, fromSheet } from "./sheetInput.js";
 import { createRecordChecks } from "./recordChecks.js";
+import { togetherTakenIn } from "./uniqueTogether.js";
+import { uniqueTogetherOf } from "../shared/uniqueTogether.js";
+import { createSequences } from "./sequences.js";
+import { createReminderIndex } from "./reminders.js";
+import { createChoiceMoves } from "./choiceMoves.js";
+import { createRepeats } from "./repeats.js";
+import { createTableChecks } from "./tableChecks.js";
+import { createOverlapChecks } from "./noOverlap.js";
 import { createLayerLocks } from "./layerLocks.js";
 import { createAuditReads } from "./auditReads.js";
 import { createRecordFiles } from "./recordFiles.js";
 import { createFileEndings } from "./fileEndings.js";
 import { createRelatedRecords } from "./relatedRecords.js";
+import { createLookupReads, lookupsThrough, refuseLookups } from "./lookupReads.js";
 import { actingPerson, createTableGuard } from "./tableGuard.js";
 import { gateUpgrades } from "./dataUpgrades.js";
 import { isPersonal } from "../shared/tableAccess.js";
+import { isMultiple, valuesIn } from "../shared/multiple.js";
 import {
   checkFields,
   fence,
@@ -70,14 +80,29 @@ function viaOf(ctx) {
 
 /**
  * The data gate's writes the database may refuse for a unique value (D-140, amended 2026-12-17), from its record checks
- * (recordChecks.js).
+ * (recordChecks.js), and a table's ranges that may not overlap (noOverlap.js).
  * @param {object} checks
  * @param {(table: object, data: object[]) => object[]} checks.uniqueCleared
  * @param {(table: object, error: unknown) => Error | null} checks.uniqueRefusal
  * @param {(api: object, table: object, rows: object[], txOptions?: object | null, more?: { before?: object[] }) =>
  *   Promise<Array<{ index: number, error: Error }>>} checks.uniqueTakenIn
+ * @param {(ctx: object, api: object, table: object, rows: object[], txOptions: object, before?: object[]) => Promise<void>}
+ *   checks.overlaps refuses rows whose ranges overlap a live record's of their group (D-334), its groups locked first
  */
-function createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn }) {
+function createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn, overlaps }) {
+  /**
+   * The `checked` rows (`{ api, rows, before }`) of a write of `table` in `txOptions`' transaction held to the table's
+   * fields unique together (D-334, uniqueTogether.js): their values locked until the transaction ends, in the home or its
+   * practice copy, then looked for among the live records, the first row another holds refused. Nothing for a table
+   * without them.
+   */
+  async function heldTogether(ctx, table, txOptions, checked) {
+    if (!checked || !uniqueTogetherOf(table).length) return;
+    const lock = `${homeOf(ctx)}${ctx.practice ? `:p:${ctx.practice.id}` : ""}`;
+    const [taken] = await togetherTakenIn(checked.api, table, checked.rows, txOptions, { before: checked.before, lock });
+    if (taken) throw taken.error;
+  }
+
   /**
    * A write of `table`'s records, `write(trx)`, in `txOptions`' transaction: one that gives a unique field a value another
    * live record holds is refused by the database (D-140, amended 2026-12-17), answered in the field's own words
@@ -85,11 +110,15 @@ function createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn }) {
    * rows (`{ api, rows, before }`, as uniqueTakenIn takes them) are first looked for among the live records, without a
    * lock: the record store can't take a refused write back on its own (it allows no savepoint), so the run's transaction
    * would fail whole, where a run that catches the refusal (Invoices' "make the invoice") goes on. A record that gets in
-   * first meanwhile is still the database's to refuse, failing the run.
+   * first meanwhile is still the database's to refuse, failing the run. The rows' fields unique together are held first
+   * (heldTogether), and their ranges that may not overlap (D-334) held to the live records, whatever the transaction:
+   * their groups locked, so a second write waits.
    */
   async function written(ctx, table, txOptions, write, checked = null) {
+    await heldTogether(ctx, table, txOptions, checked);
+    if (checked) await overlaps(ctx, checked.api, table, checked.rows, txOptions, checked.before);
     if (checked && ctx.txOptions === txOptions) {
-      const [taken] = await uniqueTakenIn(checked.api, table, checked.rows, txOptions, { before: checked.before });
+      const [taken] = await uniqueTakenIn(checked.api, table, checked.rows, txOptions, { before: checked.before, together: false });
       if (taken) throw taken.error;
     }
     try {
@@ -112,6 +141,25 @@ function createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn }) {
     written,
     patchedMany
   });
+}
+
+/**
+ * What follows records just written (`rows`, `[before, after]` pairs), in the write: roll-ups over them (rollups.js),
+ * open views of their tables re-read, and their date fields' reminders (reminders.js), then a repeating table's next
+ * records made or put away (repeats.js, D-334), which are followed the same way.
+ * @param {object} parts the data gate's own: auditEvents, auditRow, createdChanges, dataChanged, sequences and reminders
+ */
+function createFollowed({ auditEvents, auditRow, createdChanges, dataChanged, sequences, reminders }) {
+  const rolledUp = async (ctx, api, tables, table, rows, txOptions) => {
+    const changed = (id) => (ctx.practice ? null : dataChanged(txOptions, ctx, { id }));
+    await followRollups({ api, tables, txOptions, changed }, table, rows);
+    await reminders.follow(ctx, table, rows, txOptions);
+  };
+  const repeats = createRepeats({ auditEvents, auditRow, createdChanges, dataChanged, sequences, rolledUp });
+  return async (ctx, api, tables, table, rows, txOptions) => {
+    await rolledUp(ctx, api, tables, table, rows, txOptions);
+    await repeats.followed(ctx, api, tables, table, rows, txOptions);
+  };
 }
 
 /** The home a ctx acts in: its call options'. */
@@ -156,6 +204,41 @@ function toRecord(table, row) {
 }
 
 /**
+ * A table's records by id, obsolete ones too, as a Map of id → row: one query per PAGE_MAX ids
+ * rather than a get() each. `where` keeps only the records it matches.
+ */
+async function rowsById(api, table, ids, { where = null, includeObsolete = true } = {}) {
+  const wanted = [...new Set(ids.map(String))];
+  const found = new Map();
+  for (let start = 0; start < wanted.length; start += PAGE_MAX) {
+    const batch = wanted.slice(start, start + PAGE_MAX);
+    const page = { queryParams: { page: { size: batch.length } } };
+    const { data } = await api.resources[table.id].query(page, { ids: batch, where, includeObsolete });
+    for (const row of data) found.set(String(row.id), row);
+  }
+  return found;
+}
+
+/**
+ * A new record's values with each field's default (D-334) where the write leaves the field out, by id and by key: a value
+ * given, even an empty one, is kept. A formula's `me` is the member writing, or the person a bot or job writes for (none
+ * for a visitor or a call naming nobody).
+ */
+function withDefaults(ctx, table, input) {
+  const defaulted = table.fields.filter((field) => !field.obsolete && !isWorkedOut(field) && field.options?.default !== undefined &&
+    !Object.hasOwn(input, field.id) && !Object.hasOwn(input, field.key));
+  if (!defaulted.length) return input;
+  const own = ctx.actor?.type === "person" && !ctx.visitor;
+  const me = own ? { id: ctx.actor.id, name: ctx.actor.name } : { id: actingPerson(ctx) ?? "", name: "" };
+  const values = { ...input };
+  for (const field of defaulted) {
+    const value = defaultOf(field, me);
+    if (value !== undefined) values[field.id] = value;
+  }
+  return values;
+}
+
+/**
  * A put-away record brought back is checked as one made now is: its table's rules on creating, with nothing before it,
  * see it whole, so it comes back only where it could be made today (not into a claim approved since, not over a room
  * booked since); what they set is checked as a change's is. Answers the restore's values. `parts` are the gate's own.
@@ -169,6 +252,16 @@ async function broughtBack({ beforeSave, checkLinks, checkPeople, guard }, ctx, 
   await checkLinks(api, tables, table, set, new Map(), ctx);
   await checkPeople(ctx, table, set, before);
   return guard.keepOwner(table, { ...values, ...set }, before);
+}
+
+/**
+ * A link's value as a read gives it (withLinks): `{ id, label, obsolete, missing }`, its record's title by `row` (the
+ * record read, or none for one that doesn't exist), or `{ id, label: null }` when `hidden` from the reader (D-66).
+ */
+function linkRead(id, row, target, hidden) {
+  if (hidden) return { id: String(id), label: null };
+  const label = row ? String(row[target.titleFieldId] ?? id) : String(id);
+  return { id: String(id), label, obsolete: !row || Boolean(row[OBSOLETE]), missing: !row };
 }
 
 /**
@@ -221,14 +314,20 @@ export function createDataGate({
   recordFiles
 }) {
   const { auditEvents } = resources;
+  const sequences = createSequences({ appSequences: resources.appSequences }); // new records' numbers (D-334)
+  const reminders = createReminderIndex({ appReminders: resources.appReminders }); // date fields' reminders (D-334)
   const { membersByName, checkPeople, uniqueCleared, uniqueRefusal, uniqueTakenIn, labelPeople } = createRecordChecks({ people });
-  const { written, patchedMany } = createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn });
+  const overlaps = createOverlapChecks({ tableFor, people }); // ranges that may not overlap (D-334)
+  const { written, patchedMany } = createUniqueWrites({ uniqueCleared, uniqueRefusal, uniqueTakenIn, overlaps });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
+  // Rules, then moves, then the table's checks (D-334).
+  const { ruled, ruledEach } = createTableChecks(createChoiceMoves({ whoOf: guard.whoOf, beforeSave, beforeSaveEach }));
   const audits = createAuditReads({ auditEvents, apps: resources.apps, repository, masked: guard.maskActivity, people, registry });
   const { newestAudits, nameHistory, activity, actors, actorsListed } = audits;
   const ending = (ctx) => filesEnding(ctx, ctx.txOptions); // what a ctx's transaction removes if it's undone
   const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update, ending });
   const relatedRecords = createRelatedRecords({ tableAs: guard.tableAs, canRead: guard.canRead, read });
+  const { lookUp } = createLookupReads({ guard, rowsById, toRecord });
 
   /** A table of the call's home by id, or by its live key. */
   async function tableFor(tableIdOrKey, options, { forWrite = false } = {}) {
@@ -246,11 +345,10 @@ export function createDataGate({
 
   /**
    * The AnyAPI instance a ctx reads and writes `table` in (in a script run's transaction, ctx.txOptions, D-140): the home's,
-   * or its practice copy's, which first gets the table, those its links point to and those whose roll-ups it changes.
+   * or its practice copy's, which first gets the table, those its links and lookups read and those whose roll-ups it changes.
    */
   async function apiFor(ctx, tables, table) {
-    const linked = table.fields.filter((field) => field.type === "link").map((field) => tables.find((entry) => entry.id === field.options?.target));
-    const readied = ctx.practice ? new Set([table, ...linked.filter(Boolean), ...rollupTables(tables, table)]) : [];
+    const readied = ctx.practice ? new Set([table, ...linkedTables(tables, table), ...rollupTables(tables, table)]) : [];
     for (const each of readied) await practices.ensure(ctx.practice, tables, each, ctx.options);
     const api = await (ctx.practice ? anyapi.practiceFor(homeOf(ctx), ctx.practice.id, tables) : anyapi.instanceFor(homeOf(ctx), tables));
     return ctx.txOptions ? boundTo(api, ctx.txOptions.trx) : api;
@@ -260,48 +358,25 @@ export function createDataGate({
   const restoring = { beforeSave, checkLinks, checkPeople, guard }; // what a record brought back is checked with (broughtBack)
 
   /**
-   * A table's records by id, obsolete ones too, as a Map of id → row: one query per PAGE_MAX ids
-   * rather than a get() each. `where` keeps only the records it matches.
-   */
-  async function rowsById(api, table, ids, { where = null, includeObsolete = true } = {}) {
-    const wanted = [...new Set(ids.map(String))];
-    const found = new Map();
-    for (let start = 0; start < wanted.length; start += PAGE_MAX) {
-      const batch = wanted.slice(start, start + PAGE_MAX);
-      const page = { queryParams: { page: { size: batch.length } } };
-      const { data } = await api.resources[table.id].query(page, { ids: batch, where, includeObsolete });
-      for (const row of data) found.set(String(row.id), row);
-    }
-    return found;
-  }
-
-  /**
-   * Link values come back as { id, label, obsolete }, one batched read per link field. A visitor
-   * gets a label only when the linked table's title is theirs to read, and only for the records
-   * they reach there (its rows); otherwise { id, label: null }, whether or not the record exists.
+   * Link values come back as { id, label, obsolete }, one batched read per link field, which fills the lookups through
+   * it too (lookUp, D-334), and a list of them from a field holding several (D-334). A visitor gets a label only when the
+   * linked table's title is theirs to read, and only for the records they reach there (its rows); otherwise
+   * { id, label: null }, whether or not the record exists.
    */
   async function withLinks(ctx, api, tables, table, records) {
     await labelPeople(ctx, table, records);
     await guard.hideRollups(ctx, table, tables, records);
     for (const field of table.fields.filter((entry) => entry.type === "link")) {
       const target = tables.find((entry) => entry.id === field.options?.target);
-      const ids = [...new Set(records.map((record) => record[field.id]).filter(Boolean))];
+      const ids = [...new Set(records.flatMap((record) => valuesIn(field, record[field.id])).filter(Boolean).map(String))];
       const shown = target && labelled(ctx, target) && (await guard.canRead(ctx, target));
-      const found = shown && ids.length ? await rowsById(api, target, ids, { where: await guard.reach(ctx, target) }) : new Map();
-      for (const record of records) {
-        const id = record[field.id];
-        if (!id) continue;
-        const row = found.get(String(id));
-        if (target && (!shown || (isFenced(ctx) && !row))) {
-          record[field.id] = { id: String(id), label: null };
-          continue;
-        }
-        record[field.id] = {
-          id: String(id),
-          label: row ? String(row[target.titleFieldId] ?? id) : String(id),
-          obsolete: !row || Boolean(row[OBSOLETE]),
-          missing: !row
-        };
+      const looked = Boolean(target) && lookupsThrough(table, field).length > 0 && (shown || (await guard.canRead(ctx, target)));
+      const found = (shown || looked) && ids.length ? await rowsById(api, target, ids, { where: await guard.reach(ctx, target) })
+        : new Map();
+      await lookUp(ctx, api, tables, { table, link: field, target }, records, found);
+      const one = (id, row = found.get(String(id))) => linkRead(id, row, target, Boolean(target) && (!shown || (isFenced(ctx) && !row)));
+      for (const record of records.filter((each) => each[field.id])) {
+        record[field.id] = isMultiple(field) ? valuesIn(field, record[field.id]).map((id) => one(id)) : one(record[field.id]);
       }
     }
     return records;
@@ -322,6 +397,7 @@ export function createDataGate({
     const sorted = sort.filter((entry) => table.fields.some((field) => field.id === entry.field && !isCalculated(field)));
     const ordered = sort.find((entry) => entry.expr) || null;
     const asked = [...planFields(where?.plan), ...sorted.map((entry) => entry.field), ...exprFields(ordered?.expr)];
+    refuseLookups(table, asked);
     await guard.refuseHidden(ctx, table, tables, asked);
     if (access) {
       checkFields(access, table, asked);
@@ -383,19 +459,20 @@ export function createDataGate({
   }
 
   /**
-   * Links must point to existing records, obsolete ones too. `known` (target table id → ids found)
-   * lets many saves, such as an import's rows, skip reading the same records again. With a visitor's
-   * ctx, only to records they reach (the linked table's rows): any other reads as missing.
+   * Links must point to existing records, obsolete ones too, each of a field holding several (D-334), read together.
+   * `known` (target table id → ids found) lets many saves, such as an import's rows, skip reading the same records
+   * again. With a visitor's ctx, only to records they reach (the linked table's rows): any other reads as missing.
    */
   async function checkLinks(api, tables, table, values, known = new Map(), ctx = null) {
     for (const field of table.fields.filter((entry) => entry.type === "link" && values[entry.id])) {
       const target = tables.find((entry) => entry.id === field.options?.target);
-      const id = String(values[field.id]);
-      const reached = async () => (await rowsById(api, target, [id], { where: await guard.reach(ctx, target) })).has(id);
-      if (target && !known.get(target.id)?.has(id) && (await reached())) {
-        known.set(target.id, (known.get(target.id) || new Set()).add(id));
+      const ids = valuesIn(field, values[field.id]).map(String);
+      const unknown = target ? ids.filter((id) => !known.get(target.id)?.has(id)) : [];
+      if (unknown.length) {
+        const reached = await rowsById(api, target, unknown, { where: await guard.reach(ctx, target) });
+        known.set(target.id, new Set([...(known.get(target.id) || []), ...reached.keys()]));
       }
-      if (!target || !known.get(target.id)?.has(id)) {
+      if (!target || ids.some((id) => !known.get(target.id)?.has(id))) {
         const what = target?.label || "record";
         throw new GateError(400, `${field.label}: that ${what} doesn't exist.`, {
           code: "apps_link_value_missing",
@@ -447,17 +524,16 @@ export function createDataGate({
     await dataChanged(txOptions, ctx, table);
   }
 
-  /** Roll-ups over records just written follow them in the write (rollups.js); open views of their tables re-read. */
-  const followed = (ctx, api, tables, table, rows, txOptions) =>
-    followRollups({ api, tables, txOptions, changed: (id) => (ctx.practice ? null : dataChanged(txOptions, ctx, { id })) }, table, rows);
+  // What follows records just written, in the same write: roll-ups, reminders and a repeating table's next records.
+  const followed = createFollowed({ auditEvents, auditRow, createdChanges, dataChanged, sequences, reminders });
 
   /**
    * What a new record must pass before it's written, for create() and for each row of an import:
-   * values by type, the table's rules (`rules`) and links. Returns the values to write; `known` is
-   * as for checkLinks.
+   * fields' defaults where it leaves them out (D-334), values by type, the table's rules (`rules`) and links. Returns
+   * the values to write; `known` is as for checkLinks.
    */
   async function checkNew(ctx, api, tables, table, input, rules, known) {
-    const mine = await guard.owned(ctx, table, input); // a personal table's: the acting person's (D-145)
+    const mine = withDefaults(ctx, table, await guard.owned(ctx, table, input)); // a personal table's: the acting person's (D-145)
     const values = cleanRecord(table, await rules(cleanRecord(table, mine, { creating: true })), { creating: true });
     await checkLinks(api, tables, table, values, known, ctx);
     await Promise.all([checkPeople(ctx, table, values), checks.locks.created(ctx, tables, table, values)]); // D-252: links the layer's
@@ -477,9 +553,10 @@ export function createDataGate({
       input = visitorInput(access, table, ctx, input, { creating: true });
       await checkLinks(api, tables, table, cleanRecord(table, input), new Map(), ctx);
     }
-    const values = await checkNew(ctx, api, tables, table, input, (cleaned) => beforeSave(ctx, table, "create", cleaned, null, cleanRecord));
+    const checked = await checkNew(ctx, api, tables, table, input, (cleaned) => ruled(ctx, table, "create", cleaned, null, cleanRecord));
     const row = await within(ctx, given, async (txOptions) => {
-      // Its sum and count roll-ups start at 0 (rollups.js rollupStarts), written with it and left out of its audit entry.
+      // Its sequence numbers (D-334), and its sum and count roll-ups at 0 (rollups.js rollupStarts), left out of its audit entry.
+      const [values] = await sequences.numbered(table, [checked], ctx.practice, txOptions);
       const data = { ...values, ...rollupStarts(table) };
       const post = (trx) => api.resources[table.id].post({ data, transaction: trx }, { includeObsolete: true });
       const created = await written(ctx, table, txOptions, post, { api, rows: [values] });
@@ -512,8 +589,8 @@ export function createDataGate({
       // Put away only where the table's rules on putting away let it (D-301): they see the record as it is, and set nothing.
       if (action === "obsolete" && !before[OBSOLETE]) await beforeSave(ctx, table, "markObsolete", {}, before, cleanRecord);
       if (action === "update") {
-        const ruled = await beforeSave(ctx, table, "update", values, before, cleanRecord);
-        if (ruled !== values) await checkLinks(api, tables, table, (values = ruled), new Map(), ctx);
+        const saved = await ruled(ctx, table, "update", values, before, cleanRecord);
+        if (saved !== values) await checkLinks(api, tables, table, (values = saved), new Map(), ctx);
         // Someone set now is in the home; a person kept as they were (a member who has left) stays.
         await checkPeople(ctx, table, values, before);
       }
@@ -586,7 +663,7 @@ export function createDataGate({
   }
 
   // Grouped totals, at most TOTALS_GROUPS groups, `capped` past them (totalsRead.js, D-164 amended 2026-12-12).
-  const totalsListed = createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure });
+  const totalsListed = createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure, anyapi });
   /** Those groups as a list, as a script's records.totals saved before all and page answers them (scripts.js). */
   const totals = async (...asked) => (await totalsListed(...asked)).totals;
 
@@ -669,7 +746,7 @@ export function createDataGate({
     const known = new Map();
     for (const field of table.fields.filter((entry) => entry.type === "link")) {
       const target = tables.find((entry) => entry.id === field.options?.target);
-      const texts = [...new Set(rows.map((row) => String(row?.[field.id] ?? "").trim()).filter(Boolean))];
+      const texts = [...new Set(rows.flatMap((row) => cellTexts(field, row?.[field.id])))];
       const byTitle = new Map();
       titles.set(field.id, byTitle);
       if (!target || !texts.length) continue;
@@ -710,7 +787,7 @@ export function createDataGate({
     const { titles, known } = await linkTitles(ctx, api, tables, table, rows);
     // A person column names members as exported (two reads, whatever the rows).
     const members = table.fields.some((field) => field.type === "person") ? await membersByName(ctx) : new Map();
-    const rules = await beforeSaveEach(ctx, table, "create", cleanRecord);
+    const rules = await ruledEach(ctx, table, "create", cleanRecord);
     const errors = [];
     const checked = [];
     // Each checked record's row in the sheet.
@@ -738,25 +815,27 @@ export function createDataGate({
     errors.sort((a, b) => a.row - b.row).splice(20);
     if (dryRun || errors.length || !checked.length) return { imported: 0, errors };
     await withTransaction(ctx, async (txOptions) => {
-      // One insert per chunk of rows, answering their ids in the rows' order; each record's sum and count roll-ups start at 0.
-      // A record added since the rows were checked gets in first: the database refuses the import (written).
+      // One insert per chunk of rows, answering their ids in the rows' order, numbered in it (D-334), roll-ups at 0. A record
+      // added since the rows were checked gets in first: the database refuses the import (written).
       const starts = rollupStarts(table);
+      const made = await sequences.numbered(table, checked, null, txOptions);
       const { data: created } = await written(ctx, table, txOptions, (trx) => api.resources[table.id].postMany(
-        { data: checked.map((values) => ({ ...values, ...starts })), returning: "minimal", transaction: trx },
+        { data: made.map((values) => ({ ...values, ...starts })), returning: "minimal", transaction: trx },
         { includeObsolete: true }
-      ));
-      const audits = checked.map((values, index) => auditRow(ctx, table.id, created[index].id, "create", createdChanges(values)));
+      ), { api, rows: made });
+      const audits = made.map((values, index) => auditRow(ctx, table.id, created[index].id, "create", createdChanges(values)));
       await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most IMPORT_MAX rows, an insert per chunk
       await dataChanged(txOptions, ctx, table);
-      await followed(ctx, api, tables, table, checked.map((values) => [null, values]), txOptions);
+      await followed(ctx, api, tables, table, made.map((values, index) => [null, { ...values, id: created[index].id }]), txOptions);
     });
     return { imported: checked.length, errors };
   }
 
   const reads = { guard, apiFor, linkTitles, membersByName, rowsById };
-  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach, locks: createLayerLocks({ apiFor, toRecord }) };
+  const locks = createLayerLocks({ apiFor, toRecord });
+  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach: ruledEach, locks };
   const writes = { withTransaction, within, written, patchedMany, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
-  const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, filesEnding } });
+  const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, filesEnding, sequences } });
   return Object.freeze({
     read,
     get,

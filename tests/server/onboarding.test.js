@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sameGist } from "@jskit-ai/agent/server";
 import { __testables as botAgentTestables } from "../../packages/bots/src/server/botAgent.js";
-import { previewOf } from "../../packages/bots/src/server/botRows.js";
+import { previewOf, toBot } from "../../packages/bots/src/server/botRows.js";
 import {
   DEFAULT_BOT_NAME,
   DESCRIBE,
@@ -63,6 +63,14 @@ test("named, the main bot asks what the home is for while it has no other bot, e
 
 // Every home has its everyone chat from its first welcome (D-294), so the welcome no longer asks whether anyone else
 // will use the home.
+test("a starter app's own bot is marked as such, so a new home's setup still counts it as new; any other bot isn't", () => {
+  const row = (fields) => ({ id: 1, name: "A bot", color: "#FD690F", is_main: false, ...fields });
+  assert.deepEqual(
+    [toBot(row({ library_template: "planner" })).starter, toBot(row({ library_template: "general" })).starter, toBot(row({})).starter],
+    [true, false, false]
+  );
+});
+
 test("the welcome asks nothing about the home's people: its question and its steps are gone", () => {
   assert.deepEqual([ONBOARDING_STEPS["people-offer"], ONBOARDING_STEPS["home-people"]], [undefined, undefined]);
   const steps = [

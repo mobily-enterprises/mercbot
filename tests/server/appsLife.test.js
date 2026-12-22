@@ -57,7 +57,7 @@ test("a trailing button can be undone, and shows only on the rows its showIf kee
   ]);
   // A menu's buttons stay label, icon and do.
   assert.deepEqual(messages(app(list({ trailing: { menu: [{ label: "Opened", do: button.do, undo: button.undo }] } }))), [
-    "screens.kitchen.content[0].trailing.menu[0].undo: a button in an item's menu has only label, icon and do."
+    "screens.kitchen.content[0].trailing.menu[0].undo: a button in an item's menu has only label, icon, do, confirm and showIf."
   ]);
 });
 

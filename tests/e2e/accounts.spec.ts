@@ -89,6 +89,9 @@ test.describe("on a computer", () => {
   let aside: Awaited<ReturnType<typeof asideDrive>>;
   /** What the account's line says of who may use it. */
   const everyone = (what: string) => `Everyone in ${aside.homeName}, and their bots, can use ${what}.`;
+  /** What the Add account step says before a Drive is connected: the whole Drive, not just Mercbot's folder (D-111, 2b810be3). */
+  const wholeDrive = () =>
+    `Everyone in ${aside.homeName}, and their bots, can find, read and change files anywhere in this Drive, not just Mercbot's folder. Keep a private Drive in a home of your own.`;
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     knex = connectTestDb();
@@ -115,7 +118,7 @@ test.describe("on a computer", () => {
     await expect.poll(() => signInControls(modal)).toEqual([1, 1]);
     await expect(modal.getByRole("button", { name: "Remove from this home" })).toBeVisible();
     await expect(step).toContainText("A Google window opens so you can pick the account.");
-    await expect(step).toContainText(everyone("the account you connect"));
+    await expect(step).toContainText(wholeDrive());
     await expect(step.getByRole("textbox", { name: "Label for the new account (optional)" })).toHaveValue("");
     await expect(step.getByRole("radiogroup")).toHaveCount(0);
     await expect(step.getByRole("radio")).toHaveCount(0);
@@ -222,7 +225,7 @@ test.describe("on a computer", () => {
     // Added again after that: the same step, saying who uses it, with nothing to choose.
     await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
     const step = addAccountStep(modal);
-    await expect(step).toContainText(everyone("the account you connect"));
+    await expect(step).toContainText(wholeDrive());
     await expect(step.getByRole("radio")).toHaveCount(0);
     await step.getByRole("button", { name: "Cancel" }).click();
   });

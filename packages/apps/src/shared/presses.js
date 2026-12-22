@@ -14,16 +14,26 @@ export function placeLabel(node, place) {
   if (place === "trailing/button/do") return node.trailing.button.label;
   if (place === "trailing/button/undo") return `${node.trailing.button.label} (Undo)`;
   if (place.startsWith("trailing/menu/")) return node.trailing.menu[Number(place.split("/")[2])]?.label;
+  // A row's switch (its flip and its Undo), by its label, else as the platform names it.
+  if (place === "trailing/switch/do") return node.trailing.switch.label || "(switch)";
+  if (place === "trailing/switch/undo") return `${node.trailing.switch.label || "(switch)"} (Undo)`;
+  // A card's button (D-328), and its Undo.
+  if (place.startsWith("actions/")) return `${node.actions[Number(place.split("/")[1])]?.label}${place.endsWith("/undo") ? " (Undo)" : ""}`;
+  // A selection's action (D-334), and its Undo: pressed on the rows picked.
+  if (place.startsWith("select/actions/")) return `${node.select.actions[Number(place.split("/")[2])]?.label}${place.endsWith("/undo") ? " (Undo)" : ""}`;
   if (place === "swipe/do") return node.swipe.label;
   if (place === "swipe/undo") return `${node.swipe.label} (Undo)`;
   return "(chip)";
 }
 
+/** A saving box's − and + as a press names them (D-330, amended): its label with each mark, "Left −" and "Left +". */
+export const stepPresses = (node) => ["−", "+"].map((mark) => `${node.label || "(box)"} ${mark}`);
+
 /**
  * Every button of a screen a person can press, with where it sits (the runtime's path), whether it needs a row, and its
  * label as written.
  * @param {object} screen
- * @returns {{ label: string, press: string, row?: boolean, form?: boolean, typed?: boolean }[]}
+ * @returns {{ label: string, press: string, row?: boolean, form?: boolean, typed?: boolean, step?: number, sign?: 1 | -1, money?: boolean }[]}
  */
 export function buttonsOf(screen) {
   const found = [];
@@ -32,11 +42,19 @@ export function buttonsOf(screen) {
       if (!node || typeof node !== "object") return;
       const path = `${at}/${index}`;
       if (node.type === "button" || node.type === "fab") found.push({ label: node.label, press: `${path}/do`, row: inRow });
+      // A record page's action in the bar and its Undo (D-334), which the snackbar offers after it ran.
+      if (node.type === "button" && Array.isArray(node.undo)) found.push({ label: `${node.label} (Undo)`, press: `${path}/undo`, row: inRow });
       // A list's item and its controls, and a chip (D-167), each on a row.
       for (const [place] of rowStepPlaces(node)) found.push({ label: placeLabel(node, place), press: `${path}/${place}`, row: true });
       if (node.type === "form") (node.buttons || []).forEach((button, place) => found.push({ label: button?.label, press: `${path}/buttons/${place}/do`, form: true }));
       // A quick-add box's Enter (D-165): pressed with what's typed.
       if (node.type === "input" && node.onEnter) found.push({ label: `${node.label || "(quick add)"} (Enter)`, press: `${path}/onEnter`, typed: true });
+      // A box saving one stored value: its Enter saves what's typed.
+      if (node.type === "input" && node.onSave) found.push({ label: `${node.label || "(box)"} (Enter)`, press: `${path}/onSave`, typed: true });
+      // Its − and + (D-330, amended), each saving the value it shows minus or plus its step, through the same save.
+      if (node.type === "input" && node.onSave && Number(node.step) > 0) {
+        stepPresses(node).forEach((label, index) => found.push({ label, press: `${path}/onSave`, step: Number(node.step), sign: index ? 1 : -1, money: node.inputType === "money" }));
+      }
       if (node.type === "table") {
         if (node.onRowClick) found.push({ label: "(row click)", press: `${path}/onRowClick`, row: true });
         // A row's swipe and its Undo (D-165).
@@ -98,8 +116,14 @@ export const onList = (screen, buttons, list) => (list === undefined || list ===
   ? buttons
   : buttons.filter((button) => listNames(screen, button.press).some((name) => words(name) === words(list))));
 
+/**
+ * A button's label as a press names it: any case, and a hyphen as the minus sign a box's − is labelled with, since a
+ * keyboard types "Left -" for "Left −".
+ */
+export const pressWords = (value) => words(value).replaceAll("-", "−");
+
 /** Whether `press` (a button's path or its label, any case) names one of `buttons`. */
 export const pressNames = (buttons, press) => {
-  const wanted = words(press);
-  return buttons.some((button) => button.press === press || words(button.label) === wanted);
+  const wanted = pressWords(press);
+  return buttons.some((button) => button.press === press || pressWords(button.label) === wanted);
 };

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, inject, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -8,6 +8,8 @@ import MercbotDialogFrame from "@/components/mercbot/MercbotDialogFrame.vue";
 import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
+import { updateAllApps, updatedText } from "@/components/mercbot/appBubbles.js";
+import { NO_STAGE, STAGE_KEY, tableOnStage } from "@/components/mercbot/stage.js";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppRenameDialog from "./AppRenameDialog.vue";
 import { appsApi, errorText } from "./appsApi.js";
@@ -39,7 +41,13 @@ const AppsTemplates = defineAsyncComponent(() => import("./AppsTemplates.vue"));
 const route = useRoute();
 const router = useRouter();
 const paths = usePaths();
-useAppExit();
+/**
+ * On amazing mode's stage (MercbotStage.vue, plan item 22), over the chat: its tab is its own, never in the chat's
+ * address; a table opens on the stage in its place; the stage's × and Back are the way out, so it claims none.
+ * @type {import("@/components/mercbot/stage.js").StageHost}
+ */
+const stage = inject(STAGE_KEY, NO_STAGE);
+useAppExit(undefined, { closes: () => !stage.on });
 // An app opens one way (D-202): on its own screen, its icon in the bar at the foot of the home's page. One never
 // published opens its draft, where it's previewed and published.
 const openApp = useOpenApp();
@@ -51,10 +59,19 @@ function openTile(event, app) {
   event.preventDefault();
   openApp(app, firstScreen(app));
 }
+const stageTab = ref("apps");
 const tab = computed({
-  get: () => (["apps", "data", "activity", "templates", "scripts", "look"].includes(route.query.tab) ? route.query.tab : "apps"),
-  set: (value) => router.replace({ query: { ...route.query, tab: value === "apps" ? undefined : value } })
+  get: () => {
+    const asked = stage.on ? stageTab.value : route.query.tab;
+    return ["apps", "data", "activity", "templates", "scripts", "look"].includes(asked) ? asked : "apps";
+  },
+  set: (value) => {
+    if (stage.on) stageTab.value = value;
+    else router.replace({ query: { ...route.query, tab: value === "apps" ? undefined : value } });
+  }
 });
+/** A table of My data opened: its page, or on the stage in BotApp Center's place. */
+const openTable = (table) => (stage.on ? stage.open(tableOnStage(table)) : router.push(paths.page(`/apps/data/${table.key}`)));
 
 // A list that couldn't be read says so (`problem`, `tablesProblem`), with Try again, never an empty home.
 const state = reactive({ loading: true, problem: "", apps: [], pins: [], builder: null, tables: [], tablesLoading: true, tablesProblem: "", retired: [], retiredProblem: "" });
@@ -176,37 +193,31 @@ async function updated(message) {
 }
 
 // Update all (D-221): every app with an update takes it, for owners and admins; a forked app keeps its own Has updates.
-// The server works in rounds of about 20 seconds, so the page asks again while apps are left, saying which it has
-// tried. One that couldn't be updated is named, and stays as it was with its update still there.
+// The server works in rounds (updateAllApps, as the bubbles' apps card asks it). One that couldn't be updated is named,
+// and stays as it was with its update still there.
 const canUpdateAll = computed(() => state.canManage && state.apps.some((app) => app.templateUpdate && !app.forked));
 const updatingAll = ref(false);
 async function updateAll() {
   updatingAll.value = true;
-  const results = [];
+  // How many apps the server answered for: the home's apps changed only if it answered for some.
+  let answered = 0;
+  const round = async (tried) => {
+    const said = await appsApi.updateAll(tried);
+    answered += said.results.length;
+    return said;
+  };
   try {
-    for (;;) {
-      const round = await appsApi.updateAll(results.map((result) => result.slug));
-      results.push(...round.results);
-      if (!round.remaining || !round.results.length) break;
-    }
-    // An app answered `{ updated: false }` alone was already on its version, or another update had it at that moment:
-    // only one that failed (`failed`, or refused with a `problem`) is named.
-    const done = results.filter((result) => result.updated).length;
-    const stuck = results.filter((result) => result.failed || result.problem).map((result) => result.name);
-    const said = done === 1 ? "1 app is on its new version." : `${done} apps are on their new versions.`;
-    const why = "Open each one's Has updates to see why.";
-    if (stuck.length) notify(done ? `${said} Not updated: ${stuck.join(", ")}. ${why}` : `No app could be updated: ${stuck.join(", ")}. ${why}`, "error");
-    else notify(done ? said : "Every app is already on its newest version.");
+    const answer = await updateAllApps(round);
+    notify(updatedText(answer, "Has updates"), answer.stuck.length ? "error" : undefined);
   } catch (error) {
     // A later round that failed: the server's words, then what the earlier rounds did, which stays done.
     const said = errorText(error, "The apps couldn't be updated. Try again.");
-    const sofar = results.filter((result) => result.updated).length;
-    const before = sofar === 1 ? "1 app was" : `${sofar} apps were`;
-    notify(sofar ? `${said} ${before} updated before it stopped: press Update all again for the rest.` : said, "error");
+    const before = error.done === 1 ? "1 app was" : `${error.done} apps were`;
+    notify(error.done ? `${said} ${before} updated before it stopped: press Update all again for the rest.` : said, "error");
   } finally {
     updatingAll.value = false;
   }
-  if (results.length) appsChanged();
+  if (answered) appsChanged();
   // The list again, also when nothing was left to update (another person's Update all): its Has updates and this button
   // show what is true now.
   await load();
@@ -295,7 +306,7 @@ async function newApp() {
 <template>
   <div class="apps-home">
     <header class="apps-home__bar">
-      <ShellUpButton />
+      <ShellUpButton v-if="!stage.on" />
       <v-tabs v-model="tab" color="primary" density="compact">
         <!-- The person's own first, then where more come from, then their data (D-202). -->
         <v-tab value="apps">My BotApps</v-tab>
@@ -411,9 +422,12 @@ async function newApp() {
               <tr v-for="index in 3" :key="index"><td v-for="column in 4" :key="column"><v-skeleton-loader type="text" /></td></tr>
             </tbody>
             <tbody v-else>
-              <tr v-for="table in liveTables" :key="table.id" class="apps-home__row" @click="router.push(paths.page(`/apps/data/${table.key}`))">
+              <tr v-for="table in liveTables" :key="table.id" class="apps-home__row" @click="openTable(table)">
                 <!-- The table's name is its link, so the keyboard reaches each table; the row's click is the pointer's. -->
-                <td class="mb-text-strong"><router-link :to="paths.page(`/apps/data/${table.key}`)" class="apps-home__table-link" @click.stop>{{ table.label }}</router-link></td>
+                <td class="mb-text-strong">
+                  <button v-if="stage.on" type="button" class="apps-home__table-link" @click.stop="openTable(table)">{{ table.label }}</button>
+                  <router-link v-else :to="paths.page(`/apps/data/${table.key}`)" class="apps-home__table-link" @click.stop>{{ table.label }}</router-link>
+                </td>
                 <td>{{ table.count ?? "—" }}</td>
                 <td>{{ table.fields.filter((field) => !field.obsolete).length }}</td>
                 <td>{{ table.usedBy.map((app) => app.name).join(", ") || "—" }}</td>
@@ -537,6 +551,12 @@ async function newApp() {
 .apps-home__table-link {
   color: rgb(var(--v-theme-on-surface));
   text-decoration: none;
+}
+/* On the stage a table's name is a button that opens it there, drawn as the link it is elsewhere. */
+button.apps-home__table-link {
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
 }
 .apps-home__table-link:hover,
 .apps-home__table-link:focus-visible {

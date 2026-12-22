@@ -13,7 +13,8 @@ import { TOTALS_GROUPS, largestFirst } from "../shared/index.js";
 // Checking and testing a script before it's saved (scripts.js saves and runs them), with the
 // limits, pages, where formulas and host functions that real runs share with tests.
 const KINDS = ["action", "source", "rule", "function", "job"];
-const KEY = /^[a-z][a-z0-9_]{0,63}$/u;
+/** A script's key: a–z, 0–9 and _, starting with a letter. */
+export const SCRIPT_KEY = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_CODE = 20000;
 const MAX_TESTS = 20;
 // A screen's data using connected apps (D-136, amended 2026-12-02): it has none, so the Builder hears why when saving.
@@ -258,8 +259,9 @@ export function titlesAsked(table, options) {
 }
 
 /**
- * A record as scripts see it: id and fields by name; links and people as their id, tags as the list, a file or
- * picture as { name, size, type } (never where it's stored), money in whole cents, empty values null.
+ * A record as scripts see it: id and fields by name; links and people as their id (a list of ids for a field holding
+ * several, D-334), tags as the list, a file or picture as { name, size, type } (never where it's stored), money in whole
+ * cents, empty values null. A link holding several has its records' titles as a list too.
  */
 export function scriptRecord(table, record, { titles = false } = {}) {
   if (!record) return null;
@@ -268,14 +270,15 @@ export function scriptRecord(table, record, { titles = false } = {}) {
     out[field.key] = scriptValue(field, record[field.id] ?? null);
   }
   // Asked for (titles: true, D-166): each link's record's title, which the read already has, under `titles`.
-  if (titles) out.titles = linkTitlesOf(table, (field) => record[field.id]?.label ?? null);
+  const titleOf = (link) => (Array.isArray(link) ? link.map(titleOf) : link?.label ?? null);
+  if (titles) out.titles = linkTitlesOf(table, (field) => titleOf(record[field.id]));
   return out;
 }
 
 /** One field's value as scripts see it (scriptRecord). */
 function scriptValue(field, value) {
   if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value;
+  if (Array.isArray(value)) return value.map((each) => scriptValue(field, each));
   if (isFileField(field)) return { name: value.name ?? null, size: value.size ?? null, type: value.type ?? null };
   return value.id ?? null;
 }
@@ -361,7 +364,7 @@ export function createScriptChecks({ pool, ready }) {
     const tableNamed = (key) => live.find((table) => table.key === key);
     const errors = [];
     const fail = (path, message) => errors.push({ path, message });
-    if (!KEY.test(String(input.key || ""))) fail("key", "use a–z, 0–9 and _, starting with a letter (e.g. score_leads).");
+    if (!SCRIPT_KEY.test(String(input.key || ""))) fail("key", "use a–z, 0–9 and _, starting with a letter (e.g. score_leads).");
     if (!KINDS.includes(input.kind)) fail("kind", `must be one of: ${KINDS.join(", ")}.`);
     if (!String(input.summary || "").trim()) fail("summary", "say in a sentence what it does, for people to read.");
     if (typeof input.code !== "string" || !input.code.trim()) {
@@ -490,6 +493,7 @@ export function createScriptChecks({ pool, ready }) {
       const target = tables.find((entry) => entry.id === field.options?.target);
       if (!target || id === null || id === undefined) return null;
       const titleField = target.fields.find((entry) => entry.id === target.titleFieldId) || target.fields.find((entry) => !entry.obsolete && entry.type === "text");
+      if (Array.isArray(id)) return id.map((each) => titleOf(field, each)); // several (D-334)
       const linked = rows(target).find((entry) => entry.id === String(id));
       return linked && titleField ? (linked[titleField.key] ?? null) : null;
     };

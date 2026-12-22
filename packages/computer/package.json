@@ -10,9 +10,9 @@
   "description": "Each chat's computer, run by its leader bot (D-197): a small desktop (Xvfb, openbox, and Chrome in a gVisor sandbox that Stagehand and Puppeteer connect to) shown over VNC (D-11 to D-13).",
   "dependencies": {
     "@browserbasehq/stagehand": "4.4.0",
-    "@jskit-ai/database-runtime": "0.1.327",
-    "@jskit-ai/kernel": "0.2.61",
-    "@jskit-ai/resource-core": "0.1.252",
+    "@jskit-ai/database-runtime": "0.1.329",
+    "@jskit-ai/kernel": "0.2.62",
+    "@jskit-ai/resource-core": "0.1.253",
     "@local/account": "0.1.0",
     "@local/files": "0.1.0",
     "@local/homes": "0.1.0",

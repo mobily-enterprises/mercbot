@@ -47,6 +47,8 @@ const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer
 const props = defineProps({
   // The open chat's row, or null.
   chat: { type: Object, default: null },
+  // Given the element at the end of the conversation where amazing mode's cards go (chatCardHost.js), and null as it goes.
+  cardPlace: { type: Function, default: () => {} },
   messages: { type: Array, required: true },
   // The home's people and bots (useTeam), null while they load: the timeline's authors and cards.
   people: { type: Array, default: null },
@@ -54,7 +56,8 @@ const props = defineProps({
   homeName: { type: String, default: "this home" },
   manages: { type: Boolean, default: false },
   phone: { type: Boolean, default: false },
-  // Inside an app's chat (AppBotChat.vue, D-147): the panel there has the header, so this has none of its own.
+  // Inside an app's chat (AppBotChat.vue, D-147), or in amazing mode (D-322), where the big Mercbot above is the header:
+  // no header of its own, so no room machinery (details, Continue with others, Invite) either.
   bare: { type: Boolean, default: false },
   // On a phone, whether another chat has news (the drawer button's dot).
   otherNews: { type: Boolean, default: false },
@@ -90,7 +93,7 @@ const props = defineProps({
   hasChats: { type: Boolean, default: false }
 });
 const emit = defineEmits([
-  "open-details", "close-find", "voice-ended", "send", "choose", "connect",
+  "open-details", "close-find", "voice-ended", "send", "choose", "connect", "decline-connect",
   "react", "copy", "copy-image", "retry", "teach", "update:draft", "answer",
   "take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "open-skill", "cancel-request", "stop-work", "discuss", "open-computer",
   "failure", "open-page", "close-page", "open-direct", "open-chat",
@@ -201,18 +204,20 @@ const composerPlaceholder = computed(() => {
 const { measureLines, inputHeight } =
   useComposerLines({ draft, lines, stacked, measure, input, row: composerRow });
 
-const { awayFromBottom, unseen, dockHeight, updateScrollState, scrollToBottom, showMessage } =
-  useChatScroll({ scroller, column, dock, messages: () => props.messages, status: () => props.status, me: () => props.me, chat: () => chatId.value });
+const { awayFromBottom, unseen, dockHeight, updateScrollState, scrollToBottom, showMessage, keepsPlace, undrawn } =
+  useChatScroll({ scroller, column, dock, messages: () => props.messages, status: () => props.status, me: () => props.me, chat: () => chatId.value, whole: () => props.findOpen });
 
 // A chat opens on its newest page: scrolling near the top reads the page before and puts
 // it above, and the reader stays on the message they were reading.
 // One read at a time per chat: another chat's, still going after a switch, doesn't hold this one back.
+// While the timeline still puts a page's older messages in above its newest (timelineWindow.js), the top is near only
+// because they aren't drawn yet: it reads nothing then, and looks again once they all are.
 const OLDER_WITHIN_PX = 600;
 const readingOlder = new Set();
 async function readOlder() {
   const element = scroller.value;
   const reading = chatId.value;
-  if (readingOlder.has(reading) || !props.hasOlder || !element || element.scrollTop > OLDER_WITHIN_PX) return;
+  if (readingOlder.has(reading) || !props.hasOlder || undrawn.value || !element || element.scrollTop > OLDER_WITHIN_PX) return;
   readingOlder.add(reading);
   const fromBottom = element.scrollHeight - element.scrollTop;
   try {
@@ -227,14 +232,18 @@ function onScroll() {
   updateScrollState();
   readOlder();
 }
+watch(undrawn, (count) => {
+  if (!count) readOlder();
+});
 
 watch(chatId, () => {
   stopUploads();
   attachments.value = [];
   quotes.value = [];
   replyTarget.value = null;
+  // Another chat opens at its newest message, unless it was given back the place the person left it at (useChatScroll).
   nextTick(() => {
-    scrollToBottom("auto");
+    if (!keepsPlace()) scrollToBottom("auto");
     updateScrollState();
     measureLines();
   });
@@ -423,13 +432,20 @@ onMounted(() => {
 
 onBeforeUnmount(() => clearTimeout(toastTimer));
 
-defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictationPress, dictationRelease, showToast, showMessage, addShared });
+// Amazing mode's menu (D-322) invites and leaves as this header would, the leaving asked first the same way.
+function askLeave() {
+  leaving.value = true;
+}
+defineExpose({
+  focusComposer, addSelection, startReply, toggleDictation, dictationPress, dictationRelease, showToast, showMessage, addShared,
+  inviteLabel, canLeave, askLeave
+});
 </script>
 
 <template>
   <main ref="panelBox" class="mb-chat" :aria-label="chat ? title : 'Chat'" @dragenter="dropEnter" @dragover="dropOver" @dragleave="dropLeave" @drop="dropFiles">
     <!-- A phone's chat header (plan 4.6): the drawer, the chat's name and who's in it, and its details. -->
-    <header v-if="phone && chat && !page" class="mb-chat__phone-head">
+    <header v-if="phone && chat && !page && !bare" class="mb-chat__phone-head">
       <span class="mb-chat__menu">
         <MercbotIconButton icon="$menu" :label="menuLabel" tone="surface" @click="emit('menu')" />
         <span v-if="otherNews || invited" class="mb-chat__menu-dot" aria-hidden="true" />
@@ -478,10 +494,11 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
       v-else
       ref="scroller"
       class="mb-chat__scroller"
-      :class="{ 'mb-chat__scroller--covered': page, 'mb-chat__scroller--headed': phone && chat }"
+      :class="{ 'mb-chat__scroller--covered': page, 'mb-chat__scroller--headed': phone && chat && !bare }"
+      :style="{ '--mb-chat-dock': `${dockHeight}px` }"
       @scroll.passive="onScroll"
     >
-      <div ref="column" class="mb-chat__column" :style="{ ...columnStyle, paddingBottom: `${dockHeight + 40}px` }">
+      <div ref="column" class="mb-chat__column" :style="{ ...columnStyle, paddingBottom: `calc(${dockHeight + 40}px + var(--mb-bubbles-row, 0px))` }">
         <MercbotTimeline
           :chat="chat"
           :home-name="homeName"
@@ -497,6 +514,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           :bots="teamBots"
           :manages="manages"
           @choose="emit('choose', $event)"
+          @say="emit('send', { text: $event, quotes: [], attachments: [], replyTo: null })"
           @answer="emit('answer', $event)"
           @focus-composer="focusComposer"
           @open-skill="emit('open-skill', $event)"
@@ -510,6 +528,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           @manage-rules="emit('manage-rules')"
           @settle-handover="emit('settle-handover', $event)"
           @connect="emit('connect', $event)"
+          @decline-connect="emit('decline-connect', $event)"
           @react="emit('react', $event)"
           @reply="startReply"
           @copy="emit('copy', $event)"
@@ -519,6 +538,8 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           @open-direct="emit('open-direct', $event)"
           @open-chat="emit('open-chat', $event)"
         />
+        <!-- Amazing mode's cards, after the conversation (chatCardHost.js): every form shows here as a card. -->
+        <div :ref="cardPlace" class="mb-chat__cards" />
       </div>
     </div>
 
@@ -574,8 +595,10 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
       @confirm="confirmLeave"
     />
 
+    <!-- In amazing mode a call stays in sight over the stage too (MercbotStage.vue): it's over the chat, not in it. -->
     <MercbotCallBar
       v-if="calling && directBot"
+      :class="{ 'mb-chat__call--over': bare }"
       :bot="directBot"
       :messages="messages"
       @say="emit('send', { text: $event, quotes: [], attachments: [], replyTo: null })"

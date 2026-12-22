@@ -6190,7 +6190,7 @@
                         "closeDialog": "language"
                       }
                     ],
-                    "emphasis": "primary"
+                    "emphasis": "secondary"
                   },
                   {
                     "type": "button",
@@ -6208,7 +6208,7 @@
                         "closeDialog": "language"
                       }
                     ],
-                    "emphasis": "primary"
+                    "emphasis": "secondary"
                   }
                 ]
               }
