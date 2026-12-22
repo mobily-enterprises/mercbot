@@ -6,6 +6,10 @@ export const config = {};
 // Links this copy makes point at its public address. What a first home is called is the homes package's
 // (packages/homes/src/server/HomesFeature.js).
 config.appPublicUrl = process.env.APP_PUBLIC_URL || "";
+// Mercbot's own WebSocket upgrades, outside Socket.IO: the computer's screen (vncBridge.js) and its browser's DevTools
+// (cdpBridge.js). JSKIT's realtime lets an upgrade to these wait for their listeners and refuses any other upgrade no
+// listener takes at once, so no one holds a connection open with one request.
+config.realtime = { ...config.realtime, upgradePaths: ["/api/computer-vnc", "/api/computer-cdp"] };
 
 // In staging and production the browser runs only Mercbot's own scripts (JSKIT's policy, enforced rather than only
 // reported): its built files and the page's one inline script, which sets the theme and the look before the splash
