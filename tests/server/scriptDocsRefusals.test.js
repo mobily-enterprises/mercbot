@@ -16,7 +16,7 @@ function docsOnStandIns(ctx = {}) {
     makeDocument: async (...args) => (asked.push(["makeDocument", ...args.slice(1)]), { f_pdf: { name: "invoice.pdf", size: 100 } }),
     recordFileText: async (...args) => (asked.push(["recordFileText", ...args.slice(1, 4)]), { text: "words", more: false })
   };
-  const docs = createScriptDocs({ gate, homeZone: { zoneOf: async () => "UTC" } }).forRun({ options: {}, via: { script: "make_pdf" }, ...ctx });
+  const docs = createScriptDocs({ gate, homeZone: { zoneOf: async () => "UTC", inHomeZone: (_options, work) => work() } }).forRun({ options: {}, via: { script: "make_pdf" }, ...ctx });
   return { docs, asked };
 }
 const PDF = { template: "<p>{{number}}</p>", record: { table: "invoices", id: "5" }, into: "pdf", name: "invoice" };

@@ -14,6 +14,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/uniqueTogether.js`
 - `packages/apps/src/server/noOverlap.js`
 - `packages/apps/src/shared/noOverlap.js`
+- `migrations/20270224160000_app_settings_currency.cjs`
 - `packages/apps/src/server/changeRecords.js`
 - `packages/apps/src/shared/fieldTypes.js`
 - `packages/apps/src/server/manyRecords.js`
@@ -578,6 +579,16 @@ home, with every change audited and nothing ever deleted (D-35).
   an account still on JSKIT's default UTC takes the browser's too, once on each device; `homeZone.js` holds it (kept a minute a home) around every gate call
   and screen query, so `today()` in a filter follows it, and every date function reads a date and time field as the day
   it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`).
+- **The home's currency:** `app_settings.currency` (an ISO 4217 code; null shows money bare), its owner's preferred
+  currency (`user_settings.currency_code`, read through JSKIT's `users.settings`) as the home is made (the apps' step
+  of `mercbot.home-created`, `AppsFeature.js`, homes' `homeCreated.js`, in the making's transaction; none when theirs
+  isn't a currency the runtime knows; not audited, as nobody chose it), then chosen by owners and admins (`PUT
+  /api/w/:home/apps-currency { currency }`, audited; anyone else 403 `apps_currency_forbidden`, a code
+  `Intl.supportedValuesOf("currency")` doesn't list 400 `apps_currency_invalid`) in BotApp Center → Look, beside the
+  time zone (`GET …/apps-theme` answers `currency`, `AppsLook.vue`). `homeZone.js` keeps and holds it with the zone, a page takes it from the app it opens (and a
+  view's card from its part), and `formatMoney` shows money in it, "€1,234.56", wherever money shows; a money field's
+  box and a saving money box show its sign before the amount (`moneyPrefix`). No conversion: the amounts stay as kept
+  (`tests/server/appsHomeCurrency.integration.test.js`, `appsMoneyCurrency.test.js`, `appMoneyCurrency.vitest.js`).
   A number that isn't whole is shown with at most 10 significant digits (`showValue`), so arithmetic's noise never shows. Totals group a date field by day, week, month or year
   (`periodTotals.js`: groups read by day, 200 days a read, at most 4,000, folded into the newest 100 periods; records
   on exactly 4,000 different days are all totalled, one more different day refused `apps_period_too_long`).
@@ -598,6 +609,9 @@ home, with every change audited and nothing ever deleted (D-35).
 
 ## Proved by
 
+- `tests/server/appsHomeCurrency.integration.test.js`, `tests/server/appsMoneyCurrency.test.js`,
+  `tests/client/appMoneyCurrency.vitest.js` (the home's currency: its owner's as it's made, chosen by owners and admins
+  alone, and shown wherever money shows)
 - `tests/server/appsPersonalTables.integration.test.js`
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsBulkData.integration.test.js`

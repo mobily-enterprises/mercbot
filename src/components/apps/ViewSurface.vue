@@ -1,8 +1,10 @@
 <script>
+import { useCurrencySource } from "@local/apps/shared";
 import { appsApi } from "./appsApi.js";
 
 // A view's cards in a chat read it once between them: its part and look (GET /apps/:slug/part?look=1), not the whole app
-// page each, while any of them shows it. A read that failed is dropped, so the next try reads again.
+// page each, while any of them shows it. A read that failed is dropped, so the next try reads again. Its money shows in
+// the home's currency, which the read says.
 const cardReads = new Map();
 
 /** A view's card read, shared by its cards: `{ read, release }`. */
@@ -11,7 +13,10 @@ export function cardRead(slug) {
   if (!entry) {
     entry = { holders: 0, read: null };
     entry.read = appsApi.viewPart(slug, { look: true }).then(
-      ({ app, screen, tables, style, theme }) => ({ app, version: { id: app.id }, definition: { screens: { main: screen } }, tables, style, theme }),
+      ({ app, screen, tables, style, theme, currency }) => {
+        useCurrencySource(() => currency || null);
+        return { app, version: { id: app.id }, definition: { screens: { main: screen } }, tables, style, theme };
+      },
       (error) => {
         if (cardReads.get(slug) === entry) cardReads.delete(slug);
         throw error;

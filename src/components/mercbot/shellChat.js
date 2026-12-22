@@ -4,7 +4,9 @@ import { shallowReactive } from "vue";
  * The chat, as MercbotShell provides it to its parts and to the parts a copy built on Mercbot adds (extensions.js:
  * shellParts, botActions and messageCards), under this key:
  * - appendMessages(chatId, messages) and replaceMessage(chatId, message) show messages a change made or rewrote in a
- *   chat; updateChat(chat) merges a chat's new fields into the list; openChat(chatId) opens a chat;
+ *   chat; updateChat(chat) merges a chat's new fields into the list; openChat(chatId) opens a chat; openPerson(userId,
+ *   line) opens the person's private chat with another person (made the first time), `line` ready in its message box,
+ *   never sent, unless a message is begun there, and answers whether it opened (a failure is said by the shell);
  * - setWork(chatId, text) and playMood(chatId, steps) say what a chat's bots are working on and how they look meanwhile;
  * - showToast(text) confirms a step in the chat; reportFailure(text, cause) explains one that failed;
  * - holdKeys(isOpen) keeps Mercbot's keyboard shortcuts away while `isOpen()` says the part's own dialog is open, and
@@ -16,6 +18,7 @@ import { shallowReactive } from "vue";
  *   replaceMessage: (chatId: string, message: object) => void,
  *   updateChat: (chat: object) => void,
  *   openChat: (chatId: string) => void,
+ *   openPerson: (userId: string, line?: string) => Promise<boolean>,
  *   setWork: (chatId: string, text: string) => void,
  *   playMood: (chatId: string, steps: object[]) => void,
  *   showToast: (text: string) => void,

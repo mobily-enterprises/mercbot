@@ -22,7 +22,7 @@ describe("the start page for someone in no home", () => {
     stand.homes = [];
     // The homes route answers none: the page's own read of them decides.
     const { text } = await rendered(StartPage, {}, (setup) => setup.open());
-    expect(text).toBe("Hi! I'm Mercbot. What should I call you? Your name Your name What your bots call you. You can change it any time in Your account. Next 1 of 4");
+    expect(text).toBe("Hi! I'm Mercbot. What should I call you? Your name Your name What your bots call you. You can change it any time in Your account. Next 1 of 5");
   });
 
   it("goes into the home they made, carrying the address on", async () => {

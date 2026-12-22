@@ -17,7 +17,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref } = await import("vue");
-  return { computerApi: { wake: () => Promise.resolve({}) }, useComputerStream: () => ({ state: ref("awake"), error: ref("") }), afterStateChange: () => "" };
+  return { computerKey: (chatId) => String(chatId ?? ""), computerApi: { wake: () => Promise.resolve({}) }, useComputerStream: () => ({ state: ref("awake"), error: ref(""), learned() {}, reconnect() {} }), afterStateChange: () => "" };
 });
 vi.mock("../../src/components/mercbot/MercbotVncScreen.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/browser.js", () => ({ enterLandscapeFullScreen: () => {}, leaveLandscapeFullScreen: () => {}, isPhone: () => false, pageMediaQuery: () => null }));

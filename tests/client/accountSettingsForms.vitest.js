@@ -142,21 +142,21 @@ describe("Account details → Preferences", () => {
     expect([calls, event.prevented]).toEqual([["submit"], true]);
   });
 
-  it("has its six fields and Save preferences available while nothing is under way", async () => {
+  it("has its seven fields (the country among them) and Save preferences available while nothing is under way", async () => {
     const { runtime } = preferencesRuntime();
     const { html } = await rendered(AccountSettingsPreferencesSection, runtime);
-    expect(preferencesControls(html, "Save preferences")).toEqual({ save: "enabled", fields: Array(6).fill("enabled") });
+    expect(preferencesControls(html, "Save preferences")).toEqual({ save: "enabled", fields: Array(7).fill("enabled") });
   });
 
-  it("says Saving preferences… while it saves, its six fields and Save unavailable", async () => {
+  it("says Saving preferences… while it saves, its seven fields and Save unavailable", async () => {
     const { runtime } = preferencesRuntime("saving");
     const { html } = await rendered(AccountSettingsPreferencesSection, runtime);
-    expect(preferencesControls(html, "Saving preferences…")).toEqual({ save: "disabled", fields: Array(6).fill("disabled") });
+    expect(preferencesControls(html, "Saving preferences…")).toEqual({ save: "disabled", fields: Array(7).fill("disabled") });
   });
 
-  it("has its six fields and Save preferences unavailable while it reads the preferences", async () => {
+  it("has its seven fields and Save preferences unavailable while it reads the preferences", async () => {
     const { runtime } = preferencesRuntime("reading");
     const { html } = await rendered(AccountSettingsPreferencesSection, runtime);
-    expect(preferencesControls(html, "Save preferences")).toEqual({ save: "disabled", fields: Array(6).fill("disabled") });
+    expect(preferencesControls(html, "Save preferences")).toEqual({ save: "disabled", fields: Array(7).fill("disabled") });
   });
 });

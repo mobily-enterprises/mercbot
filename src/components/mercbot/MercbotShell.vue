@@ -42,6 +42,7 @@ import { shellPreferences } from "./shellPreferences.js";
 import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
 import { serverAddress } from "./serverAddress.js";
 import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds, createNotices } from "./shellChat.js";
+import { createComputerPower } from "./computerPower.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import { useAmazingShell } from "./useAmazingShell.js";
 import { unnamedChatShown } from "./amazingPlaces.js";
@@ -154,6 +155,8 @@ watch(widgetKey, (key) => key && showWidgetSummary(widgetHome()).catch(() => {})
 
 /** Said in the snackbar, in place of the shell's notice before; `action` ({ label, handler }) is its button. */
 const notify = createNotices(errorRuntime);
+// The computer switched on and off from its small screen's peek (plan item 12).
+const computerPower = createComputerPower({ notify, reportFailure });
 
 const team = useTeam({ homeSlug: currentHome, reportFailure });
 team.load();
@@ -551,6 +554,7 @@ provide(MERCBOT_CHAT_KEY, Object.freeze({
   replaceMessage: store.replaceMessage,
   updateChat: store.updateChat,
   openChat: (chatId) => showChat(String(chatId)),
+  openPerson: (userId, line) => openPerson(String(userId), line),
   setWork: work.setWork,
   playMood: work.playMood,
   showToast: (text) => chatPanel.value?.showToast(text),
@@ -568,7 +572,7 @@ const { amazing, amazingBot, placeCards, amazingMenu, menuOpen, amazingPlace, am
   team, chats, publicRooms, me, manages, archived, currentChat, currentChatId, addressedChatId, moodByChat, work, chatPanel, keepDirectChat, selectChat, reportFailure,
   invitations: { ...useInvitations(), changed: homeChanges }, messagesByChat, markRead: markSeen, homes: { list: homes, current: currentHomeEntry, theme: themePreference },
   open: { newChat: openNewChat, invite: () => { inviteOpen.value = true; }, settings: (section) => openSettings(section), find: () => { findOpen.value = true; },
-    search: (query = "") => { paletteOpen.value = true; paletteTyped.text = query; }, command: (entry) => runCommand(entry), computer: openLive, stop: stopWork, send, home: (slug) => openHome(slug),
+    search: (query = "") => { paletteOpen.value = true; paletteTyped.text = query; }, command: (entry) => runCommand(entry), computer: openLive, ...computerPower, stop: stopWork, send, home: (slug) => openHome(slug),
     theme: () => setTheme(themePreference.value === "dark" ? "light" : "dark"), account: () => ACTIONS.account(), help: () => openHelp(),
     page: showPage, botApp: (app) => openBotApp(app), member: openMember, details: showDetails, apps: () => openAppsHome(), connectApps: () => ACTIONS.connectApps(), found: (entry) => runPaletteEntry(entry) },
   connect: { busy: explainerBusy, problem: explainerProblem, fromCard: connectFromCard },
@@ -602,14 +606,17 @@ function showChanged({ chatId, messages }) {
   for (const message of messages) store.replaceMessage(String(chatId), message);
 }
 
-/** The person's private chat with another person (made the first time), opened: their row in People, their [Message]. */
-async function openPerson(userId) {
+/** The person's private chat with another person (made the first time), opened: their row in People, their [Message]; `line` ready in its box unless one is begun there. Answers whether it opened (a failure is said here). */
+async function openPerson(userId, line = "") {
   try {
     const { chat } = await chatsApi.personDirect(userId);
     keepDirectChat(chat);
+    if (line && !String(drafts.value[chat.id] ?? "").trim()) drafts.value = { ...drafts.value, [String(chat.id)]: line };
     await showChat(String(chat.id));
+    return true;
   } catch (error) {
     reportFailure("That chat didn't open. Try again.", error);
+    return false;
   }
 }
 
@@ -819,7 +826,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :working="amazingRoom ? speakersByChat[amazingRoom.id] || [] : []"
           :room="amazingRoom" :chat-read="Boolean(currentChat && messagesByChat[currentChat.id])"
           :room-title="amazingRoom ? roomTitle(amazingRoom, me) : ''"
-          :me="me" :own-chat="!amazingRoom && !amazingDen && currentChat ? String(currentChat.id) : ''" :computer-shown="liveFull ? liveFull.chatId : ''"
+          :me="me" :own-chat="!amazingRoom && currentChat ? String(currentChat.id) : ''"
           @act="amazingAct"
         />
         <!-- A move Mercbot starts himself, announced for a moment first, with the way to refuse it (layerStack.js). -->
@@ -1022,7 +1029,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :is="part.component"
       v-for="(part, at) in dialogParts"
       :key="at"
-      :chat="currentChat"
+      :chat="currentChat" :place="amazingPlace"
       @notify="notify"
       @failure="reportFailure"
     />

@@ -37,11 +37,12 @@ describe("the things you can tap", () => {
       .toEqual(["own", "goto", "Door to Kitchen"]);
   });
 
-  it("peeks the computer with Watch first, then Take over, from the screen and the remote alike", () => {
-    const actions = (kind) => peekOf(kind, ROOM, ALL).actions.map((action) => [action.id, action.label, Boolean(action.primary)]);
+  // What it offers off, starting and on is smallComputerPower.vitest.js's (plan item 12).
+  it("peeks a computer that's on with Make big first, then Turn off and Take over, from the screen and the remote alike", () => {
+    const actions = (kind) => peekOf(kind, { ...ROOM, computer: "on" }, ALL).actions.map((action) => [action.id, action.label, Boolean(action.primary)]);
     expect([actions("screen"), actions("remote")]).toEqual([
-      [["watch", "Watch", true], ["takeover", "Take over", false]],
-      [["watch", "Watch", true], ["takeover", "Take over", false]]
+      [["watch", "Make big", true], ["turnoff", "Turn off", false], ["takeover", "Take over", false]],
+      [["watch", "Make big", true], ["turnoff", "Turn off", false], ["takeover", "Take over", false]]
     ]);
   });
 
@@ -162,9 +163,9 @@ describe("a tappable thing", () => {
 
 describe("a peek", () => {
   it("names the thing, says its line and offers its actions, the primary one first", async () => {
-    const html = await render(MercbotPeek, { peek: peekOf("screen", ROOM, ALL), anchor: {} });
+    const html = await render(MercbotPeek, { peek: peekOf("screen", { ...ROOM, computer: "on" }, ALL), anchor: {} });
     const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/gu)].map((match) => match[1].trim());
-    expect([html.includes('role="dialog"'), html.includes(">Computer<"), buttons]).toEqual([true, true, ["Watch", "Take over"]]);
+    expect([html.includes('role="dialog"'), html.includes(">Computer<"), buttons]).toEqual([true, true, ["Make big", "Turn off", "Take over"]]);
   });
 });
 

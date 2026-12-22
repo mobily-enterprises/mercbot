@@ -176,7 +176,9 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       // just taken out of it, and a public room's to everyone in the home, whose faded rooms change with it. That one chat
       // is read (a new one too, which joins the list), never the person's whole list or every page of the public rooms.
       chat: (event) => {
-        const { chatId, change } = JSON.parse(event.data);
+        const { chatId, chatIds, change } = JSON.parse(event.data);
+        // Mark all seen (one request for many rooms): their rows read again together; a failed read waits for the next news.
+        if (Array.isArray(chatIds)) return readChats(chatIds.map(String).filter((id) => store.knowsChat(id))).catch(() => {});
         if (change !== "deleted") return readChat(String(chatId), change);
         // An archived chat of theirs deleted: the count again (one the store hasn't read may be one too).
         const was = store.chatOf(String(chatId));

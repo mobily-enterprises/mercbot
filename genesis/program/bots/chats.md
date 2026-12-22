@@ -18,6 +18,7 @@ opens, the home's everyone chat, and search across the chats a person can open.
 - `packages/bots/src/server/roomInvites.js`
 - `packages/bots/src/server/records/chatInviteRepository.js`
 - `migrations/20270223120000_chat_invites.cjs`
+- `migrations/20270224150000_messages_for_user.cjs`
 - `packages/bots/src/server/chatLeader.js`
 - `packages/bots/src/server/registerRoutes.js`
 - `packages/bots/src/server/botsService.js`
@@ -214,7 +215,11 @@ without a reload):
   they're in (404 `bots_chat_not_in`, "You aren't in this chat."); `pinned: true` pins it last. `POST …/read {messageId}`
   marks it read and moves their read point (`read_up_to`) on to that message, never back: an older message (another
   tab's) or none leaves it where it is (`records/chatRepository.js` `markRead`); in a chat they aren't in, 404
-  `bots_chat_not_in`. `POST …/typing {typing}` (true or false, else 400 `bots_typing_invalid`; only one
+  `bots_chat_not_in`. `POST …/chats/read {chatIds}` (amazing mode's Mark all seen): up to 200 chat ids, each once
+  (none, or more, 400 `bots_chats_read_invalid`), the person's own unread places in them read and their "@" cleared in
+  one UPDATE under their own rights, whatever their number (another person's place, or a chat they may not read, is never
+  touched; `records/chatRepository.js` `markReadMany`), and their pages told once, of the chats that changed; answers
+  `{ ok: true }`. `POST …/typing {typing}` (true or false, else 400 `bots_typing_invalid`; only one
   of the chat's people, else 403 `bots_chat_join_first`; at most 120 a minute per client address, past which JSKIT
   answers 429) tells the chat's other people at once, as a `typing` event `{chatId, userId, typing}` on bot-events, and
   keeps nothing. A page says so at the person's first word in the box and again every 3 seconds while they type, and
@@ -262,6 +267,13 @@ without a reload):
   (`records/messageRepository.js` `append`); a bot's message written with one person's (a room's opening brief, with
   its maker's start line) isn't news to that person either. Mercbot's own lines count as its activity too
   (`appendLines`) but mark nothing unread.
+- **A line for one person** (`messages.for_user_id`, from `body.forUserId` as it's written): where Mercbot took them, the
+  card he opened, their preference changes, their own place's changes in a room (`placeTools.js`, `assistantTools.js`,
+  `roomTools.js`). Only that person reads it: the timeline, a page's catch-up, the messages around one, the chat list's
+  preview and search add "for nobody, or for me" to every person's read, and a read with no person (a system context's)
+  gets the lines for everyone alone; the chat's bots, reading what happened in the chat, read it too. It marks the room
+  unread and is pushed for that person alone (`records/pushQueueRepository.js` `pushRecipients`); a bot's line for one
+  person leaves the others' places as they were. Their account going takes their lines with it.
 - **The messages around one message (D-286).** `records.messages.messagesAround(chatId, messageId, { before, after },
   options)` answers up to `before` messages just before it and `after` just after it, each oldest first, with the
   message (null when it isn't in that chat); each side 0 to 100, else a RangeError; three reads of at most a page
@@ -346,7 +358,12 @@ invite and the copy's limits, then `POST …/chats/:chatId/invites {inviteId}` k
 room, invitation or inviter; JSKIT's `workspace_invites` has no room of its own). `GET …/chats/:chatId/invites` answers
 the room's invitations' ids (`{ inviteIds }`) to its people. Both need a room the caller can open (404 otherwise) and is
 one of the people of (403 `bots_chat_join_first`), never a direct chat or the everyone chat (409 `bots_chat_everyone`),
-and a POST without an invitation's id is 400 `bots_chat_invite_missing`. Once the person joins the home by that
+and a POST without an invitation's id is 400 `bots_chat_invite_missing`. Only an invitation of this home still pending
+and not past its time brings someone in (JSKIT's `workspaces.core` invitations' records,
+`findPendingByIdForWorkspace`): another home's, a withdrawn, answered or expired one is 404
+`bots_chat_invite_not_found` ("That invitation isn't there: send it again."), nothing kept. The rows of invitations no
+longer pending are forgotten, in one read of the home's pending invitations, as the room's people read its invitations
+(unless their person joined the home by it and waits to be added) and at the home's next change of people. Once the person joins the home by that
 invitation, the home's change of people (`botsService.js` `homeChanged`, `joinInvitedRooms`) adds them to the room by
 the room's own Invite as the one who invited them, so the room says who added them and calls them in, and the row
 goes. If the inviter can't add them any more (they left the room, it went, someone blocked them) they join the home
@@ -388,7 +405,9 @@ it wakes and sleeps again).
 ## Proved by
 
 - `tests/server/chatMembers.integration.test.js`
-- `tests/server/inviteIntoRoom.integration.test.js` (someone invited from a room joins it, added by who invited them, once they join the home)
+- `tests/server/inviteIntoRoom.integration.test.js` (someone invited from a room joins it, added by who invited them, once they join the home; only this home's invitation still pending; a withdrawn or expired one's room forgotten)
+- `tests/server/markReadMany.integration.test.js` (Mark all seen: the person's own places alone, up to 200, one request's cost for thirty rooms as for one)
+- `tests/server/linesForOnePerson.integration.test.js` (a line for one person: read, unread and pushed for them alone, read by the chat's bots)
 - `tests/server/chatSections.integration.test.js`
 - `tests/server/botsQueryCounts.integration.test.js`
 - `tests/server/homeMemberReads.integration.test.js`

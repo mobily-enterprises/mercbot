@@ -16,6 +16,9 @@ export const chatComputerResource = defineTableResource({
     controlledAt: { type: "dateTime", nullable: true },
     controlledBy: { type: "id", nullable: true },
     error: { type: "string", noTrim: true },
+    // The person who turned it off from the app and when: nothing wakes it by itself until it starts again.
+    offAt: { type: "dateTime", nullable: true },
+    offBy: { type: "id", nullable: true },
     serverId: { type: "string", maxLength: 200, noTrim: true, required: true },
     state: { type: "string", maxLength: 20, noTrim: true, search: true },
     updatedAt: { type: "dateTime" },

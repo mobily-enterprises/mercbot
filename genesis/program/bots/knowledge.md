@@ -141,7 +141,8 @@ bot to keep notes in a file (`notesFileProblems`).
   or $Y while it's still cached from a recent one", the cached part left out when $Y reads as $X, or "less than
   $0.0001"), **Add text** (the editor dialog, full
   screen on a phone; closing it over a name or text typed and not added, or an opened piece's changes not saved, asks
-  "Discard this text?" or "Discard your changes?" first, and only Discard lets them go) and **Add file** (upload to `/files/bot/Knowledge`, then add). It polls every 2 s while a piece is
+  "Discard this text?" or "Discard your changes?" first, and only Discard lets them go) and **Add file** (upload to `/files/bot/Knowledge`, then add; an add refused once the file is up removes the upload
+again, so nothing is left in the bot's folder). It polls every 2 s while a piece is
   being read or split. Non-changers read it with a note saying who changes it. Add file and the editor's Save stay
   pending while they run, a second press sending nothing, and a piece that can't be opened or saved shows the server's
   refusal in its words, else "That couldn't be opened." or "That didn't save." with Try again.

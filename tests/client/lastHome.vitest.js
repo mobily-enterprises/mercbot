@@ -16,6 +16,8 @@ vi.mock("@jskit-ai/shell-web/client/composables/useShellAppBar", () => ({ useShe
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({
   usePaths: () => ({ page: (path, { params } = {}) => (params?.workspaceSlug ? `/w/${params.workspaceSlug}${path === "/" ? "" : path}` : path) })
 }));
+// The person said where they are (countryAsk.vitest.js asks those who haven't).
+vi.mock("../../src/components/mercbot/countryStep.js", () => ({ readCountry: async () => "AU" }));
 vi.mock("@jskit-ai/shell-web/client/navigation/useShellNavigation", () => ({
   useShellNavigation: () => ({ canGoUp: { value: false }, up: () => {} }),
   useShellNavigationRuntime: () => ({ pageClose: { value: null } })

@@ -82,6 +82,8 @@ export function replyModel(model) {
  *   service's background work (backgroundWork.js), which a stopping server waits for
  * @param {{ beforeMessage: Function, afterMessage: Function, choiceAnswered: Function }} dependencies.onboarding the welcome chat's steps (B)
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which each turn's state note says (D-276)
+ * @param {Pick<import("@local/account/server/types").PersonCountries, "countryOf" | "saveCountry">} dependencies.countries each person's
+ *   country, which each turn's state note says and set_preferences changes as them
  * @param {typeof generateReply} [dependencies.reply] one bot's reply
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
  * @param {{ record: (failure: object) => void }} dependencies.failures the server's record of unexpected failures
@@ -114,6 +116,7 @@ export function createChatTurns({
   background,
   onboarding,
   tones,
+  countries,
   reply = generateReply,
   checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
   failures,
@@ -232,6 +235,7 @@ export function createChatTurns({
     requests,
     cards,
     tones,
+    countries,
     makingApps,
     // A person's own turn changes rooms through them, as the person (roomTools.js).
     chats,

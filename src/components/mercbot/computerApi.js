@@ -1,6 +1,6 @@
 import { openStream } from "./eventStream.js";
 import { httpClient as client } from "./httpClient.js";
-import { onBeforeUnmount, ref, watch } from "vue";
+import { onScopeDispose, ref, watch } from "vue";
 import { homePath } from "./homeApi.js";
 import { serverAddress } from "./serverAddress.js";
 
@@ -18,9 +18,15 @@ const post = (chatId, path) => client.request(at(chatId, path), { method: "POST"
 
 export const computerApi = {
   // { state, url, error, signIns: [{ label, kind: "site" | "coding" | "sedna", since }], control: { userId, name, since }
-  // | null }: what's signed in on it, and the person who has taken it over, if anyone.
+  // | null, off: { userId, at } | null }: what's signed in on it, the person who has taken it over, if anyone, and who
+  // turned it off from the app, if anyone (then nothing wakes it by itself).
   status: (chatId) => client.request(at(chatId, "")),
-  wake: (chatId) => post(chatId, "/wake"),
+  // A person's Turn on; `{ auto: true }` is a screen's own wake, which a computer a person turned off refuses (it stays
+  // off, and the answer says so). Its status.
+  wake: (chatId, { auto = false } = {}) => client.request(at(chatId, "/wake"), { method: "POST", body: auto ? { auto: true } : {} }),
+  // A person's Turn off: it goes to sleep, marked turned off by them. Refused while someone else is using it (409
+  // computer_driven). Its status.
+  sleep: (chatId) => post(chatId, "/sleep"),
   ticket: (chatId) => post(chatId, "/ticket"),
   // A fresh start for this computer alone, by the person who started its chat (a direct chat's person) or the home's
   // owners and admins; anyone else is refused (403 computer_reset_forbidden): its status.
@@ -74,6 +80,8 @@ export function useComputerStream(chatIdRef, activeRef) {
   const url = ref("");
   const error = ref("");
   const start = ref(null);
+  // Who turned it off from the app, `{ userId, at }`, or null.
+  const off = ref(null);
   const heard = ref(false);
   const link = ref({ status: "connecting", attempt: 1 });
   let source = null;
@@ -91,6 +99,7 @@ export function useComputerStream(chatIdRef, activeRef) {
     url.value = data.url || url.value;
     error.value = data.error || "";
     start.value = data.start ?? null;
+    off.value = data.off ?? null;
     heard.value = true;
   }
 
@@ -125,6 +134,7 @@ export function useComputerStream(chatIdRef, activeRef) {
       url.value = "";
       error.value = "";
       start.value = null;
+      off.value = null;
       heard.value = false;
     }
     spoken = false;
@@ -137,12 +147,13 @@ export function useComputerStream(chatIdRef, activeRef) {
     else close();
   }, { immediate: true });
 
-  onBeforeUnmount(close);
+  onScopeDispose(close);
   return {
     state,
     url,
     error,
     start,
+    off,
     heard,
     link,
     /** The computer's status as an answer gave it (a wake's, a Retry's): taken only while the stream hasn't spoken. */

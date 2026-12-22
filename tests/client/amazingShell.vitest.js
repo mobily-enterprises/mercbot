@@ -4,7 +4,10 @@ import { bareMount } from "./bareMount.js";
 
 // Amazing mode's part of the shell (useAmazingShell.js), mounted in a host with the shell's parts stood in: its one menu
 // follows the place open, each tile does what Classic's own button does, and Classic gets none of it.
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { direct: () => new Promise(() => {}) } }));
+const readMany = [];
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
+  chatsApi: { direct: () => new Promise(() => {}), markReadMany: async (chatIds) => { readMany.push(chatIds); return { ok: true }; } }
+}));
 const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
 const { useAmazingShell } = await import("../../src/components/mercbot/useAmazingShell.js");
 
@@ -23,7 +26,7 @@ function mountShell(chat, shown = {}) {
   const chatId = ref(chat.id);
   const options = {
     team: { bots: ref([MERCBOT]), people: ref([]), botById: () => MERCBOT },
-    chats: ref([OWN, KITCHEN]), publicRooms: ref([]), me: computed(() => "7"), manages: ref(false),
+    chats: shown.chats || ref([OWN, KITCHEN]), publicRooms: ref([]), me: computed(() => "7"), manages: ref(false),
     archived: { load: async () => {} },
     currentChat: computed(() => chat), currentChatId: () => chat.id, addressedChatId: ref(chat.id),
     moodByChat: ref({}), work: { speakersByChat: ref({}), stepsByChat: ref({}), workByChat: ref({}), worksFor: () => false }, chatPanel: ref({ inviteLabel: "Invite", canLeave: true, askLeave: () => calls.push("leave") }),
@@ -154,5 +157,18 @@ describe("the stage in the shell (plan item 22)", () => {
   it("is never out in Classic: the page and the live view stay as they were, and nothing goes on it", () => {
     const { shell } = mountShell(KITCHEN, { page: { title: "Menu plan" }, live: { chatId: "2" } });
     expect([shell.putOnStage({ kind: "apps" }), shell.stage.open]).toEqual([false, false]);
+  });
+});
+
+describe("Mark all seen", () => {
+  it("reads every waiting room in one request and clears their unread marks on the page at once, not only on the server's news", () => {
+    shellPreferences.mode = "amazing";
+    readMany.length = 0;
+    const place = { unread: true, mentioned: false };
+    const chats = ref([OWN, { ...KITCHEN, place, unread: true, mentioned: true }, { id: "3", title: "Garden", directBotId: null, directPerson: null, bots: [], place, unread: true }]);
+    const { shell } = mountShell(OWN, { chats });
+    shell.waiting.allSeen();
+    expect(readMany.map((ids) => [...ids].sort())).toEqual([["2", "3"]]);
+    expect(chats.value.map((chat) => [chat.id, Boolean(chat.unread), Boolean(chat.mentioned)])).toEqual([["1", false, false], ["2", false, false], ["3", false, false]]);
   });
 });

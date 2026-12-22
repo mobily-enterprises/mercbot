@@ -20,7 +20,9 @@
     "capabilities": {
       "provides": [
         "workspaces.personal-workspace-name",
-        "mercbot.homes.tones"
+        "mercbot.homes.tones",
+        "workspaces.workspace-created-participant",
+        "mercbot.home-created"
       ],
       "requires": [
         "runtime.events",

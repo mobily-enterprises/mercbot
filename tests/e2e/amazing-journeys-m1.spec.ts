@@ -483,6 +483,13 @@ async function pictureExcuses(picture: Locator, title: string): Promise<Excuse[]
   ];
 }
 
+/**
+ * The small screen's "Off" (MercbotScreenSlot.vue, plan item 12), which axe reads against the computer's drawing under
+ * it: white at 70% on the drawn computer's dark glass, 8.2:1 on the lightest glass of any scene (#1C2533), its glint in
+ * the glass's top corner, clear of the word.
+ */
+const OFF_ON_GLASS: Excuse = { text: "Off", reason: "imgNode", why: "the small screen's word on the drawn computer's dark glass, 8.2:1 or more; axe can't see the drawing under it" };
+
 test("Mercbot's header and doors, a room's picture and Go to a room read well in light and dark (axe's contrast check)", async () => {
   const { page } = shared;
   await page.setViewportSize(COMPUTER);
@@ -493,12 +500,12 @@ test("Mercbot's header and doors, a room's picture and Go to a room read well in
     await expect(page.locator(".v-application").first()).toHaveClass(new RegExp(`\\bv-theme--(?:[a-z]+-)*${colorScheme}\\b`, "u"));
     await settledDown(page);
     await page.mouse.move(-1, -1);
-    await expectAxeContrast(page, `Mercbot's header and doors, ${colorScheme}`, header(page));
+    await expectAxeContrast(page, `Mercbot's header and doors, ${colorScheme}`, header(page), [OFF_ON_GLASS]);
     await enterRoom(page, ROOMS.launch);
     await settledDown(page);
     await page.mouse.move(-1, -1);
     const picture = page.getByRole("banner").getByRole("region").first();
-    await expectAxeContrast(page, `the room's picture, ${colorScheme}`, picture, await pictureExcuses(picture, ROOMS.launch));
+    await expectAxeContrast(page, `the room's picture, ${colorScheme}`, picture, [...await pictureExcuses(picture, ROOMS.launch), OFF_ON_GLASS]);
     await backToMercbot(page).click();
     await inMercbotsChat(page);
     await settledDown(page);

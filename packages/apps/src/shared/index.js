@@ -1,5 +1,5 @@
 import { fenced } from "@local/account/fenced";
-export { ME, homeDay, homeToday, celSchema, evaluateFormula, isFileField, fieldAsShown, isFormula, isTimeZone, plainValue, formatDate, formatMoney, formulaValue, showValue, formulaRecord, headingOrder, progressPercent, FIELD_REFERENCE, refersToRemovedField, useDaySource, useTimeZoneSource } from "./formulas.js";
+export { ME, homeDay, homeToday, celSchema, evaluateFormula, isFileField, fieldAsShown, isFormula, isTimeZone, plainValue, formatDate, formatMoney, formulaValue, showValue, formulaRecord, headingOrder, progressPercent, FIELD_REFERENCE, refersToRemovedField, useDaySource, useTimeZoneSource, useCurrencySource, isCurrency, moneyPrefix } from "./formulas.js";
 export { ICONS, checkView, viewBody, viewDefinition } from "./check.js";
 export { DATA_REFERENCE, dialogRows, formFieldKey, isFormHeading, openedDialog, someStep } from "./definitions.js";
 export { NeedsAttention, calculatedOrder, compileWhere, idsOnlyMatched, planToIds } from "./where.js";

@@ -74,9 +74,7 @@ const props = defineProps({
   // How wide it is drawn, in px: how many stand (castPlaces) and how far the world drags.
   width: { type: Number, default: 1200 },
   // The ids of the room's bots at work now: their peek offers Stop.
-  working: { type: Array, default: () => [] },
-  // The chat whose computer the live view shows full now, "" for none: its slot holds no picture meanwhile.
-  computerShown: { type: String, default: "" }
+  working: { type: Array, default: () => [] }
 });
 const emit = defineEmits(["act"]);
 
@@ -129,7 +127,9 @@ watch(() => props.chat.id, () => {
   asked.clear();
 });
 const things = computed(() => sceneThings(scene.value));
-const place = computed(() => ({ chat: props.chat, title: props.title, scene: scene.value, guideName: props.guide?.name || "Mercbot", counts: counts.value }));
+// What its computer is, as its screen slot says (plan item 12): the screen's and the remote's peek turn it on and off.
+const computerPower = ref("");
+const place = computed(() => ({ chat: props.chat, title: props.title, scene: scene.value, guideName: props.guide?.name || "Mercbot", counts: counts.value, computer: computerPower.value }));
 const rights = computed(() => chatRights(props.chat, { me: props.me, manages: props.manages }));
 const invites = computed(() => Boolean(primaryActionOf("plus", place.value, rights.value)));
 /** What one of its things does, passed up; a figure's with who it is. */
@@ -465,8 +465,8 @@ const TILES = Object.freeze(Array.from({ length: 4 }, (_, row) => Array.from({ l
             <component :is="tag" v-for="([tag, attributes], index) in thing.shapes" :key="index" v-bind="attributes" />
           </svg>
         </MercbotTappable>
-        <!-- The computer's picture in its slot, paused in the band or while shown full; a press falls through to it. -->
-        <MercbotScreenSlot v-if="screen" :chat-id="String(chat.id)" :paused="band || computerShown === String(chat.id)" :glass="c.tvScreen" :style="SLOT_BOX" />
+        <!-- The computer's picture in its slot, paused in the band; a press falls through to it. -->
+        <MercbotScreenSlot v-if="screen" :chat-id="String(chat.id)" :paused="band" :glass="c.tvScreen" :style="SLOT_BOX" @power="computerPower = $event" />
         <!-- Their labels, shown together for a moment (a long press, or a still first look). -->
         <span
           v-for="label in shownLabels"

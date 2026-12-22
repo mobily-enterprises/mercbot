@@ -50,11 +50,11 @@ describe("which apps float as bubbles", () => {
     const { shown, more } = appBubbles({
       apps: [CALENDAR, SHOP, STOCK, MINE, UNKNOWN, ANNAS, VIEW], pins: ["a-shop", "a-calendar"], open: open("stock", "calendar"), me: "7"
     });
-    expect([slugs(shown), more]).toEqual([["shop", "calendar", "stock", "bookings", "menu"], []]);
+    expect([slugs(shown), more]).toEqual([["shop", "calendar", "stock", "menu"], []]);
   });
 
-  it("counts as the person's own draft only an app never published, never a view or someone else's", () => {
-    expect([MINE, UNKNOWN, ANNAS, VIEW, CALENDAR, { ...CALENDAR, draftVersionId: "d9" }].map((app) => isOwnDraft(app, "7"))).toEqual([true, true, false, false, false, false]);
+  it("counts as the person's own draft only an app never published and made for them, never a view, someone else's or one whose maker isn't known", () => {
+    expect([MINE, UNKNOWN, ANNAS, VIEW, CALENDAR, { ...CALENDAR, draftVersionId: "d9" }].map((app) => isOwnDraft(app, "7"))).toEqual([true, false, false, false, false, false]);
   });
 
   it("marks each bubble open (a ring), a draft (a dashed ring) or with an update (a sparkle), and says so in its name", () => {

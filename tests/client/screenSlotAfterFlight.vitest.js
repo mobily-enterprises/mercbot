@@ -15,7 +15,7 @@ vi.mock("../../src/components/mercbot/computerApi.js", async () => {
     computerKey: (chatId) => (chatId == null ? "" : String(chatId)),
     useComputerStream(chatIdRef, activeRef) {
       watch([chatIdRef, activeRef], ([chatId, active]) => computer.followed.push(active ? String(chatId) : ""), { immediate: true });
-      return { state: live("asleep"), link: live({ status: "connecting", attempt: 1 }), reconnect: () => {} };
+      return { state: live("asleep"), link: live({ status: "connecting", attempt: 1 }), error: live(""), start: live(null), heard: live(true), learned() {}, reconnect: () => {} };
     }
   };
 });
@@ -25,6 +25,15 @@ vi.mock("../../src/components/mercbot/morph.js", async (actual) => ({
   ...(await actual()),
   movesPlayed: () => moves.playing || Promise.resolve()
 }));
+// The chat's one live picture (sharedScreen.js), its state stream the stand-in above, followed while the slot is.
+vi.mock("../../src/components/mercbot/sharedScreen.js", async () => {
+  const { computed, ref: live, toValue } = await import("vue");
+  const { useComputerStream } = await import("../../src/components/mercbot/computerApi.js");
+  return {
+    pageDocument: () => globalThis.document ?? null,
+    useSharedScreen: (chatId, { active }) => ({ ...useComputerStream(computed(() => toValue(chatId)), computed(() => toValue(active))), shownIn: live("") })
+  };
+});
 const { default: MercbotScreenSlot } = await import("../../src/components/mercbot/MercbotScreenSlot.vue");
 
 // The page's frames, run when the test says.

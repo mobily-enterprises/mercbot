@@ -1,5 +1,3 @@
-import { onScopeDispose, watch } from "vue";
-
 // The small live picture of a chat's computer beside the chats (D-185, amended 2026-12-07): which corner of the chats it
 // sits in, moved by dragging its bar or by its bar's arrow keys, and remembered in this tab; which chats had it open, so
 // coming back to a chat shows it again; and what its screen costs while it's small: a lower picture quality, and no
@@ -76,27 +74,13 @@ export function rememberOpen(chatId, open) {
 }
 
 /**
- * What a computer's screen costs while it's the small picture (`small`): a lower picture quality from its screen server
- * (noVNC's quality 2 and compression 9 of 9, its own 6 and 2 full size), and, while the tab is `hidden`, no screen at all:
- * it's closed (`close`), so no picture is asked for, and opened again (`open`) once the tab shows. `screen()` is the
- * screen open now (noVNC's RFB), or null.
- * @param {{ small: import("vue").Ref<boolean>, hidden: import("vue").Ref<boolean>, screen: () => object | null,
- *   close: () => void, open: () => void }} parts
+ * What a computer's screen costs while it's small (`small`): a lower picture quality from its screen server (noVNC's
+ * quality 2 and compression 9 of 9, its own 6 and 2 full size). `rfb` is the screen (noVNC's RFB). While the tab is
+ * hidden a small screen asks for no picture at all (sharedScreen.js).
+ * @param {{ qualityLevel: number, compressionLevel: number }} rfb
+ * @param {boolean} small
  */
-export function useSmallScreen({ small, hidden, screen, close, open }) {
-  /** The quality the screen asks its server for: lower while it's small. */
-  function quality(rfb) {
-    rfb.qualityLevel = small.value ? 2 : 6;
-    rfb.compressionLevel = small.value ? 9 : 2;
-  }
-  const stop = watch([small, hidden], ([isSmall, isHidden], [wasSmall, wasHidden] = [false, false]) => {
-    const rfb = screen();
-    if (rfb) quality(rfb);
-    const away = isSmall && isHidden;
-    const wasAway = wasSmall && wasHidden;
-    if (away && !wasAway) close();
-    else if (!away && wasAway) open();
-  });
-  onScopeDispose(stop);
-  return { quality };
+export function screenQuality(rfb, small) {
+  rfb.qualityLevel = small ? 2 : 6;
+  rfb.compressionLevel = small ? 9 : 2;
 }

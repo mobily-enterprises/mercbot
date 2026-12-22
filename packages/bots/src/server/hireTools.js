@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { HOME_TONE, TONE_LABELS, mayChangeTone } from "@local/homes/tones";
 import { mayChangeBot } from "./botAdditions.js";
+import { BotsError } from "./botsError.js";
 import { refused, roomCardDone as cardDone } from "./roomTools.js";
 import { BOT_PALETTE, BRAND_COLOR } from "./botPalette.js";
 import { CLOUD_SHAPES } from "./botRows.js";
@@ -233,8 +234,15 @@ export const BOT_CARD_ACTIONS = Object.freeze({
     question: ({ botName, title, text, file }) => (text
       ? `Add this to ${botName}'s knowledge${title ? ` as “${title}”` : ""}? ${botName} will use it when it helps.`
       : `Add ${file.split("/").pop()} (${file}) to ${botName}'s knowledge? ${botName} will read it and use it when it helps.`),
-    run: ({ botChanges, call, files, place }, { botId, botName, title, text, file }) => cardDone(async () => {
+    run: ({ botChanges, bots, userId, call, files, place }, { botId, botName, title, text, file }) => cardDone(async () => {
       if (text) return botChanges.addKnowledge(String(botId), { title, text }, call);
+      // Who may is checked before a file is copied, as at the yes: rights can change after the card was made.
+      const bot = await bots.get(String(botId), call);
+      if (!mayChangeBot(bot.made_by, userId, call)) {
+        throw new BotsError(403, `Only the person who made ${bot.name} and the home's owners and admins can change what it knows.`, {
+          code: "bots_knowledge_not_allowed"
+        });
+      }
       const ownFolder = String(place.botId) === String(botId) && file.startsWith("/files/bot/");
       let at = file;
       if (!ownFolder) {

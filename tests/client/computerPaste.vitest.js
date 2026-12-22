@@ -14,6 +14,7 @@ const pastes = vi.hoisted(() => ({ asked: [], answers: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref } = await import("vue");
   return {
+    computerKey: (chatId) => String(chatId ?? ""),
     computerApi: {
       wake: () => Promise.resolve({}),
       paste: (chatId, body) => {
@@ -21,7 +22,7 @@ vi.mock("../../src/components/mercbot/computerApi.js", async () => {
         return pastes.answers.shift() ?? Promise.resolve({ inserted: true, messages: [] });
       }
     },
-    useComputerStream: () => ({ state: ref("awake"), error: ref(""), start: ref(null), heard: ref(true), link: ref({ status: "open" }) }),
+    useComputerStream: () => ({ state: ref("awake"), error: ref(""), start: ref(null), heard: ref(true), link: ref({ status: "open" }), learned() {}, reconnect() {} }),
     afterStateChange: () => ""
   };
 });

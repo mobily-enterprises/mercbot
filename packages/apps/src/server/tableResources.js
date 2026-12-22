@@ -225,6 +225,8 @@ export const appSettingResource = defineTableResource({
     sampleCalendarClaimedAt: { type: "dateTime", nullable: true },
     // The home's time zone for its apps (D-140): "today", a job's day, weeks and months in totals; null is UTC.
     timeZone: { type: "string", maxLength: 64, noTrim: true, nullable: true },
+    // The home's currency for its apps' money (an ISO 4217 code, "EUR"): its owner's as the home is made; null shows it bare.
+    currency: { type: "string", maxLength: 3, noTrim: true, nullable: true },
     createdAt: { type: "dateTime" },
     updatedAt: { type: "dateTime" },
     workspaceId: { type: "id", hidden: true, search: true }

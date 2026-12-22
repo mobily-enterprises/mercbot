@@ -274,7 +274,7 @@ test("a direct chat's details are its bot's card: its tabs read each, it opens t
   await computerLine.getByRole("button", { name: "Open this chat's computer" }).click();
   const live = page.getByRole("dialog", { name: "This chat's computer" });
   await expect(live).toBeVisible();
-  await live.getByRole("button", { name: "Close the live view" }).click();
+  await page.keyboard.press("Escape");
   await expect(live).toHaveCount(0);
   if (!(await details.isVisible())) await shell.chatChip(page, "Otto").click();
   calls.length = 0;

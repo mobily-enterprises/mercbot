@@ -1,5 +1,5 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, sameState, showValue as showSharedValue, fieldAsShown, stateHolds, stateStart, stateType } from "@local/apps/shared";
+import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, moneyPrefix, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, sameState, showValue as showSharedValue, fieldAsShown, stateHolds, stateStart, stateType } from "@local/apps/shared";
 import { APP_ICON_NAMES } from "@local/apps/shared/appIcons";
 import { appGlyph } from "./appGlyph.js";
 import { appsApi, errorText } from "./appsApi.js";
@@ -68,6 +68,8 @@ export const sendingBox = (node, problem) => ({
   hint: node.hint || undefined,
   persistentHint: Boolean(node.hint),
   suffix: node.suffix || undefined,
+  // A money box shows the home's currency sign before the amount typed ("€"); none while the home has no currency.
+  prefix: (node.inputType === "money" && moneyPrefix()) || undefined,
   density: "comfortable",
   variant: "outlined",
   hideDetails: !node.hint && !problem,

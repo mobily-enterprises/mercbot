@@ -10,6 +10,8 @@ import { rendered } from "./ssrRendered.js";
 // status comes, a line in the shape of the status shows, still read as "Loading…". The routes are stand-ins that note
 // each call and answer as each test says.
 const computer = vi.hoisted(() => ({ reads: 0, answer: null, handBacks: [], resets: [] }));
+// The computer's own state stream (the panel follows it) stands in, never moving.
+vi.mock("../../src/components/mercbot/sharedScreen.js", () => import("./sharedScreenDouble.js"));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
   computerApi: {
     status: () => {

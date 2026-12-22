@@ -19,6 +19,26 @@ const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 /**
+ * workspaces.core's `repositories.workspaceInvites`, the two reads roomInvites.js makes, over the test database as JSKIT
+ * reads them (its factory isn't exported): one invitation still pending in a home, and the home's open pending ones.
+ */
+const inviteReads = { one: 0, all: 0 };
+const workspaceInvites = Object.freeze({
+  async findPendingByIdForWorkspace(inviteId, workspaceId) {
+    inviteReads.one += 1;
+    if (!/^\d+$/u.test(String(inviteId))) return null;
+    const row = await knex("workspace_invites").where({ id: inviteId, workspace_id: workspaceId, status: "pending" }).first("id", "workspace_id", "expires_at");
+    return row ? { id: String(row.id), workspaceId: String(row.workspace_id), status: "pending", expiresAt: row.expires_at?.toISOString() ?? null } : null;
+  },
+  async listPendingByWorkspaceIdWithWorkspace(workspaceId) {
+    inviteReads.all += 1;
+    const rows = await knex("workspace_invites").where({ workspace_id: workspaceId, status: "pending" })
+      .where((open) => open.whereNull("expires_at").orWhere("expires_at", ">", new Date())).select("id");
+    return rows.map((row) => ({ id: String(row.id) }));
+  }
+});
+
+/**
  * Sara (owner) and Ben (member) in a home of their own, Dana not in it yet, and Sara's room "Launch party" with Ben in
  * it; with the chat routes' service over the test's records.
  */
@@ -27,7 +47,7 @@ async function party(context) {
   const [sara, ben, dana, eve] = await newPeople({ knex, cleanup: context }, ["Sara", "Ben", "Dana", "Eve"]);
   const { homeId } = await newHome({ knex, cleanup: context }, sara, { members: [ben, eve], name: "Bakery", slug: "invite-room" });
   const service = chatService(parts);
-  const invites = createRoomInvites({ records: parts.records, chats: service.chats, systemContext: parts.systemContext });
+  const invites = createRoomInvites({ records: parts.records, chats: service.chats, systemContext: parts.systemContext, workspaceInvites });
   // The home's change of people as the bots service runs it.
   const homeChanged = async (homeId) => {
     await service.chats.homeChanged(homeId);
@@ -134,4 +154,43 @@ test("an invitation that isn't there, or a room of another home, is refused in w
   await assert.rejects(invites.inviteToRoom(room.id, { inviteId: missing }, asSara), { statusCode: 404, code: "bots_chat_invite_not_found" });
   await assert.rejects(invites.inviteToRoom(room.id, {}, asSara), { statusCode: 400, code: "bots_chat_invite_missing" });
   assert.equal((await knex("chat_invites").where({ conversation_id: room.id })).length, 0, "nothing kept for any refusal");
+});
+
+test("only this home's invitation still pending brings someone into a room: another home's, a withdrawn or an expired one is refused", async (context) => {
+  const { invites, homeId, sara, asSara, room } = await party(context);
+  const [zoe] = await newPeople({ knex, cleanup: context }, ["Zoe"]);
+  const { homeId: otherHome } = await newHome({ knex, cleanup: context }, zoe, { name: "Florist", slug: "invite-theirs" });
+  const theirs = await invitation(otherHome, "dana@example.com", zoe);
+  const withdrawn = await invitation(homeId, "kim@example.com", sara);
+  await knex("workspace_invites").where({ id: withdrawn }).update({ status: "revoked", revoked_at: new Date() });
+  const expired = await invitation(homeId, "lee@example.com", sara);
+  await knex("workspace_invites").where({ id: expired }).update({ expires_at: new Date(Date.now() - 60 * 1000) });
+
+  for (const inviteId of [theirs, withdrawn, expired]) {
+    await assert.rejects(invites.inviteToRoom(room.id, { inviteId }, asSara), {
+      statusCode: 404, code: "bots_chat_invite_not_found", message: "That invitation isn't there: send it again."
+    });
+  }
+  assert.equal((await knex("chat_invites").where({ conversation_id: room.id })).length, 0, "nothing kept for any refusal");
+});
+
+test("a withdrawn or expired invitation's room is forgotten, by the room's people's read and by the home's change of people", async (context) => {
+  const { invites, homeChanged, homeId, sara, asSara, asBen, room } = await party(context);
+  const kim = await invitation(homeId, "kim@example.com", sara);
+  const lee = await invitation(homeId, "lee@example.com", sara);
+  const max = await invitation(homeId, "max@example.com", sara);
+  for (const inviteId of [kim, lee, max]) await invites.inviteToRoom(room.id, { inviteId }, asSara);
+
+  // Kim's invitation is withdrawn and Lee's runs out: the room's people see only Max waiting, and the rows go.
+  await knex("workspace_invites").where({ id: kim }).update({ status: "revoked", revoked_at: new Date() });
+  await knex("workspace_invites").where({ id: lee }).update({ expires_at: new Date(Date.now() - 60 * 1000) });
+  Object.assign(inviteReads, { one: 0, all: 0 });
+  assert.deepEqual(await invites.roomInvites(room.id, asBen), { inviteIds: [max] });
+  assert.deepEqual(inviteReads, { one: 0, all: 1 }, "one read of the home's pending invitations, however many rows");
+  assert.deepEqual((await knex("chat_invites").where({ conversation_id: room.id }).orderBy("id")).map((row) => String(row.invite_id)), [max]);
+
+  // Max's is withdrawn too: the home's next change of people forgets it, with nobody added.
+  await knex("workspace_invites").where({ id: max }).update({ status: "revoked", revoked_at: new Date() });
+  await homeChanged(homeId);
+  assert.equal((await knex("chat_invites").where({ conversation_id: room.id })).length, 0);
 });

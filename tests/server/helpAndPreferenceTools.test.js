@@ -7,7 +7,7 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 // Mercbot as the person's assistant in the app (amazing mode): help_search answers from the help pages with a link, and
 // manage's set_preferences changes the person's own theme, accent, reply language and time zone at once and says what
-// they had, and its set_home_tone is the home's owners' in every turn of their own (who may is the tone service's, called
+// they had, and their country on the server, as them, with the line's Undo, and its set_home_tone is the home's owners' in every turn of their own (who may is the tone service's, called
 // as the person: homeToneTurn.integration.test.js proves it in a real turn). No model and no database: each tool is
 // called as the model would call it.
 
@@ -18,10 +18,24 @@ const PAGES = Object.freeze([
 ]);
 
 /** The assistant's tools for a turn, the lines they post kept in `posted`. */
-function assistant({ device = { timeZone: "Europe/Rome", language: "English" }, tones = null } = {}) {
+function assistant({ device = { timeZone: "Europe/Rome", language: "English" }, tones = null, country = null } = {}) {
   const posted = [];
-  const tools = buildAssistantTools({ post: async (messages) => posted.push(...messages), userId: "12", rooms: {}, helpPages: async () => PAGES, device, tones });
+  const tools = buildAssistantTools({ post: async (messages) => posted.push(...messages), userId: "12", rooms: {}, helpPages: async () => PAGES, device, tones, country });
   return { tools, posted };
+}
+
+/** The person's country as the turn reads it and they change it, each save kept in `saved`; `refuse` fails the save. */
+function personCountry(now = "AU", { refuse = null } = {}) {
+  const saved = [];
+  return {
+    saved,
+    read: async () => now,
+    save: async (code) => {
+      if (refuse) throw refuse;
+      saved.push(code);
+      return { country: code };
+    }
+  };
 }
 
 /**
@@ -84,7 +98,44 @@ test("set_preferences refuses in words what Settings doesn't offer, and changes 
   assert.deepEqual(await set({ accent: "pink" }), { error: "An accent is bot (the open bot's colour) or black." });
   assert.match((await set({ timeZone: "Perth" })).error, /^"Perth" isn't a time zone/u);
   assert.match((await set({ language: "Klingon" })).error, /^Settings offers these reply languages: /u);
-  assert.deepEqual(await set({}), { error: "Say which preference to change: theme, accent, language or timeZone." });
+  assert.deepEqual(await set({}), { error: "Say which preference to change: theme, accent, language, timeZone or country." });
+  assert.deepEqual(posted, []);
+});
+
+test("set_preferences changes the person's country on the server, as them, says it in their line and returns what they had", async () => {
+  const country = personCountry("AU");
+  const { tools, posted } = assistant({ country });
+  const result = await tools.manage.execute({ action: "set_preferences", country: "Italy" });
+  assert.deepEqual([country.saved, result.changed, result.previous], [["IT"], { country: "IT" }, { country: "AU" }]);
+  const text = "Changed your country to Italy.";
+  assert.deepEqual(posted, [{ kind: "event", role: "bot", body: { text, detail: text, preferences: { country: "IT" }, forUserId: "12" } }]);
+  assert.match(result.status, /To put it back, call manage with set_preferences and what they had\.$/u);
+});
+
+test("set_preferences takes a country by its code too, beside the device's preferences", async () => {
+  const country = personCountry("AU");
+  const { tools } = assistant({ country });
+  const result = await tools.manage.execute({ action: "set_preferences", country: "nz", theme: "dark" });
+  assert.deepEqual([country.saved, result.changed, result.previous], [["NZ"], { theme: "dark", country: "NZ" }, { country: "AU" }]);
+});
+
+test("set_preferences refuses what isn't a country, and a country it can't change here, saving and saying nothing", async () => {
+  const country = personCountry("AU");
+  const { tools, posted } = assistant({ country });
+  assert.deepEqual(await tools.manage.execute({ action: "set_preferences", country: "Atlantis" }), {
+    error: "\"Atlantis\" isn't a country: give its name in English or its two-letter code, such as Italy or IT."
+  });
+  const nowhere = assistant();
+  assert.deepEqual(await nowhere.tools.manage.execute({ action: "set_preferences", country: "IT" }), { error: "Your country can't be changed from here." });
+  assert.deepEqual([country.saved, posted, nowhere.posted], [[], [], []]);
+});
+
+test("set_preferences says nothing changed when the server refuses the country, in its words", async () => {
+  const country = personCountry("AU", { refuse: Object.assign(new Error("Choose one of the world's countries."), { statusCode: 400 }) });
+  const { tools, posted } = assistant({ country });
+  assert.deepEqual(await tools.manage.execute({ action: "set_preferences", country: "IT", theme: "dark" }), {
+    error: "Choose one of the world's countries. Nothing was changed."
+  });
   assert.deepEqual(posted, []);
 });
 

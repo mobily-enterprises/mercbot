@@ -70,7 +70,7 @@ const OPENED = "The person's page opens it now if they're still in this chat and
  *   here: () => Promise<object>,
  *   bot: (name: string) => Promise<{ id: string, name: string, archivedAt: string | null } | null>,
  *   people: (name: string) => Promise<Array<{ id: string, name: string }>>,
- *   apps: () => Promise<Array<{ slug: string, name: string, kind: string }>>,
+ *   appsNamed: (name: string) => Promise<Array<{ slug: string, name: string, kind: string }>>,
  *   homes: () => Promise<Array<{ id: string, slug: string, name: string }>>,
  *   page: (path: string) => Promise<{ path: string, botId: string | null, chatId: string | null } | { error: string }>,
  *   manages: () => Promise<boolean>
@@ -142,7 +142,7 @@ export function buildPlaceActions({ seat, post, nudge, look }) {
    * an app of the home, a page of the bot's files, or another of their homes. `target` narrows what the name is.
    */
   async function goTo({ name, path: given, target }) {
-    const { apps, homes, page, bot: botNamed } = through();
+    const { appsNamed, homes, page, bot: botNamed } = through();
     const kind = PLACE_KINDS.includes(target) ? target : "";
     if (kind === "page" || (!kind && given)) {
       const found = await page(String(given ?? ""));
@@ -167,7 +167,7 @@ export function buildPlaceActions({ seat, post, nudge, look }) {
       if (person) return opened(`Went to your quiet corner with ${person.name}`, "quiet", { userId: String(person.id) });
     }
     if (!kind || kind === "app") {
-      const found = (await apps()).filter((app) => same(app.name) === same(wanted));
+      const found = await appsNamed(wanted);
       if (found.length > 1) return { error: `More than one app is called "${wanted}". Ask which one they mean.` };
       if (found.length) return opened(`Went to the app ${quoted(found[0].name)}`, "app", { slug: found[0].slug });
     }
@@ -278,7 +278,7 @@ export function placeLookups({ seat, call, records, files, apps, place, roomChan
     here: () => chatOf(seat.chat_id),
     bot: (name) => (String(name).trim() ? records.directory.botNamed(name, call) : null),
     people: (name) => records.chats.membersCalled([name], call),
-    apps: async () => (await apps.apps.list({ withPins: false }, call)).apps,
+    appsNamed: (name) => apps.apps.appsNamed(name, call),
     homes: () => homesOf(userId),
     async page(given) {
       const at = String(given ?? "").trim();

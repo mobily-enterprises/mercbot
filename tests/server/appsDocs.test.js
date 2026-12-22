@@ -47,7 +47,7 @@ test("a document prints a moment in the home's time zone, whatever the server's"
       return { f_doc: { name: "launch.pdf", size: 9 } };
     }
   };
-  const docs = createScriptDocs({ gate, homeZone: { zoneOf: async () => "Australia/Sydney" } }).forRun({ options: {}, via: { script: "print" } });
+  const docs = createScriptDocs({ gate, homeZone: { zoneOf: async () => "Australia/Sydney", inHomeZone: (_options, work) => work() } }).forRun({ options: {}, via: { script: "print" } });
   assert.deepEqual(await docs("pdf", [{ template: "<p>{{name}} starts {{starts}}</p>", record: { table: "events", id: "1" }, into: "doc", name: "launch" }]), { file: { name: "launch.pdf", size: 9 } });
   assert.equal(printed.slice(printed.indexOf("<body>")), "<body><p>Launch starts 4 Dec 2026, 09:30</p></body></html>", "22:30 UTC is 09:30 the next day in Sydney");
 });

@@ -108,7 +108,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   the person who connected it (integrations, `changes.departedAccount`, D-111) are `via.kind` `settings`, shown as
   "Settings" (`AppsActivity.vue`).
 - `mercbot.apps`' `acrossHomes` reads every home the options reach (a system context's; a request's reads its own):
-  `madeBy(userId, limit, options)`, the apps a person made, newest first, retired ones left out, each with its home
+  `madeBy(userId, limit, options)`, the apps a person made (a view, or an app the Builder made for them), newest first, retired ones left out, each with its home
   and `publicAt`; `publicCounts(workspaceIds, options)`, how many public apps each home has, in one statement.
 - `fieldImpact` lists every app version that uses a field, removed apps' and retired views' too (they come back as
   they were, D-149, so never with a field removed meanwhile), and which list filters would widen, with each screen's name

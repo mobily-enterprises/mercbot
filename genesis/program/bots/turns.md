@@ -311,7 +311,10 @@ off unless the configuration turns it on (`aiWarmUp: { enabled: true }`,
 off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and production send it: elsewhere it logs
 what it would send, unless its kind runs on the stand-in model. The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
-only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for any other bot, who leads and to @mention
+only they answer its cards, the time zone, their country ("- Their country: <its English name> (<code>).", read for
+the turn's person, a routine's or a request's run's too, with the note's other reads, `mercbot.account.countries`
+`countryOf`, one statement; no line while they haven't said; Mercbot's instructions tell every bot to lean on it: local
+sources, units, prices, laws, holidays and spelling first, unless they ask otherwise), the chat's computer (for its leader, how it is and a pending hand-over; for any other bot, who leads and to @mention
 it, D-197; for the Builder making apps, instead, that it has the tools for that alone, and where the rest goes, `buildingLine`:
 a Builder of its own passes a job with mail, calendars, contacts, Drive, GitHub or connected apps to the home's main
 bot with `message_bot`, and sends the person to the main bot's own chat or a room for a web page, a sign-in, coding or
@@ -687,6 +690,8 @@ chat (`chatId`).
 
 ## Proved by
 
+- `tests/server/countryInTurns.test.js` (the turn's state note says its person's country, none for a person with none,
+  and the instructions say to lean on it)
 - `tests/server/builderOwnChatTools.test.js` (the Builder making apps in its own chat: `build`, with its role's tools alone;
   its other turns with its role's tools and, leading, the chat's computer, never the home's accounts; a main bot that is
   the Builder too: `build` in a Making apps chat, its role's set in an app's chat, the main bot's set and the hand-off

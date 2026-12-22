@@ -63,6 +63,11 @@ Member; an owner's says "You own this home"), with Open, to the home's page. Mak
 New home (`MercbotNewHomeDialog.vue`), which goes to the home it made. Someone in no home reads "You're not in any home
 yet" beside Make a new home; homes that didn't load say so in the card, with Try again.
 
+Preferences holds the person's country beside their currency (`countryStep.js`, `genesis/program/account/country.md`):
+read once for the page (its own "Your country didn't load." in place), every country named in their language, and saved
+first when changed, before the rest (a refusal said at the field, "Your country wasn't saved. Try again.", and nothing
+else saved). Its currency offers every currency the browser knows, the country's own first, in place of JSKIT's five.
+
 Signed-in people can view and update their display name, avatar, locale and
 format preferences; the avatar reads "<name>'s avatar" (or "Your avatar") to a screen reader. Avatars are kept with Mercbot's own files (the files bucket, D-91), where every server finds
 them (`files/files.md`, D-19). Mercbot sends no notification emails, so there are no

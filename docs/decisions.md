@@ -14425,3 +14425,65 @@ tests, among them `tests/server/appsChoiceLooks.test.js`, `appsChoiceMoves.integ
 `appsTimerPart.test.js`, `appsReorder.test.js`, `appsSelectMany.integration.test.js`, `appsFilters.integration.test.js`,
 `appsFilterPeriod.integration.test.js`, `appsSearchAndSorts.integration.test.js`, `appsRecordActionsConfirm.test.js`,
 `appsRowStatus.test.js`, `appsScreenPicture.integration.test.js` and `appsTryLook.test.js`.
+
+## D-335 — Each person says which country they're in, and every bot leans local (the owner, 2026-12-22)
+
+The owner, 22 Dec 2026: Mercbot asks everyone, early and once, where they are, and nobody uses the app until they've
+answered.
+
+Decided:
+- **Asked once, in both modes:** on the start page right after the person's name (`MercbotFirstHome.vue`), and, for
+  anyone signed in without one (someone who joined by invitation), on a page of its own before the home opens, with no
+  way past but answering (`MercbotCountryAsk.vue`, the home page's gate). Both are one step (`MercbotCountryStep.vue`,
+  `countryStep.js`): the country pre-chosen from the person's saved one, else from the browser, and the country's usual
+  currency beside it, ready to keep or change. A preferred currency that isn't the default is kept.
+- **The person's own:** `person_countries`, one row a person (never JSKIT's `user_settings`), set and changed only by the
+  person (`GET`/`PUT /api/account/country`), in Your account → Preferences beside the currency, or by asking Mercbot
+  (`manage`'s `set_preferences`, with Undo).
+- **Every bot leans local:** each turn's state says the person's country, and the bots are told to lean on it (local
+  sources, units, prices, laws, holidays and spelling first) unless asked otherwise.
+- **A copy may follow it** (`mercbot.country-chosen`): its handlers run in the save's transaction, told whether it is the
+  person's first.
+- **No code for people from before:** a copy fills in its existing people's countries by hand, as data.
+
+Proved by `tests/server/personCountry.integration.test.js`, `tests/client/countryCurrency.vitest.js`,
+`tests/client/firstHomeCountry.vitest.js`, `tests/client/countryAsk.vitest.js`, `tests/server/countryInTurns.test.js` and
+the browser walk `tests/e2e/country-first.spec.ts`.
+
+## D-336 — A chat's computer is switched on and off by people, one live picture a chat (the owner, 2026-12-22)
+
+*Keeps D-197.* The owner, 22 Dec 2026: every chat with a bot keeps its computer, and people switch it on and off.
+
+Decided:
+- **Turn off** (`POST …/computer/sleep`): anyone who can open the chat, refused while someone else drives it. Turned off
+  by a person (`chat_computers.off_by`, `off_at`), nothing wakes it by itself (a view's own wake is `auto` and refused)
+  until someone turns it on or its bot needs it for its work; any start clears the mark.
+- **The small screen is its switch** (amazing mode's slot in every room, beside Mercbot, and a den's desk computer):
+  Off with Turn on, the start's step while starting, the live picture with its light lit and Make big and Turn off when
+  on. The big view says Make small and Turn off, and says plainly when it is off or starting. Classic's Computer tab
+  says Off, Starting… or On, with Turn on and Turn off, and its live view has the same two buttons.
+- **One live picture a chat** (`sharedScreen.js`): every view of a chat's computer shows the same connection, so making
+  it big or small never reconnects or goes black; taking over is the one deliberate reconnect.
+- **A chat between two people has none.**
+
+Proved by `tests/server/computerSleepRoute.test.js`, `tests/client/sharedComputerScreen.vitest.js`,
+`tests/client/smallComputerPower.vitest.js`, `tests/client/liveViewPower.vitest.js`,
+`tests/client/chatComputerPower.vitest.js`, `tests/client/denComputer.vitest.js` and the browser walk
+`tests/e2e/computer-power.spec.ts`.
+
+## D-337 — Each home has one currency for its apps' money (the owner, 2026-12-22)
+
+The owner, 22 Dec 2026: apps show money in their home's currency, everywhere, without converting anything.
+
+Decided:
+- **Kept with the home's time zone** (`app_settings.currency`): owners and admins choose it in BotApp Center → Look
+  (`PUT …/apps-currency`, any currency `Intl` knows); it starts as the owner's preferred currency when the home is made
+  (`mercbot.home-created`, the homes package's step of JSKIT's workspace-created participant). A home without one shows
+  money bare.
+- **Everywhere:** lists, records, totals, formulas, forms, the box that saves a value, the Data tab, Activity, the
+  Builder's tryouts and scripts' documents, each formatted as "€1,234.56". The Builder's guide says so, so an app never
+  writes a sign or a code itself.
+
+Proved by `tests/server/appsHomeCurrency.integration.test.js`, `tests/server/appsMoneyCurrency.test.js`,
+`tests/client/appMoneyCurrency.vitest.js`, `tests/server/appsTryCurrency.integration.test.js` and
+`tests/client/appsDataMoneyCurrency.vitest.js`.

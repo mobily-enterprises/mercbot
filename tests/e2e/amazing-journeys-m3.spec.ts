@@ -10,7 +10,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, seedChat, seedMessage, she
 // the draft's bubble arriving, the preview on the stage with Ask for changes, Publish and "keep it as a bubble"); using
 // an app every day (its bubble grows it onto the stage and takes it back, keeping its place; dragged to the right edge it
 // stays beside the chats as she moves around); and watching the computer (the screen slot at its fixed spot in a room,
-// the live view growing from it on the stage and shrinking back, a dark screen while it sleeps and "Can't show the
+// turned on from its peek, the live view growing from it on the stage (Make big) and shrinking back (Make small), a dark screen while it sleeps and "Can't show the
 // screen" with Try again when its picture doesn't come). Each journey runs once (J3 on a phone, J4 and J7 at a
 // computer's size, as the journeys tell them), counting the taps (clicks) it takes as the journeys count them; the checks
 // that depend on the screen then run again on the same page at the plan's four sizes (the bubbles and the room's
@@ -83,12 +83,11 @@ const peek = (page: Page, title: string) => page.getByRole("dialog", { name: tit
 const bubbles = (page: Page) => page.getByRole("navigation", { name: "Your apps" });
 const bubble = (page: Page, name: string | RegExp) => bubbles(page).getByRole("button", { name, exact: typeof name === "string" });
 /**
- * The stage (MercbotStage.vue), by what's on it, and its ×. An app on it has no stage bar: its own header, in its frame,
+ * The stage (MercbotStage.vue), by what's on it. An app on it has no stage bar: its own header, in its frame,
  * is the stage's one bar (the review's change: one bar, not two), with the app's name and its × (AppFrame.vue).
  */
 const stage = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true })
   .filter({ has: page.getByRole("heading", { name: title, exact: true }).or(page.locator(`iframe[title="${title}"]`)) });
-const putAway = (page: Page, title: string) => page.getByRole("button", { name: `Put ${title} away`, exact: true });
 /** The app's own header on the stage, in its frame, and its ×, which puts the stage away (the app still open). */
 const appHeader = (page: Page) => page.frameLocator(`iframe[title="${APP}"]`).locator("header.app-frame__bar");
 const putAppAway = (page: Page) => appHeader(page).getByRole("button", { name: `Put ${APP} away`, exact: true });
@@ -283,7 +282,8 @@ test.describe("the app J3 makes, used", () => {
     // He saves the draft (the template installed, then made a draft never published), and stops: ready, have a look.
     const { app } = await (await homeApi(page, home.path)).post("/apps-templates/orders/install", { sample: true });
     const installed = await knex("apps").where({ id: app.id }).first("live_version_id", "slug");
-    await knex("apps").where({ id: app.id }).update({ draft_version_id: installed.live_version_id, live_version_id: null });
+    // Made for her, as the Builder records it (plan item 18: only the drafts made for a person float as their bubbles).
+    await knex("apps").where({ id: app.id }).update({ draft_version_id: installed.live_version_id, live_version_id: null, made_by_user_id: me });
     shared.app = { id: String(app.id), slug: installed.slug };
     await todos("workshop", STEPS.length, list);
     const draftCard = await draftSaved("Orders: who ordered what, when it's due, paid or not");
@@ -511,7 +511,7 @@ test.describe("the app J3 makes, used", () => {
   });
 });
 
-test("watching the computer: the room's screen is dark while it sleeps; awake, a tap on it grows its live view out of the slot and putting that away shrinks it back; a picture that never comes says so, with Try again (J7)", async () => {
+test("watching the computer: the room's screen is dark while it sleeps; its peek turns it on and makes it big, growing its live view out of the slot, and Make small shrinks it back; a picture that never comes says so, with Try again (J7)", async () => {
   const { page, rooms, home } = shared;
   await page.setViewportSize(COMPUTER);
   // A script error on the page says where it was thrown.
@@ -528,17 +528,21 @@ test("watching the computer: the room's screen is dark while it sleeps; awake, a
   const slot = slotOf(page, rooms.accounts);
   await expect(slot).toHaveAttribute("data-screen", "dark");
 
-  // Chef's computer wakes (as his work wakes it): the slot shows it waking. The stand-in computer has no live screen, so
-  // its picture never comes.
-  await (await homeApi(page, home.path)).post(`/chats/${rooms.accounts}/computer/wake`);
+  // Changed for items 12 and 13: the peek's Turn on and Make big, the big view's Make small, the slot's "On the big screen".
+  // The peek's Turn on wakes it (the stand-in computer at once); it has no live screen, so its picture never comes and
+  // the slot stays dark glass, waking. Turning it on isn't one of J7's taps (it starts from a working computer).
+  await forgetPeeks(page);
+  await computer(page).click();
+  await expect(peek(page, "Computer").getByRole("button")).toHaveText(["Turn on"]);
+  await peek(page, "Computer").getByRole("button", { name: "Turn on", exact: true }).click();
   await expect(slot).toHaveAttribute("data-screen", "waking");
 
-  // T1: the computer around the slot, its peek, Watch: the live view grows out of the slot on the stage.
+  // T1: the computer around the slot, its peek, Make big: the live view grows out of the slot on the stage.
   await forgetPeeks(page);
   const taps = tapCounter();
   await taps.tap(computer(page));
   const before = await animatedCount(page);
-  await taps.tap(peek(page, "Computer").getByRole("button", { name: "Watch", exact: true }));
+  await taps.tap(peek(page, "Computer").getByRole("button", { name: "Make big", exact: true }));
   const live = stage(page, "The computer");
   // The stand-in computer's stream is refused (it has no live screen): the page says so in its slot, never with a script
   // error over everything.
@@ -546,12 +550,13 @@ test("watching the computer: the room's screen is dark while it sleeps; awake, a
   await expect(live).toBeVisible();
   expect([...new Set((await animatedSince(page, before)).flat())], "what the live view's coming out moved").toContain("transform");
   expect(taps.taps, "watch the computer").toBe(J7.watch + PEEK);
-  await expect(slot).toHaveAttribute("data-screen", "paused");
+  await expect(slot).toHaveAttribute("data-screen", "big");
+  await expect(slot.locator(".mb-screen-slot__note")).toHaveText("On the big screen");
   test.info().annotations.push({ type: "J7 live view", description: (await live.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") || button.textContent?.trim() || ""))).join("; ") });
 
-  // T2: put back: it shrinks back into the slot, which shows it again.
+  // T2: Make small: it shrinks back into the slot, which shows it again.
   await settledDown(page);
-  await taps.tap(putAway(page, "The computer"));
+  await taps.tap(live.getByRole("button", { name: "Make small", exact: true }));
   await expect(live).toBeHidden();
   await expect(slot).toHaveAttribute("data-screen", "waking");
   expect(taps.taps, "watch it, and put it back").toBe(J7.watch + PEEK + J7.back);

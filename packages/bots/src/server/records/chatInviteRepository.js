@@ -31,36 +31,37 @@ export function createChatInviteRepository({ resources, memberships }) {
     });
   }
 
-  /** The ids of the invitations that bring their person into a room, oldest first. */
-  async function ofChat(chatId, options) {
-    const rows = await chatInvites.queryAll({ filters: { conversationId: String(chatId) }, sort: ["id"], fields: ["inviteId"] }, passedOn(options));
-    return rows.map((row) => String(row.inviteId));
-  }
+  /** A row as the service reads it: `{ id, chatId, inviteId, invitedBy }`. */
+  const asInvite = (row) => ({
+    id: String(row.id), chatId: String(row.conversationId), inviteId: String(row.inviteId), invitedBy: String(row.invitedBy)
+  });
+  const read = async (filters, options) =>
+    (await chatInvites.queryAll({ filters, sort: ["id"], fields: ["conversationId", "inviteId", "invitedBy"] }, passedOn(options))).map(asInvite);
+
+  /** The rows of the invitations that bring their person into a room, oldest first. */
+  const ofChat = (chatId, options) => read({ conversationId: String(chatId) }, options);
+
+  /** The home's rows, oldest first. */
+  const ofHome = (options) => read({}, options);
 
   /**
-   * The home's invitations into a room whose person has joined the home by them, each `{ id, chatId, invitedBy, userId }`:
-   * the home's rows (a few, one an invitation still to be answered), then, only when there are any, the active
-   * memberships that came of them, in one statement.
+   * Of some of the home's invitations into a room (`rows`, ofChat's or ofHome's), those whose person
+   * has joined the home by them, each `{ id, chatId, inviteId, invitedBy, userId }`: only when there are any rows, the
+   * active memberships that came of them, in one statement.
    */
   // Knex: report - the home's active memberships that came of some invitations, rooted at the memberships' join source
   // (uq_workspace_memberships_workspace_user leads with the home)
-  async function joinedBy(options) {
-    const rows = await chatInvites.queryAll({ fields: ["id", "conversationId", "inviteId", "invitedBy"], sort: ["id"] }, passedOn(options));
+  async function joinedBy(options, rows) {
     if (!rows.length) return [];
     const member = await memberships.joinSource(
       { alias: "m", filters: { workspace: String(homeOf(options)), status: "active" }, columns: ["userId", "acceptedInviteId"] },
       passedOn(options)
     );
     const joined = await member.query
-      .whereIn(member.column("acceptedInviteId"), rows.map((row) => String(row.inviteId)))
+      .whereIn(member.column("acceptedInviteId"), rows.map((row) => row.inviteId))
       .select({ userId: member.column("userId"), inviteId: member.column("acceptedInviteId") });
     const byInvite = new Map(joined.map((row) => [String(row.inviteId), String(row.userId)]));
-    return rows.filter((row) => byInvite.has(String(row.inviteId))).map((row) => ({
-      id: String(row.id),
-      chatId: String(row.conversationId),
-      invitedBy: String(row.invitedBy),
-      userId: byInvite.get(String(row.inviteId))
-    }));
+    return rows.filter((row) => byInvite.has(row.inviteId)).map((row) => ({ ...row, userId: byInvite.get(row.inviteId) }));
   }
 
   /** Forgets some of the home's rows, by id. */
@@ -72,6 +73,7 @@ export function createChatInviteRepository({ resources, memberships }) {
   return Object.freeze({
     remember,
     ofChat,
+    ofHome,
     joinedBy,
     forget
   });

@@ -20,6 +20,10 @@ const ROOMS = Object.freeze({
   twins: { error: "More than one room or chat is called \"Twins\"." }
 });
 const BOTS = Object.freeze({ max: { id: "32", name: "Max", archivedAt: null }, old: { id: "33", name: "Old", archivedAt: "2026-12-01" } });
+const APPS = Object.freeze([
+  { slug: "recipes", name: "Recipes", kind: "app" }, { slug: "budget", name: "Budget", kind: "app" }, { slug: "budget-2", name: "Budget", kind: "app" },
+  { slug: "trips", name: "Trips", kind: "app" }
+]);
 const PEOPLE = Object.freeze({ ben: [{ id: "42", name: "Ben" }], me: [{ id: "12", name: "Me" }], sam: [{ id: "43", name: "Sam" }, { id: "44", name: "Sam" }] });
 
 /** go_to over the stand-ins: its lines kept in `posted`, its nudges in `nudged`. */
@@ -31,7 +35,8 @@ function places() {
     here: async () => ROOMS["here and now"],
     bot: async (name) => BOTS[name.toLowerCase()] ?? null,
     people: async (name) => PEOPLE[name.toLowerCase()] ?? [],
-    apps: async () => [{ slug: "recipes", name: "Recipes", kind: "app" }],
+    // The home's apps by name, any case, two at most (apps.js appsNamed): never every app.
+    appsNamed: async (name) => APPS.filter((app) => app.name.toLowerCase() === name.toLowerCase()).slice(0, 2),
     homes: async () => [{ id: "11", slug: "turns", name: "Turns" }, { id: "51", slug: "smiths", name: "The Smiths" }],
     page: async (path) => (path === "/files/bot/Pages/invite.html"
       ? { path, botId: "13", chatId: "14" }
@@ -132,6 +137,7 @@ test("what the person can't open, or can't be told apart, is refused in words, w
     [{ name: "Twins" }, "More than one room or chat is called \"Twins\"."],
     [{ name: "Old" }, "Old is archived: bring it back first (resume_bot), then go to its den."],
     [{ name: "Sam" }, "More than one person in this home is called \"Sam\". Ask which one they mean."],
+    [{ name: "budget", target: "app" }, "More than one app is called \"budget\". Ask which one they mean."],
     [{ name: "Me", target: "quiet" }, "That's the person themselves."],
     [{ path: "/files/bot/notes.txt" }, "Give the path of one of the bot's HTML pages, from its card."],
     [{}, "Name the place in name: a room, a bot, a person, an app or a home."]
@@ -141,6 +147,22 @@ test("what the person can't open, or can't be told apart, is refused in words, w
     assert.deepEqual(await goTo(input), { error }, JSON.stringify(input));
     assert.deepEqual([posted, nudged], [[], []]);
   }
+});
+
+test("an app is looked up by its name in the query, as the model's reader sees the home's apps, never by reading every app", async () => {
+  const asked = [];
+  const call = { context: { permissions: [] } };
+  const look = placeLookups({
+    seat: SEAT, call, records: {}, place: {}, homesOf: async () => [], files: {}, roomChanges: { asPerson: async () => ({}), chats: {} },
+    apps: {
+      apps: {
+        appsNamed: async (name, options) => (asked.push([name, options === call]), [{ slug: "recipes", name: "Recipes", kind: "app" }]),
+        list: async () => assert.fail("every app was read")
+      }
+    }
+  });
+  assert.deepEqual(await look.appsNamed("Recipes"), [{ slug: "recipes", name: "Recipes", kind: "app" }]);
+  assert.deepEqual(asked, [["Recipes", true]]);
 });
 
 test("a room is looked up as the person sees it: the chats they can open, read as them, none so named is no room", async () => {

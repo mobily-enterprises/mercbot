@@ -5,6 +5,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { botFace, computerLine, controlLine, leaderLine, leaderOf } from "./chatView.js";
+import { PHASE_WORDS } from "./computerStart.js";
 import { COMPUTER_GREY } from "@/theme/palettes.js";
 
 // A chat's one computer (D14, D16, D-197), as MercbotChatComputers reads it: "This chat's computer", the bot that runs
@@ -14,6 +15,8 @@ import { COMPUTER_GREY } from "@/theme/palettes.js";
 // `status` is computerApi.status's answer, null until it comes; when it didn't come (`failed`), Try again asks again.
 // Reset, for whoever may (`canReset`), asks first and starts the computer afresh. An archived chat's computer (D-101)
 // can only be watched, and handed back while someone has it: the server refuses the rest, so it isn't offered.
+// It says whether the computer is Off, Starting… (with its step) or On, with Turn on and Turn off (plan item 14), which
+// its parent sends; Turn off is held while someone else is using it. Watch on a computer that's off asks first.
 const props = defineProps({
   chat: { type: Object, required: true },
   me: { type: String, default: "" },
@@ -22,18 +25,41 @@ const props = defineProps({
   failed: { type: Boolean, default: false },
   handingBack: { type: Boolean, default: false },
   canReset: { type: Boolean, default: false },
-  resetting: { type: Boolean, default: false }
+  resetting: { type: Boolean, default: false },
+  // A Turn on or Turn off under way: "on", "off" or "".
+  turning: { type: String, default: "" }
 });
-const emit = defineEmits(["open-live", "hand-back", "reset", "retry"]);
+const emit = defineEmits(["open-live", "hand-back", "reset", "retry", "turn-on", "turn-off"]);
 const askingReset = ref(false);
+// Watch (or Watch small) on a computer that's off, asked first: the live view it would open, or null.
+const askingWatch = ref(null);
 
 const leader = computed(() => leaderOf(props.chat));
 // The computer drawn as its leader's face in grey.
 const face = computed(() => ({ ...(leader.value ? botFace(leader.value) : { id: "", name: "" }), color: COMPUTER_GREY }));
 const where = computed(() => ({ chatId: String(props.chat.id) }));
 
-const STATES = { asleep: "Asleep", awake: "Awake" };
-const stateLine = computed(() => (props.status ? STATES[props.status.state] || "Starting up" : ""));
+const off = computed(() => props.status?.state === "asleep");
+/** Off, On, or Starting… with the step its start is at (computerStarts.js shown), as the computer's server says. */
+const stateLine = computed(() => {
+  const status = props.status;
+  if (!status) return "";
+  if (status.state === "asleep") return "Off";
+  if (status.state === "awake") return "On";
+  const start = status.start;
+  return start?.step ? `Starting… ${PHASE_WORDS[start.phase] || PHASE_WORDS.waking}, step ${start.step} of ${start.steps}` : "Starting…";
+});
+/** Watch: at once on a computer that isn't off; on one that's off, after the person agrees to turn it on. */
+function watchLive(view) {
+  if (off.value && !archived.value) askingWatch.value = view;
+  else emit("open-live", view);
+}
+function turnOnToWatch() {
+  const view = askingWatch.value;
+  askingWatch.value = null;
+  emit("turn-on", where.value);
+  if (view) emit("open-live", view);
+}
 const control = computed(() => props.status?.control || null);
 const mine = computed(() => Boolean(control.value) && String(control.value.userId) === String(props.me));
 const someoneElse = computed(() => Boolean(control.value) && !mine.value);
@@ -72,8 +98,12 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
         <p v-else class="mb-chat-computer__none">Nothing yet.</p>
       </template>
       <div class="mb-chat-computer__actions">
-        <MercbotPill @click="emit('open-live', { ...where, control: false })"><v-icon icon="$visibility" size="16" /> Watch</MercbotPill>
-        <MercbotPill @click="emit('open-live', { ...where, control: false, small: true })">Watch small</MercbotPill>
+        <MercbotPill @click="watchLive({ ...where, control: false })"><v-icon icon="$visibility" size="16" /> Watch</MercbotPill>
+        <MercbotPill @click="watchLive({ ...where, control: false, small: true })">Watch small</MercbotPill>
+        <template v-if="status && !archived">
+          <MercbotPill v-if="off" v-pending="turning === 'on'" @click="emit('turn-on', where)">Turn on</MercbotPill>
+          <MercbotPill v-else v-pending="turning === 'off'" :disabled="someoneElse" @click="emit('turn-off', where)">Turn off</MercbotPill>
+        </template>
         <MercbotPill v-if="failed" @click="emit('retry')"><v-icon icon="$refresh" size="16" /> Try again</MercbotPill>
         <MercbotPill v-if="!mine && !archived" tone="dark" :disabled="!status" @click="emit('open-live', { ...where, control: true })">
           Take over
@@ -105,6 +135,15 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
       text="Its browser closes, and what's signed in on it and its website data are cleared. This chat and its files stay."
       confirm-label="Reset"
       @confirm="emit('reset', where)"
+    />
+    <MercbotConfirmDialog
+      :model-value="Boolean(askingWatch)"
+      title="Turn it on to watch?"
+      text="This chat's computer is off. It starts when you turn it on, which can take a minute."
+      confirm-label="Turn on"
+      :danger="false"
+      @update:model-value="askingWatch = $event ? askingWatch : null"
+      @confirm="turnOnToWatch"
     />
   </div>
 </template>

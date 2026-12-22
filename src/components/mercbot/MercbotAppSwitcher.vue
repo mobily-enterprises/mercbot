@@ -37,7 +37,7 @@ const props = defineProps({
   // The app pressed and about to open (useOpenApps' `pressing`), or none.
   opening: { type: Object, default: null },
   // Amazing mode (plan item 24): its bubbles (MercbotAppBubbles.vue) take this bar's place, and the app on show is on
-  // the stage: its frames are moved into the stage's place for them (`staged`, once the stage is drawn), where they stay.
+  // the stage: its frames are made in the stage's place for them (`staged`, from the start), where they stay.
   bubbles: { type: Boolean, default: false },
   staged: { type: Boolean, default: false }
 });
@@ -186,7 +186,7 @@ function appLabel(app) {
 </script>
 
 <template>
-  <!-- Here, or on amazing mode's stage (MercbotStageHost's `#mb-stage-app`): moved once, as a frame moved reloads. -->
+  <!-- Here, or on amazing mode's stage (MercbotStageHost's `#mb-stage-app`, drawn from the start): a frame moved reloads. -->
   <Teleport :key="staged ? 'stage' : 'here'" to="#mb-stage-app" :disabled="!staged" :defer="bubbles">
     <div v-show="active" ref="layer" :class="['mb-switcher__layer', { 'mb-switcher__layer--staged': staged }]" :style="besideWidth && !staged ? { right: `${besideWidth}px` } : undefined">
       <iframe

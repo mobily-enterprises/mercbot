@@ -177,6 +177,7 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `file_storage`
 - Table `database` `default` `push_devices`
 - Table `database` `default` `push_settings`
+- Table `database` `default` `person_countries`
 
 ## `integrations` Connect accounts and skills
 
@@ -231,7 +232,9 @@ Owns each chat's computer (D-197: one per chat, keyed by the chat, run by the ch
 can open the chat, D16: taken over and handed back): Chrome and the Craft apps in a gVisor desktop sandbox on its own
 Xvfb display, with internet only through Mercbot's gateway (D-49), the live screen stream, the person's input during takeover, the
 screenshots the bot takes, its coding runs, each in a gVisor sandbox of its own (D-77), how each start goes (`computer_starts`:
-its phases, cold or warm, how it ended, the one start under way across servers and Retry taken once, D-280), which server runs each computer (D-15),
+its phases, cold or warm, how it ended, the one start under way across servers and Retry taken once, D-280), whether a
+person turned it off from the app (`chat_computers.off_by`, `off_at`: nothing wakes it by itself until someone turns it
+on or its bot works on it), which server runs each computer (D-15),
 or the one a copy built on Mercbot chooses (`mercbot.computer-placement`, D-85), and who hears when computers run out of room
 (`mercbot.computer-events`, D-88).
 
@@ -400,7 +403,10 @@ pages that show them,
 and Settings' sections, the account menu, Settings → General and help, to which a copy built on Mercbot may add
 its own or, for a Settings section, put one in the place of Mercbot's (extensions.js), and the guided tours each person
 sees once (D-278: the apps tour, what's new for everyone there when it came, the welcome one for anyone after once
-their welcome chat is over, `person_tours`, by the tours feature, `mercbot.account.tours`).
+their welcome chat is over, `person_tours`, by the tours feature, `mercbot.account.tours`), and each person's own
+country (`person_countries`, by the country feature, `mercbot.account.countries`: one of the world's countries with
+its usual currency, `shared/countries.js`, set by the person alone, which every bot's turn reads to lean local, and
+whose saves a copy built on Mercbot may follow in their transaction, `mercbot.country-chosen`).
 
 ### Source
 
@@ -411,6 +417,7 @@ their welcome chat is over, `person_tours`, by the tours feature, `mercbot.accou
 - `genesis/program/account/account-menu.md`
 - `genesis/program/account/notifications.md`
 - `genesis/program/account/tours.md`
+- `genesis/program/account/country.md`
 
 ### Data owned
 
@@ -424,6 +431,7 @@ their welcome chat is over, `person_tours`, by the tours feature, `mercbot.accou
 - Table `database` `default` `vault_home_keys`
 - Table `database` `default` `vault_fingerprints`
 - Table `database` `default` `person_tours`
+- Table `database` `default` `person_countries`
 - Table `database` `default` `push_devices`
 - Table `database` `default` `push_settings`
 - Table `database` `default` `push_pauses`
@@ -483,8 +491,10 @@ database copy of their own (`scripts/agentEvalDatabase.mjs`), each case's setup 
 ## `homes` Homes
 
 Owns homes (D-36): the JSKIT workspaces every bot, file and computer belongs to, their memberships and roles, the
-first home's name, and the home's tone (D-276), which its owners choose and every bot's chat turn reads
-(`mercbot.homes.tones`). Nobody is invited into a home here: invitations are off, and a copy built on Mercbot turns them on
+first home's name, the home's tone (D-276), which its owners choose and every bot's chat turn reads
+(`mercbot.homes.tones`), and what a home gets as it's made: Mercbot gives JSKIT's one workspace-created participant,
+whose steps, run in the making's transaction, each feature (the apps: the home's currency, its owner's) and a copy built
+on Mercbot add through `mercbot.home-created` (`homeCreated.js`). Nobody is invited into a home here: invitations are off, and a copy built on Mercbot turns them on
 in `config/extensions.js`. Other subsystems scope their routes to `/api/w/<home>/` and store the home's id on
 their rows.
 
@@ -594,3 +604,4 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `chat_bots`
 - Table `database` `default` `messages`
 - Table `database` `default` `workspace_memberships`
+- Table `database` `default` `user_settings`

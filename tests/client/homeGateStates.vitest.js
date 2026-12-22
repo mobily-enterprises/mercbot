@@ -16,6 +16,8 @@ const stand = vi.hoisted(() => ({
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "you" }, query: {} }), RouterView: { render: () => null } }));
 vi.mock("@jskit-ai/shell-web/client/composables/useShellAppBar", () => ({ useShellAppBar: () => {} }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
+// The person said where they are (countryAsk.vitest.js asks those who haven't).
+vi.mock("../../src/components/mercbot/countryStep.js", () => ({ readCountry: async () => "AU" }));
 vi.mock("@jskit-ai/shell-web/client/navigation/useShellNavigation", () => ({
   useShellNavigation: () => ({
     canGoUp: { get value() { return stand.canGoUp; } },

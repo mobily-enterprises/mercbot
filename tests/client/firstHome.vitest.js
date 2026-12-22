@@ -3,9 +3,9 @@ import { buttonNamed, keepsFocus, rendered, textOf } from "./ssrRendered.js";
 
 // A person's first home, made by them as Mercbot first opens (D-295, MercbotFirstHome.vue), as a conversation (D-322): a
 // big Mercbot asks one question at a time, the person's own name first, which the welcome greets them by (D-304), then
-// Amazing! or Classic while this device hasn't chosen, then the home's name, which can be renamed, then its web address,
-// started from the name, said in bold to be for good and shown as JSKIT keeps it; Create home saves that name, then
-// makes the home there. The homes and profile
+// where they are (firstHomeCountry.vitest.js), then Amazing! or Classic while this device hasn't chosen, then the home's name, which can be renamed, then its web address,
+// started from the name, said in bold to be for good and shown as JSKIT keeps it; Create home saves that name, the
+// country and the currency, then makes the home there. The homes and profile
 // routes are stand-ins that record what they were asked, the home answered as JSKIT would make it; the person is the
 // signed-in user the page's context holds.
 const stand = vi.hoisted(() => ({ asked: [], answer: null, taken: [], calls: [], merged: [], user: null }));
@@ -22,7 +22,15 @@ vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
 }));
 vi.mock("../../src/components/mercbot/accountApi.js", async (original) => {
   const real = await original();
-  return { ...real, accountApi: { ...real.accountApi, saveName: async (displayName) => { stand.calls.push(`name:${displayName}`); } } };
+  return {
+    ...real,
+    accountApi: {
+      ...real.accountApi,
+      saveName: async (displayName) => { stand.calls.push(`name:${displayName}`); },
+      setCountry: async (country) => { stand.calls.push(`country:${country}`); },
+      setCurrency: async (code) => { stand.calls.push(`currency:${code}`); }
+    }
+  };
 });
 vi.mock("@jskit-ai/shell-web/client/placement", async () => {
   const { shallowRef } = await import("vue");
@@ -45,8 +53,10 @@ async function screen(drive = () => {}, { homes = [], answer = null, taken = [],
   return { ...shown, made, asked: stand.asked };
 }
 
-/** What the person types: an address and a name, at the last question. */
+/** What the person types: an address and a name, at the last question, having said they're in Australia. */
 const typed = (address, name) => (setup) => {
+  setup.country = "AU";
+  setup.currency = "AUD";
   setup.address = address;
   setup.name = name;
   setup.step = "address";
@@ -62,11 +72,14 @@ describe("a person's first home", () => {
     expect(buttonNamed(html, "Next")).toEqual({ type: "submit", class: "mb-set-pill mb-set-pill--dark mb-first-home__button" });
   });
 
-  it("asks Amazing! or Classic next while this device hasn't chosen, then the home's name, then its web address from it", async () => {
+  it("asks where the person is next, then Amazing! or Classic while this device hasn't chosen, then the home's name, then its web address from it", async () => {
     shellPreferences.mode = "";
     const asked = [];
     await screen((setup) => {
       setup.person = "Sam Smith";
+      setup.next();
+      asked.push([setup.step, setup.said.ask]);
+      Object.assign(setup, { country: "AU", currency: "AUD" });
       setup.next();
       asked.push([setup.step, setup.said.ask]);
       shellPreferences.mode = "amazing";
@@ -77,6 +90,7 @@ describe("a person's first home", () => {
       asked.push([setup.step, setup.said.ask, setup.address]);
     });
     expect(asked).toEqual([
+      ["country", "Where are you? I'll keep things local for you."],
       ["mode", "Nice to meet you, Sam! How do you want to use me?"],
       ["name", "What shall we call your home?"],
       ["address", "And its web address?", "the-smiths"]
@@ -87,12 +101,13 @@ describe("a person's first home", () => {
     shellPreferences.mode = "classic";
     const steps = [];
     await screen((setup) => {
+      Object.assign(setup, { country: "AU", currency: "AUD", step: "country" });
       setup.next();
       steps.push(setup.step);
       setup.back();
       steps.push(setup.step);
     });
-    expect(steps).toEqual(["name", "person"]);
+    expect(steps).toEqual(["name", "country"]);
   });
 
   it("says the web address is for good at its question, as JSKIT keeps it", async () => {
@@ -195,23 +210,23 @@ describe("a person's first home", () => {
     expect(given.text).toContain("What your bots call you. You can change it any time in Your account.");
   });
 
-  it("saves the person's name before making the home, and the page then shows it", async () => {
+  it("saves the person's name, then the country and the currency, before making the home, and the page then shows the name", async () => {
     const { asked, made } = await screen(async (setup) => {
       typed("smiths", "Smith family")(setup);
       setup.person = "  Kim  ";
       await setup.make();
     }, { user: { displayName: "kim", email: "kim@example.test" } });
-    expect(stand.calls).toEqual(["name:Kim", "home"]);
+    expect(stand.calls).toEqual(["name:Kim", "country:AU", "currency:AUD", "home"]);
     expect(stand.merged).toEqual([{ user: { displayName: "Kim", email: "kim@example.test" } }]);
     expect([asked.length, made.length]).toEqual([1, 1]);
   });
 
-  it("keeps a name that didn't change, saving nothing", async () => {
+  it("keeps a name that didn't change, saving no name", async () => {
     await screen(async (setup) => {
       typed("smiths", "Smith family")(setup);
       await setup.make();
     });
-    expect(stand.calls).toEqual(["home"]);
+    expect(stand.calls).toEqual(["country:AU", "currency:AUD", "home"]);
   });
 
   it("refuses no name, in place, before making anything", async () => {

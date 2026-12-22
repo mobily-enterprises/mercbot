@@ -205,10 +205,17 @@ export function useAmazingShell({
     roomsProposed = { chatId, cards: proposed };
     if (room && amazing.value) selectChat(room);
   }, { deep: true });
+  // Mark all seen: the rooms' unread marks cleared on the page at once, as opening one clears its own, then on the server
+  // in one request of up to 200 rooms (the route's most), their rows read again on its news.
+  const markAllRead = (chatIds) => {
+    const seen = new Set(chatIds.map(String));
+    chats.value = chats.value.map((chat) => (seen.has(String(chat.id)) ? { ...chat, unread: false, mentioned: false } : chat));
+    for (let at = 0; at < chatIds.length; at += 200) chatsApi.markReadMany(chatIds.slice(at, at + 200)).catch(() => {});
+  };
   // What waits for the person (useWaitingMarks.js, plan item 15), one model for the shell: the pocket's Waiting, While
   // you were away. Read in amazing mode alone; a page coming back in sight, or its stream connecting again (the shell's
   // useChatEvents onConnected), reads its news quietly (no ringing).
-  const waiting = useWaitingMarks({ chats: () => (amazing.value ? chats.value : []), me, openId: currentChatId, messagesByChat, markRead });
+  const waiting = useWaitingMarks({ chats: () => (amazing.value ? chats.value : []), me, openId: currentChatId, messagesByChat, markRead, markAllRead });
   // The work light (useWorkLight.js, plan item 25): each room's work in its screen slot, a ring on its door, a call when
   // work for the person ends elsewhere; "try another way" starts the composer with its line.
   const workLight = useWorkLight({
@@ -263,7 +270,8 @@ export function useAmazingShell({
     show: { menu: () => { menuOpen.value = true; }, rooms: () => { roomsOpen.value = true; }, accounts: () => { accountsOpen.value = true; }, files: staged.putFiles,
       find: openFind, ask: (line) => staged.ask({ line }) },
     memberCards,
-    askLeave: () => chatPanel.value.askLeave()
+    askLeave: () => chatPanel.value.askLeave(),
+    bots: () => team.bots.value || []
   });
   function amazingAct(picked) {
     menuOpen.value = false;

@@ -135,6 +135,7 @@ function assistantOf(turn) {
       rooms: buildRoomChanges({ seat, attempt, changes: roomChanges && { ...roomChanges, before, files, place } }),
       device: assistant.device,
       tones: assistant.tones ?? null,
+      country: assistant.country ?? null,
       homeTone: !Object.values(gettingToKnowTools).some((tool) => tool.id === "set_home_tone"),
       places: buildPlaceActions({ seat, post, nudge: assistant.nudge ?? (async () => {}), look }),
       bots: buildBotChanges({

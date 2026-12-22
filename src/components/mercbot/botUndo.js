@@ -30,7 +30,7 @@ export function undoShownTo(message, me) {
  * @param {{ op: string, chatId?: string | null, botId?: string | null, changes?: object, title?: string, on?: boolean,
  *   path?: string, from?: string, to?: string, lineId?: string, name?: string, tone?: string }} undo
  * @param {{ chats?: typeof chatsApi, files?: typeof filesApi, bots?: Pick<typeof botsApi, "update" | "archiveBot">,
- *   preferences?: { undo: (lineId: string) => void } | null }} [apis]
+ *   preferences?: { undo: (lineId: string) => Promise<void> | void } | null }} [apis]
  *   the routes (the page's own unless given), and the page's preference lines
  * @returns {Promise<{ chat?: object } | null>}
  */
@@ -68,7 +68,7 @@ export async function undoBotChange(undo, { chats = chatsApi, files = filesApi, 
       return null;
     case "preferences":
       if (!preferences) break;
-      preferences.undo(undo.lineId);
+      await preferences.undo(undo.lineId);
       return null;
     default:
       break;

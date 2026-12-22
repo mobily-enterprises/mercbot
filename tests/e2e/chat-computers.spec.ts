@@ -67,7 +67,7 @@ test("Chat details → Computer shows the chat's one computer, run by its leader
   await expect(computer.getByText("This chat's computer", { exact: true })).toHaveCount(1);
   await expect(computer.getByText("Run by Otto", { exact: true })).toBeVisible();
   await expect(computer.getByText(line, { exact: true })).toBeVisible();
-  await expect(computer.getByText("Asleep", { exact: true })).toBeVisible();
+  await expect(computer.getByText("Off", { exact: true })).toBeVisible();
   await expect(computer.getByText("Signed in on it", { exact: true })).toBeVisible();
   await expect(computer.getByRole("listitem")).toHaveText(["Gmail", "Claude Code (coding)"]);
   await expect(computer.getByRole("button", { name: "Watch", exact: true })).toBeEnabled();
@@ -98,7 +98,9 @@ test("Take over gives the person the chat's computer, and Hand back gives it bac
   expect((await knex("chat_computers").where({ conversation_id: chatId }).first()).controlled_by).toBeNull();
   await expect(live.getByText("You have control. Otto waits until you hand it back.")).toHaveCount(0);
   await expect(live).toBeVisible();
-  await live.getByRole("button", { name: "Close the live view" }).click();
+  // Escape closes the view, watching, and leaves the computer on (its Turn off turns it off).
+  await page.keyboard.press("Escape");
+  await expect(live).toHaveCount(0);
   await expect(computer.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
   await expect(computer.getByRole("button", { name: "Hand back", exact: true })).toHaveCount(0);
 
@@ -106,17 +108,17 @@ test("Take over gives the person the chat's computer, and Hand back gives it bac
   // back in place of Take over; Hand back there gives it back.
   const api = await homeApi(page);
   expect(String((await api.post(`/chats/${chatId}/computer/take-over`)).control.userId)).toBe(me);
-  await expect(computer.getByText("Awake · You have control", { exact: true })).toBeVisible();
+  await expect(computer.getByText("On · You have control", { exact: true })).toBeVisible();
   await expect(computer.getByRole("button", { name: "Hand back", exact: true })).toBeVisible();
   await expect(computer.getByRole("button", { name: "Take over", exact: true })).toHaveCount(0);
   await shots(page, testInfo, "computers-in-control", async () => {
     if (!(await computer.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
-    await expect(computer.getByText("Awake · You have control", { exact: true })).toBeVisible();
+    await expect(computer.getByText("On · You have control", { exact: true })).toBeVisible();
   });
   const rowHandBack = answered(page, "POST", `${computerPath}/hand-back`);
   await computer.getByRole("button", { name: "Hand back", exact: true }).click();
   expect((await (await rowHandBack).json()).control).toBeNull();
-  await expect(computer.getByText("Awake", { exact: true })).toBeVisible();
+  await expect(computer.getByText("On", { exact: true })).toBeVisible();
   await expect(computer.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
 
   // The chat has a line for each, as Mercbot's own, naming the person by the name the take-over answered with

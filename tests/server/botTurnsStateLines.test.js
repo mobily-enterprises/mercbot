@@ -70,7 +70,8 @@ function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https
       findApps: async (slugs) => drafted.filter((each) => slugs.includes(each.slug)) }, layers: { stateLine: async () => "" } },
     requests: { ask: async () => ({}) },
     cards: { settleDraft: async () => ({ messages: [] }) },
-    tones: { homeTone: async () => "neutral" }
+    tones: { homeTone: async () => "neutral" },
+    countries: { countryOf: async () => null }
   });
 }
 

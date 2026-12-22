@@ -281,9 +281,14 @@ the person presses. Its actions:
 - the bot's files: `make_folder`, `rename_file`, and `delete_file` as a card;
 - `set_preferences`: the person's own theme, accent, reply language and time zone, checked as Settings → General offers
   them, said in a line for that person alone (`forUserId`) that their page applies as Settings would, the model told
-  what the device had so it can put them back; `set_home_tone`, the home's owners alone, outside the welcome chat
+  what the device had so it can put them back; and their country (by its English name or two-letter code, else refused
+  naming both, `genesis/program/account/country.md`), the server's rather than the device's, so saved first, as the
+  person, and a refusal changes nothing; its line carries the country it had, which the line's Undo saves back
+  (`preferencesFromLine.js`, `countryStep.js`); `set_home_tone`, the home's owners alone, outside the welcome chat
   (whose own `set_home_tone`, `gettingToKnow.js`, does it there);
-- `go_to` (a room, den, quiet corner, app, page or home, by name or path) and `show_card` (a room's, bot's or person's
+- `go_to` (a room, den, quiet corner, app, page or home, by name or path; an app found by its whole name in any case
+  in one query of at most two, `apps.appsNamed`, however many apps the home has, two being "More than one app is
+  called …") and `show_card` (a room's, bot's or person's
   card, people, an invitation with its email filled in and never sent, Settings or one section the person's role lists,
   accounts, homes, apps, files, a page's Share or versions, Find, the setup cards; `placeTools.js` `CARD_TARGETS`,
   `SETTINGS_SECTIONS`): neither changes anything. Each posts a line in the chat for the person alone with an Open chip
@@ -294,7 +299,9 @@ the person presses. Its actions:
   (a `hire` message, `MercbotHireCard.vue`) whose Add, the person's own press, adds the bot through Add bots' route
   and, when the card is in a room the person may add bots to, into that room too (`chats/:id/bots`); nothing is added
   by the tool. `rename_bot`, `set_bot_tone` (the home's owners alone) and `resume_bot` are done with
-  Undo; `archive_bot` and `add_knowledge` (text or a file's path) are cards;
+  Undo; `archive_bot` and `add_knowledge` (text or a file's path) are cards; a file's is checked again at the yes,
+  before it's copied, against who may change the bot (its maker, the home's owners and admins: else 403
+  `bots_knowledge_not_allowed`), as rights can change after the card was made;
 - the actions a copy built on Mercbot adds (`mercbot.added-actions`, optional: a list of `types.js` `AddedAction`,
   `useAddedActions`), each `{ action, words, run }`: offered beside Mercbot's in every turn alike, a name already
   offered refused, and `run` given who asked (`AddedActionAsker`: the home, the person, and whether they manage it, as

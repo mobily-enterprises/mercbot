@@ -77,6 +77,13 @@ const appSearch = Object.freeze({
   },
   // Views by their keys (an app's copies and the view parts it shows).
   slugs: { type: "array", items: { type: "string" }, actualField: "slug", filterOperator: "in" },
+  // An app by its whole name, any case (go_to: "take me to Recipes").
+  nameInAnyCase: {
+    type: "string",
+    applyFilter(query, name, { column }) {
+      query.whereRaw("lower(??) = lower(?)", [column("name"), name]);
+    }
+  },
   // Views by part of their name, any case (the bots' library search).
   nameHas: {
     type: "string",

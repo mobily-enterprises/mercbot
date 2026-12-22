@@ -306,6 +306,8 @@ const FIELD_RENAME_INPUT = z.object({
  * @param {object} shared
  * @param {import("@local/apps/server/types").Apps} shared.apps
  * @param {import("./types.js").CallOptions} shared.call the turn's call options: everything in its home
+ * @param {string | null} [shared.userId] the person the Builder works for, whom an app it makes is recorded as made for
+ * @param {string | null} [shared.botId] the Builder, recorded as the app's maker
  * @param {() => Promise<{ type: string, id: string, name: string }>} shared.actor the bot, as the audit names it
  * @param {() => Promise<object>} shared.ctx the data gate's context for this bot
  * @param {import("./types.js").ToolFailure} shared.failed
@@ -318,7 +320,8 @@ const FIELD_RENAME_INPUT = z.object({
  * @param {import("./types.js").ChatModel} shared.model the turn's model, which looks at a tryout's picture (app_try's look)
  */
 export function buildBuilderTools({
-  apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture = () => false, skillsRead, model
+  apps, call, userId = null, botId = null, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture = () => false,
+  skillsRead, model
 }) {
   const { registry, gate, apps: appStore, scripts, runtime, trial } = apps;
 
@@ -473,10 +476,12 @@ export function buildBuilderTools({
       return failed(error);
     }
   }
-  async function appCreate(input) {
+  async function appCreate({ name, icon, color }) {
     if (!skillsRead.has(BUILDING_APPS)) return GUIDE_FIRST;
     try {
-      const app = await appStore.createApp(await actor(), input, call);
+      // Who it's made for is the turn's person and its maker this bot, never what the model says.
+      const made = { madeByUserId: userId ?? null, madeByBotId: botId ?? null };
+      const app = await appStore.createApp(await actor(), { name, icon, color, ...made }, call);
       return { status: "created", slug: app.slug };
     } catch (error) {
       return failed(error);

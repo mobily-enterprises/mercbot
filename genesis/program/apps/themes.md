@@ -22,6 +22,8 @@ Mercbot's own look), and each app's own CSS on top, with complete freedom (owner
 - `GET /api/w/:slug/apps-theme` reads the home's theme for everyone in it; `PUT /api/w/:slug/apps-theme` and
   `PUT /api/w/:slug/apps/:app/theme` change it for owners and admins only (anyone else 403 `apps_style_manage_forbidden`,
   nothing changed).
+  Look also sets the home's time zone and the currency its apps' money shows in, each saved as it's chosen
+  (`genesis/program/apps/data.md`).
   App and public pages get the effective theme and draw it through a Vuetify theme and defaults. App Center's Look tab
   says a look that couldn't be read with Try again, never the default look shown as the home's.
 - An app's own CSS (owner, 2026-10-30): the definition's `style`, checked when a draft is saved

@@ -197,13 +197,15 @@ test("a computer minimised is a small card while the person chats, and opening a
     const details = shell.details(page, "Chat details");
     await details.getByRole("tab", { name: "Computer", exact: true }).click();
     await details.getByRole("region", { name: "This chat's computer" }).getByRole("button", { name: "Watch", exact: true }).click();
+    // The computer is off: Watch asks to turn it on first (D-336).
+    await page.getByRole("dialog", { name: "Turn it on to watch?" }).getByRole("button", { name: "Turn on", exact: true }).click();
   };
   const live = () => page.getByRole("dialog", { name: "This chat's computer" });
 
   await openShell(page, `?chat=${chatIds[0]}`);
   await watch(errands);
   await expect(live().getByText(/^Run by Otto · /u)).toBeVisible();
-  await live().getByRole("button", { name: "Minimise the live view" }).click();
+  await live().getByRole("button", { name: "Make small" }).click();
   // The small card, a region named as the chat details' Computer tab is, but with its Restore.
   const card = page.getByRole("region", { name: "This chat's computer" }).filter({ has: page.getByRole("button", { name: "Restore the live view" }) });
   // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
@@ -220,7 +222,7 @@ test("a computer minimised is a small card while the person chats, and opening a
 
   await card.getByRole("button", { name: "Restore the live view" }).click();
   await expect(live()).toBeVisible();
-  await live().getByRole("button", { name: "Minimise the live view" }).click();
+  await live().getByRole("button", { name: "Make small" }).click();
 
   // Another chat's computer opens in its place: one at a time.
   await shell.chatRow(page, garden).click();
@@ -229,7 +231,8 @@ test("a computer minimised is a small card while the person chats, and opening a
   await expect(live().getByText(/^Run by Vera · /u)).toBeVisible();
   await expect(live()).toHaveCount(1);
   await expect(card).toHaveCount(0);
-  await live().getByRole("button", { name: "Close the live view" }).click();
+  // Escape closes the view, watching, and leaves the computer on.
+  await page.keyboard.press("Escape");
   await expect(live()).toHaveCount(0);
   await expect(card).toHaveCount(0);
 });

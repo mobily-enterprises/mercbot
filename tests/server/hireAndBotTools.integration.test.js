@@ -238,3 +238,20 @@ test("knowledge is its maker's and the home's owners' and admins' to add: a memb
     error: `Only the person who made ${mo.name} and the home's owners and admins can change what it knows.`
   });
 });
+
+test("a card's yes from someone who may no longer change the bot copies no file into its Knowledge folder", async () => {
+  const nell = await newBot("Nell", world.ben);
+  const chatPlace = world.store.placeFor({ homeId: world.homeId, chatId: world.roomId, chatKind: "private", botId: world.mercbot });
+  await world.store.write(chatPlace, "/files/chat/menu.txt", "Soup 5, bread 2.");
+  assert.equal((await ask(world.ben, { action: "add_knowledge", bot: nell.name, path: "/files/chat/menu.txt" })).status, "waiting_for_approval");
+  // Before Ben's yes, the bot became Anna's: Ben may no longer change what it knows.
+  await world.knex("bots").where({ id: nell.id }).update({ made_by: world.anna });
+  await answerCard(world.ben);
+  const said = await newest("event");
+  assert.deepEqual({ text: said.body.text, detail: said.body.detail }, {
+    text: `${nell.name} wasn't given it`,
+    detail: `Only the person who made ${nell.name} and the home's owners and admins can change what it knows.`
+  });
+  await assert.rejects(world.store.existingFile(world.store.botPlace({ homeId: world.homeId, botId: nell.id }), "/files/bot/Knowledge/menu.txt"));
+  assert.deepEqual(await world.knex("bot_knowledge").where({ bot_id: nell.id }).select("id"), []);
+});

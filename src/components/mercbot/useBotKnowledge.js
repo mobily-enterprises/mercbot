@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { nanoMoney, saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
-import { sendToFolder } from "./filesApi.js";
+import { filesApi, sendToFolder } from "./filesApi.js";
 
 // Where a file added to a bot's knowledge is kept: the bot's own folder, in no chat, which its card's Files show (D-107,
 // D-112 R6).
@@ -159,10 +159,14 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
     const botId = bot().id;
     for (const file of files) {
       adding.value = file.name;
+      let uploaded = null;
       try {
-        const uploaded = await sendToFolder(botId, file, KNOWLEDGE_FOLDER, null);
+        uploaded = await sendToFolder(botId, file, KNOWLEDGE_FOLDER, null);
         show(botId, await botsApi.addKnowledge(botId, { title: file.name, file: uploaded.path }));
       } catch (error) {
+        // Refused once it was up (the person may not change the bot): it goes again, never left in the bot's folder. With
+        // no answer at all the server may have added it, so it stays.
+        if (uploaded?.path && error?.status >= 400) await filesApi.remove(botId, uploaded.path, null).catch(() => {});
         onFailure(error);
       }
     }

@@ -136,7 +136,7 @@
     },
     {
       "feature": "mercbot.apps",
-      "systemScope": "check app watches, run due scripts, send date fields' due reminders, prune old script runs, finished app jobs and past reminders, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned"
+      "systemScope": "check app watches, run due scripts, send date fields' due reminders, prune old script runs, finished app jobs and past reminders, clear unused practice copies of drafts in every home, delete the apps' records of the homes a deleted account owned, and give a new home its owner's currency"
     },
     {
       "feature": "mercbot.integrations",
@@ -149,6 +149,10 @@
     {
       "feature": "mercbot.account.tours",
       "systemScope": "see whether a person's welcome chat is over in any of their homes, before their apps tour"
+    },
+    {
+      "feature": "mercbot.account.country",
+      "systemScope": "read the person a bot's turn is for's country, so the bot leans local"
     },
     {
       "feature": "mercbot.files",

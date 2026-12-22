@@ -16,11 +16,12 @@ import { markAllSeen, markCalled, markDismissed, markSeen, nextWaiting, roomCall
  *   openId: import("vue").MaybeRefOrGetter<string>,
  *   messagesByChat: import("vue").MaybeRefOrGetter<Record<string, Array<object>>>,
  *   markRead: (chatId: string) => unknown,
+ *   markAllRead: (chatIds: string[]) => unknown,
  *   now?: () => number
  * }} options `messagesByChat` the messages this page has loaded (the store's); `markRead` tells the server a room
- *   was seen (the store's markSeen), so it's seen on every device
+ *   was seen (the store's markSeen), so it's seen on every device; `markAllRead` tells it many rooms were, in one request
  */
-export function useWaitingMarks({ chats, me, openId, messagesByChat, markRead, now = () => Date.now() }) {
+export function useWaitingMarks({ chats, me, openId, messagesByChat, markRead, markAllRead, now = () => Date.now() }) {
   const marks = ref({});
   // Quiet until a list has arrived: the page's first, and the first after a resume. Only a list that came ends it: a
   // loaded chat's messages caught up first (a reconnect reads them before the list) leave the list's news quiet.
@@ -45,11 +46,11 @@ export function useWaitingMarks({ chats, me, openId, messagesByChat, markRead, n
     marks.value = markSeen(marks.value, chatId);
     markRead(String(chatId));
   };
-  /** Mark all seen: every room with something unseen, here and on the server. */
+  /** Mark all seen: every room with something unseen, here and on the server, in one request. */
   function allSeen() {
-    const rooms = waitingRooms(marks.value).map((entry) => entry.chatId);
+    const rooms = waitingRooms(marks.value).map((entry) => String(entry.chatId));
     marks.value = markAllSeen(marks.value);
-    for (const chatId of rooms) markRead(chatId);
+    if (rooms.length) markAllRead(rooms);
   }
   /** The page came back or its stream reconnected: the next list's news calls without ringing. */
   const resume = () => {

@@ -27,8 +27,8 @@ const AppsFeature = defineFeature({
   owns: withPlatformSearch(TABLE_RESOURCES),
   // The watch loop, due scripts, date fields' due reminders, the pruning of scripts' old runs, finished app jobs and past
   // reminders, and the sweep of unused practice copies of drafts run over every home; a deleted account's homes' records go
-  // with it (D-314).
-  systemScope: "check app watches, run due scripts, send date fields' due reminders, prune old script runs, finished app jobs and past reminders, clear unused practice copies of drafts in every home, and delete the apps' records of the homes a deleted account owned",
+  // with it (D-314); a new home starts with its owner's currency (D-337).
+  systemScope: "check app watches, run due scripts, send date fields' due reminders, prune old script runs, finished app jobs and past reminders, clear unused practice copies of drafts in every home, delete the apps' records of the homes a deleted account owned, and give a new home its owner's currency",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -40,7 +40,11 @@ const AppsFeature = defineFeature({
     // A home's row, held while its apps are changed, in the order its delete takes it (createApps' holdHome).
     workspaces: "workspaces",
     // Where account.deleting tells of a deleted account, whose homes' records go with it (D-314).
-    events: "runtime.events"
+    events: "runtime.events",
+    // What a home gets as it's made (homes' homeCreated.js): its currency, its owner's preferred one, read from their
+    // settings.
+    homeCreated: "mercbot.home-created",
+    userSettings: "users.settings"
   },
   optional: {
     // The app's configuration: whether its ready-made apps come from a repository (`appsCatalogue`, D-216).
@@ -71,6 +75,9 @@ const AppsFeature = defineFeature({
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events where account.deleting tells of a
    *   deleted account
+   * @param {{ step: (work: (created: { workspace: object, owner: object }, options: object) => Promise<void>) => void }} capabilities.homeCreated
+   *   steps run as a home is made, in the making's transaction
+   * @param {import("@jskit-ai/users-core/server/types").UsersSettings} capabilities.userSettings the people's settings
    * @param {import("./types.js").AppConnected} capabilities.connectedApps late: read at call time, never here
    * @param {import("@local/account/publish-check").PublishCheck | null} capabilities.publishCheck a copy's check of what a
    *   home publishes beyond itself (D-267); none in Mercbot itself
@@ -81,6 +88,7 @@ const AppsFeature = defineFeature({
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces, events } = capabilities;
+    const { homeCreated, userSettings } = capabilities;
     const { config = {}, publishCheck = null } = capabilities;
     // The copy's own way of proposing, else Mercbot's sender to `appProposals.address` (D-300), or none when that is null.
     const provided = capabilities.proposals ?? null;
@@ -105,6 +113,12 @@ const AppsFeature = defineFeature({
       options: Object.freeze({ context: systemContext("delete the apps' records of the homes a deleted account owned") })
     });
     events.register(homePurge.accountDeleting);
+    // A new home's apps show money in its owner's preferred currency until its owners or admins choose another.
+    homeCreated.step(async ({ workspace, owner }, options) => {
+      const settings = await userSettings.findByUserId(owner.id, passedOn(options));
+      const inHome = { ...passedOn(options), context: systemContext("give a new home its owner's currency").forWorkspace(String(workspace.id)) };
+      await apps.homeZone.startCurrency(settings?.currencyCode, inHome);
+    });
     // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
     // ones past their months pruned here (Q14).
     const jobs = createAppJobs({ appJobs: resources.appJobs });

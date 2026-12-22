@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
+import { useCurrencySource } from "@local/apps/shared";
 import { appsApi, errorText } from "./appsApi.js";
 import { actorName, changedBy, showValue, whenText as when } from "./appRuntime.js";
 
@@ -47,7 +48,7 @@ async function load(before = null) {
   problem.value = "";
   const askActors = !props.compact && !before && !actorsAsked;
   try {
-    const { events: page, actors: people, actorsMore } = await appsApi.activity({
+    const { events: page, actors: people, actorsMore, currency } = await appsApi.activity({
       table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value, before, actors: askActors ? "1" : undefined
     });
     if (askActors) actorsAsked = true;
@@ -55,6 +56,8 @@ async function load(before = null) {
     if (people) actorsNote.value = actorsMore ? "Who lists the first 1,000 people and bots who changed something." : "";
     await listsRead;
     if (turn !== reads) return;
+    // The changes' money shows in the home's currency, which the read says (bare while the home has none).
+    useCurrencySource(() => currency || null);
     events.value = before ? [...events.value, ...page] : page;
     more.value = page.length === 50;
   } catch (error) {

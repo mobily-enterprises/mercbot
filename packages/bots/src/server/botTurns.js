@@ -15,6 +15,22 @@ import { leaderIn } from "./records/leader.js";
 import { personsCall, refused } from "./roomTools.js";
 import { toneLine, turnTone } from "@local/homes/tones";
 
+// The countries' English names, which the state note says.
+const COUNTRY_NAMES = new Intl.DisplayNames("en", { type: "region" });
+/** A country's English name, by its ISO 3166-1 alpha-2 code ("Italy" for IT); the code where Intl has none. */
+const countryName = (code) => COUNTRY_NAMES.of(code) || code;
+
+/**
+ * The person's country as manage's set_preferences reads it and changes it, as them (personCountries.js).
+ * @param {Pick<import("@local/account/server/types").PersonCountries, "countryOf" | "saveCountry">} countries
+ * @param {string} userId
+ * @param {() => Promise<object>} asPerson
+ */
+const countryAsPerson = (countries, userId, asPerson) => ({
+  read: () => countries.countryOf(userId),
+  save: async (code) => countries.saveCountry(code, await asPerson())
+});
+
 /**
  * The state note's line naming the home's Builder (D-122): the bot itself, or another bot by name. A home always has one
  * (D-169): its main bot, until an owner or admin chooses another. A main bot that is the Builder too (`mainBuilder`, the
@@ -290,6 +306,8 @@ function elsewhereLine(leader, seat) {
  * @param {import("./types.js").BotRequests} dependencies.requests
  * @param {ReturnType<typeof import("./botCards.js").createBotCards>} dependencies.cards
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which the state note says (D-276)
+ * @param {Pick<import("@local/account/server/types").PersonCountries, "countryOf" | "saveCountry">} dependencies.countries
+ *   each person's country, which the state note says for the turn's person and set_preferences changes
  * @param {{ handOff: (seat: object, brief: string) => Promise<{ chatId: string, title: string }> }} dependencies.makingApps
  *   each person's Making apps chat (makingApps.js), where a main bot that is the Builder too hands an app asked for
  * @param {object | null} [dependencies.chats] Classic's chats (chatMembers.js), which a person's own turn changes rooms
@@ -319,6 +337,7 @@ export function createBotTurns({
   requests,
   cards,
   tones,
+  countries,
   makingApps,
   chats = null,
   botChanges,
@@ -526,7 +545,8 @@ export function createBotTurns({
       commonLines,
       noteLines,
       memoryLines,
-      homeTone
+      homeTone,
+      country
     ] = await Promise.all([
       leading,
       integrations.skillNames(call, { limit: SKILLS_SHOWN }),
@@ -556,7 +576,9 @@ export function createBotTurns({
       botNotes.stateLines(seat, call, seen),
       roomsMemory.stateLines(seat, { timeZone, remembers }, call, seen),
       // How the bot sounds in its chat replies (D-276): its own tone, else its home's.
-      tones.homeTone(call)
+      tones.homeTone(call),
+      // The country of the person the turn is for (a person's turn, a routine's or a request's run), so it leans local.
+      countries.countryOf(String(seat.user_id))
     ]);
     // In the order their drafts were last saved here; the chat's own app is left to its line (chatAppLine).
     const draftedShown = draftSlugs.map((slug) => drafted.find((app) => app.slug === slug))
@@ -575,6 +597,7 @@ export function createBotTurns({
       ...chatSaid,
       ...windowSaid,
       `- Their time zone: ${timeZone}. It's now ${describeRun(new Date(), timeZone)} there.`,
+      ...(country ? [`- Their country: ${countryName(country)} (${country}).`] : []),
       ...(language ? [`- Their language: ${language}. Reply in it unless they write to you in another language.`] : []),
       // Here at the end of the request, never in the instructions or tools (D-274's layers 1–3), so a change costs nothing
       // cached and applies on the next reply; a chat inside an app is never more playful than Neutral (D-276).
@@ -792,14 +815,12 @@ export function createBotTurns({
         withoutSecrets: (text) => secrets.text(text, "")
       }),
       // Rooms, their members and files changed as the person, through Classic's own chats (roomTools.js).
-      roomChanges: chats ? {
-        chats,
-        asPerson
-      } : null,
+      roomChanges: chats ? { chats, asPerson } : null,
       // The person's own preferences and the home's tone, which manage changes (assistantTools.js): what their device
-      // said it uses this turn, and the home's tone as this call reads it and the person changes it (owners alone).
+      // said it uses this turn, the home's tone as this call reads it and the person changes it (owners alone), and their country.
       assistant: {
         device: { timeZone, language },
+        country: countryAsPerson(countries, String(seat.user_id), asPerson),
         tones: { homeTone: () => tones.homeTone(call), changeHomeTone: async (tone) => tones.changeHomeTone(tone, await asPerson()) },
         // go_to and show_card (placeTools.js): the person's homes, and their own pages told to open a place or a card.
         homes: homesOf,

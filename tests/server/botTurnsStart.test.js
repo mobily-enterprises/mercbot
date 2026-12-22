@@ -123,7 +123,9 @@ function turnsOn(slow) {
     requests: { ask: async () => ({}) },
     cards: { settleDraft: async () => ({ messages: [] }) },
     // The home's tone (D-276), read with the rest of the state.
-    tones: { homeTone: slow("playful") }
+    tones: { homeTone: slow("playful") },
+    // The person's country, read with the rest of the state: Ada has given none.
+    countries: { countryOf: slow(null) }
   });
 }
 
@@ -154,7 +156,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
   context.mock.timers.enable({ apis: ["Date"], now: NOW });
   const { slow, count } = roundTrips();
   const { rounds, reads, value } = await count(() => turnStart(turnsOn(slow)));
-  assert.equal(reads, 21, "every read the turn needs is still made");
+  assert.equal(reads, 22, "every read the turn needs is still made");
   assert.equal(rounds, 3);
   assert.equal(value.state, [
     "Current state, from the system. It is the truth; earlier messages may be out of date:",

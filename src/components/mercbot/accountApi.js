@@ -218,6 +218,17 @@ export const accountApi = {
     headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
     body: { data: { type: "user-preferences", attributes: { timeZone } } }
   }),
+  // The person's own country (packages/account countryRoutes.js): { country }, null until they say, and setting or
+  // changing it, refused in words for a code that isn't one of the world's countries (countries.js).
+  country: () => client.request("/api/account/country"),
+  setCountry: (country) => client.request("/api/account/country", { method: "PUT", body: { country } }),
+  // The account's preferred currency (JSKIT's settings.preferences.update, given it alone, as setTimeZone): a code such
+  // as "EUR", which the country step pre-chooses from the person's country (countryStep.js).
+  setCurrency: (currencyCode) => client.request("/api/settings/preferences", {
+    method: "PATCH",
+    headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
+    body: { data: { type: "user-preferences", attributes: { currencyCode } } }
+  }),
   // The home's vault (D-110): its routes are the home's.
   // A page of it (accountService.js vault): { kind, q, after } as the Vault's list asks (vaultList.js); { items, next, counts }.
   vault: (params = {}) => {

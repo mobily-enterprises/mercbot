@@ -204,6 +204,28 @@ test("an app that shows a view names it from that view's row alone", async (cont
   assert.equal(h.rows.apps, 2, "the app and the view it shows, of five views");
 });
 
+test("an app found by its name, any case, reads two rows at most and costs the same with 2 apps or 200", async (context) => {
+  const h = await home(context, "narrow-named");
+  const { apps } = h.parts;
+  const stamp = Math.random().toString(36).slice(2, 8);
+  const make = (names, batch) => h.knex("apps").insert(names.map((name, at) => ({
+    id: `nn${stamp}${batch}${at}`, workspace_id: h.workspace.id, slug: `${name.toLowerCase().replace(/ /gu, "-")}-${batch}${at}`, name
+  })));
+  await make(["Recipes", "Budget"], "a");
+  const named = async (name) => {
+    h.reset();
+    let found = null;
+    const queries = await queriesDuring(h.knex, async () => (found = await apps.appsNamed(name, h.options)));
+    return { names: found.map((app) => app.name), rows: h.rows.apps, queries };
+  };
+  const few = await named("recipes");
+  assert.deepEqual([few.names, few.rows], [["Recipes"], 1]);
+  await make(Array.from({ length: 198 }, (_, at) => (at % 50 ? `App ${at}` : "Budget")), "b");
+  const many = await named("BUDGET");
+  assert.deepEqual([many.names, many.rows, many.queries], [["Budget", "Budget"], 2, few.queries], "two of five Budgets, in as many statements");
+  assert.deepEqual((await named("Nowhere")).names, []);
+});
+
 test("saving pins reads only the apps asked for", async (context) => {
   const h = await home(context, "narrow-pins");
   const { apps } = h.parts;
@@ -266,8 +288,9 @@ test("a view's card in a chat reads its part and the look it's drawn in, not the
   const before = { ...h.bots.calls };
   const cardReads = await queriesDuring(h.knex, async () => (card = await call("GET", `${base}/${view.key}/part?look=1`)));
   assert.equal(card.status, 200, JSON.stringify(card.body));
-  assert.deepEqual(Object.keys(card.body).sort(), ["app", "screen", "style", "tables", "theme"]);
-  assert.deepEqual([card.body.app, card.body.theme], [{ id: full.body.app.id, slug: view.key, name: "Open deals" }, full.body.theme]);
+  assert.deepEqual(Object.keys(card.body).sort(), ["app", "currency", "screen", "style", "tables", "theme"]);
+  // The home's currency, which its money shows in, is the one the app's page says, read with its time zone (kept a minute).
+  assert.deepEqual([card.body.app, card.body.theme, card.body.currency], [{ id: full.body.app.id, slug: view.key, name: "Open deals" }, full.body.theme, full.body.currency]);
   assert.deepEqual(h.bots.calls, before, "no bot is read");
   assert.equal(cardReads, 3, "the view, its live version and the home's look");
 });

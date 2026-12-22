@@ -147,6 +147,8 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
       "runtime.env": withServersHorizon(env),
       // Uploads aren't part of these tests' routes: a record's file is given to the gate directly.
       "runtime.uploads": { readSingleMultipartFile: async () => { throw new Error("These apps tests upload no files."); } },
+      // No home is made through JSKIT here (a test's home is a row it writes), so no step a home's making runs is taken.
+      "mercbot.home-created": { step: () => {} },
       // Person fields read the home's members through the chats records; a stand-in without them gets the database's.
       "mercbot.bots.records": records.chats ? records : { ...records, chats: membersOn(knex) },
       "mercbot.app-connected": NO_CONNECTED_APPS,

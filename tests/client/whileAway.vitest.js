@@ -11,6 +11,7 @@ import {
   AWAY_HOURS, accountsToSignInAgain, appUpdates, cameBack, failedRoutines, roomRows, showsWhileAway, whileAwaySummary
 } from "../../src/components/mercbot/whileAway.js";
 import { useWhileAway } from "../../src/components/mercbot/useWhileAway.js";
+import { useWaitingMarks } from "../../src/components/mercbot/useWaitingMarks.js";
 
 // While you were away (amazing mode, P21, J15): after 8 hours or more away from this device, Mercbot's own chat opens
 // with a card summing up what waits: the rooms by need (each flying there), accounts to sign in again, app updates and
@@ -233,6 +234,20 @@ describe("keeping it live", () => {
     await nextTick();
     away.markAllSeen();
     expect([inRoom, inOwn, leftAgain, away.open.value, seen]).toEqual([false, true, false, false, ["all"]]);
+  });
+
+  it("Mark all seen reads every waiting room in one request, however many wait", async () => {
+    const chats = ref(Array.from({ length: 30 }, (_, at) => room(String(at + 1), { unread: true, latest: said(String(100 + at), "hi") })));
+    const one = [];
+    const all = [];
+    const waiting = useWaitingMarks({
+      chats, me: ME, openId: "", messagesByChat: {}, markRead: (chatId) => one.push(chatId), markAllRead: (chatIds) => all.push(chatIds)
+    });
+    waiting.allSeen();
+    expect([waiting.count.value, one, all.length, [...all[0]].sort((a, b) => a - b)])
+      .toEqual([0, [], 1, Array.from({ length: 30 }, (_, at) => String(at + 1))]);
+    waiting.allSeen();
+    expect(all.length).toBe(1);
   });
 
   it("closes for good once closed, until the next time the person is away 8 hours", async () => {

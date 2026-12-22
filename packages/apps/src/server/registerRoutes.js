@@ -139,7 +139,7 @@ const UPDATE_ALL_MS = 20_000;
 /**
  * What opening an app (GET /apps/:slug) reads besides the app, started together, as none needs another's answer: its
  * theme, its tables with whether this person may change each (`canChange`), its functions, its copies' updates, the
- * home's people and time zone, and an app's bot, this person's chat with it, whether they may propose it to BotApps
+ * home's people, time zone and currency, and an app's bot, this person's chat with it, whether they may propose it to BotApps
  * and its latest proposal (`canPropose`, `proposal`, D-300), or a view's details.
  */
 function openReads(appsRuntime, canChange, request, ctx, { app, definition, tables }) {
@@ -152,6 +152,7 @@ function openReads(appsRuntime, canChange, request, ctx, { app, definition, tabl
     views.copyUpdates(definition, ctx.options),
     homePeople(ctx.options),
     homeZone.zoneOf(ctx.options),
+    homeZone.currencyOf(ctx.options),
     view ? null : appBots.botFor(app, ctx.options),
     view ? null : appBots.chatNews(app, ctx.options),
     view ? views.details(app, ctx.options) : appsRuntime.proposalOf(app, ctx)
@@ -438,7 +439,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       version: request.query?.version === "draft" ? "draft" : "live"
     }, ctx.options);
     if (app.templateKey) void catalogue.freshen([app.templateKey]);
-    const [theme, changeable, functions, copyUpdates, people, timeZone, bot, botChat, details] =
+    const [theme, changeable, functions, copyUpdates, people, timeZone, currency, bot, botChat, details] =
       await openReads(appsRuntime, withCanChange, request, ctx, { app, definition, tables });
     return {
       app: templateState(app),
@@ -459,6 +460,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       people,
       // The home's time zone, which "today" in its formulas is in (D-140).
       timeZone,
+      // The home's currency, which its money shows in ("EUR"), or null to show it bare.
+      currency,
       // The bot its chat button opens a chat with (D-147): its own, else the home's main bot.
       bot,
       // The person's chat with it, whose news the button shows: { chatId, unread }, or null before they have one.
@@ -471,7 +474,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     };
   }));
   // A view as a part of an app's screen shows it (D-55): its screen, the tables it reads and its style, and none of the
-  // rest GET /apps/:slug answers (bots' names, functions, copies); its cards in a chat (`look=1`) its look too.
+  // rest GET /apps/:slug answers (bots' names, functions, copies); its cards in a chat (`look=1`) its look too, and the
+  // home's currency, which its money shows in.
   router.register("GET", `${base}/:slug/part`, home, handle(async (request, ctx) => {
     const { app, definition, tables } = await apps.get(request.params.slug, { botNames: false, running: true }, ctx.options);
     if (app.kind !== "view" || !definition?.screens?.main) {
@@ -482,7 +486,12 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       screen: definition.screens.main,
       tables: screenTables(tables),
       style: scopeStyle(app.id, definition.style),
-      ...(request.query?.look === "1" ? { theme: await apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options) } : {})
+      ...(request.query?.look === "1"
+        ? {
+            theme: await apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options),
+            currency: await appsRuntime.homeZone.currencyOf(ctx.options)
+          }
+        : {})
     };
   }));
   router.register(
@@ -673,7 +682,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
         titleFieldId: table.titleFieldId,
         fields: table.fields.map((field) => fieldByNames(table, field, tables))
       },
-      ...result
+      ...result,
+      // The home's currency, which the Data tab shows its money in ("EUR"), or null to show it bare.
+      currency: await appsRuntime.homeZone.currencyOf(ctx.options)
     };
   }));
   router.register("POST", records, home, handle((request, ctx) => gate.create(dataCtx(ctx), request.params.key, body(request).values)));
@@ -802,7 +813,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       }),
       // Everyone who changed something, for the Activity filter: only when the page asks (its first full read), a step
       // per actor (auditReads.js actors), never on each page or each filter change; `actorsMore` past the first 1,000.
-      ...(request.query?.actors === "1" ? await actorsOf(gate, ctx) : {})
+      ...(request.query?.actors === "1" ? await actorsOf(gate, ctx) : {}),
+      // The home's currency, which the changes' money shows in, or null to show it bare.
+      currency: await appsRuntime.homeZone.currencyOf(ctx.options)
     }))
   );
 
@@ -853,7 +866,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   }));
 
   // The home's look for its apps, and an app's own colour and density; its time zone, and whether anyone chose it
-  // (`timeZoneChosen`: until then an owner's or admin's page sets it from their browser's, D-140).
+  // (`timeZoneChosen`: until then an owner's or admin's page sets it from their browser's, D-140); its currency.
   router.register(
     "GET",
     "/api/w/:workspaceSlug/apps-theme",
@@ -862,6 +875,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       theme: await apps.homeTheme(ctx.options),
       timeZone: await appsRuntime.homeZone.zoneOf(ctx.options),
       timeZoneChosen: await appsRuntime.homeZone.zoneChosen(ctx.options),
+      currency: await appsRuntime.homeZone.currencyOf(ctx.options),
       canManage: ctx.canManage
     }))
   );
@@ -871,6 +885,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose the apps' time zone.", "apps_time_zone_forbidden");
     const { timeZone, unlessChosen } = body(request);
     return { timeZone: await appsRuntime.homeZone.chooseZone(ctx.actor, timeZone, ctx.options, { unlessChosen: unlessChosen === true }) };
+  }));
+  // The home's currency for its apps' money: owners and admins choose, checked before anything else.
+  router.register("PUT", "/api/w/:workspaceSlug/apps-currency", home, handle(async (request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose the apps' currency.", "apps_currency_forbidden");
+    return { currency: await appsRuntime.homeZone.chooseCurrency(ctx.actor, body(request).currency, ctx.options) };
   }));
   router.register("PUT", "/api/w/:workspaceSlug/apps-theme", home, handle(async (request, ctx) => {
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can change how apps look.", "apps_style_manage_forbidden");

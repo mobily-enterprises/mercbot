@@ -11,7 +11,7 @@ import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { linksOf } from "./tableLinks.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { accessOf, changeWithinRead, isCalculated, isLookup, isPersonal, isPrivate, isRollup, isSequence, remindWords, sequenceValue } from "@local/apps/shared";
+import { accessOf, changeWithinRead, isCalculated, isLookup, isPersonal, isPrivate, isRollup, isSequence, remindWords, sequenceValue, useCurrencySource } from "@local/apps/shared";
 import { FIELD_TYPE_WORDS, changedBy, showValue, whenText as when } from "./appRuntime.js";
 import { exportTable, importProblemsLead, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
@@ -153,6 +153,8 @@ async function load() {
       obsolete: showObsolete.value ? "true" : undefined
     });
     if (turn !== reads) return;
+    // Its money shows in the home's currency, which the read says (bare while the home has none).
+    useCurrencySource(() => result.currency || null);
     table.value = result.table;
     records.value = result.records;
     total.value = result.total ?? result.records.length;

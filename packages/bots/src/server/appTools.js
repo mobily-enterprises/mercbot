@@ -623,7 +623,7 @@ export function buildAppTools({
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
   if (isBuilder) {
     const builderTools = buildBuilderTools({
-      apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture, skillsRead, model
+      apps, call, userId, botId, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture, skillsRead, model
     });
     if (builderOnly) Object.assign(builderOnly, tracked(builderTools));
     else Object.assign(tools, builderTools);

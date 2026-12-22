@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, provide, reactive, ref, watch } from "vue";
-import { calculate, celSchema, centsOf, freeFormEntries, freeFormTable, idOfValue, isFileField, isFormHeading, isFreeForm, isLookup, isMultiple, isRollup, isSequence, isWorkedOut, limitProblem, readsForm, typedTimeProblem, valuesIn } from "@local/apps/shared";
+import { calculate, celSchema, centsOf, freeFormEntries, freeFormTable, idOfValue, isFileField, isFormHeading, isFreeForm, isLookup, isMultiple, isRollup, isSequence, isWorkedOut, limitProblem, moneyPrefix, readsForm, typedTimeProblem, valuesIn } from "@local/apps/shared";
 import AppNode from "./AppNode.vue";
 import { formulaRecord, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_DIALOG_KEY, APP_FORM_KEY, APP_SCREEN_KEY, NO_APP_DIALOG } from "./screenKeys.js";
@@ -242,9 +242,11 @@ watch(record, (next, previous) => {
 
 // Material 3's text field (D-170 amended): its helper text under it, shown until a problem takes its place, and its
 // suffix (the unit) after the value; the label only names the field. A hinted field keeps 8px under its hint.
+// A money field shows the home's currency sign before the amount typed ("€"); none while the home has no currency.
 const helper = (entry) => ({
   ...(entry.hint ? { hint: String(entry.hint), persistentHint: true, class: "app-form__hinted" } : {}),
-  ...(entry.suffix ? { suffix: String(entry.suffix) } : {})
+  ...(entry.suffix ? { suffix: String(entry.suffix) } : {}),
+  ...(entry.def?.type === "money" && moneyPrefix() ? { prefix: moneyPrefix() } : {})
 });
 
 /** How much of the file going up has gone, in percent, which its field shows. */

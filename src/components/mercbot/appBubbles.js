@@ -71,14 +71,14 @@ export function useDockLift(row, on) {
 
 /**
  * Whether `app` (a row of the home's apps) is a draft of this person's not published yet: an app, never a view, with a
- * draft and no live version, made by them. A draft the Builder made doesn't record who asked for it: one whose maker
- * isn't known floats for everyone who can see it in BotApp Center, never one known to be someone else's.
+ * draft and no live version, made for them (the Builder records whom it made an app for). An older draft whose maker
+ * isn't known floats for nobody: it's reached from BotApp Center, the +.
  * @param {{ kind?: string, liveVersionId?: string | null, draftVersionId?: string | null, madeByUserId?: string | null }} app
  * @param {string} me
  */
 export function isOwnDraft(app, me) {
   if (app.kind === "view" || app.liveVersionId || !app.draftVersionId) return false;
-  return !app.madeByUserId || String(app.madeByUserId) === String(me);
+  return Boolean(app.madeByUserId) && String(app.madeByUserId) === String(me);
 }
 
 /**

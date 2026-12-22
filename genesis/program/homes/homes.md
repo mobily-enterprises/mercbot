@@ -18,6 +18,8 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `packages/homes/src/server/HomeAddressesFeature.js`
 - `packages/homes/src/server/homeAddressRoutes.js`
 - `packages/homes/src/server/firstHomeName.js`
+- `packages/homes/src/server/homeCreated.js`
+- `packages/homes/package.json`
 - `packages/homes/src/server/personName.js`
 - `packages/homes/src/server/homeOf.js`
 - `packages/homes/src/server/HomeTonesFeature.js`
@@ -42,10 +44,12 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 ## Public contract
 
 - **First home (D-295):** nobody gets a home made for them (`config/public.js` turns JSKIT's personal workspace off).
-  With no home, Mercbot's main address (`src/pages/index.vue`) shows `MercbotFirstHome.vue`: the home's address first
+  With no home, Mercbot's main address (`src/pages/index.vue`) shows `MercbotFirstHome.vue`: the person's own name,
+  where they are (their country and preferred currency, `genesis/program/application/home.md`), how they use Mercbot
+  unless this device has answered, then the home's name, which can be renamed, and its address
   (`MercbotHomeAddress.vue`: shown whole as JSKIT keeps it, `homeAddress.js` `toHomeSlug`, with "**This address can't be
-  changed later.**" in bold beside the warning icon), then its name, which can be renamed; Create home makes it there,
-  where they're the owner, and goes in. Anyone can create more homes: New home (the home switcher,
+  changed later.**" in bold beside the warning icon); Create home saves a changed name, then the country and the
+  currency, then makes the home there, where they're the owner, and goes in. Anyone can create more homes: New home (the home switcher,
   `MercbotNewHomeDialog.vue`) asks the name and the address, which follows the name until the person types their own,
   with the same warning. Either refuses in place an empty address, one of the person's homes' (`homeSlugProblem`), and
   one any home has (`GET /api/home-addresses/:slug`, `HomeAddressesFeature`: `{ slug, free }`, read with JSKIT's
@@ -53,6 +57,13 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
   should two take the same one at once, JSKIT's "-2" is said with the address the home got. Create home, sent once and
   pending while the home is made, makes it (a refusal says the server's words, else "That home couldn't be made. Try
   again.") and opens it on the person's welcome chat (`genesis/program/bots/onboarding.md`). Nothing changes an address.
+- **What a home gets as it's made:** Mercbot gives JSKIT's one `workspaces.workspace-created-participant`
+  (`HomesFeature`, `homeCreated.js`), which JSKIT runs inside the creation's transaction once the home, its owner's
+  membership and its settings are written; a step that throws undoes the creation. Each feature that writes something
+  for a new home adds its step through `mercbot.home-created` (`{ step(work) }`, each run in turn as
+  `work({ workspace, owner }, options)`, the options joining that transaction): the apps give the home its owner's
+  preferred currency (`genesis/program/apps/data.md`), and a copy built on Mercbot adds its own there, since JSKIT
+  takes one participant alone.
 - **Renaming (D-103):** a home's owners and admins rename it in Settings → General (`MercbotHomeName.vue`), on JSKIT's
   own `PATCH /api/w/<home>` (`workspace.workspaces.update`, which needs `workspace.settings.update`): a member is
   refused 403, someone outside the home 404, as JSKIT answers any workspace they aren't in (as one that isn't there),
@@ -147,6 +158,7 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `tests/e2e/home-rename.spec.ts`
 - `tests/e2e/new-home.spec.ts`
 - `tests/client/firstHome.vitest.js`
+- `tests/server/appsHomeCurrency.integration.test.js`
 - `tests/client/startPage.vitest.js`
 - `tests/server/homeAddressRoutes.test.js`
 - `tests/server/homes.integration.test.js`

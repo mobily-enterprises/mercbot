@@ -125,6 +125,27 @@ function messageMarks(chatPeople, homeWide, systemContext) {
 }
 
 /**
+ * Reading chats, as the caller: `markRead` one chat up to a message, unread no more, the point only moving on (an older
+ * one or none keeps it); and `markReadMany`, Mark all seen: the caller's places in the chats given that are unread, read
+ * now and their "@" cleared, in one UPDATE under the caller's own rights (another's place, or a chat they may not read,
+ * is never touched), answering the ids of the chats it changed.
+ * @param {ResourceHandle} chatPeople
+ * @param {(chatId: string, changes: object, options: object) => Promise<object>} updatePlace
+ * @param {(options: object) => string} personOf
+ */
+function placeReads(chatPeople, updatePlace, personOf) {
+  const forwardTo = (id) => chatPeople.raw("greatest(coalesce(??, 0), ?)", [chatPeople.column("readUpTo"), id]);
+  const markRead = (chatId, messageId, options) =>
+    updatePlace(chatId, { ...(Number(messageId) > 0 ? { readUpTo: forwardTo(Number(messageId)) } : {}), unread: false }, options);
+  async function markReadMany(chatIds, options) {
+    const filters = { conversationIds: chatIds.map(String), userId: personOf(options), unread: true };
+    const changed = await chatPeople.patchWhere(filters, { unread: false, mentionedAt: null }, { ...passedOn(options), returning: "records" });
+    return [...new Set(changed.map((place) => String(place.conversationId)))];
+  }
+  return { markRead, markReadMany };
+}
+
+/**
  * A chat making an app (D-324, building.js): `markBuilding(chatId, until, options)` sets until when, or null when it's done.
  * @param {ResourceHandle} conversations
  * @param {(options: object, system: object) => object} homeWide
@@ -788,11 +809,6 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return asRow((await chatPeople.patchWhere({ id: String(mine.id) }, fields, { ...passedOn(options), returning: "records" }))[0], options);
   }
 
-  /** The caller has read the chat up to a message: unread no more; the point only moves on (an older one or none keeps it). */
-  const markRead = (chatId, messageId, options) =>
-    updatePlace(chatId, { ...(Number(messageId) > 0 ? { readUpTo: forwardTo(Number(messageId)) } : {}), unread: false }, options);
-  const forwardTo = (id) => chatPeople.raw("greatest(coalesce(??, 0), ?)", [chatPeople.column("readUpTo"), id]);
-
   /** The next pin position among the person's chats: after the last one. */
   async function nextPinPosition(options) {
     const [totals] = await chatPeople.aggregate({ measures: { last: { max: "pinPosition" } }, filters: { userId: personOf(options) } }, passedOn(options));
@@ -962,7 +978,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     unarchive,
     remove,
     updatePlace,
-    markRead,
+    ...placeReads(chatPeople, updatePlace, personOf),
     moveOnboarding: onboardingMover(conversations),
     ...messageMarks(chatPeople, homeWide, systemContext),
     nextPinPosition,

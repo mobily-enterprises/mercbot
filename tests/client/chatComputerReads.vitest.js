@@ -9,6 +9,8 @@ import { MERCBOT_CHAT_KEY } from "../../src/components/mercbot/shellChat.js";
 // computer as the last read asked for has it; Reset's answer is newer than any read asked before it.
 const reads = vi.hoisted(() => []);
 const resets = vi.hoisted(() => []);
+// The computer's own state stream (the panel follows it) stands in, never moving.
+vi.mock("../../src/components/mercbot/sharedScreen.js", () => import("./sharedScreenDouble.js"));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
   computerApi: {
     status: (chatId) => new Promise((resolve) => reads.push({ chatId, answer: resolve })),

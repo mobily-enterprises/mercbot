@@ -14,7 +14,7 @@ import { bareMount, bareMountChild } from "./bareMount.js";
 
 // The computer's state stream, as the test says it, and what it was asked to follow; the picture a stand-in that notes
 // what it was given.
-const computer = vi.hoisted(() => ({ streams: [], reconnects: 0 }));
+const computer = vi.hoisted(() => ({ streams: [], reconnects: 0, retries: 0 }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref: live, watch } = await import("vue");
   return {
@@ -23,7 +23,7 @@ vi.mock("../../src/components/mercbot/computerApi.js", async () => {
       const stream = { state: live("asleep"), link: live({ status: "connecting", attempt: 1 }), active: [] };
       watch([chatIdRef, activeRef], ([chatId, active]) => stream.active.push(active ? String(chatId) : ""), { immediate: true });
       computer.streams.push(stream);
-      return { state: stream.state, link: stream.link, reconnect: () => { computer.reconnects += 1; } };
+      return { state: stream.state, link: stream.link, error: live(""), start: live(null), heard: live(true), learned() {}, reconnect: () => { computer.reconnects += 1; } };
     }
   };
 });
@@ -38,6 +38,23 @@ vi.mock("../../src/components/mercbot/MercbotVncScreen.vue", async () => {
     })
   };
 });
+// The chat's one live picture (sharedScreen.js): its state stream the stand-in above, followed while the slot is, and
+// the kind of view holding its picture (`shownIn`) as the test says.
+vi.mock("../../src/components/mercbot/sharedScreen.js", async () => {
+  const { computed, ref: live, toValue } = await import("vue");
+  const { useComputerStream } = await import("../../src/components/mercbot/computerApi.js");
+  const shownIn = live("");
+  return {
+    shownIn,
+    pageDocument: () => globalThis.document ?? null,
+    useSharedScreen: (chatId, { active }) => ({
+      ...useComputerStream(computed(() => toValue(chatId)), computed(() => toValue(active))),
+      shownIn,
+      retry: () => { computer.retries += 1; }
+    })
+  };
+});
+const { shownIn } = await import("../../src/components/mercbot/sharedScreen.js");
 const { default: MercbotScreenSlot } = await import("../../src/components/mercbot/MercbotScreenSlot.vue");
 const { SCREEN_SLOT } = await import("../../src/components/mercbot/tappables.js");
 const { screenSlotOn, useAmazingStage } = await import("../../src/components/mercbot/useAmazingStage.js");
@@ -62,6 +79,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
   computer.streams = [];
   computer.reconnects = 0;
+  computer.retries = 0;
+  shownIn.value = "";
   page = { hidden: false, listeners: {}, slots: [] };
   vi.stubGlobal("document", {
     get hidden() { return page.hidden; },
@@ -104,7 +123,7 @@ describe("the screen slot", () => {
     const waking = state().view;
     state().connected = true;
     await nextTick();
-    expect([waking, state().view, state().live, state().picture]).toEqual(["waking", "live", true, { chatId: "9", awake: true, small: true }]);
+    expect([waking, state().view, state().live, state().picture]).toEqual(["waking", "live", true, { chatId: "9", small: true }]);
   });
 
   it("asks for nothing while the tab is hidden, and follows the computer again once it shows", async () => {
@@ -119,7 +138,7 @@ describe("the screen slot", () => {
     expect([hidden, [state().live, stream().active.at(-1)]]).toEqual([[false, ""], [true, "9"]]);
   });
 
-  it("holds no picture while the room is in its band, or while the same computer is shown full on the stage", async () => {
+  it("holds no picture while the room is in its band", async () => {
     const { props, state, stream } = slot({ paused: true });
     stream().state.value = "awake";
     await nextTick();
@@ -144,6 +163,17 @@ describe("the screen slot", () => {
     expect([before, failed, state().view, state().live, state().tries]).toEqual(["waking", ["failed", false], "waking", true, tries + 1]);
   });
 
+  // The picture is the chat's one (sharedScreen.js), which stops trying after its own few tries: Try again starts it afresh.
+  it("asks the chat's one picture to connect afresh on Try again", async () => {
+    const { state, stream } = slot();
+    stream().state.value = "awake";
+    await nextTick();
+    vi.advanceTimersByTime(20000);
+    await nextTick();
+    state().tryAgain();
+    expect(computer.retries).toBe(1);
+  });
+
   it("says it can't show the screen when the computer's stream is refused, and Try again opens it again", async () => {
     const { state, stream } = slot();
     stream().link.value = { status: "refused", attempt: 6 };
@@ -151,6 +181,21 @@ describe("the screen slot", () => {
     const failed = state().view;
     state().tryAgain();
     expect([failed, computer.reconnects]).toEqual(["failed", 1]);
+  });
+
+  // One live picture per chat (plan item 11): the big view takes the slot's picture, and gives it back still connected.
+  it("says it's on the big screen while the big view shows its picture, and shows it again, still connected, once it's back", async () => {
+    const { state, stream } = slot();
+    stream().state.value = "awake";
+    await nextTick();
+    state().connected = true;
+    shownIn.value = "full";
+    await nextTick();
+    const big = [state().view, state().live];
+    shownIn.value = "small";
+    await nextTick();
+    vi.advanceTimersByTime(60000);
+    expect([big, state().view, state().connected]).toEqual([["big", true], "live", true]);
   });
 
   it("never fails while the picture shows", async () => {
@@ -231,9 +276,9 @@ describe("where the slot is", () => {
     expect(slotsIn(await drawn(MercbotRoomScene, { chat: QUIET, me: "7", title: "Anna Rossi", guide: GUIDE }))).toEqual([]);
   });
 
-  it("is a small monitor beside Mercbot in his own chat, showing its computer, and none in a den", async () => {
+  // A den's desk computer is denComputer.vitest.js's.
+  it("is a small monitor beside Mercbot in his own chat, showing its computer", async () => {
     const own = await drawn(MercbotAmazingHeader, { bot: GUIDE, ownChat: "2" });
-    const den = await drawn(MercbotAmazingHeader, { bot: { id: "5", name: "Penny", color: "#2B74D8", shape: "round" }, den: true, ownChat: "" });
-    expect([slotsIn(own).map((slot) => slot.chat), own.includes("mb-amazing__monitor"), slotsIn(den), den.includes("mb-amazing__monitor")]).toEqual([["2"], true, [], false]);
+    expect([slotsIn(own).map((slot) => slot.chat), own.includes("mb-amazing__monitor")]).toEqual([["2"], true]);
   });
 });

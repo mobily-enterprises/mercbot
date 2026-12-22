@@ -1,16 +1,16 @@
 <script setup>
-import { computed } from "vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
-import { useComputerStream } from "./computerApi.js";
+import { useSharedScreen } from "./sharedScreen.js";
 
 // The chat's computer, live under the status line while its bots work (D-187, D-197), so the person watches the work
-// however far the chat has moved on. Shown only while the computer is awake: work without it shows none.
+// however far the chat has moved on. Shown only while the computer is awake: work without it shows none. It's the chat's
+// one live picture (sharedScreen.js), which the big view takes while it's open.
 const props = defineProps({
   chatId: { type: String, required: true }
 });
 const emit = defineEmits(["open"]);
 
-const { state } = useComputerStream(computed(() => props.chatId), computed(() => true));
+const { state } = useSharedScreen(() => props.chatId);
 </script>
 
 <template>
@@ -25,7 +25,7 @@ const { state } = useComputerStream(computed(() => props.chatId), computed(() =>
       <v-btn variant="text" size="small" class="mb-working-screen__small" @click="emit('open', { small: true })">Watch small</v-btn>
     </div>
     <div class="mb-working-screen__screen">
-      <MercbotVncScreen :chat-id="chatId" awake />
+      <MercbotVncScreen :chat-id="chatId" inline />
     </div>
   </section>
 </template>

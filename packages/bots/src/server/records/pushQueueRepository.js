@@ -35,6 +35,9 @@ export const PUSH_QUEUE_SEARCH = Object.freeze({
   pairs: idPairs("userId", "chatId")
 });
 
+/** Whether a message is a line for one person alone (plan item 17) who isn't `userId`. */
+const forAnother = (row, userId) => row.body?.forUserId != null && String(row.body.forUserId) !== userId;
+
 /**
  * Who a chat's new messages notify, and as what (D-133): `results` for a routine's or watch's post, `waiting` for a bot
  * waiting for an answer, approval or sign-in, `messages` for anything else. In a chat of one person (their chat with a
@@ -57,8 +60,10 @@ export function pushRecipients(rows, people, { work, personId, direct = false })
   const authors = new Set(said.map((row) => (row.authorUserId == null ? null : String(row.authorUserId))).filter(Boolean));
   const mentioned = new Set(said.flatMap((row) => (row.body?.mentionedPeople || []).map((person) => String(person.id))));
   const alone = people.length === 1 || direct;
+  // A line for one person alone (plan item 17) concerns no one else: someone all the lines are for others isn't told.
+  const forOthers = (userId) => said.every((row) => forAnother(row, userId));
   return people
-    .filter((person) => !person.muted && !authors.has(String(person.userId)))
+    .filter((person) => !person.muted && !authors.has(String(person.userId)) && !forOthers(String(person.userId)))
     .filter((person) => alone || mentioned.has(String(person.userId)) || (last.role === "bot" && String(person.userId) === personId))
     .map((person) => ({ userId: String(person.userId), kind }));
 }
@@ -104,11 +109,12 @@ export function createPushQueueRepository({ resources, systemContext, blocks }) 
       .filter((row) => row.role === "user" && row.authorUserId != null)
       .map((row) => String(row.authorUserId)))];
     const noted = said.flatMap(({ chatId, added, direct = false }) => {
-      const messageId = String(added.at(-1).id);
       const authors = authorsOf(added);
+      // About the newest message the person may read: never a line for someone else (plan item 17).
+      const newestFor = (userId) => String(added.findLast((row) => !forAnother(row, userId)).id);
       return pushRecipients(added, peopleOf.get(String(chatId)) ?? [], { work: currentWork(), personId: currentPerson(), direct })
         .map(({ userId, kind }) => ({
-          row: { workspaceId: String(homeId), userId, chatId: String(chatId), kind, messageId, sendAfter },
+          row: { workspaceId: String(homeId), userId, chatId: String(chatId), kind, messageId: newestFor(userId), sendAfter },
           authors
         }));
     });

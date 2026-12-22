@@ -10,6 +10,9 @@ to account controls.
 - `src/pages/w/[workspaceSlug]/index.vue`
 - `src/components/mercbot/MercbotHomeSwitcher.vue`
 - `src/components/mercbot/MercbotShellLoading.vue`
+- `src/components/mercbot/MercbotCountryStep.vue`
+- `src/components/mercbot/MercbotCountryAsk.vue`
+- `src/components/mercbot/countryStep.js`
 - Main: `src/components/mercbot/MercbotShell.vue`
 - `src/components/mercbot/useChatMessages.js`
 - `src/components/mercbot/useChatWork.js`
@@ -71,7 +74,22 @@ with invitations on, "Ask someone in it to invite you, or go back to a home you'
 the shell's loading look (the background and the sidebar's column, `MercbotShellLoading.vue`), never a blank page, as
 the home's first page does while its chats load; a chats read that fails says "Mercbot couldn't load your chats." on
 that look, with Try again. A person in no home makes their first one there (D-295, `MercbotFirstHome.vue`, `genesis/program/homes/homes.md`):
-its address, for good, then its name, and goes into it. The home layout joins JSKIT's navigation
+their name, where they are, then the home's name and its address, for good, and goes into it.
+**Where are you?** (`MercbotCountryStep.vue`, `countryStep.js`; the country itself is
+`genesis/program/account/country.md`'s): right after the person's name on the start page, in Classic and amazing mode
+alike, Mercbot asks "Where are you? I'll keep things local for you." with a searchable list of every country, named in
+the person's language and pre-chosen from the browser (`guessCountry`), and beneath it "Your currency", every currency
+the browser knows with the country's own first, which follows the country until the person picks one. Next refuses in
+place a missing country ("Say which country you're in.") or currency ("Choose your currency."). Create home saves the
+country (`PUT /api/account/country`), then the currency as the account's preferred one (JSKIT's preferences, `currencyCode`
+alone), before the home is made, so the home starts in it; a country the server refuses is said at its step. **Asked
+before anything else:** a home's page reads the person's country once for the page load, with the homes (`readCountry`,
+kept for the page, so changing home never reads it again, and Preferences' and Mercbot's changes keep it up to date), and
+someone with none (in a copy with invitations, someone who joined by one never saw the start page) gets
+`MercbotCountryAsk.vue` in place of the home, in Classic and amazing mode alike: Mercbot, the same field and currency,
+and Save, with no Not now or close; the currency is pre-chosen from the country only while the account's is still
+JSKIT's default USD, else theirs is shown and kept. Saved, the home opens. An app's page in a frame of a home's page (`?in=panel`), already past
+it, never asks; one visited as a page of its own does. The home layout joins JSKIT's navigation
 trail (D-64): its inner pages (Apps, an app, a table, Files) declare their parent in route meta and show
 shell-web's Up arrow first in their own top bar, which an app makes its close (D-106,
 `genesis/program/apps/screens.md`), and the chat, the home's top-level page, has none. Ctrl+[ does what the arrow does,
@@ -196,6 +214,9 @@ service) and speech synthesis; there's no server speech service.
 
 ## Proved by
 
+- `tests/client/firstHomeCountry.vitest.js`
+- `tests/client/countryAsk.vitest.js`
+- `tests/e2e/country-first.spec.ts`
 - `tests/e2e/help.spec.ts`
 - `tests/e2e/new-bot.spec.ts`
 - `tests/client/finalSweep.vitest.js`

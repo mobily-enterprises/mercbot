@@ -192,6 +192,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     chats.changePlace(request.params.chatId, body(request), options), { archived: true }));
   router.register("POST", `${chat}/read`, auth, handle(async (request, _user, options) =>
     chats.markRead(request.params.chatId, request.body?.messageId, options), { archived: true }));
+  // Mark all seen (amazing mode): the person's waiting chats read in one request, { chatIds } (up to 200).
+  router.register("POST", `${home}/chats/read`, auth, handle(async (request, _user, options) =>
+    chats.markReadMany(request.body?.chatIds, options)));
   // The person typing in a chat, or no longer: told to its other people at once. A page says it every few seconds while
   // the person types, so a generous limit per client address stops only a runaway page.
   router.register("POST", `${chat}/typing`, { ...auth, rateLimit: { max: 120, timeWindow: "1 minute" } }, handle(async (request, _user, options) =>

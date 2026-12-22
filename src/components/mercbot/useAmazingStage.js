@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { takeRect } from "./morph.js";
 import { STAGE_ASK_KEY, TAPPED_CONTROL, filesOnStage, stageAsk, tappedBox } from "./stage.js";
 
@@ -28,7 +28,7 @@ export function screenSlotOn(page, chatId) {
  * BotApp Center and the files go to their pages, and the page and the live view cover the chat as before.
  * An app on show is on it too (`app`, plan item 24): opened from its bubble, it grows out of the bubble, and putting the
  * stage away hides it, still open, as the bubble's ring says; it's the shell's own app runtime (MercbotAppSwitcher's
- * frames), moved onto the stage once the stage is first drawn (`appsStaged`), never a second one.
+ * frames), made on the stage from the start in amazing mode (`appsStaged`), never a second one, and never moved there.
  * @param {{
  *   amazing: import("vue").Ref<boolean>,
  *   chats: import("vue").Ref<Array<{ id: string }>>,
@@ -134,14 +134,10 @@ export function useAmazingStage({ amazing, chats, currentChatId, page, closePage
   watch(currentChatId, () => { out.value = false; });
   watch(appShown, (slug) => { if (slug) out.value = false; });
 
-  // The open apps' frames go onto the stage once it has been drawn (its place for them, MercbotStageHost's, is there
-  // from then on), and stay there while amazing mode lasts; until then, and in Classic, they're where they always are.
-  const drawn = ref(false);
-  watch(() => stage.value.open, (open) => {
-    if (open && !drawn.value) nextTick(() => { drawn.value = amazing.value; });
-  }, { immediate: true });
-  watch(amazing, (on) => { if (!on) drawn.value = false; });
-  const appsStaged = computed(() => amazing.value && drawn.value);
+  // The open apps' frames are made on the stage from the start in amazing mode (its place for them, MercbotStageHost's,
+  // is drawn from the start, out of sight), so the first time an app goes on the stage it doesn't reload; in Classic
+  // they're where they always are.
+  const appsStaged = computed(() => amazing.value);
 
   return { stage, putOnStage, putFiles, putAway, ask, appsStaged };
 }

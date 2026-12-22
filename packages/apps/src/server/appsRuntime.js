@@ -156,7 +156,8 @@ export function createAppsRuntime({
   // The home's connected mailboxes an app's email may go from (D-137), for its owners and admins to choose.
   const connectedMailboxes = (options) => connected().mailboxes(options);
   const runtime = zoned(createRuntime({ apps, gate, scripts, practices }), ["query", "action", "linkChoices", "move"]);
-  const trial = createTrial({ apps, runtime, scripts });
+  // A tryout shows the screen as its people see it, today and money in the home's (a saved test's steps are tryouts).
+  const trial = zoned(createTrial({ apps, runtime, scripts }), ["tryScreen"]);
   // An app's own tests (D-175), replayed on practice data of their own: on each save, before Publish and on a template update.
   const appTests = createAppTests({ apps, trial, gate, practices });
   const views = createViews({ resources, records, systemContext, registry, apps, runtime });

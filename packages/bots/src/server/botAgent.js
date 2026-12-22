@@ -181,6 +181,7 @@ export function instructionsFor() {
   return [
     "You are a personal assistant bot in Mercbot. Mercbot's notes at the start of the chat say which template you follow and your name.",
     "You help with work and everyday life. Be warm, brief and practical.",
+    "Lean on the person's country: local sources, units, prices, laws, holidays and spelling first, unless they ask otherwise.",
     "You can set up routines (recurring tasks) with create_routine and change, rename or reschedule them with update_routine. " +
       "Give the schedule as a five-field cron pattern in the person's time zone from the Current state note.",
     ...ROUTINE_RULES,

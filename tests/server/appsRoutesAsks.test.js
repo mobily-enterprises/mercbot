@@ -28,7 +28,7 @@ function openingRuntime(app, definition = { home: "main", screens: {} }, proposa
     scripts: { functionCode: async () => null },
     views: { copyUpdates: async () => [], details: async () => ({}) },
     homePeople: async () => [],
-    homeZone: { zoneOf: async () => "UTC" },
+    homeZone: { zoneOf: async () => "UTC", currencyOf: async () => null },
     appBots: { botFor: async () => null, chatNews: async () => null }
   };
 }
@@ -140,7 +140,7 @@ function recordsRoute() {
     fields: [{ id: "f_name", key: "name", label: "Name", type: "text", options: {} }, { id: "f_amount", key: "amount", label: "Amount", type: "number", options: {} }]
   };
   const gate = { tableFor: async () => ({ table, tables: [table] }), read: async (_ctx, tableId, how) => (asked.push([tableId, how]), { records: [], page: {} }) };
-  const handler = appsRoutes({ gate }).get("GET /api/w/:workspaceSlug/app-data/tables/:key/records").handler;
+  const handler = appsRoutes({ gate, homeZone: { currencyOf: async () => null } }).get("GET /api/w/:workspaceSlug/app-data/tables/:key/records").handler;
   return { asked, read: (query) => callRoute(handler, benAsks([], { params: { key: "deals" }, query })) };
 }
 

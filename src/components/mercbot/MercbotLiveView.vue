@@ -7,7 +7,8 @@ import MercbotPill from "./MercbotPill.vue";
 import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, pageMediaQuery } from "@/browser.js";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
-import { afterStateChange, computerApi, useComputerStream } from "./computerApi.js";
+import { afterStateChange, computerApi } from "./computerApi.js";
+import { useSharedScreen } from "./sharedScreen.js";
 import { cornerAfterKey, cornerAt } from "./livePeek.js";
 import { CHAT_CARD_HOST_KEY, NO_CHAT_CARD_HOST, cardTray } from "./chatCardHost.js";
 import { NO_LAYERS, swipeCloser, useLayer } from "./layerStack.js";
@@ -102,16 +103,19 @@ function enterFullScreen() {
   if (phone.value && !props.minimised) enterLandscapeFullScreen(root.value.$el);
 }
 watch(() => props.minimised, (minimised) => (minimised ? leaveLandscapeFullScreen() : enterFullScreen()));
-const { state, error, start, heard, link, learned, reconnect } = useComputerStream(computed(() => props.chatId), active);
+// The chat's one live picture (sharedScreen.js, plan item 11): the small screen's too, so growing and shrinking keeps it.
+const { state, error, start, off, learned, reconnect } = useSharedScreen(() => props.chatId, { active });
 
 // Why this view's wake failed: the computer went from waking back to asleep with its reason, or the wake itself was
 // refused. The screen shows it with Retry instead of the start's progress, and nothing wakes it again by itself. The
 // wake's answer is the computer's status: taken at once, so a computer already awake connects its screen without waiting
 // for its stream's first word (D-280: a stream refused, its ticket given by another server, said nothing for a while).
 const problem = ref("");
-function wake() {
+// `auto` is the view's own wake (showing the computer, or after it stopped), which a computer a person turned off
+// refuses (plan item 10): it stays off, said with Turn on. A person's Turn on and Retry wake it.
+function wake({ auto = false } = {}) {
   problem.value = "";
-  computerApi.wake(props.chatId).then(learned, (failure) => {
+  computerApi.wake(props.chatId, ...(auto ? [{ auto: true }] : [])).then(learned, (failure) => {
     // A wake the copy refused is counted (accountApi.js refusedWork).
     if (!refusedWork(failure)) problem.value = saidByServer(failure, "Try again in a moment.");
   });
@@ -130,13 +134,31 @@ function retry() {
   });
 }
 
-// If the computer stops while the view is open (it slept, or its server went), wake it again; one that didn't start
-// says why instead.
+// If the computer stops while the view is open (it slept, or its server went), wake it again, unless a person turned it
+// off (here or anywhere); one that didn't start says why instead.
+const turningOff = ref(false);
 watch(state, (current, previous) => {
   const next = afterStateChange(previous, current, error.value, Boolean(problem.value));
   if (next === "failed") problem.value = error.value;
-  else if (next === "wake") wake();
+  else if (next === "wake" && !off.value && !turningOff.value) wake({ auto: true });
 });
+// Off, as a person turned it (plan item 13): said plainly, with Turn on. One starting shows its steps on its screen.
+const isOff = computed(() => state.value === "asleep" && Boolean(off.value) && !problem.value);
+
+// Turn off (plan items 13 and 14): the computer goes off, then the view goes; refused (someone else is using it), it
+// says why and stays.
+async function turnOff() {
+  if (turningOff.value) return;
+  turningOff.value = true;
+  try {
+    learned(await computerApi.sleep(props.chatId));
+    emit("close");
+  } catch (failure) {
+    emit("failure", failure);
+  } finally {
+    turningOff.value = false;
+  }
+}
 const connected = ref(false);
 
 // Teach a task: a banner offers Start recording; while recording, a
@@ -206,7 +228,7 @@ function onKey(event) {
 }
 
 onMounted(() => {
-  wake();
+  wake({ auto: true });
   window.addEventListener("keydown", onKey, true);
   phone.value = isPhone();
   if (phone.value) {
@@ -261,22 +283,16 @@ onBeforeUnmount(() => {
         <v-icon icon="$close" size="18" />
       </button>
     </div>
-    <template v-else-if="staged">
-      <button type="button" class="mb-live__icon mb-live__collapse" aria-label="Close the live view" title="Close" @click="emit('close')">
-        <v-icon icon="$collapseContent" size="18" />
-      </button>
-    </template>
-    <template v-else>
+    <!-- Full size: Make small and Turn off (plan items 13 and 14), labelled; on the stage Make small puts it away. -->
+    <div v-else class="mb-live__power">
+      <MercbotPill @click="emit(staged ? 'close' : 'minimise')">Make small</MercbotPill>
+      <MercbotPill v-pending="turningOff" :disabled="state === 'asleep'" @click="turnOff">Turn off</MercbotPill>
+    </div>
+    <template v-if="!minimised && !staged">
       <p class="mb-live__title">
         <span class="mb-live__name">This chat's computer</span>
         <span v-if="whose" class="mb-live__whose">{{ whose }}</span>
       </p>
-      <button type="button" class="mb-live__icon mb-live__minimise" aria-label="Minimise the live view" title="Minimise: keep chatting" @click="emit('minimise')">
-        <v-icon icon="$minimize" size="18" />
-      </button>
-      <button type="button" class="mb-live__icon mb-live__collapse" aria-label="Close the live view" title="Close" @click="emit('close')">
-        <v-icon icon="$collapseContent" size="18" />
-      </button>
     </template>
 
     <div v-if="bot && teachState !== 'off'" v-show="!minimised" class="mb-teach" role="region" aria-label="Teach a task">
@@ -322,11 +338,7 @@ onBeforeUnmount(() => {
       <MercbotVncScreen
         ref="screen"
         :chat-id="chatId"
-        :awake="state === 'awake'"
         :problem="problem"
-        :start="start"
-        :heard="heard"
-        :link="link"
         :control="inControl && !minimised"
         :small="minimised"
         @retry="retry"
@@ -335,6 +347,13 @@ onBeforeUnmount(() => {
         @connected="connected = true"
         @disconnected="connected = false"
       />
+    </div>
+
+    <!-- Off, as a person turned it: said plainly over its screen, with Turn on. -->
+    <div v-if="isOff" class="mb-live__off" role="status">
+      <v-icon icon="$desktopWindows" :size="minimised ? 20 : 40" />
+      <p class="mb-live__off-title">The computer is off</p>
+      <MercbotPill tone="dark" @click="wake()">Turn on</MercbotPill>
     </div>
 
     <div v-if="phone && upright && !minimised" class="mb-live__turn" role="status">
@@ -393,7 +412,7 @@ onBeforeUnmount(() => {
 .mb-live__title {
   position: absolute;
   top: 12px;
-  right: 104px;
+  right: 220px;
   left: 102px;
   display: flex;
   flex-direction: column;
@@ -417,16 +436,42 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.mb-live__collapse {
+.mb-live__power {
   position: absolute;
-  top: 12px;
+  top: 10px;
   right: 16px;
+  display: flex;
+  gap: 8px;
 }
 
-.mb-live__minimise {
+.mb-live__off {
   position: absolute;
-  top: 12px;
-  right: 56px;
+  inset: 52px 102px 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface-container-lowest));
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-live--mini .mb-live__off {
+  inset: 36px 0 0;
+  gap: 6px;
+  border-radius: 0;
+}
+
+.mb-live__off-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-live--mini .mb-live__off-title {
+  font-size: 13px;
 }
 
 .mb-live__icon {
@@ -732,23 +777,10 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.mb-live--phone .mb-live__minimise,
-.mb-live--phone .mb-live__collapse {
+.mb-live--phone .mb-live__power {
   top: max(8px, env(safe-area-inset-top));
-  z-index: 2;
-  background: rgb(var(--v-theme-surface-container-lowest));
-  box-shadow: var(--mb-shadow-popover);
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-live--phone .mb-live__minimise {
-  right: max(48px, calc(env(safe-area-inset-right) + 40px));
-  border-radius: 16px 0 0 16px;
-}
-
-.mb-live--phone .mb-live__collapse {
   right: max(16px, calc(env(safe-area-inset-right) + 8px));
-  border-radius: 0 16px 16px 0;
+  z-index: 2;
 }
 
 .mb-live--phone .mb-live__control {

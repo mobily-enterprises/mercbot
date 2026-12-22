@@ -27,6 +27,7 @@
     "./mail-servers": "./src/server/mailServers.js",
     "./vault-crypto": "./src/server/vaultCrypto.js",
     "./shared/vault": "./src/shared/vault.js",
+    "./shared/countries": "./src/shared/countries.js",
     "./fenced": "./src/shared/fenced.js",
     "./this-copy": "./src/server/thisCopy.js",
     "./server-role": "./src/server/serverRole.js",
@@ -52,7 +53,8 @@
         "mercbot.account",
         "mercbot.meter",
         "mercbot.account.sweeps",
-        "mercbot.account.tours"
+        "mercbot.account.tours",
+        "mercbot.account.countries"
       ],
       "requires": [
         "runtime.http",
@@ -60,6 +62,7 @@
         "runtime.env",
         "runtime.database",
         "runtime.fastify",
+        "runtime.events",
         "runtime.resources",
         "mercbot.bots.records",
         "users.profiles"
@@ -75,6 +78,10 @@
           {
             "entrypoint": "src/server/ToursFeature.js",
             "export": "ToursFeature"
+          },
+          {
+            "entrypoint": "src/server/CountryFeature.js",
+            "export": "CountryFeature"
           },
           {
             "entrypoint": "src/server/FailuresFeature.js",

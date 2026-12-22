@@ -23,6 +23,8 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({
   usePaths: () => ({ page: (path, { surface }) => `/${surface}${path}` })
 }));
 vi.mock("@novnc/novnc", () => ({ default: class { addEventListener() {} disconnect() {} } }));
+vi.mock("../../src/components/mercbot/sharedScreen.js", () => import("./sharedScreenDouble.js"));
+const { resetShownScreen } = await import("./sharedScreenDouble.js");
 const extensions = vi.hoisted(() => ({ reportProblem: null }));
 vi.mock("../../src/components/mercbot/extensions.js", () => ({ default: extensions }));
 const { STREAM_TRIES, useComputerStream } = await import("../../src/components/mercbot/computerApi.js");
@@ -127,7 +129,8 @@ describe("a cold start", () => {
 describe("a start past its time", () => {
   it("says it's taking longer than usual, keeps its phase, and offers Retry and Report a problem", async () => {
     const start = startAt(150, { cold: true, expectedMinutes: 2, boundMs: 120000 });
-    const { html, text } = await rendered(MercbotVncScreen, { chatId: "9", start, heard: true, link: OPEN });
+    resetShownScreen({ start, heard: true });
+    const { html, text } = await rendered(MercbotVncScreen, { chatId: "9" });
     expect(text).toBe("Starting the desktop… Step 3 of 4 · 2:30 This is taking longer than usual. Retry Report a problem");
     expect([Boolean(buttonNamed(html, "Retry")), Boolean(buttonNamed(html, "Report a problem"))]).toEqual([true, true]);
   });
@@ -137,14 +140,16 @@ describe("a start past its time", () => {
   });
 
   it("says it's starting it again once a Retry took it", async () => {
-    const { text } = await rendered(MercbotVncScreen, { chatId: "9", start: startAt(150, { retrying: true }), heard: true, link: OPEN });
+    resetShownScreen({ start: startAt(150, { retrying: true }), heard: true });
+    const { text } = await rendered(MercbotVncScreen, { chatId: "9" });
     expect(text).toBe("Starting it again… Step 3 of 4 · 2:30");
   });
 
   it("Report a problem hands a copy's form the chat, the step, the time and the error, or opens the help", async () => {
     const reported = [];
     extensions.reportProblem = (report) => reported.push(report);
-    await rendered(MercbotVncScreen, { chatId: "9", start: startAt(150), heard: true, link: OPEN }, (setup) => setup.report());
+    resetShownScreen({ start: startAt(150), heard: true });
+    await rendered(MercbotVncScreen, { chatId: "9" }, (setup) => setup.report());
     expect(reported).toEqual([
       "This chat's computer is taking longer than usual to start (chat 9).\nIt was at: Starting the desktop.\nTime since it began: 2:30."
     ]);
@@ -153,7 +158,7 @@ describe("a start past its time", () => {
     extensions.reportProblem = null;
     const opened = [];
     vi.stubGlobal("window", { open: (...args) => opened.push(args) });
-    await rendered(MercbotVncScreen, { chatId: "9", start: startAt(150), heard: true, link: OPEN }, (setup) => setup.report());
+    await rendered(MercbotVncScreen, { chatId: "9" }, (setup) => setup.report());
     expect(opened).toEqual([["/help/troubleshooting#the-computer-is-taking-a-long-time-to-start", "_blank", "noopener"]]);
   });
 });
@@ -168,7 +173,8 @@ describe("Retry", () => {
 
 describe("a start that failed", () => {
   it("says the server's own words, with Retry and Report a problem, never endless progress", async () => {
-    const { html, text } = await rendered(MercbotVncScreen, { chatId: "9", problem: "The bot's browser didn't answer (its control extension).", heard: true, link: OPEN });
+    resetShownScreen({ heard: true });
+    const { html, text } = await rendered(MercbotVncScreen, { chatId: "9", problem: "The bot's browser didn't answer (its control extension)." });
     expect(text).toBe("The computer didn't start. The bot's browser didn't answer (its control extension). Retry Report a problem");
     expect(html.includes("mb-vnc__progress")).toBe(false);
   });
@@ -178,10 +184,10 @@ describe("the start's one moving part", () => {
   const css = readFileSync(new URL("../../src/components/mercbot/MercbotVncScreen.vue", import.meta.url), "utf8");
 
   it("is there only while the screen isn't showing, and moves by transform alone", async () => {
-    const starting = await rendered(MercbotVncScreen, { chatId: "9", start: startAt(5), heard: true, link: OPEN });
-    const showing = await rendered(MercbotVncScreen, { chatId: "9", awake: true, heard: true, link: OPEN }, (setup) => {
-      setup.connected = true;
-    });
+    resetShownScreen({ start: startAt(5), heard: true });
+    const starting = await rendered(MercbotVncScreen, { chatId: "9" });
+    resetShownScreen({ state: "awake", heard: true, connected: true });
+    const showing = await rendered(MercbotVncScreen, { chatId: "9" });
     expect([starting.html.match(/role="progressbar"/gu)?.length ?? 0, showing.html.includes("progressbar")]).toEqual([1, false]);
     const frames = css.slice(css.indexOf("@keyframes mb-vnc-progress"), css.indexOf("}\n}", css.indexOf("@keyframes mb-vnc-progress")));
     expect(frames.match(/[a-z-]+(?=:)/gu)).toEqual(["transform", "transform"]);
@@ -228,7 +234,8 @@ describe("a live view whose stream is refused", () => {
   it("stops after 6 attempts and says it couldn't connect, with Retry, which tries afresh", async () => {
     const { scope, stream } = await refusedTimes(6);
     expect([stream.link.value, FakeEvents.opened.length]).toEqual([{ status: "refused", attempt: 6 }, 6]);
-    const { text } = await rendered(MercbotVncScreen, { chatId: "9", heard: false, link: stream.link.value });
+    resetShownScreen({ heard: false, link: stream.link.value });
+    const { text } = await rendered(MercbotVncScreen, { chatId: "9" });
     expect(text).toBe("Couldn't connect to this chat's computer. Retry");
     stream.reconnect();
     await streamsOpened();

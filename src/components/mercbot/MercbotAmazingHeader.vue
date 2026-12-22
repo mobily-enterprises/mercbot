@@ -12,7 +12,7 @@ import MercbotTappable from "./MercbotTappable.vue";
 import MercbotTinyCloud from "./MercbotTinyCloud.vue";
 import { TAP_HINT_LINE, tapHintDue } from "./amazingMenu.js";
 import { shellPreferences } from "./shellPreferences.js";
-import { TAPPABLE_HOST } from "./tappables.js";
+import { TAPPABLE_HOST, headerPeekHost } from "./tappables.js";
 import { pageMatchesMedia } from "@/browser.js";
 import { flyMercbot, rememberMercbot } from "./mercbotFlight.js";
 import { LAYER_STACK_KEY, NO_LAYERS, holdFlight } from "./layerStack.js";
@@ -66,11 +66,9 @@ const props = defineProps({
   lastBotMessageAt: { type: [String, Number], default: null },
   // The ids of the room's bots at work now: their figures offer Stop (MercbotRoomScene).
   working: { type: Array, default: () => [] },
-  // The person's own chat with Mercbot, by its id, while it's open ("" elsewhere): its computer shows in the small monitor
-  // beside him (plan item 23).
+  // The open chat with a bot, by its id ("" elsewhere): the person's own chat with Mercbot, or a den (plan item 25: every
+  // chat with a bot keeps its computer, D-197). Its computer shows in the small monitor beside the bot (plan item 23).
   ownChat: { type: String, default: "" },
-  // The chat whose computer is shown full now (the live view), "" for none: its screen slot holds no picture meanwhile.
-  computerShown: { type: String, default: "" },
   // Whether the open chat's messages are here (read, or kept from an earlier visit): a room's way in waits for them.
   chatRead: { type: Boolean, default: true }
 });
@@ -128,16 +126,20 @@ onBeforeUnmount(() => {
   if (roomFrame) cancelAnimationFrame(roomFrame);
 });
 
-// The small monitor beside Mercbot in his own chat (plan item 23; design 3.2): his chat's computer, small, as a room's
-// screen slot shows a room's, the same spot every time, shrinking with the header to its band. A tap watches it, the live
-// view growing from the monitor's screen onto the stage and shrinking back into it as it's put away (useAmazingStage.js).
+// The small monitor beside Mercbot in his own chat (plan item 23; design 3.2), and beside a bot in its den (plan item 25):
+// the chat's computer, small, as a room's screen slot shows a room's, the same spot every time, shrinking with the header
+// to its band. It's the computer's switch (plan item 12): its peek turns it on, makes it big (the live view growing from
+// the monitor's screen onto the stage and shrinking back into it as it's put away, useAmazingStage.js) and turns it off,
+// by what its screen says it is (`monitorPower`).
 const MONITOR_COLOURS = Object.freeze({ frame: ROOM_SCENES.studio.tv, glass: ROOM_SCENES.studio.tvScreen, glint: ROOM_SCENES.studio.tvGlint });
-const monitorPlace = computed(() => ({ chat: { id: shownOwnChat.value }, guideName: props.bot?.name || "Mercbot" }));
+const monitorPower = ref("");
+const monitorPlace = computed(() => ({ chat: { id: shownOwnChat.value }, guideName: props.bot?.name || "Mercbot", computer: monitorPower.value }));
 
 // Tapping Mercbot opens the one menu (plan item 6): his face is a thing like any other (tappables.js "mercbot",
 // MercbotTappable.vue's one look), but his menu is his peek, grown into its tiles, so his first tap opens it. The menu
 // hangs from him when he opened it, from its ☰ otherwise. On his first three appearances on a device he says "tap me".
-provide(TAPPABLE_HOST, { open: null, tap: () => "act", close() {} });
+// The header's doors act at their first tap too; the monitor beside him peeks first (tappables.js headerPeekHost).
+provide(TAPPABLE_HOST, headerPeekHost());
 const opener = ref(null);
 const menuShown = computed({
   get: () => props.menuOpen,
@@ -638,7 +640,7 @@ onBeforeUnmount(() => {
 
 <template>
   <header ref="header" class="mb-amazing" :class="[shownRoom ? 'mb-amazing--room' : big ? 'mb-amazing--big' : 'mb-amazing--band', { 'mb-amazing--asleep': asleep, 'mb-amazing--room-band': banded, 'mb-amazing--doors': doorsShown }]">
-    <MercbotRoomScene v-if="shownRoom" :chat="shownRoom" :me="me" :title="roomTitle" :guide="face" :state="asleep ? 'asleep' : shown" :band="banded" :width="sceneWidth" :working="working" :manages="manages" :glint="glint" :computer-shown="computerShown" role="region" :aria-label="roomSummary" @act="emit('act', $event)" />
+    <MercbotRoomScene v-if="shownRoom" :chat="shownRoom" :me="me" :title="roomTitle" :guide="face" :state="asleep ? 'asleep' : shown" :band="banded" :width="sceneWidth" :working="working" :manages="manages" :glint="glint" role="region" :aria-label="roomSummary" @act="emit('act', $event)" />
     <!-- In a room, Mercbot's cloud at the top-left, always: back to Mercbot. -->
     <button v-if="shownRoom" type="button" class="mb-amazing__home" :aria-label="`Back to ${bot?.name || 'Mercbot'}`" @click="goHome">
       <MercbotTinyCloud :color="BRAND_ORANGE" :size="34" />
@@ -665,11 +667,11 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <span v-if="bot" class="mb-amazing__name">{{ bot.name }}<span v-if="pocket?.homeName" class="mb-amazing__home-name">{{ pocket.homeName }}</span></span>
-      <!-- His chat's computer, small, a little desktop computer beside him (plan item 23); a press on its picture falls through to it. -->
-      <div v-if="shownOwnChat && !den" class="mb-amazing__monitor">
+      <!-- The chat's computer, small, a little desktop computer beside its bot (plan items 23, 25); a press on its picture falls through to it. -->
+      <div v-if="shownOwnChat" class="mb-amazing__monitor">
         <MercbotDeskComputer :colours="MONITOR_COLOURS" />
         <MercbotTappable kind="screen" spot="monitor" :place="monitorPlace" class="mb-amazing__monitor-button" @act="emit('act', $event)" />
-        <MercbotScreenSlot class="mb-amazing__monitor-screen" :chat-id="shownOwnChat" :paused="computerShown === shownOwnChat" :glass="MONITOR_COLOURS.glass" />
+        <MercbotScreenSlot class="mb-amazing__monitor-screen" :chat-id="shownOwnChat" :glass="MONITOR_COLOURS.glass" :light="false" @power="monitorPower = $event" />
       </div>
       <!-- Doors to the places most likely next (plan item 11): under him when he's big, at the band's right end. -->
       <MercbotDoorRow v-if="doorsShown && doorway.doors.value.length" class="mb-amazing__doors" :doors="doorway.doors.value" :band="!big" @act="emit('act', $event)" />
@@ -1071,7 +1073,7 @@ onBeforeUnmount(() => {
 
 /* The small desktop computer beside Mercbot (plan item 23, MercbotDeskComputer.vue): left of his cloud, its monitor on
    his middle, growing and shrinking with it (useHeaderResize.js, morphFrom); its screen 5:3, as a room's slot is. Its power light is
-   dim while the computer sleeps with no work to show (the slot's own data-screen and data-work). */
+   dim while the computer is off with no work to show, or couldn't start (the slot's own data-screen and data-work). */
 .mb-amazing__monitor {
   position: absolute;
   top: 50%;
@@ -1082,7 +1084,8 @@ onBeforeUnmount(() => {
   transform-origin: right center;
 }
 
-.mb-amazing__monitor:has(.mb-screen-slot[data-screen="dark"]:not([data-work])) {
+.mb-amazing__monitor:has(.mb-screen-slot[data-screen="dark"]:not([data-work])),
+.mb-amazing__monitor:has(.mb-screen-slot[data-screen="cantstart"]) {
   --mb-desk-power: 0.25;
 }
 

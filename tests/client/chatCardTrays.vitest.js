@@ -37,7 +37,7 @@ vi.mock("../../src/components/apps/useOpenApps.js", () => ({ useOpenApp: () => (
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {} }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref } = await import("vue");
-  return { computerApi: { wake: () => new Promise(() => {}) }, useComputerStream: () => ({ state: ref("awake"), error: ref("") }), afterStateChange: () => "" };
+  return { computerKey: (chatId) => String(chatId ?? ""), computerApi: { wake: () => new Promise(() => {}) }, useComputerStream: () => ({ state: ref("awake"), error: ref(""), learned() {}, reconnect() {} }), afterStateChange: () => "" };
 });
 vi.mock("../../src/browser.js", () => ({ enterLandscapeFullScreen: () => {}, leaveLandscapeFullScreen: () => {}, isPhone: () => false, pageMediaQuery: () => null, pageMatchesMedia: () => false }));
 const { default: MercbotDialogFrame } = await import("../../src/components/mercbot/MercbotDialogFrame.vue");

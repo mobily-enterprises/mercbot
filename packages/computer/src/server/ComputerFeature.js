@@ -174,6 +174,8 @@ const ComputerFeature = defineFeature({
       // A person's Retry of a start under way or failed, taken once across servers (D-280).
       retry: computers.retry,
       sleep: computers.sleep,
+      // A person's Turn off marks the computer so (and their Turn on clears it): nothing wakes it by itself.
+      markOff: computers.markOff,
       // A move of a home's files puts its awake computers to sleep first (D-80).
       sleepHome: computers.sleepHome,
       reset: computers.reset,

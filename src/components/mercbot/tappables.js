@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { ROOM_SCENES } from "@/theme/palettes.js";
 
 // Tapping things is the main way to act in amazing mode (the owner, 21 Dec 2026; design P4, P5, P6): each place has a few
@@ -57,13 +58,13 @@ export const TAPPABLES = Object.freeze({
     kind: "remote",
     drawing: "remote",
     name: () => "The computer's remote",
-    peek: { title: () => "Computer", line: () => "Watch it work, or take over.", actions: computerActions() }
+    peek: { title: () => "Computer", line: computerLine, actions: computerActions() }
   },
   screen: {
     kind: "screen",
     drawing: "screen",
     name: () => "Computer: watch it work, or take over",
-    peek: { title: () => "Computer", line: () => "Watch it work, or take over.", actions: computerActions() }
+    peek: { title: () => "Computer", line: computerLine, actions: computerActions() }
   },
   cabinet: {
     kind: "cabinet",
@@ -157,10 +158,31 @@ function figureNext(place, rights) {
   return rights?.removeMembers ? "takeout" : null;
 }
 
+// The computer's switch (plan item 12): `place.computer` is what its small screen says it is (MercbotScreenSlot.vue's
+// `power`): "off", "starting", "on", "failed", or "" before its state is heard. Off (or its start failed) it's turned
+// on; otherwise it's made big, and while it's starting or on, turned off; on, it's taken over too.
+function powerOf(place) {
+  return place?.computer || "";
+}
+function offOrFailed(place) {
+  return ["off", "failed"].includes(powerOf(place));
+}
+function running(place) {
+  return ["starting", "on"].includes(powerOf(place));
+}
+
+/** What the computer's peek says, by what it is now. */
+function computerLine(place) {
+  if (offOrFailed(place)) return "It's off. Turn it on to use it.";
+  return powerOf(place) === "starting" ? "It's starting." : "Watch it work, or take over.";
+}
+
 function computerActions() {
   return [
-    { id: "watch", label: "Watch", primary: true, available: always },
-    { id: "takeover", label: "Take over", available: always }
+    { id: "turnon", label: "Turn on", primary: true, available: offOrFailed },
+    { id: "watch", label: "Make big", primary: true, available: (place) => !offOrFailed(place) },
+    { id: "turnoff", label: "Turn off", available: running },
+    { id: "takeover", label: "Take over", available: (place) => powerOf(place) === "on" }
   ];
 }
 
@@ -226,6 +248,24 @@ export function peekHost(clock = Date.now) {
     forget() {
       shown.clear();
     }
+  };
+}
+
+/**
+ * The header's one peek (MercbotAmazingHeader.vue): Mercbot's face and the header's doors act at their first tap (his
+ * menu is his peek; a door goes), while the computer beside him or a den's bot is the computer's switch (plan item 12)
+ * and peeks first, as a room's screen does (peekHost).
+ * @param {() => number} [clock]
+ */
+export function headerPeekHost(clock = Date.now) {
+  const things = reactive(peekHost(clock));
+  return {
+    get open() {
+      return things.open;
+    },
+    tap: (key) => (String(key).startsWith("screen:") ? things.tap(key) : "act"),
+    close: () => things.close(),
+    forget: () => things.forget()
   };
 }
 

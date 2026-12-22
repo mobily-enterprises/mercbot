@@ -681,14 +681,15 @@ export function createComputers({
 
   /**
    * The computer's state wherever it runs, who has control of it (D16: `{ userId, name, since }` or null) and what's
-   * signed in on it (`[{ label, kind, since }]`), as its panel shows them.
+   * signed in on it (`[{ label, kind, since }]`), as its panel shows them, and who turned it off from the app (`off`:
+   * `{ userId, at }` or null, markOff).
    */
   async function status(computerId) {
-    const [found, signIns] = await Promise.all([records.owner(String(computerId)), records.signIns(String(computerId))]);
+    const [{ owner: found, off }, signIns] = await Promise.all([records.stateOf(String(computerId)), records.signIns(String(computerId))]);
     const control = found?.control ? await takeOvers.named(found.control, system()).catch(() => ({ ...found.control, name: "Someone" })) : null;
     // Its start (D-280), while one is under way or the last failed: read only then, never for an awake or quiet computer.
     const start = found && (found.state === "waking" || found.error) ? await startRecords.shown(computerId) : null;
-    return { ...(found ? { state: found.state, url: found.url, error: found.error } : ASLEEP), control, signIns, start };
+    return { ...(found ? { state: found.state, url: found.url, error: found.error } : ASLEEP), control, signIns, start, off };
   }
 
   /**
@@ -787,6 +788,8 @@ export function createComputers({
   }
 
   const sleep = (computerId) => run("sleep", computerId);
+  // A person's Turn off marks the computer (records.markOff; null clears it), and its screens hear of it.
+  const markOff = (computerId, userId) => records.markOff(computerId, userId).then(() => notices.publish("computer", String(computerId), {}).catch(() => {}));
 
   /**
    * Puts the home's awake computers to sleep, wherever they run, when a move of its files starts (D-80): their folders
@@ -931,6 +934,7 @@ export function createComputers({
     wake,
     retry,
     sleep,
+    markOff,
     sleepHome,
     reset,
     // Which of the chats given have a computer to reset.

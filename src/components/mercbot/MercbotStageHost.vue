@@ -13,8 +13,9 @@ import { STAGE_KEY, stageRoute } from "./stage.js";
 // view, which the shell already draws with its own props and events, it takes in its slot instead; the live view, which
 // is the same view minimised beside the chat, is moved onto it (a Teleport into `#mb-stage-screen`), so its screen stays
 // connected. A screen on it puts another in its place (`put`, STAGE_KEY: BotApp Center's My data opening a table). An
-// open app on show (plan item 24) is the shell's own frames (MercbotAppSwitcher.vue), moved into `#mb-stage-app` once
-// the stage is drawn, shown there only while the app is what's on it.
+// open app on show (plan item 24) is the shell's own frames (MercbotAppSwitcher.vue), made in `#mb-stage-app`, which
+// is drawn from the start (the stage drawn out of sight until it first comes out), so a frame is never moved there and
+// never reloads; shown there only while the app is what's on it.
 const props = defineProps({
   open: { type: Boolean, required: true },
   // What's on it: { kind: "apps" | "data" | "files" | "page" | "live" | "app", title?, key?, props?, params?, query? }; `props`
@@ -60,7 +61,10 @@ const appSlug = computed(() => (kind.value === "app" && props.screen?.key?.start
 
 <template>
   <!-- An app brings its own header (its close puts the stage away, the app still open): no stage bar over it. -->
-  <MercbotStage :open="open" :screen="kind" :title="screen?.title || ''" :from="from" :entry="entry" :bar="kind !== 'app'" @close="emit('close')" @ask="emit('ask', $event)">
+  <MercbotStage
+    :open="open" :screen="kind" :title="screen?.title || ''" :from="from" :entry="entry" :bar="kind !== 'app'" drawn-away
+    @close="emit('close')" @ask="emit('ask', $event)"
+  >
     <slot />
     <div id="mb-stage-screen" />
     <div v-show="kind === 'app'" class="mb-stage-host__apps">

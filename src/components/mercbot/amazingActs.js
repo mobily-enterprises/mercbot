@@ -24,12 +24,14 @@ import { shellPreferences } from "./shellPreferences.js";
  *     ask: (line: string) => unknown },
  *   memberCards: { openBotCard: (botId: string) => void, openPersonCard: (userId: string) => void },
  *   askLeave: () => unknown,
- *   open: Record<string, (...args: any[]) => unknown>
+ *   open: Record<string, (...args: any[]) => unknown>,
+ *   bots?: () => Array<{ id: string | number, canArchive?: boolean }>
  * }} shell `cards` the shell's amazing cards' state (which shows, and what it shows); `open` the shell's own ways: newChat,
- *   invite, settings, find, command, computer, stop, home, theme, account, help, and `found` (a place the Find card found,
- *   opened as the search palette opens it)
+ *   invite, settings, find, command, computer, turnOn, turnOff, stop, home, theme, account, help, and `found` (a place the Find card found,
+ *   opened as the search palette opens it); `bots` the home's bots as the Team list has them, whose `canArchive` says
+ *   whether the person may change one (its maker, the home's owners and admins), as adding to its knowledge needs
  */
-export function amazingActs({ currentChatId, selectChat, openOwnChat, openRoomCard, cards, show, memberCards, askLeave, open }) {
+export function amazingActs({ currentChatId, selectChat, openOwnChat, openRoomCard, cards, show, memberCards, askLeave, open, bots = () => [] }) {
   const botOf = (member) => (member?.bot ? String(member.bot.id) : "");
   /** @type {Record<string, (picked: Picked, chatId: string) => unknown>} */
   const acts = {
@@ -47,6 +49,9 @@ export function amazingActs({ currentChatId, selectChat, openOwnChat, openRoomCa
     // The remote or the screen: the room's computer, watched or taken over.
     watch: (_picked, chatId) => open.computer({ chatId, control: false }),
     takeover: (_picked, chatId) => open.computer({ chatId, control: true }),
+    // Its switch (plan item 12): turned on, or off at once with Undo (computerPower.js).
+    turnon: (_picked, chatId) => open.turnOn(chatId),
+    turnoff: (_picked, chatId) => open.turnOff(chatId),
     // The lamp.
     mute: (_picked, chatId) => open.command({ name: "mute", args: { chatId } }),
     unmute: (_picked, chatId) => open.command({ name: "unmute", args: { chatId } }),
@@ -67,7 +72,11 @@ export function amazingActs({ currentChatId, selectChat, openOwnChat, openRoomCa
       };
       return undefined;
     },
-    knowledge: ({ member, files }) => { cards.knowledge = { bot: member.bot, files: [...(files || [])] }; },
+    // Offered only to someone who may change the bot, as the server checks before a file goes in.
+    knowledge: ({ member, files }) => {
+      if (!bots().some((bot) => String(bot.id) === botOf(member) && bot.canArchive)) return;
+      cards.knowledge = { bot: member.bot, files: [...(files || [])] };
+    },
     // The menu's own.
     invitations: () => { cards.invitations = true; },
     find: () => open.find(),

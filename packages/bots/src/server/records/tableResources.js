@@ -140,6 +140,8 @@ export const messageResource = defineTableResource({
     changed: { type: "xid8", nullable: true },
     conversationId: { type: "id", required: true, search: true },
     createdAt: { type: "dateTime" },
+    // A line for one person alone (plan item 17): only they read it in the chat; null for everyone.
+    forUserId: { type: "id", nullable: true },
     kind: { type: "string", maxLength: 16, noTrim: true, required: true, search: true },
     role: { type: "string", maxLength: 8, noTrim: true, required: true, search: true },
     workspaceId: { type: "id", hidden: true, search: true }

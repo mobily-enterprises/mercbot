@@ -1,7 +1,10 @@
+import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { resolveUserScopeValue } from "@jskit-ai/resource-runtime/server";
 import { likeLiteral } from "@local/account/like-literal";
 import { toMessage } from "../botRows.js";
-import { createCallerReaders } from "./recordRows.js";
+import { createCallerReaders, idOrNull, isId } from "./recordRows.js";
+import { readerOf } from "./rowPolicies.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} ResourceHandle */
@@ -61,6 +64,50 @@ function shownChatsOf(conversations, records) {
   return { shownChats: conversations.raw("?? || ?::jsonb", [conversations.column("shownChats"), JSON.stringify(shown)]) };
 }
 
+/** Whom a line is for alone (`body.forUserId`, plan item 17), or null for a line for everyone. */
+const forWhom = (body) => (isId(body?.forUserId) ? String(body.forUserId) : null);
+
+/**
+ * A chat's new rows by someone (a person or a bot) unread for its other people, in one UPDATE: not for the one person
+ * who wrote them, and when every one is a line for some people alone (plan item 17), for those people alone.
+ * @param {ResourceHandle} chatPeople
+ * @param {string} chatId
+ * @param {Array<{ role: string, authorUserId: string | null, forUserId: string | null }>} authors the rows by someone
+ * @param {object} home the call's options in the chat's home, as the system
+ */
+async function unreadForOthers(chatPeople, chatId, authors, home) {
+  if (!authors.length) return;
+  const onlyBy = new Set(authors.filter((row) => row.role === "user").map((row) => row.authorUserId));
+  const author = onlyBy.size === 1 ? [...onlyBy][0] : null;
+  const forSome = authors.every((row) => row.forUserId) ? { userIds: [...new Set(authors.map((row) => row.forUserId))] } : {};
+  const filters = { conversationId: String(chatId), unread: false, ...(author ? { notUserId: author } : {}), ...forSome };
+  await chatPeople.patchWhere(filters, { unread: true }, { ...home, returning: "none" });
+}
+
+/**
+ * What a person reads of a chat's messages: every line but those for someone else (plan item 17), as filters (`seen`)
+ * or on a report's own query on messages, alias m (`seenIn`). A bot's read (a reader, rowPolicies.js) reads what
+ * happened in the chat, them too; a read for nobody (a system context's, around a message in any home) reads the
+ * lines for everyone alone.
+ * @param {ResourceHandle} messages
+ */
+function seenReads(messages) {
+  // The person the call is for, as createCallerReaders' personOf names them, or null for nobody.
+  const personIn = (options) => idOrNull(resolveAuditActorId(options.context) ?? resolveUserScopeValue(options.context));
+  function seen(options) {
+    if (readerOf(options.context)) return {};
+    const me = personIn(options);
+    return me ? { seenBy: me } : { forEveryone: true };
+  }
+  function seenIn(query, options) {
+    if (readerOf(options.context)) return query;
+    const me = personIn(options);
+    const forUser = messages.column("forUserId", "m");
+    return query.where((either) => (me ? either.whereNull(forUser).orWhere(forUser, me) : either.whereNull(forUser)));
+  }
+  return { seen, seenIn };
+}
+
 /**
  * A chat's messages (D-15, D-48, D-112): written, paged, caught up on, previewed, searched and read back for a reply.
  * A message is a person's (author_user_id), a bot's (author_bot_id) or Mercbot's own (neither); role says which.
@@ -77,6 +124,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   const rowsOf = (records, options) => records.map((record) => asRow(record, options));
   // An ILIKE pattern for text containing the words, its wildcards taken literally.
   const containing = (text) => `%${likeLiteral(text)}%`;
+  const { seen, seenIn } = seenReads(messages);
 
   /**
    * `rows`, each running discussion card among them given what's left of its lease by the database's clock
@@ -118,6 +166,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
       kind: message.kind,
       role: message.role,
       body: message.body,
+      forUserId: forWhom(message.body),
       authorUserId: message.role === "user" ? String(message.authorUserId ?? personOf(options)) : null,
       authorBotId: message.role === "bot" && message.authorBotId != null ? String(message.authorBotId) : null
     }));
@@ -125,16 +174,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const home = { ...passedOn(options), context: systemContext("a chat's new messages are its activity, unread for its other people").forWorkspace(homeOf(options)) };
     // One UPDATE that answers the chat: whether it's two people's direct chat, for its notifications (D-133).
     const chat = await conversations.patch(String(chatId), { lastActivityAt: new Date().toISOString(), ...shownChatsOf(conversations, created) }, { ...home, missing: "skip", returning: "record" });
-    const authors = rows.filter((row) => row.role !== "system");
-    if (authors.length) {
-      const onlyBy = new Set(authors.filter((row) => row.role === "user").map((row) => row.authorUserId));
-      const author = onlyBy.size === 1 ? [...onlyBy][0] : null;
-      await chatPeople.patchWhere(
-        { conversationId: String(chatId), unread: false, ...(author ? { notUserId: author } : {}) },
-        { unread: true },
-        { ...home, returning: "none" }
-      );
-    }
+    await unreadForOthers(chatPeople, chatId, rows.filter((row) => row.role !== "system"), home);
     const added = rowsOf(created, options).sort((a, b) => Number(a.id) - Number(b.id)).map(toMessage);
     // The chat's people it concerns are notified a little later, if they haven't read it by then (D-133).
     await pushQueue.notePosted(String(chatId), homeOf(options), added, home, { direct: chat?.directPersonId != null });
@@ -150,7 +190,9 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
    */
   async function appendLines(lines, options) {
     if (!lines.length) return [];
-    const rows = lines.map((line) => ({ conversationId: String(line.chatId), kind: line.kind, role: "system", body: line.body, authorUserId: null, authorBotId: null }));
+    const rows = lines.map((line) => ({
+      conversationId: String(line.chatId), kind: line.kind, role: "system", body: line.body, forUserId: forWhom(line.body), authorUserId: null, authorBotId: null
+    }));
     const created = await messages.createMany(rows, { ...passedOn(options), returning: "records" });
     const home = { ...passedOn(options), context: systemContext("a chat's new messages are its activity").forWorkspace(homeOf(options)) };
     await conversations.patchWhere({ id: [...new Set(rows.map((row) => row.conversationId))] }, { lastActivityAt: new Date().toISOString() }, { ...home, returning: "none" });
@@ -175,6 +217,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
       kind: post.kind,
       role: post.role,
       body: post.body,
+      forUserId: forWhom(post.body),
       authorUserId: null,
       authorBotId: post.role === "bot" && post.authorBotId != null ? String(post.authorBotId) : null
     }));
@@ -184,7 +227,8 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const chatIds = [...new Set(rows.map((row) => row.conversationId))];
     // One UPDATE that answers the chats: which are two people's direct chats, for their notifications (D-133).
     const chats = await conversations.patchWhere({ id: chatIds }, { lastActivityAt: new Date().toISOString() }, { ...home, returning: "records" });
-    const spoken = [...new Set(rows.filter((row) => row.role === "bot").map((row) => row.conversationId))];
+    // A bot's line for one person alone (plan item 17) leaves the others' places as they are.
+    const spoken = [...new Set(rows.filter((row) => row.role === "bot" && !row.forUserId).map((row) => row.conversationId))];
     if (spoken.length) await chatPeople.patchWhere({ conversationIds: spoken, unread: false }, { unread: true }, { ...home, returning: "none" });
     const direct = new Set(chats.filter((chat) => chat.directPersonId != null).map((chat) => String(chat.id)));
     const addedIn = Map.groupBy(created, (row) => String(row.conversation_id));
@@ -225,7 +269,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
    * @param {CallOptions} options
    */
   async function timeline(chatId, { before } = {}, options) {
-    const filters = { conversationId: String(chatId), ...(before ? { beforeId: before } : {}) };
+    const filters = { conversationId: String(chatId), ...(before ? { beforeId: before } : {}), ...seen(options) };
     const { records, page } = await messages.query({ filters, sort: ["-id"], page: { size: PAGE } }, passedOn(options));
     return { messages: await shown(rowsOf(records, options).reverse(), options), more: page.hasMore };
   }
@@ -237,7 +281,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
    * @param {CallOptions} options
    */
   async function catchUp(conversationId, since, options) {
-    const records = await messages.queryAll({ filters: { conversationId, changedSince: since }, sort: ["id"] }, passedOn(options));
+    const records = await messages.queryAll({ filters: { conversationId, changedSince: since, ...seen(options) }, sort: ["id"] }, passedOn(options));
     return shown(rowsOf(records, options), options);
   }
 
@@ -268,9 +312,10 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     return ids.length ? rowsOf(await messages.queryAll({ filters: { id: ids } }, passedOn(options)), options) : [];
   }
 
-  /** One message of a conversation (of one kind, when given), or null; a running discussion card's lease judged (withLeases). */
+  /** One message of a conversation (of one kind, when given) the caller sees (seen), or null; its lease judged (withLeases). */
   async function messageIn(conversationId, messageId, options, { kind } = {}) {
-    const [message] = await messages.queryAll({ filters: { id: messageId, conversationId, ...(kind ? { kind } : {}) } }, passedOn(options));
+    const filters = { id: messageId, conversationId, ...(kind ? { kind } : {}), ...seen(options) };
+    const [message] = await messages.queryAll({ filters }, passedOn(options));
     return message ? (await withLeases([asRow(message, options)], options))[0] : null;
   }
 
@@ -336,9 +381,9 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     return asRow(await messages.get(messageId, {}, { ...passedOn(options), missing: "skip" }), options);
   }
 
-  /** Every message after `after` (a message id; 0 for all), oldest first: what a reply reads past its summary (D-48). */
+  /** Every message after `after` (a message id; 0 for all) the caller sees (seen), oldest first: a reply's past its summary (D-48). */
   async function messagesAfter(conversationId, after, options) {
-    const filters = { conversationId, ...(Number(after) > 0 ? { afterId: String(after) } : {}) };
+    const filters = { conversationId, ...(Number(after) > 0 ? { afterId: String(after) } : {}), ...seen(options) };
     return rowsOf(await messages.queryAll({ filters, sort: ["id"] }, passedOn(options)), options);
   }
 
@@ -361,7 +406,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     if (!message) return null;
     const side = async (filters, sort, size) => {
       if (size === 0) return [];
-      const query = { filters: { conversationId: String(conversationId), ...filters }, sort, page: { size } };
+      const query = { filters: { conversationId: String(conversationId), ...filters, ...seen(options) }, sort, page: { size } };
       return rowsOf((await messages.query(query, passedOn(options))).records, options);
     };
     const earlier = await side({ beforeId: String(messageId) }, ["-id"], before);
@@ -419,7 +464,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const { query } = await messages.scopedQuery({ alias: "m" }, passedOn(options));
     const id = messages.column("id", "m");
     const body = messages.column("body", "m");
-    const [found] = await query
+    const [found] = await seenIn(query, options)
       .where(messages.column("conversationId", "m"), conversationId)
       .where(id, "<", before)
       .whereRaw("?? ->> 'text' ilike ?", [body, containing(text)])
@@ -453,7 +498,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const searched = await searchedConversations(options);
     const { query } = await messages.scopedQuery({ alias: "m" }, passedOn(options));
     const body = messages.column("body", "m");
-    return query
+    return seenIn(query, options)
       .whereIn(messages.column("conversationId", "m"), searched.query)
       .where(messages.column("kind", "m"), "text")
       .whereRaw("?? ->> 'text' ilike ?", [body, containing(text)])

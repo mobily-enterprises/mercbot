@@ -65,7 +65,7 @@ for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLoo
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {} }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref } = await import("vue");
-  return { computerApi: { wake: () => new Promise(() => {}) }, useComputerStream: () => ({ state: ref("awake"), error: ref("") }), afterStateChange: () => "" };
+  return { computerKey: (chatId) => String(chatId ?? ""), computerApi: { wake: () => new Promise(() => {}) }, useComputerStream: () => ({ state: ref("awake"), error: ref(""), learned() {}, reconnect() {} }), afterStateChange: () => "" };
 });
 vi.mock("../../src/browser.js", () => ({ enterLandscapeFullScreen: () => {}, leaveLandscapeFullScreen: () => {}, isPhone: () => false, pageMediaQuery: () => null, pageMatchesMedia: () => false }));
 const address = vi.hoisted(() => ({ route: null, pushed: [], exits: [] }));
@@ -510,8 +510,8 @@ describe("a page and the live view on the stage", () => {
 
   it("the live view sits in the stage rather than over the whole page, under the stage's title, and its tray is the stage's", async () => {
     const [own, staged] = [await drawnAlone(MercbotLiveView, { chatId: "9" }), await drawnAlone(MercbotLiveView, { chatId: "9", staged: true })];
-    const parts = (html) => [/mb-live--staged/u.test(html), /mb-live__title/u.test(html), /mb-live__minimise/u.test(html), /mb-live__cards/u.test(html)];
-    expect([parts(own), parts(staged)]).toEqual([[false, true, true, true], [true, false, false, false]]);
+    const parts = (html) => [/mb-live--staged/u.test(html), /mb-live__title/u.test(html), /Make small/u.test(html), /mb-live__cards/u.test(html)];
+    expect([parts(own), parts(staged)]).toEqual([[false, true, true, true], [true, false, true, false]]);
   });
 });
 

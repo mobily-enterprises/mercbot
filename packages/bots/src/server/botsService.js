@@ -37,6 +37,8 @@ import { createBotTeaching } from "./botTeaching.js";
  * @param {(reason: string) => object} dependencies.systemContext the bots' system context (BotsFeature's systemScope)
  * @param {{ findById: (userId: string, options: object) => Promise<object | null> }} dependencies.profiles users.profiles
  * @param {{ findById: (workspaceId: string, options: object) => Promise<object | null> }} dependencies.workspaces the workspaces' records
+ * @param {Parameters<typeof createRoomInvites>[0]["workspaceInvites"]} [dependencies.workspaceInvites] workspaces.core's
+ *   invitations' records, which an invitation into a room is checked against (roomInvites.js)
  * @param {import("@local/account/server/types").Account} dependencies.account mercbot.account: saved logins, the meter's spend
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {import("./types.js").ChatModel} dependencies.model the chat model every bot call uses
@@ -48,6 +50,8 @@ import { createBotTeaching } from "./botTeaching.js";
  * @param {import("@local/files/server/types").Files} dependencies.files
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone (D-276)
+ * @param {Pick<import("@local/account/server/types").PersonCountries, "countryOf" | "saveCountry">} dependencies.countries each person's
+ *   country, which each turn's state note says and set_preferences changes as them
  * @param {import("./types.js").TemplateLinks} dependencies.templateLinks the templates links open
  *   (`mercbot.template-links`, or NO_TEMPLATE_LINKS)
  * @param {typeof import("./botAgent.js").generateReply} [dependencies.reply] a bot's reply in a chat (the turns')
@@ -68,6 +72,7 @@ export function createBotsService({
   systemContext,
   profiles,
   workspaces,
+  workspaceInvites,
   account,
   env,
   model,
@@ -79,6 +84,7 @@ export function createBotsService({
   files,
   apps,
   tones,
+  countries,
   templateLinks,
   reply,
   checkClaims,
@@ -114,7 +120,7 @@ export function createBotsService({
     forget: (botIds, options) => roomsMemory.forget({ botIds }, options)
   });
   // Someone new invited into the home from a room joins the room as they join the home (J10).
-  const roomInvites = createRoomInvites({ records, chats, systemContext });
+  const roomInvites = createRoomInvites({ records, chats, systemContext, workspaceInvites });
   // The home's common knowledge (D-113): every bot reads it in every turn; Settings lists it.
   const commonKnowledge = createCommonKnowledge({ records });
   // Each bot's notes (D-305): every turn of the bot reads those its chat may; its card lists them.
@@ -147,6 +153,7 @@ export function createBotsService({
     background,
     onboarding,
     tones,
+    countries,
     // Left out (undefined), each takes the turns' own default: the agent's reply, and its claims check.
     reply,
     checkClaims,

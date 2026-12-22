@@ -173,6 +173,8 @@ const turnNeutral = {
   profiles: () => ({ findById: async () => null }),
   // Every home Neutral (D-276).
   tones: () => ({ homeTone: async () => "neutral" }),
+  // Nobody has given a country: no country line in a turn's state note (countryInTurns.test.js's).
+  countries: () => ({ countryOf: async () => null }),
   // A Vault with nothing saved in it (D-263): no logins or secrets, and nothing to list or show.
   account: () => ({
     openLogins: async () => [],
@@ -206,6 +208,8 @@ const serviceNeutral = {
   failures: () => ({ record: () => {} }),
   // Every home Neutral, its tone set nowhere (D-276): a test of tones passes startBotParts' real ones.
   tones: () => ({ homeTone: async () => "neutral", changeHomeTone: missing("home's tone") }),
+  // Nobody has given a country (countryInTurns.test.js has the line).
+  countries: () => ({ countryOf: async () => null }),
   workspaces: () => ({ findById: async () => null }),
   systemContext: () => () => {
     throw new Error("There's no background work in this test: pass startBotParts(knex, context).");
@@ -294,6 +298,8 @@ const turnsNeutral = {
   // The server's record of unexpected failures (D-312): a test that reads it passes its own.
   failures: () => ({ record: () => {} }),
   knowledge: () => ({ forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) }),
+  // Nobody has given a country (countryInTurns.test.js has the line).
+  countries: () => ({ countryOf: async () => null }),
   onboarding: () => ({ beforeMessage: async () => [], afterMessage: async () => ({}), choiceAnswered: async () => ({}) })
 };
 

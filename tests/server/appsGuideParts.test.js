@@ -123,6 +123,12 @@ test("the guide has a script to copy for a row's switch, which passes its own te
   assert.deepEqual((await runTests(script, [DEVICES_TABLE])).filter((result) => !result.passed), []);
 });
 
+test("the guide says money shows in the home's currency by itself, so a Builder never writes a sign or a code", () => {
+  const types = lines.find((line) => line.startsWith("- New tables: table_create")) ?? "";
+  assert.match(types, /in the home's currency by itself \(BotApp Center → Look\)/u);
+  assert.match(types, /never put a currency sign or code in a label, a formula or a suffix/u);
+});
+
 test("the guide says a row's script refuses by throwing, never by a notify", () => {
   assert.match(guide, /a refusal throws in the person's own words/u);
 });

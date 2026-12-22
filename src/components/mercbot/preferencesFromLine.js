@@ -1,4 +1,5 @@
 import { provide, reactive, watch } from "vue";
+import { keepCountry, knownCountry, noteCountry } from "./countryStep.js";
 import { shellPreferences } from "./shellPreferences.js";
 
 // A preference change Mercbot made when the person asked (the bots' my_preferences): a line in the chat whose
@@ -7,9 +8,10 @@ import { shellPreferences } from "./shellPreferences.js";
 // through the shell's setTheme (which saves it to the account too), the others in shellPreferences. Only the page of the
 // person who asked applies it, and only a line that arrived after the chat was first seen there, once; what the page had
 // is kept in memory for the line's Undo (MercbotUndoChip.vue, botUndo.js "preferences"), which puts back only what is
-// still as the line set it: a later line's change, or one made in Settings since, stays.
+// still as the line set it: a later line's change, or one made in Settings since, stays. The person's country is the
+// server's, which Mercbot saved before the line was posted: the page only notes it, and Undo saves the one it had.
 
-/** Provides the page's preference lines to the timeline: `applied(lineId)`, `undone(lineId)`, `undo(lineId)`. */
+/** Provides the page's preference lines to the timeline: `applied(lineId)`, `undone(lineId)`, `undo(lineId)` (async). */
 export const PREFERENCE_LINES_KEY = Symbol("mercbot.preferenceLines");
 
 /** @typedef {ReturnType<typeof createPreferenceLines>} PreferenceLines */
@@ -18,12 +20,16 @@ export const PREFERENCE_LINES_KEY = Symbol("mercbot.preferenceLines");
 export const NO_PREFERENCE_LINES = Object.freeze({ follow: () => {}, undo: () => {}, applied: () => false, undone: () => false });
 
 /** The preferences a line may change, in the order they're applied. */
-const PREFERENCE_KEYS = Object.freeze(["theme", "accent", "language", "timeZone"]);
+const PREFERENCE_KEYS = Object.freeze(["theme", "accent", "language", "timeZone", "country"]);
 
 /**
- * @typedef {Record<string, { get: () => string, set: (value: string) => void }>} PreferenceTargets each preference's
- *   value now and its setter, as Settings → General sets it
+ * @typedef {Record<string, { get: () => string, set: (value: string) => void, putBack?: (value: string) => Promise<void> }>}
+ *   PreferenceTargets each preference's value now and its setter, as Settings → General sets it; one the server keeps
+ *   (the country) is put back by Undo through `putBack`, which saves it there
  */
+
+/** The person's country as a preference line's target: noted as Mercbot saved it, put back by saving it (countryStep.js). */
+export const countryTarget = Object.freeze({ get: knownCountry, set: noteCountry, putBack: keepCountry });
 
 /**
  * The values `preferences` names set through their targets; answers what each one it set was before.
@@ -35,7 +41,9 @@ export function applyPreferences(preferences, targets) {
   const previous = {};
   for (const key of PREFERENCE_KEYS) {
     if (!preferences || !Object.hasOwn(preferences, key) || !targets[key]) continue;
-    previous[key] = targets[key].get();
+    const before = targets[key].get();
+    // One the page didn't know (a country not read yet) has nothing to put back.
+    if (before != null) previous[key] = before;
     targets[key].set(preferences[key]);
   }
   return previous;
@@ -87,11 +95,15 @@ export function createPreferenceLines({ me, targets }) {
     });
   }
 
-  function undo(lineId) {
+  // The device's preferences go back at once; one the server keeps is saved, and the line is undone once it is, so one
+  // that failed can be tried again.
+  async function undo(lineId) {
     const line = lines.get(String(lineId));
     if (!line || line.undone) return;
     const unchanged = Object.keys(line.previous).filter((key) => targets[key].get() === line.set[key]);
-    applyPreferences(Object.fromEntries(unchanged.map((key) => [key, line.previous[key]])), targets);
+    const saved = unchanged.filter((key) => targets[key].putBack);
+    applyPreferences(Object.fromEntries(unchanged.filter((key) => !saved.includes(key)).map((key) => [key, line.previous[key]])), targets);
+    for (const key of saved) await targets[key].putBack(line.previous[key]);
     line.undone = true;
   }
 
@@ -116,7 +128,8 @@ export function usePreferenceLines({ me, chatId, messages, theme }) {
       ...Object.fromEntries(["accent", "language", "timeZone"].map((key) => [key, {
         get: () => shellPreferences[key],
         set: (value) => { shellPreferences[key] = value; }
-      }]))
+      }])),
+      country: countryTarget
     }
   });
   watch(messages, (list) => chatId() && preferenceLines.follow(chatId(), list), { immediate: true });

@@ -20,6 +20,7 @@ vi.mock("../../src/components/mercbot/botsApi.js", async (original) => {
   return { ...real, botsApi: { ...real.botsApi, team: async () => { throw new Error("down"); } } };
 });
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
+  computerKey: (chatId) => String(chatId ?? ""),
   screenshotUrl: () => "",
   useComputerStream: () => ({ state: { value: "asleep" } })
 }));
@@ -215,7 +216,7 @@ describe("the pills of a set of bots, a hand-over, a bot's archive and a chat's 
       .toEqual(['aria-label="Resume Ledger" class="mb-archived-bot__unarchive mb-set-pill" type="button" | ◆ Resume']);
   });
 
-  it("draws a chat's computer's Watch, Watch small, Try again, Take over and Hand back, dark for whoever has it", async () => {
+  it("draws a chat's computer's Watch, Watch small, Try again, Turn off, Take over and Hand back, dark for whoever has it", async () => {
     const chat = { id: "9", kind: "public", title: "Kitchen", people: [{ userId: "1", name: "Anna Rossi" }, { userId: "2", name: "Ben Rossi" }], bots: [], leaderBotId: null };
     const status = (control) => ({ state: "awake", signIns: [], control });
     expect(pills((await rendered(MercbotChatComputer, { chat, me: "2", failed: true })).html)).toEqual([
@@ -227,11 +228,13 @@ describe("the pills of a set of bots, a hand-over, a bot's archive and a chat's 
     expect(pills((await rendered(MercbotChatComputer, { chat, me: "2", status: status({ userId: "2", name: "Ben Rossi" }) })).html)).toEqual([
       'class="mb-set-pill" type="button" | ◆ Watch',
       'class="mb-set-pill" type="button" | Watch small',
+      'class="mb-set-pill" type="button" | Turn off',
       'class="mb-set-pill mb-set-pill--dark" type="button" | Hand back'
     ]);
     expect(pills((await rendered(MercbotChatComputer, { chat, me: "2", status: status({ userId: "1", name: "Anna Rossi" }) })).html)).toEqual([
       'class="mb-set-pill" type="button" | ◆ Watch',
       'class="mb-set-pill" type="button" | Watch small',
+      'class="mb-set-pill" disabled type="button" | Turn off',
       'class="mb-set-pill mb-set-pill--dark" type="button" | Take over',
       'class="mb-set-pill" type="button" | Hand back'
     ]);

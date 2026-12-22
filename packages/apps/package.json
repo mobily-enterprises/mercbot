@@ -55,7 +55,9 @@
         "mercbot.bots.records",
         "mercbot.app-connected",
         "workspaces",
-        "runtime.events"
+        "runtime.events",
+        "mercbot.home-created",
+        "users.settings"
       ]
     },
     "runtime": {

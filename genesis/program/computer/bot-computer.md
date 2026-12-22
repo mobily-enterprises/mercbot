@@ -63,6 +63,8 @@ and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 a
 - `packages/computer/src/server/pagePicture.js`
 - `packages/computer/src/server/programEnv.js`
 - `migrations/20270121120000_computer_starts.cjs`
+- `migrations/20270224141000_chat_computers_turned_off.cjs`
+- `src/components/mercbot/sharedScreen.js`
 - `src/components/mercbot/computerPaste.js`
 - `src/components/mercbot/MercbotPasteButton.vue`
 
@@ -83,7 +85,7 @@ them and ported the per-bot computers once (each chat took its bots' browser use
 
 **Routes** (`/api/w/:workspaceSlug/chats/:chatId/computer…` and `…/computer/screenshots/:name`): that chat's computer,
 for anyone who can open the chat; a chat they can't open is 404 `computer_not_found` ("That computer isn't here.").
-`GET …/computer` answers `{ state, url, error, control, signIns }`; `POST …/wake`, `…/ticket`, `…/open`, `…/take-over`,
+`GET …/computer` answers `{ state, url, error, control, signIns, start, off }`; `POST …/wake`, `…/sleep`, `…/ticket`, `…/open`, `…/take-over`,
 `…/hand-back`, `…/paste` and `…/reset`, and `GET …/stream`. A computer's files are its chat's and the home's (`/files/chat`,
 `/files/shared`, `files.store.placeFor` with no bot), and `POST …/computer/open` opens a file from there. `POST
 …/computer/reset` starts the chat's computer afresh, its saved browser and sign-ins gone, by the person who started the
@@ -98,6 +100,16 @@ read of which have a computer; those start fresh three at a time (`RESETS_AT_ONC
 done, so a person alone in dozens of chats never starts dozens of computers' work at once. A computer that fails
 doesn't stop the rest: the answer is `{ reset }` (how many), or 502 `computer_reset_failed` "<n> of <m> computers couldn't be reset. Try again." A paused home's wake
 answers 402.
+
+**Turning it on and off** (D-197: anyone who can open the chat, as anyone can wake it). `POST …/computer/sleep` is a
+person's Turn off: refused while someone else has control (409 `computer_driven`, "<Name> is using the computer. Wait
+until they hand it back."), it marks the computer turned off by them (`chat_computers.off_by`, `off_at`; `status`'s
+`off`, `{ userId, at }` or null, `records.stateOf`, `markOff`) before it goes to sleep, so a screen seeing it go never
+wakes it again, and a sleep that fails takes the mark away; one already asleep is only marked. While it's marked
+nothing wakes it by itself: `POST …/wake { auto: true }` is a screen's own wake (a view showing it, or one it stopped
+under) and answers the status with nothing woken; a wake without it is a person's Turn on, which clears the mark first.
+Its next start from asleep, a person's or its bot's own work, clears it too (`recordState`), and their account going
+does (`ON DELETE SET NULL`). Each answers the status.
 
 **Taking over and handing back** (D16, `computerControl.js`): anyone who can open the chat takes its computer over,
 from its leader or from another person, and anyone who can open it hands it back. Each posts a line in the chat
@@ -128,9 +140,12 @@ can use it." (`signInLine`).
 **In the chat's details** (`MercbotChatComputers.vue`, `MercbotChatComputer.vue`): its Computer tab has one entry,
 "This chat's computer", with "Run by <Leader>" (the chat's leader, `chatView.js` `leaderLine`), "It belongs to this
 chat. The chat is public, so everyone in <home> can watch it and use what's signed in on it." (or, Private, "Only the
-chat's members can watch it and use what's signed in on it."), its state ("Asleep", "Awake", "Starting up", with " · You
-have control" or " · <Name> has control"), "Signed in on it" (each sign-in, coding ones as "<label> (coding)", or
-"Nothing yet."), Watch and Take over, Hand back while anyone has control, and Reset for whoever may reset it (asking
+chat's members can watch it and use what's signed in on it."), its state ("Off", "On", or "Starting…" with its step, "Starting… <phase>, step N of 4", read again as a start ends
+or the computer sleeps, from the chat's one state stream, with " · You have control" or " · <Name> has control"),
+Turn on while it's off and Turn off otherwise (held while someone else has control; each sent once, the status it
+answers shown, a refusal in the server's words), "Signed in on it" (each sign-in, coding ones as "<label> (coding)", or
+"Nothing yet."), Watch (on a computer that's off, asked first: "Turn it on to watch?", "This chat's computer is off. It starts when you
+turn it on, which can take a minute.", Turn on) and Take over, Hand back while anyone has control, and Reset for whoever may reset it (asking
 first, "Reset this chat's computer?"); while someone else has it, "<Name> has control of this chat's computer. You can
 still take it over, or hand it back to <Leader>." While its status loads it shows a line in its shape (read as
 "Loading…"); not loaded, it says "Its status didn't load." with Try again, told once however often news arrives while it
@@ -146,7 +161,9 @@ and shows "Watching" with Take over ("Watching · this chat is archived", withou
 done" when the bot asked the person to do something there); Escape hands back. A take-over or hand-back the server
 refuses shows the server's own sentence (`accountApi.js` `saidByServer`), as Reset and Hand back in Chat details do. One computer is open at a time (D-185,
 `useLiveView.js`): opening another puts the open one away as closing it does (a person in control hands it back), and
-opening the one open brings it back full size. Minimise (beside the close) shrinks the same view, still connected, to a
+opening the one open brings it back full size. Full size, it has two labelled buttons, Make small and Turn off (Turn
+off sends the person's Turn off, then the view goes; refused, it says why and stays), and a computer a person turned
+off says "The computer is off" over its screen with Turn on, while one starting shows its steps. Make small shrinks the same view, still connected, to a
 card at the chat's top right, below its header and left of the app beside the chats and details (320 × 236, 208 × 166 on a
 phone): the screen scaled down, "This chat's computer", "Watching" or "You have control" (with a Paste icon, D-282), Restore and Close. The screen
 takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
@@ -159,7 +176,7 @@ ready again if it didn't go through; a card is settled once, in its own chat (an
 open), and a demonstration stopped twice is saved once.
 
 On a phone (D-201: a touch screen whose shorter side is under 600 px, `src/browser.js` `isPhone`) the live view fills
-the display with no title, Minimise and Close on a small surface at the top and the control pill at the foot; where
+the display with no title, Make small and Turn off on a small surface at the top and the control pill at the foot; where
 the browser can, it goes full screen and locks the screen sideways (`enterLandscapeFullScreen`), given back on minimise
 or close, and held upright a card asks to turn the phone. Fingers (`screenTouch.js`, on `MercbotVncScreen.vue`'s
 viewport, never seen by noVNC): with control one finger is the mouse (a tap clicks, a drag drags, a long press
@@ -539,7 +556,7 @@ and only the server holding a computer may record its state, one write at a time
 computer in the order its states change (the manager doesn't wait for a write, and a
 first write that loses the race to create the row would otherwise land last). Rows silent for a
 day are removed when a server starts. An open live view wakes the computer again
-if it goes to sleep, but not after its own wake failed (waking, then asleep with a reason): the screen then says "The
+if it goes to sleep (a screen's own wake, so never one a person turned off), but not after its own wake failed (waking, then asleep with a reason): the screen then says "The
 computer didn't start." with the reason and Try again, which wakes it once more (`afterStateChange` in
 `computerApi.js`).
 
@@ -598,6 +615,15 @@ and a VNC handshake 15; after three failed tries it shows "Couldn't reach the
 screen" with Try again. It counts as connected only once a first non-blank frame
 is drawn, which is when Start recording becomes available; Escape closes the live
 view while the screen isn't showing.
+
+**One live picture a chat** (`sharedScreen.js`): every view of a chat's computer (the small screen in a room or beside
+a bot, the big view, Classic's live view, the working screen and the Your turn card) shows the same connection: one
+state stream and one noVNC screen per computer, drawn in an element moved into the frame of the view that holds it (a
+full view before one in a chat's line before a small one, the latest of each first), its quality following that view's
+size (`livePeek.js` `screenQuality`; with only a small view and the tab hidden, no picture at all), and closed a second
+after the last view goes (`LINGER_MS`), so a view drawn in its place keeps it and growing or shrinking never reconnects
+or goes black. Taking over is the one deliberate reconnect: a view that drives a screen whose ticket only watches opens
+it again with a driver's ticket, and a driver's screen the server ended as control passed opens again at once.
 
 The person sees the whole desktop through noVNC. `POST
 …/computer/ticket` (anyone who can open the chat, computer awake) returns a
@@ -705,6 +731,11 @@ for Stagehand's AI.
   `tests/server/computerStartFailures.test.js`, `tests/server/computerStartPhasesChrome.test.js`,
   `tests/client/computerStart.vitest.js` (D-280)
 - `tests/server/computerPasteChrome.test.js`, `tests/client/computerPaste.vitest.js` (D-282)
+- `tests/server/computerSleepRoute.test.js` (Turn off: refused while someone else drives it, the mark set, cleared by a
+  Turn on or a start, and a screen's own wake refused), `tests/client/chatComputerPower.vitest.js` (Classic's panel and
+  live view), `tests/client/liveViewPower.vitest.js` (the big view's Make small and Turn off),
+  `tests/client/sharedComputerScreen.vitest.js` (one stream and one screen however many views; no new ticket moving
+  between them), `tests/e2e/computer-power.spec.ts`
 - `tests/server/computerRouteRefusals.test.js`, `tests/server/computerResetAll.test.js`,
   `tests/server/computerUploads.test.js`, `tests/server/leaderComputer.integration.test.js`
 - `tests/server/computerFreeze.test.js`, `tests/server/computerHold.test.js`

@@ -21,7 +21,7 @@ function cards({ manager = false } = {}) {
     here: async () => ({ id: "14", title: "Here", place: {} }),
     bot: async (name) => (name.toLowerCase() === "penny" ? { id: "31", name: "Penny", archivedAt: null } : null),
     people: async (name) => (name === "Ben" ? [{ id: "42", name: "Ben" }] : []),
-    apps: async () => [],
+    appsNamed: async () => [],
     homes: async () => [],
     page: async (path) => (path === "/files/bot/Pages/invite.html" ? { path, botId: "13", chatId: "14" } : { error: "Give the path of one of the bot's HTML pages, from its card." }),
     manages: async () => manager

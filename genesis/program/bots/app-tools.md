@@ -65,7 +65,9 @@ chat (D-35).
     keeps unasked is its notes document, kept "as your template says" (a general bot has no Getting started skill).
   - A reply whose turn saved a spreadsheet nobody asked for is sent back once (`SPREADSHEET_CHECK`, replyChecks.js:
     the turn's `savedFiles()` decide it).
-- The home's Builder also: `apps_overview`, `app_get`, `app_create`, `app_save_draft` (errors come
+- The home's Builder also: `apps_overview`, `app_get`, `app_create` (the app recorded as made for the turn's person
+  and by the Builder, `madeByUserId` and `madeByBotId`, never from what the model says, so its drafts float as that
+  person's bubbles alone, `genesis/program/application/amazing-mode.md`), `app_save_draft` (errors come
   back to fix; success posts one `app_draft` card per app, whose summary, which the card and the version show, is the
   whole draft's change since the live version, never one save's step or a test), `table_create`, `field_add`,
   `field_rename`, `field_formula` (a calculated field's new formula, D-78), `field_remove` (posts a card;
@@ -111,6 +113,7 @@ chat (D-35).
 
 ## Proved by
 
+- `tests/server/builderDraftMaker.integration.test.js`
 - `tests/server/appsScriptWriter.integration.test.js`
 - `tests/server/builderInstructions.test.js`
 - `tests/server/appsBotTools.integration.test.js`

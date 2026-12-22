@@ -17,6 +17,7 @@ vi.mock("../../src/components/mercbot/filesApi.js", () => ({
 }));
 const computer = vi.hoisted(() => ({ handBacks: [], takeOvers: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
+  computerKey: (chatId) => String(chatId ?? ""),
   computerApi: {
     handBack: async (chatId) => (computer.handBacks.push(chatId), { messages: [] }),
     takeOver: (chatId) => new Promise((resolve, reject) => computer.takeOvers.push({ chatId, resolve, reject }))

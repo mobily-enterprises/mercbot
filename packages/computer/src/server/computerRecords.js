@@ -49,6 +49,10 @@ const NO_CONTROL = Object.freeze({ controlledBy: null, controlledAt: null });
 const controlOf = (row) => (row?.controlledBy == null
   ? null
   : { userId: String(row.controlledBy), since: new Date(row.controlledAt).toISOString() });
+// Nobody turned it off: things may wake it by themselves.
+const NOT_OFF = Object.freeze({ offBy: null, offAt: null });
+/** Who turned the computer off from the app and when, `{ userId, at }`, or null. */
+const offOf = (row) => (row?.offBy == null ? null : { userId: String(row.offBy), at: new Date(row.offAt).toISOString() });
 
 /**
  * @param {object} dependencies
@@ -105,7 +109,7 @@ export function createComputerRecords({ resources, system, homeOf }) {
     const options = system();
     const key = String(computerId);
     return retryLostInsertRace(options, () => computers.withTransaction(options, async (txOptions) => {
-      const current = await computers.lock(key, { ...txOptions, missing: "skip", fields: ["serverId", "controlledBy", "controlledAt"] });
+      const current = await computers.lock(key, { ...txOptions, missing: "skip", fields: ["serverId", "state", "controlledBy", "controlledAt"] });
       return work(current, txOptions, (changes) => computers.patch(key, changes, { ...txOptions, returning: "none" }));
     }));
   }
@@ -126,14 +130,18 @@ export function createComputerRecords({ resources, system, homeOf }) {
   /**
    * Only the server holding a computer records its state; one that lost it to another server
    * can't take it back. A computer's states are written one at a time, in the order they're asked for.
-   * One that goes to sleep is nobody's to control any more: it's the bot's again when it wakes.
+   * One that goes to sleep is nobody's to control any more: it's the bot's again when it wakes. One that starts (from
+   * asleep, or "waking", as every start of the real desktops begins, computerStarts.js, whatever its row said before: a
+   * server that went leaves it awake) is no longer turned off (markOff): only a person's Turn on or its bot's work starts
+   * it then.
    */
   function recordState(computerId, serverId, { state, url, error }) {
     const key = String(computerId);
     const write = () => withComputer(key, async (current, txOptions, patch) => {
       if (!current) return createComputer(key, { serverId, state, url, error }, txOptions);
       if (current.serverId !== serverId) return false;
-      await patch({ state, url, error, ...(state === "asleep" ? NO_CONTROL : {}) });
+      const starts = state === "waking" || (current.state === "asleep" && state !== "asleep");
+      await patch({ state, url, error, ...(state === "asleep" ? NO_CONTROL : {}), ...(starts ? NOT_OFF : {}) });
       return true;
     });
     const written = (writing.get(key) ?? Promise.resolve()).then(write);
@@ -198,18 +206,36 @@ export function createComputerRecords({ resources, system, homeOf }) {
    * `control` its controller's `{ userId, since }` or null.
    */
   async function owner(computerId) {
+    return (await stateOf(computerId)).owner;
+  }
+
+  /**
+   * One read of the computer's row: `owner` as owner() answers it, and `off`, who turned it off from the app and when
+   * (`{ userId, at }`, markOff), or null, kept whether or not the server that ran it is alive.
+   */
+  async function stateOf(computerId) {
     const key = String(computerId);
-    const found = await computers.get(key, { fields: ["serverId", "state", "url", "error", "controlledBy", "controlledAt"] }, { ...system(), missing: "skip" });
+    const fields = ["serverId", "state", "url", "error", "controlledBy", "controlledAt", "offBy", "offAt"];
+    const found = await computers.get(key, { fields }, { ...system(), missing: "skip" });
     const server = found ? await liveServer(found.serverId) : null;
-    if (!server) return null;
-    return {
+    const owner = server ? {
       serverId: found.serverId,
       serverUrl: server.url,
       state: found.state,
       url: found.url,
       error: found.error,
       control: controlOf(found)
-    };
+    } : null;
+    return { owner, off: offOf(found) };
+  }
+
+  /**
+   * The computer marked turned off from the app by `userId`, now, or with null no longer: nothing wakes a computer
+   * marked so by itself. One that has never run has no row and nothing to mark.
+   */
+  function markOff(computerId, userId) {
+    const changes = userId == null ? NOT_OFF : { offBy: String(userId), offAt: new Date().toISOString() };
+    return computers.patch(String(computerId), changes, { ...system(), missing: "skip", returning: "none" });
   }
 
   /** Who has control of the computer, `{ userId, since }`, or null; a computer that's asleep has none. */
@@ -334,6 +360,8 @@ export function createComputerRecords({ resources, system, homeOf }) {
     servers,
     claim,
     owner,
+    stateOf,
+    markOff,
     control,
     giveControl,
     signIns,

@@ -4,13 +4,16 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { DEFAULT_THEME, THEME_CHOICES, checkTheme } from "@local/apps/shared";
 import { APP_SWATCHES } from "@/theme/palettes.js";
 import { supportedTimeZones } from "@/browser.js";
+import { currencyChoices } from "@local/account/shared/countries";
+import { currentLanguage } from "../mercbot/shellPreferences.js";
 import { appsApi, errorText } from "./appsApi.js";
 import AppTheme from "./AppTheme.vue";
 import AppPictureFailed from "./AppPictureFailed.vue";
 
 // How the home's apps look (D-35, stage 3): colour, light or dark, font, corners, density and a
 // logo. Owners and admins change it; everyone sees it. Each app can change its colour and density
-// in its own details. Beside it, the home's time zone (D-140), which "today" in its apps is in, saved as it's chosen.
+// in its own details. Beside it, the home's time zone (D-140), which "today" in its apps is in, and its currency, which
+// their money shows in, each saved as it's chosen.
 const emit = defineEmits(["notify"]);
 const LABELS = {
   mode: { light: "Light", dark: "Dark", system: "Each person's own choice" },
@@ -49,13 +52,28 @@ async function chooseZone(zone) {
   }
 }
 
+// Every currency there is, named in the person's language ("Euro (EUR)"); the home's is the one its money shows in.
+const CURRENCIES = currencyChoices(currentLanguage());
+const currency = ref(null);
+const currencyTitle = (code) => CURRENCIES.find((choice) => choice.value === code)?.title || code;
+async function chooseCurrency(code) {
+  if (!code || code === currency.value) return;
+  try {
+    currency.value = (await appsApi.setCurrency(code)).currency;
+    emit("notify", `Saved. Money in this home's apps now shows in ${currencyTitle(currency.value)}.`);
+  } catch (error) {
+    emit("notify", errorText(error, "That couldn't be saved."), "error");
+  }
+}
+
 async function load() {
   loading.value = true;
   loadProblem.value = "";
   try {
-    const { theme, timeZone: zone, canManage: manages } = await appsApi.theme();
+    const { theme, timeZone: zone, currency: code, canManage: manages } = await appsApi.theme();
     Object.assign(draft, DEFAULT_THEME, theme || {});
     timeZone.value = zone || "UTC";
+    currency.value = code || null;
     canManage.value = manages;
     saved.value = JSON.stringify(draft);
   } catch (error) {
@@ -132,6 +150,20 @@ async function save() {
         class="mb-4"
         @update:model-value="chooseZone"
         @update:focused="zoneFocused"
+      />
+      <!-- readable-check: allow selection-field - data: the currencies the browser knows (Intl), a fixed list -->
+      <v-autocomplete
+        :model-value="currency"
+        :items="CURRENCIES"
+        label="Currency"
+        placeholder="None: amounts show without a sign"
+        hint="Money in the home's apps shows in it, such as €1,234.56"
+        persistent-hint
+        variant="outlined"
+        density="comfortable"
+        :disabled="!canManage"
+        class="mb-4"
+        @update:model-value="chooseCurrency"
       />
       <div class="d-flex align-center ga-2 mb-2">
         <v-file-input accept="image/png,image/jpeg,image/webp" label="Logo (PNG, JPEG or WebP, up to 200 KB)" variant="outlined" density="comfortable" hide-details prepend-icon="" :disabled="!canManage" @update:model-value="pickLogo" />

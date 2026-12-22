@@ -1,7 +1,8 @@
 // The types of the `mercbot.account` and `mercbot.meter` capabilities, for features that require them, of
 // `mercbot.provider-failures` and `mercbot.usage-recorder`, which the account feature reads when a feature provides them,
 // of `mercbot.failure-recorder`, which the failures feature reads when a feature provides it (D-312), and of
-// `mercbot.media-check`, which the account and files features read when a feature provides it (D-90).
+// `mercbot.media-check`, which the account and files features read when a feature provides it (D-90), and of
+// `mercbot.country-chosen`, which the country feature runs when a feature provides it.
 
 /** @typedef {ReturnType<typeof import("./accountService.js").createAccountService>} Account */
 
@@ -201,5 +202,16 @@
  *   addColumn: (column: SealedColumn) => void
  * }} SealedValues
  */
+
+/**
+ * A copy's handler of a person's country (`mercbot.country-chosen`, optional: a copy built on Mercbot provides a list of
+ * them; Mercbot itself has none). Each runs whenever a person sets or changes their own country
+ * (personCountries.js saveCountry), after it is kept and in the same transaction, so one that throws undoes the save:
+ * the person's id, the country's ISO 3166-1 alpha-2 code, `first` when it is the first country the person gave, and the
+ * save's call options (`{ context, trx }`) for its own writes.
+ * @typedef {(userId: string, country: string, change: { first: boolean }, options: { context: object, trx: object }) => Promise<void>} CountryChosen
+ */
+
+/** @typedef {ReturnType<typeof import("./personCountries.js").createPersonCountries>} PersonCountries */
 
 export {};

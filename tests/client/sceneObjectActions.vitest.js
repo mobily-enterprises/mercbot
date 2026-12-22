@@ -67,6 +67,8 @@ function dispatcher() {
     show: { menu: () => did.push("menu"), rooms: () => did.push("rooms"), accounts: () => did.push("accounts"), files: (id) => did.push(`files on the stage ${id}`) },
     memberCards: { openBotCard: (id) => did.push(`bot card ${id}`), openPersonCard: (id) => did.push(`person card ${id}`) },
     askLeave: () => did.push("leave"),
+    // The home's bots as the Team list has them: Penny the person may change.
+    bots: () => [{ id: "7", name: "Penny", canArchive: true }],
     open: {
       computer: ({ chatId, control }) => did.push(`computer ${chatId}${control ? " taken over" : ""}`),
       command: ({ name, args }) => did.push(`${name} ${JSON.stringify(args)}`),

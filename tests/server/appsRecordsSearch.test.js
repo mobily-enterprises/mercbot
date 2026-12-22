@@ -31,7 +31,7 @@ const TABLE = {
 function searched() {
   const wheres = [];
   const gate = { tableFor: async () => ({ table: TABLE, tables: [TABLE] }), read: async (_ctx, _id, how) => (wheres.push(how.where), { records: [], page: {} }) };
-  const routes = registeredRoutes((http) => registerRoutes(http, { appsRuntime: { gate }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE }));
+  const routes = registeredRoutes((http) => registerRoutes(http, { appsRuntime: { gate, homeZone: { currencyOf: async () => null } }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE }));
   const handler = routes.get("GET /api/w/:workspaceSlug/app-data/tables/:key/records").handler;
   const request = (query) => ({
     workspace: { id: "3", slug: "home-3" },

@@ -3,7 +3,8 @@ import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
-import { screenshotUrl, useComputerStream } from "./computerApi.js";
+import { screenshotUrl } from "./computerApi.js";
+import { useSharedScreen } from "./sharedScreen.js";
 
 // "Your turn" card when a bot needs the person on the chat's computer (D14, D16, D-197). Only the person it asked
 // settles it (D-46); anyone who can open the chat may take the computer over. Skip or I'm done is asked once: both are
@@ -23,7 +24,7 @@ const emit = defineEmits(["take-over", "settle"]);
 const pending = computed(() => props.message.body.status === "pending");
 const mine = computed(() => !props.message.body.for || String(props.message.body.for.id) === props.me);
 const shownLive = computed(() => pending.value && props.live);
-const { state } = useComputerStream(computed(() => props.chatId), shownLive);
+const { state } = useSharedScreen(() => props.chatId, { active: shownLive });
 const expanded = ref(false);
 const image = computed(() => (props.message.body.screenshot ? screenshotUrl(props.chatId, props.message.body.screenshot) : ""));
 // The screenshot whose picture didn't load (the computer's files cleared): the screen says so in its place.
@@ -58,7 +59,7 @@ function settle(outcome) {
       <p class="mb-handover__task">{{ message.body.task }}, then hand the screen back.</p>
     </div>
     <div class="mb-handover__screen">
-      <MercbotVncScreen v-if="shownLive && state === 'awake'" :chat-id="chatId" awake />
+      <MercbotVncScreen v-if="shownLive && state === 'awake'" :chat-id="chatId" inline />
       <p v-else-if="image && failedScreen === image" class="mb-handover__failed mb-picture-failed"><v-icon icon="$image" size="24" aria-hidden="true" /><span class="mb-picture-failed__words">This screenshot couldn't load.</span></p>
       <img v-else-if="image" :src="image" alt="" @error="screenFailed(image)">
     </div>

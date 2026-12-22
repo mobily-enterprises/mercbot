@@ -90,6 +90,32 @@ function startOfMonth(text) {
   return date ? asDate(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))) : "";
 }
 
+// The home's currency for its apps' money: the server answers it for the home a call works in (homeZone.js), a page for
+// the home it shows (AppFrame). None until one is set, and money shows bare.
+let currencyOf = () => null;
+/** Where money learns the home's currency: a function answering its ISO 4217 code, such as "EUR", or null for none. */
+export function useCurrencySource(source) {
+  currencyOf = source;
+}
+let currencies = null;
+/** Whether a code is a currency the system knows ("EUR", "AUD"): Intl.supportedValuesOf's, upper case. */
+export function isCurrency(code) {
+  currencies ??= new Set(Intl.supportedValuesOf("currency"));
+  return typeof code === "string" && currencies.has(code);
+}
+// One formatter per currency ("" for none), each with two decimals as money is kept in whole cents.
+// readable-check: allow no-process-state - per-process: a cache of number formatters, built from the currency's code alone
+const moneyFormats = new Map();
+const moneyFormat = () => {
+  const code = currencyOf();
+  const currency = isCurrency(code) ? code : "";
+  if (!moneyFormats.has(currency)) {
+    const style = currency ? { style: "currency", currency } : {};
+    moneyFormats.set(currency, new Intl.NumberFormat("en", { ...style, minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  }
+  return moneyFormats.get(currency);
+};
+
 // How far a date is from the home's today, in whole days (negative before it), or null for no date.
 function daysFromToday(text) {
   const date = parseDate(text);
@@ -130,10 +156,15 @@ function dateBand(text) {
 /** The order a list's headings come in for its `groupBy`: the bands' when it uses dateBand, else null (first rows'). */
 export const headingOrder = (groupBy) => (typeof groupBy === "string" && /\bdateBand\s*\(/u.test(groupBy) ? DATE_BANDS : null);
 
-/** Money is stored in whole cents; this shows 123456 as "1,234.56". */
+/** Money is stored in whole cents; this shows 123456 as "€1,234.56" in the home's currency, "1,234.56" without one. */
 function formatMoney(cents) {
   const value = Number(cents) / 100 + 0; // + 0: an empty amount (-0, formulaValue) shows as 0.00
-  return Number.isFinite(value) ? value.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+  return Number.isFinite(value) ? moneyFormat().format(value) : "";
+}
+
+/** The home's currency sign as a money box shows it before the amount typed ("€", "CHF"); "" without a currency. */
+export function moneyPrefix() {
+  return moneyFormat().formatToParts(0).find((part) => part.type === "currency")?.value ?? "";
 }
 
 /** A period's group as people read it (D-140): a week "Week of 23 Nov 2026", a month "Nov 2026", a year "2026". */

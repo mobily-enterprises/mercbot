@@ -92,7 +92,8 @@ test("New home asks only the name and the address, and the new home opens on the
 
 // A person in no home yet (D-295): nobody gets a home made for them, so Mercbot's main address asks for their first
 // one, as a conversation (D-322): a big Mercbot asks one question at a time, each field taking the keyboard as it shows.
-// First the person's own name, which their bots call them by (D-304), kept when it is already theirs; then Amazing! or
+// First the person's own name, which their bots call them by (D-304), kept when it is already theirs; then where they
+// are, kept as the browser guessed it; then Amazing! or
 // Classic while this browser hasn't chosen; then the home's name; last its web address, made from the name, said in bold
 // to be for good. The person's list of homes is answered empty once, as for someone with none; the homes the screen makes
 // are real, and the test deletes them. An address another home has is said to be taken in place, and nothing is made.
@@ -119,6 +120,10 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
     if (!(await person.inputValue())) await person.fill("Pat Lee");
     const first = (await person.inputValue()).trim().split(/\s+/u)[0];
     await next.click();
+    // Where they are, the country pre-chosen from the browser (country-first.spec.ts walks it): kept.
+    await expect(screen.getByRole("heading", { name: "Where are you? I'll keep things local for you." })).toBeVisible();
+    await expect(screen.getByRole("combobox", { name: "Country", exact: true })).not.toHaveValue("");
+    await next.click();
     const askedName = screen.getByRole("heading", { name: "What shall we call your home?" });
     const askedMode = screen.getByRole("heading", { name: `Nice to meet you, ${first}! How do you want to use me?` });
     await expect(askedName.or(askedMode).first()).toBeVisible();
@@ -143,9 +148,15 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
     made.push(slug);
     return slug;
   }
+  // The person's country and currency, which Create home saves, put back after as the fixtures have them.
+  const me = String((await knex("workspaces").where({ slug: "you" }).first()).owner_user_id);
+  const country = await knex("person_countries").where({ user_id: me }).first("country");
+  const { currency_code: currency } = await knex("user_settings").where({ user_id: me }).first("currency_code");
   cleanup.after(async () => {
     if (page.url() !== "about:blank") await page.goto("about:blank");
     for (const slug of made) await removeHome(knex, slug);
+    if (country) await knex("person_countries").where({ user_id: me }).update({ country: country.country });
+    await knex("user_settings").where({ user_id: me }).update({ currency_code: currency });
     await knex.destroy();
   });
   const screen = await startWithNoHome();

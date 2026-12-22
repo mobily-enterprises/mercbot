@@ -2,7 +2,9 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { ON_IDENTITY, ROOM_SCENES, SUN } from "@/theme/palettes.js";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
-import { useComputerStream } from "./computerApi.js";
+import { STREAM_TRIES, computerApi } from "./computerApi.js";
+import { startWords } from "./computerStart.js";
+import { pageDocument, useSharedScreen } from "./sharedScreen.js";
 import { inFrames, movesPlayed } from "./morph.js";
 import { NO_WORK_LIGHT, WORK_LIGHT_KEY, blueprintParts, blueprintWords, partShapes } from "./workLight.js";
 
@@ -13,9 +15,10 @@ import { NO_WORK_LIGHT, WORK_LIGHT_KEY, blueprintParts, blueprintWords, partShap
 // on the stage from here, and shrinks back here as it's put away (useAmazingStage.js screenSlotOn, by its `data-chat`).
 //
 // Cheap, as the small live picture beside the chats is (D-185): the computer's state comes from its stream, followed only
-// while the tab shows; its picture is the live view's own screen at its small, low-rate quality (MercbotVncScreen's
-// `small`), view only, and only while the computer is awake, the tab shows and the slot isn't `paused` (the room shrunk
-// to its band, or the same computer shown full on the stage, which has its own). Asleep it's the dark screen it's drawn
+// while the tab shows; its picture is the chat's one live picture (sharedScreen.js, plan item 11) at its small, low-rate
+// quality (MercbotVncScreen's `small`), view only, and only while the computer is awake, the tab shows and the slot isn't
+// `paused` (the room shrunk to its band). While the big view shows that picture, the slot says "On the big screen", and
+// it comes back here, still connected, as the big view is put away. Asleep it's the dark screen it's drawn
 // with; waking, the same dark glass until the first picture; and a picture that doesn't come within FAILS_AFTER_MS, or a
 // stream refused, says "Can't show the screen", with Try again. The one press in it is that Try again: anything else
 // falls through to the drawn computer beneath.
@@ -24,14 +27,23 @@ import { NO_WORK_LIGHT, WORK_LIGHT_KEY, blueprintParts, blueprintWords, partShap
 // a blueprint whose parts light up as the bot's to-do steps are done (a plain drawing while it works with no list), its
 // failing part amber once its turn failed, with Try another way and Leave it; the computer awake, its live picture is
 // the work shown. Parts switch by opacity alone, still under reduced motion; only the "busy" drawing's one dot pulses.
+//
+// It's the computer's switch too (plan item 12): off, it says "Off" on its dark glass, its power light dim; starting, the
+// start's phase and step on the little screen, with a step dot (still under reduced motion); on, its live picture and its
+// power light lit; a start that failed, "Can't start" with Try again. What the computer is goes up as `power` ("off",
+// "starting", "on", "failed", or "" until its state is heard), for the peek of the drawn computer it sits in
+// (tappables.js `screen`), whose actions turn it on and off.
 const props = defineProps({
   // The chat whose computer it is.
   chatId: { type: String, required: true },
-  // Nothing asked for meanwhile: the room in its band, or the computer full on the stage.
+  // Nothing asked for meanwhile: the room in its band.
   paused: { type: Boolean, default: false },
   // The dark glass, as the scene draws its screen.
-  glass: { type: String, default: ROOM_SCENES.studio.tvScreen }
+  glass: { type: String, default: ROOM_SCENES.studio.tvScreen },
+  // Its own power light, in its corner; off where the drawing around it has one (the desk computer's).
+  light: { type: Boolean, default: true }
 });
+const emit = defineEmits(["power"]);
 
 /** How long an awake computer's picture may take to come before the slot says it can't show it. */
 const FAILS_AFTER_MS = 20000;
@@ -40,8 +52,7 @@ const FAILS_AFTER_MS = 20000;
 // renders it).
 const mounted = ref(false);
 const tabHidden = ref(false);
-// readable-check: allow method-probe - platform object: there is no page outside a browser
-const page = () => (typeof document === "undefined" ? null : document);
+const page = pageDocument;
 const seen = () => { tabHidden.value = Boolean(page()?.hidden); };
 // And nothing is asked for while the move that brought it plays (plan item 14): entering a room, its slot is drawn as
 // Mercbot's flight in starts, a frame later (MercbotAmazingHeader.vue), and the stream opened then took a long frame out
@@ -74,7 +85,7 @@ onMounted(() => {
 });
 
 const following = computed(() => settled.value && Boolean(props.chatId) && !tabHidden.value);
-const { state, link, reconnect } = useComputerStream(toRef(props, "chatId"), following);
+const { state, error, start, heard, link, learned, reconnect, retry, shownIn } = useSharedScreen(toRef(props, "chatId"), { active: following });
 
 // The picture: shown, connected (its first frame drawn), given up on, and how many times it was tried (its key, so Try
 // again starts a fresh one).
@@ -82,15 +93,40 @@ const connected = ref(false);
 const failed = ref(false);
 const tries = ref(0);
 const live = computed(() => following.value && !props.paused && state.value === "awake" && !failed.value && link.value.status !== "refused");
-const picture = computed(() => ({ chatId: props.chatId, awake: true, small: true }));
+const picture = computed(() => ({ chatId: props.chatId, small: true }));
 
-/** What the slot shows: "live", "waking" (dark until the first picture), "dark" (asleep), "paused" or "failed". */
+// A start that failed: asleep again with its reason, or its start marked failed.
+const cantStart = computed(() => state.value === "asleep" && Boolean(error.value || start.value?.failed));
+/** What the computer is, for its peek: "off", "starting", "on", "failed", or "" until its state is heard. */
+const power = computed(() => {
+  if (!heard.value) return "";
+  if (cantStart.value) return "failed";
+  return { awake: "on", waking: "starting" }[state.value] || "off";
+});
+watch(power, (now) => emit("power", now), { immediate: true });
+// The start's phase and step, in the live view's words (computerStart.js).
+const starting = computed(() => startWords({ start: start.value, awake: false, heard: true, link: link.value, elapsedMs: 0, tries: STREAM_TRIES }));
+
+/**
+ * What the slot shows: "live", "big" (its picture on the big screen), "waking" (awake, dark until the first picture),
+ * "starting" (its start's step), "dark" (off), "cantstart", "paused" or "failed" (its picture didn't come).
+ */
 const view = computed(() => {
   if (failed.value || link.value.status === "refused") return "failed";
   if (props.paused && state.value === "awake") return "paused";
+  if (cantStart.value) return "cantstart";
+  if (live.value && shownIn.value === "full") return "big";
   if (state.value === "awake") return connected.value && live.value ? "live" : "waking";
-  return state.value === "waking" ? "waking" : "dark";
+  return state.value === "waking" ? "starting" : "dark";
 });
+
+/** Try again on a start that failed: the start taken again by its id (D-280), or a fresh wake with none. */
+function startAgain() {
+  const id = start.value?.id;
+  const asked = id ? computerApi.retry(props.chatId, id) : computerApi.wake(props.chatId);
+  // A refusal leaves "Can't start" showing; the big view says why.
+  return asked.then(learned, () => {});
+}
 
 // A picture that doesn't come in time is given up on; one that comes, or a slot that stops showing it, ends the wait.
 let failTimer = null;
@@ -106,13 +142,17 @@ watch(() => props.chatId, () => {
   connected.value = false;
 });
 
-/** Try again: a fresh picture, and the stream opened again when it was refused. */
+/**
+ * Try again: a fresh picture (the chat's one, which stops after its own few tries, asked to connect afresh), and the
+ * stream opened again when it was refused.
+ */
 function tryAgain() {
   const refused = link.value.status === "refused";
   failed.value = false;
   connected.value = false;
   tries.value += 1;
   if (refused) reconnect();
+  else retry();
 }
 
 /** @type {import("./workLight.js").WorkLight} The work in the chat, as the Amazing shell provides it (useWorkLight.js): shown while the computer sleeps. */
@@ -155,6 +195,18 @@ onBeforeUnmount(() => {
       <button type="button" class="mb-screen-slot__chip mb-screen-slot__chip--again" @click.stop="workway.tryAnotherWay(chatId)">Try another way</button>
       <button type="button" class="mb-screen-slot__chip" @click.stop="workway.leave(chatId)">Leave it</button>
     </div>
+    <p v-if="view === 'big'" class="mb-screen-slot__note">On the big screen</p>
+    <p v-else-if="view === 'dark' && !work" class="mb-screen-slot__note mb-screen-slot__note--off">Off</p>
+    <p v-else-if="view === 'starting'" class="mb-screen-slot__note mb-screen-slot__starting" role="status">
+      <span class="mb-screen-slot__dot" aria-hidden="true" />
+      <span>{{ starting.title }}</span>
+      <span v-if="starting.step" class="mb-screen-slot__step">{{ starting.step }}</span>
+    </p>
+    <button v-else-if="view === 'cantstart'" type="button" class="mb-screen-slot__again" @click.stop="startAgain">
+      <span class="mb-screen-slot__said">Can't start</span>
+      <span class="mb-screen-slot__try">Try again</span>
+    </button>
+    <span v-if="light" class="mb-screen-slot__light" :class="{ 'mb-screen-slot__light--on': power === 'on' }" aria-hidden="true" />
     <button v-if="view === 'failed'" type="button" class="mb-screen-slot__again" @click.stop="tryAgain">
       <span class="mb-screen-slot__said">Can't show the screen</span>
       <span class="mb-screen-slot__try">Try again</span>
@@ -194,6 +246,67 @@ onBeforeUnmount(() => {
 /* The screen's own waiting words and buttons are for the full view: the slot says its own. */
 .mb-screen-slot__picture :deep(.mb-vnc__waiting) {
   display: none;
+}
+
+.mb-screen-slot__note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 4px;
+  background: var(--mb-slot-glass);
+  color: var(--mb-slot-ink);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* Off: the word alone on the scene's own glass. */
+.mb-screen-slot__note--off {
+  background: transparent;
+  opacity: 0.7;
+}
+
+/* Starting: the phase, its step, and one dot that pulses (still under reduced motion and on a hidden tab). */
+.mb-screen-slot__starting {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mb-screen-slot__step {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+.mb-screen-slot__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mb-slot-ink);
+  animation: mb-work-spark 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
+}
+
+:global(.mb-motion-paused) .mb-screen-slot__dot {
+  animation-play-state: paused;
+}
+
+/* The power light, in the glass's foot corner: dim while the computer isn't on, lit while it is. */
+.mb-screen-slot__light {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mb-slot-ink);
+  opacity: 0.25;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mb-screen-slot__light--on {
+  opacity: 1;
 }
 
 .mb-screen-slot__again {
@@ -323,12 +436,18 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .mb-screen-slot__picture,
+  .mb-screen-slot__light,
   .mb-work__part {
     transition: none;
   }
 
   /* The busy drawing's dot, still. */
   .mb-work__spark {
+    animation: none;
+  }
+
+  /* The start's step dot, still. */
+  .mb-screen-slot__dot {
     animation: none;
   }
 }

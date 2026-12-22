@@ -23,7 +23,7 @@ import { appsApi, errorText } from "@/components/apps/appsApi.js";
 import { returns, screenMemory } from "@/components/apps/screenReturns.js";
 import { deviceStep, isDeviceStep } from "@/components/apps/appOpenCopyShare.js";
 import { carriedEffects, createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
-import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
+import { expandApp, expandLines, suggestionsFor, useCurrencySource, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { builderLine, askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
@@ -305,6 +305,8 @@ async function loadApp() {
     functions.value = withNamedFormulas(next.definition?.formulas, scripts);
     // "Today" in the app's formulas is in the home's time zone (D-140).
     useTimeZoneSource(() => next.timeZone || "UTC");
+    // Its money shows in the home's currency ("€1,234.56"), bare while the home has none.
+    useCurrencySource(() => next.currency || null);
     loaded.value = next;
     // The page around an embedded app shows its name and icon in the bar and beside the chats (D-185, D-202).
     if (embed.mode === "panel" && next.app) {

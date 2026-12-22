@@ -31,6 +31,9 @@ const props = defineProps({
   // (the app stays open), with Mercbot at its end and a swipe down it putting the stage away (AppFrame.vue), so one bar,
   // not two, each with a × and the app's name.
   bar: { type: Boolean, default: true },
+  // Whether it's drawn from the start, out of sight until it first comes out: what waits on it (the open apps' frames,
+  // MercbotStageHost's) is then in its place before then, never moved there as it comes out, which reloads a frame.
+  drawnAway: { type: Boolean, default: false },
   // The face in its corner: Mercbot's own cloud, in his orange.
   mercbot: { type: Object, default: stageMercbot }
 });
@@ -62,8 +65,9 @@ const swipe = swipeCloser(layers);
 
 const surface = ref(null);
 const corner = ref(null);
-// Drawn from the first time it comes out, then kept; shown while it's out, and while it shrinks away.
-const opened = ref(props.open);
+// Drawn from the first time it comes out (from the start, `drawnAway`), then kept; shown while it's out, and while it
+// shrinks away.
+const opened = ref(props.open || props.drawnAway);
 const shown = ref(props.open);
 let grewFrom = props.from;
 let going = null;

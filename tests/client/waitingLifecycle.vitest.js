@@ -88,7 +88,7 @@ describe("the waiting model kept live", () => {
     const chats = ref([room("1", { unread: true, mentioned: true, latest: said("10", "@Pat", true) })]);
     const openId = ref("");
     const read = [];
-    const waiting = useWaitingMarks({ chats, me: ME, openId, messagesByChat: {}, markRead: (chatId) => read.push(chatId) });
+    const waiting = useWaitingMarks({ chats, me: ME, openId, messagesByChat: {}, markRead: (chatId) => read.push(chatId), markAllRead: (chatIds) => read.push(chatIds) });
     expect(waiting.calls.value.map((call) => [call.chatId, call.ring])).toEqual([["1", false]]);
 
     chats.value = [...chats.value, room("2", { unread: true, latest: said("20", "hi") })];
@@ -99,7 +99,7 @@ describe("the waiting model kept live", () => {
     waiting.dismiss("1");
     expect(waiting.marks.value["1"].state).toBe("dismissed");
     waiting.allSeen();
-    expect([waiting.count.value, read]).toEqual([0, ["2", "1"]]);
+    expect([waiting.count.value, read]).toEqual([0, [["2", "1"]]]);
 
     // The room opened here is seen; the server's answer (rows read) keeps everything seen.
     chats.value = [room("1", { latest: said("10", "@Pat", true) }), room("2", { latest: said("20", "hi") })];

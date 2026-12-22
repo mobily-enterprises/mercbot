@@ -280,6 +280,27 @@ const findAppsOf = ({ appRows, appVersions }) => async function findApps(slugs, 
 };
 
 /**
+ * Reading the home's apps by name, however many it has: `appsNamed`, those called `name`, any case, not removed, two at
+ * most, enough to tell one from several (go_to); and `searchViews`, its views whose name has the text, in name order
+ * (D-55): every one, whoever's chat made it (D-66).
+ * @param {object} appRows the apps' table handle
+ */
+function nameReads(appRows) {
+  async function appsNamed(name, options) {
+    const { records } = await appRows.query({ filters: { retired: false, nameInAnyCase: String(name) }, sort: ["name"], page: { size: 2 } }, passedOn(options));
+    return records.map(toApp);
+  }
+  async function searchViews(text, options, { limit = 5 } = {}) {
+    const { records: views } = await appRows.query(
+      { filters: { kind: "view", retired: false, nameHas: String(text) }, sort: ["name"], fields: ["slug", "name"], page: { size: limit } },
+      passedOn(options)
+    );
+    return views.map(({ slug, name }) => ({ slug, name }));
+  }
+  return { appsNamed, searchViews };
+}
+
+/**
  * A home's apps: their versions, their look and the Builder (D-35). Everyone in the home uses every one (D-66).
  * Definitions are stored by ids and handed out by name.
  * The Builder's changes go into one draft; a person publishes it as the next numbered version.
@@ -347,15 +368,6 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return { apps: found.map(toApp), pins: pins.map((pin) => pin.appId).filter((id) => listed.has(id)) };
   }
 
-  /** The home's views whose name has the text, in name order (D-55): every one, whoever's chat made it (D-66). */
-  async function searchViews(text, options, { limit = 5 } = {}) {
-    const { records: views } = await appRows.query(
-      { filters: { kind: "view", retired: false, nameHas: String(text) }, sort: ["name"], fields: ["slug", "name"], page: { size: limit } },
-      passedOn(options)
-    );
-    return views.map(({ slug, name }) => ({ slug, name }));
-  }
-
   /**
    * A new app or view, under the next free slug of its name. The apps already under that name are
    * locked first, so two saved together take turns and the second takes the next slug; only a
@@ -369,9 +381,13 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     // Without a colour, the first of the app colours (Ink, src/theme/palettes.js), as the apps' look starts.
     const color = HEX_COLOUR.test(String(input.color || "")) ? input.color : DEFAULT_THEME.color;
     const base = ROUTE_NAMES.includes(slugFrom(name)) ? `${slugFrom(name)}-app` : slugFrom(name);
-    const made = input.kind === "view"
-      ? { kind: "view", madeByUserId: input.madeByUserId ?? null, madeByBotId: input.madeByBotId ?? null }
-      : {};
+    // Who it was made for and the bot that made it: a view's, and an app the Builder makes (its drafts float as that
+    // person's bubbles alone, appBubbles.js isOwnDraft).
+    const made = {
+      ...(input.kind === "view" ? { kind: "view" } : {}),
+      madeByUserId: input.madeByUserId ?? null,
+      madeByBotId: input.madeByBotId ?? null
+    };
     return retryLostInsertRace(options, () => appRows.withTransaction(options, async (txOptions) => {
       await holdHome(txOptions);
       const taken = new Set((await appRows.lockWhere({ slugFamily: base }, { ...txOptions, fields: ["slug"] })).map((app) => app.slug));
@@ -852,7 +868,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     list,
     findApp,
     findApps,
-    searchViews,
+    ...nameReads(appRows),
     createApp,
     get,
     viewsOf,

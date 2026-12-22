@@ -18,11 +18,12 @@
 // - generalActions: buttons beside Your account in Settings → General, each { title, confirm, run }: pressing it
 //   calls `run()`, once the person has confirmed when `confirm` ({ title, label }) says what to ask.
 // - shellParts: components the app's shell shows, each { component, place }. Without a `place`, beside its own dialogs:
-//   each gets the open `chat` (or null) and the shell's `notify` (a short confirmation) and `failure` (a message, then its
-//   cause) listeners, and may use the chat (shellChat.js), whose holdKeys keeps the shell's shortcuts waiting while
-//   the part's dialog is open. With `place` "notice", above the open chat's composer: each gets `pulse`, the open
-//   chat's message count, which changes as its messages come, and may emit `open-settings` with a Settings section's
-//   `value` to open it.
+//   each gets the open `chat` (or null), the amazing place open (`place`, amazingPlaces.js: "own" for the person's own
+//   chat with Mercbot, "den", "quiet", "room", or "" outside amazing mode) and the shell's `notify` (a short
+//   confirmation) and `failure` (a message, then its cause) listeners, and may use the chat (shellChat.js), whose
+//   holdKeys keeps the shell's shortcuts waiting while the part's dialog is open. With `place` "notice", above the open
+//   chat's composer: each gets `pulse`, the open chat's message count, which changes as its messages come, and may emit
+//   `open-settings` with a Settings section's `value` to open it.
 // - beforeShell: reads a home's page waits for before it shows the shell, each an async function, started with the
 //   home's chats and waited for with them, its loading surface staying meanwhile (shellChat.js beforeShell), so a shell
 //   part can know what to show from its first frame. The home is the page's (homeApi.js currentHome()); a read that

@@ -222,7 +222,25 @@ export const personTourResource = defineTableResource({
   }
 });
 
-/** Every table resource the account feature owns (AccountFeature.js), in table order: person_tours is the tours feature's. */
+/** person_countries
+ * Each person's own country (CountryFeature.js), owned by the country feature: an ISO 3166-1 alpha-2 code from
+ * countries.js, unset (no row) until they say; setAt when they last set it. One row per person (ux_person_countries_key).
+ */
+export const personCountryResource = defineTableResource({
+  name: "personCountries",
+  tableName: "person_countries",
+  ownership: "user",
+  schema: {
+    country: { type: "string", minLength: 2, maxLength: 2, noTrim: true, required: true },
+    setAt: { type: "dateTime" },
+    userId: { type: "id", hidden: true, search: true }
+  }
+});
+
+/**
+ * Every table resource the account feature owns (AccountFeature.js), in table order: person_tours is the tours feature's,
+ * person_countries the country feature's.
+ */
 export const TABLE_RESOURCES = Object.freeze([
   vaultItemResource,
   vaultHomeKeyResource,

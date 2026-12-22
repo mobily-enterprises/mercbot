@@ -24,8 +24,9 @@ notification choices) are on Your account; Settings holds the home's.
 
 ## First run
 
-The first time the person opens Mercbot, before anything else, they make their first
-home: its address (the slug in every link to it, said in bold to be for good, since it
+The first time the person opens Mercbot, before anything else, they say their name and
+where they are (their country, pre-chosen from the browser, with the currency they usually pay in beneath it, ready
+to keep or change), and make their first home: its address (the slug in every link to it, said in bold to be for good, since it
 can never change) and its name, which they can rename later. Then they see three intro
 slides, then a short transition, then their first bot (named Mercbot, Mercbot's own orange cloud) runs a scripted
 onboarding conversation: a greeting by first name, a choice of the bot's name,
@@ -39,6 +40,11 @@ inside it, a suggested message they send from a chat that adds an event to
 Calendar, and closing it. Each step waits for them to do it, any step can be
 skipped, and it can be taken again from Help; people who were here before it
 came are asked first whether to take it.
+
+Every bot leans on the person's country: local sources, units, prices, laws, holidays and spelling first, unless they
+ask otherwise. Anyone without a country yet (in a copy with invitations, someone who joined a home by one) is
+asked where they are before anything else, with no way past but answering. The person changes their country and their
+currency in Your account, and Mercbot changes the country when asked, with Undo.
 
 ## Homes
 
@@ -67,7 +73,10 @@ Everyone who can open the chat can watch the computer, take it over and hand it 
 and use what is signed in on it, which the bot says in one line when it signs in. The person in control can paste
 text into it: into its browser exactly, up to 20,000 characters; into another window typed, plain characters only, up
 to 5,000; and the chat says how many characters, never what. A person has one computer open at a time, and can shrink it to a small live picture
-beside the chat while they carry on. While a computer starts, its live view shows each real step and the time since
+beside the chat while they carry on. Anyone who can open the chat turns its computer on and off, unless someone else
+is using it, and it's always plain whether it's off, starting or on; once a person turns it off, nothing wakes it by
+itself until someone turns it on or its bot works on it. Every view of a chat's computer is the same live picture, so
+making it big or small never reconnects or goes black. While a computer starts, its live view shows each real step and the time since
 it began, says when it's a cold start and about how long that usually takes (measured from recent starts), and when
 it's taking longer than usual offers Retry and Report a problem. Every home has one chat that holds everyone in it, its
 default room, named after the home, pinned first for each of them, and nobody leaves it. An archived bot is a member
@@ -192,12 +201,13 @@ placeholders.
 Amazing mode is a second, much simpler way to show the same home (D-322), which each person chooses on each device
 and can switch away from and back at any time. Mercbot, the home's main bot, stands big above his chat, which is home,
 and takes the person to the places they want: each room drawn as a place, with who is in it standing there, and a
-chat between two people as a quiet corner he stays out of. Tapping drawn things is the main way to act, and each
+chat between two people as a quiet corner he stays out of. Every chat with a bot shows its computer, small, as the
+computer's switch, and Mark all seen clears every waiting room at once. Tapping drawn things is the main way to act, and each
 thing means the same everywhere; the first tap names it and offers what it does, the second does it. Tapping Mercbot
 opens his one menu. Forms and screens open as cards in the chat, and Back always closes the topmost thing first. Left
 alone, he falls asleep and closes his eyes, and wakes when touched (D-331, D-333). In either mode, asked in words,
 Mercbot changes what the person may change in the app, with Undo, or brings a card for them to press for anything
-that can't be undone; takes them somewhere or opens a card; finds the help page that answers them; and suggests bots
+that can't be undone; takes them somewhere or opens a card, each said in a line only that person sees; finds the help page that answers them; and suggests bots
 they can add, which only their own tap adds (D-332).
 
 ## Apps
@@ -213,7 +223,9 @@ dialogs, and stay open while people chat: beside the chats on a computer, a tab 
 bar to switch between them; any app can also take a browser window of its own or the whole page. An app's screens look
 and work like a well-made phone and computer app: the Builder makes them from ready parts for each job (a switch to
 turn something on or off, a box that shows a value and saves it, a choice of a few, a question before something is
-put away) and the platform draws each the same good way. Every bot can read and add to the same data from chat.
+put away) and the platform draws each the same good way. Every bot can read and add to the same data from chat. Each
+home has one currency its apps' money shows in, its owner's own to start with, which its owners and admins change
+beside its time zone; nothing is converted.
 
 Bots keep their records in the home's tables, never in spreadsheets unless a
 person asks for one. Every home builds on a small set of shared tables

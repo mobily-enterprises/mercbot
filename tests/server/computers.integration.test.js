@@ -541,7 +541,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   const controlled = async () => knex("chat_computers").where({ conversation_id: computerId }).first("controlled_by", "controlled_at");
 
   // Nobody has control at first, and nothing is signed in.
-  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null });
+  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null, off: null });
 
   // Taking over is a person's, of a computer that's there.
   await assert.rejects(computers.takeOver(computerId, server.system("a call with no person")), TypeError);
@@ -613,10 +613,42 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   // A computer that goes to sleep is the bot's again, without a line.
   await computers.takeOver(computerId, as(sam));
   await computers.sleep(computerId);
-  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null });
+  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null, off: null });
   assert.deepEqual(await controlled(), { controlled_by: null, controlled_at: null });
   assert.deepEqual((await texts()).slice(3), ["Sam took over the chat's computer."]);
   assert.equal((await computers.browse(computerId, "example.org")).url, "example.org");
+});
+
+// A person's Turn off (plan item 10): the computer's row keeps who turned it off and when, which its status says on any
+// server, so nothing wakes it by itself; its next start (a person's Turn on, or its bot's work) clears it.
+test("a computer a person turned off keeps who did in its row, its status says so, and its next start clears it", async (context) => {
+  const knex = await connectTestDatabase();
+  const { store } = await volumeFor(context);
+  const server = await startServer(knex, context, "off-A", [], store);
+  const sam = await person(knex, "Sam");
+  const homeId = await separateHome(knex, sam);
+  const [bot] = await knex("bots").insert({ made_by: sam, workspace_id: homeId, name: "Tripbot", color: "#1E86FC" }).returning("id");
+  const chat = await seedChat(knex, { homeId, title: "Lisbon", people: [sam], bots: [String(bot.id)] });
+  context.after(async () => {
+    await server.stop().catch(() => {});
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex("users").where({ id: sam }).del();
+    await knex("mercbot_servers").where({ id: "off-A" }).del();
+    await knex.destroy();
+  });
+  const computers = server.computers;
+  const mark = () => knex("chat_computers").where({ conversation_id: chat.id }).first("off_by", "off_at");
+
+  await computers.wake(chat.id);
+  await computers.markOff(chat.id, sam);
+  await computers.sleep(chat.id);
+  const marked = await mark();
+  const { state, off } = await computers.status(chat.id);
+  assert.deepEqual([String(marked.off_by), state, off], [sam, "asleep", { userId: sam, at: new Date(marked.off_at).toISOString() }]);
+
+  await computers.wake(chat.id);
+  await until(async () => (await mark()).off_by === null, "the computer's start clearing its mark");
+  assert.deepEqual([await mark(), (await computers.status(chat.id)).off], [{ off_by: null, off_at: null }, null]);
 });
 
 // What's signed in on a computer (D14, D16), as its panel lists it, newest first: a site a fill typed a password on,

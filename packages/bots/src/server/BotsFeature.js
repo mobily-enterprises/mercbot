@@ -24,6 +24,8 @@ const BotsFeature = defineFeature({
     // People's names and addresses, and the home's name, in what a bot is told.
     profiles: "users.profiles",
     workspaces: "workspaces",
+    // Its invitations' records (repositories.workspaceInvites): an invitation into a room is checked against them.
+    workspacesCore: "workspaces.core",
     http: "runtime.http",
     fastify: "runtime.fastify",
     events: "runtime.events",
@@ -37,7 +39,9 @@ const BotsFeature = defineFeature({
     push: "push.core",
     env: "runtime.env",
     // The home's tone (D-276): every chat turn's state note says it, the welcome chat sets it, Team shows each bot's.
-    tones: "mercbot.homes.tones"
+    tones: "mercbot.homes.tones",
+    // Each person's country, which every turn's state note says for its person, so the bot leans local.
+    countries: "mercbot.account.countries"
   },
   // The templates links open, beside Mercbot's own, skills beside Mercbot's, and actions of manage beside its own (what
   // the person asks Mercbot to tell them): a copy built on Mercbot may keep them and add them (types.js TemplateLinks,
@@ -65,6 +69,7 @@ const BotsFeature = defineFeature({
    * @param {(reason: string) => object} capabilities.systemContext the bots' system context (systemScope)
    * @param {import("@jskit-ai/users-core/server/types").UserProfilesRepository} capabilities.profiles
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces
+   * @param {{ repositories: { workspaceInvites: object } }} capabilities.workspacesCore workspaces.core
    * @param {import("@local/account/server/types").Account} capabilities.account
    * @param {import("@jskit-ai/push-core/server/types").Push} capabilities.push push-core's (D-262)
    * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} capabilities.http
@@ -78,6 +83,7 @@ const BotsFeature = defineFeature({
    * @param {import("@local/account/server/types").Meter} capabilities.meter
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
    * @param {import("./types.js").HomeTones} capabilities.tones the home's tone (D-276)
+   * @param {import("@local/account/server/types").PersonCountries} capabilities.countries each person's country
    * @param {import("./types.js").TemplateLinks | null} capabilities.templateLinks
    * @param {ReadonlyArray<import("./types.js").AddedSkill> | null} capabilities.addedSkills
    * @param {ReadonlyArray<import("./types.js").AddedAction> | null} capabilities.addedActions
@@ -88,6 +94,7 @@ const BotsFeature = defineFeature({
     systemContext,
     profiles,
     workspaces,
+    workspacesCore,
     account,
     push,
     http,
@@ -101,6 +108,7 @@ const BotsFeature = defineFeature({
     meter,
     env,
     tones,
+    countries,
     templateLinks,
     addedSkills,
     addedActions,
@@ -117,6 +125,7 @@ const BotsFeature = defineFeature({
       systemContext,
       profiles,
       workspaces,
+      workspaceInvites: workspacesCore.repositories.workspaceInvites,
       account,
       env,
       model,
@@ -128,6 +137,7 @@ const BotsFeature = defineFeature({
       files,
       apps,
       tones,
+      countries,
       templateLinks: templateLinks ?? NO_TEMPLATE_LINKS,
       // The server's record of unexpected failures (D-312): a reply's failure goes there under its sorry's reference.
       failures: fastify.failures

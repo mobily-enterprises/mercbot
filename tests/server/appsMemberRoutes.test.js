@@ -266,7 +266,7 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true, cata
     scripts: { functionCode: async () => null },
     views: { copyUpdates: async () => [] },
     homePeople: async () => [],
-    homeZone: { zoneOf: async () => "UTC" },
+    homeZone: { zoneOf: async () => "UTC", currencyOf: async () => null },
     appBots: { botFor: async () => null, chatNews: async () => null },
     // A copy that sends no proposals to BotApps (D-300).
     proposalOf: async () => ({ canPropose: false, proposal: null }),

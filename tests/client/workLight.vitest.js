@@ -18,8 +18,13 @@ vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref: live } = await import("vue");
   return {
     computerKey: (chatId) => (chatId == null ? "" : String(chatId)),
-    useComputerStream: () => ({ state: live(computer.state), link: live({ status: "connecting", attempt: 1 }), reconnect: () => {} })
+    useComputerStream: () => ({ state: live(computer.state), link: live({ status: "connecting", attempt: 1 }), error: live(""), start: live(null), heard: live(true), learned() {}, reconnect: () => {} })
   };
+});
+vi.mock("../../src/components/mercbot/sharedScreen.js", async () => {
+  const { ref: live } = await import("vue");
+  const { useComputerStream } = await import("../../src/components/mercbot/computerApi.js");
+  return { pageDocument: () => globalThis.document ?? null, useSharedScreen: () => ({ ...useComputerStream(), shownIn: live("") }) };
 });
 vi.mock("../../src/components/mercbot/MercbotVncScreen.vue", async () => {
   const { defineComponent } = await import("vue");

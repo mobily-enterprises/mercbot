@@ -76,8 +76,8 @@ const fileName = (name) => `${String(name || "document").replace(/[^\p{L}\p{N} .
 /**
  * @param {object} dependencies
  * @param {import("./types.js").DataGate} dependencies.gate
- * @param {{ zoneOf: (options: object) => Promise<string> }} dependencies.homeZone the home's time zone, which a document's
- *   moments are printed in
+ * @param {{ zoneOf: (options: object) => Promise<string>, inHomeZone: Function }} dependencies.homeZone the home's time
+ *   zone, which a document's moments are printed in, and its currency, which its money is
  */
 export function createScriptDocs({ gate, homeZone }) {
   /**
@@ -109,7 +109,10 @@ export function createScriptDocs({ gate, homeZone }) {
         }
         lines.set(key, { table: child, records });
       }
-      const html = fillTemplate(text, table, shown, lines, { timeZone: await homeZone.zoneOf(ctx.options) });
+      // Filled in the home's zone, so its money shows in the home's currency whatever started the run (a timetable's, a
+      // watch's or a button's).
+      const timeZone = await homeZone.zoneOf(ctx.options);
+      const html = await homeZone.inHomeZone(ctx.options, () => fillTemplate(text, table, shown, lines, { timeZone }));
       if (ctx.practice) {
         ctx.practice.simulated.push({ docs: { pdf: fileName(name) }, script: ctx.via.script });
         return { simulated: true };

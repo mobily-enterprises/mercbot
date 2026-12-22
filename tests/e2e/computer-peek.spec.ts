@@ -49,6 +49,8 @@ async function watchingSmall(page: Page, knex: ReturnType<typeof connectTestDb>,
   const details = shell.details(page, "Chat details");
   await details.getByRole("tab", { name: "Computer", exact: true }).click();
   await details.getByRole("button", { name: "Watch small", exact: true }).click();
+  // The computer is off: Watch asks to turn it on first (D-336).
+  await page.getByRole("dialog", { name: "Turn it on to watch?" }).getByRole("button", { name: "Turn on", exact: true }).click();
   await expect(peek(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(details).toBeHidden();
@@ -89,6 +91,8 @@ for (const width of [1280, 390]) {
       const details = shell.details(page, "Chat details");
       await details.getByRole("tab", { name: "Computer", exact: true }).click();
       await details.getByRole("button", { name: "Watch small", exact: true }).click();
+      // The computer is off: Watch asks to turn it on first (D-336).
+      await page.getByRole("dialog", { name: "Turn it on to watch?" }).getByRole("button", { name: "Turn on", exact: true }).click();
       await expect(peek(page)).toBeVisible();
       // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
       await expect(peek(page).getByRole("button", { name: "Move the small view: drag it, or use the arrow keys" })).toContainText("Watching");
@@ -150,7 +154,7 @@ for (const width of [1280, 390]) {
       const full = page.getByRole("dialog", { name: "This chat's computer" });
       await expect(full).toBeVisible();
       await expect(peek(page)).toHaveCount(0);
-      await full.getByRole("button", { name: "Minimise the live view" }).click();
+      await full.getByRole("button", { name: "Make small" }).click();
       await expect(peek(page)).toBeVisible();
       await expect(full).toHaveCount(0);
       expect(await corner(page)).toBe("top-left");

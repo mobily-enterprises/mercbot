@@ -16,6 +16,9 @@ const EVERYONE_REFUSED = Object.freeze({
   delete: "The home's everyone chat can't be deleted: everyone in the home is in it, for as long as the home has people."
 });
 
+// The most chats Mark all seen reads in one request (markReadMany).
+const READ_MANY_LIMIT = 200;
+
 // The line in an archived chat naming the routines and watches its archiving paused, and where they're resumed: Settings →
 // Recurring tasks lists both (D-132).
 const ARCHIVED_LINE = Object.freeze({
@@ -83,6 +86,29 @@ async function toldOfLine(notices, people, chatId) {
   if (!people.length) return;
   await notices.publishEach("bots", people, { type: "messages", chatId: String(chatId) })
     .catch((error) => console.warn("Telling people about a chat's new line failed; they see it on their next read.", error));
+}
+
+/**
+ * Reading chats, as the person: `markRead` one chat up to a message (readUpTo), and `markReadMany`, Mark all seen
+ * (amazing mode): their unread places in the chats named (up to 200 ids, each once) read in one UPDATE under their own
+ * rights, and their pages told once, of the chats that changed (`chatIds`).
+ */
+function readMarks({ chats, notices, tell, openChat, personOf }) {
+  const markRead = async (chatId, messageId, options) =>
+    readUpTo({ chats, tell }, await openChat(chatId, options), messageId, String(personOf(options)), options);
+  async function markReadMany(chatIds, options) {
+    const ids = Array.isArray(chatIds) ? [...new Set(chatIds.filter(isId).map(String))] : [];
+    if (!ids.length || ids.length > READ_MANY_LIMIT) {
+      throw new BotsError(400, `Name between 1 and ${READ_MANY_LIMIT} chats to mark read.`, { code: "bots_chats_read_invalid" });
+    }
+    const changed = await chats.markReadMany(ids, options);
+    if (changed.length) {
+      await notices.publishEach("bots", [String(personOf(options))], { type: "chat", chatIds: changed, change: "read" })
+        .catch((error) => console.warn("Telling the person their chats were read failed; they see it on their next read.", error));
+    }
+    return { ok: true };
+  }
+  return { markRead, markReadMany };
 }
 
 /**
@@ -660,10 +686,6 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return String((await chats.sections.owned(String(sectionId), options)).id);
   }
 
-  /** The person has read a chat up to a message (readUpTo). */
-  const markRead = async (chatId, messageId, options) =>
-    readUpTo({ chats, tell }, await openChat(chatId, options), messageId, String(personOf(options)), options);
-
   /**
    * The person started or stopped typing in a chat: everyone else in it hears it at once (a `typing` event { chatId,
    * userId, typing }), and nothing is kept. Only one of the chat's people may say it: someone who can read a public room
@@ -788,7 +810,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     unarchive,
     remove,
     changePlace,
-    markRead,
+    ...readMarks({ chats, notices, tell, openChat, personOf }),
     typing,
     reorderPins,
     createSection,

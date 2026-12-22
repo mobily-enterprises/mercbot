@@ -13,6 +13,7 @@ const computer = vi.hoisted(() => ({ reads: [], answers: new Map() }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref } = await import("vue");
   return {
+    computerKey: (chatId) => String(chatId ?? ""),
     computerApi: {
       // By chat id: a status, an Error it fails with, or none (it never comes).
       status: (chatId) => {
@@ -23,7 +24,7 @@ vi.mock("../../src/components/mercbot/computerApi.js", async () => {
       },
       wake: () => Promise.resolve({})
     },
-    useComputerStream: () => ({ state: ref("awake"), url: ref(""), error: ref("") }),
+    useComputerStream: () => ({ state: ref("awake"), url: ref(""), error: ref(""), learned() {}, reconnect() {} }),
     afterStateChange: () => ""
   };
 });
@@ -97,7 +98,7 @@ describe("a chat's computer", () => {
   it("shows its status once it comes, with Take over ready while nobody has control", async () => {
     computer.answers.set("9", status({ signIns: [{ label: "Google", kind: "site" }] }));
     const html = await computers({ chat: KITCHEN }, { afterReads: true });
-    expect(stateIn(html)).toEqual(["Awake", false]);
+    expect(stateIn(html)).toEqual(["On", false]);
     expect(html).not.toContain("Loading…");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: false });
     expect(textOf(html)).toContain("Signed in on it Google");
@@ -202,7 +203,7 @@ describe("a chat's computer, as it's shown", () => {
 
   it("while you have control, says so and offers Hand back in place of Take over", async () => {
     const html = await shown({ status: status({ control: { userId: "2", name: "Ben Rossi", since: "2026-11-22T10:00:00Z" } }) });
-    expect(textOf(html)).toContain("Awake · You have control");
+    expect(textOf(html)).toContain("On · You have control");
     expect(button(html, "Hand back")).toEqual({ text: "Hand back", disabled: false });
     expect(button(html, "Take over")).toBeUndefined();
     expect(html).not.toContain("Wait until");

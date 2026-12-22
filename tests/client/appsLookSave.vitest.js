@@ -163,10 +163,10 @@ describe("the Look tab for a member who isn't an owner or admin", () => {
   it("has every control unavailable", async () => {
     const { html } = await drawn(false);
     const swatches = elements(html, /aria-label="Use #/u);
-    // Each field's own box: the colour code, the four choices, the time zone and the logo (a choice's value goes in a
+    // Each field's own box: the colour code, the four choices, the time zone, the currency and the logo (a choice's value goes in a
     // hidden input beside it, which no one types in).
     const inputs = elements(html, /^<input/u).filter((input) => input.type !== "hidden");
-    expect([swatches.length, swatches.filter((swatch) => !("disabled" in swatch)), inputs.length, inputs.filter((input) => !("disabled" in input))]).toEqual([2, [], 7, []]);
+    expect([swatches.length, swatches.filter((swatch) => !("disabled" in swatch)), inputs.length, inputs.filter((input) => !("disabled" in input))]).toEqual([2, [], 8, []]);
   });
 
   it("has no Save", async () => {

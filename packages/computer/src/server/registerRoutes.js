@@ -93,14 +93,47 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     if (computerId) reply.send(await computer.status(computerId));
   });
 
+  // `{ auto: true }` is a screen's own wake (showing the computer, or after it stopped while shown): a computer a person
+  // turned off isn't woken by it, and the answer says it's off. A person's Turn on wakes it, its mark cleared.
   router.register("POST", `${base}/computer/wake`, home, async function wakeComputer(request, reply) {
     const found = await usablePlaceOf(request, reply);
     const computerId = found?.computerId;
     if (!computerId) return;
+    const before = await computer.status(computerId);
+    if (before.off) {
+      if (request.body?.auto === true) {
+        reply.send(before);
+        return;
+      }
+      await computer.markOff(computerId, null);
+    }
     computer.wake(computerId).catch((error) => {
       // A start already under way on another server (D-280) is the one the screen shows.
       if (error?.code !== "computer_starting") console.warn("Waking a computer failed; its screen shows it asleep.", error);
     });
+    reply.send(await computer.status(computerId));
+  });
+
+  // A person turns the computer off (D-197: anyone who can open its chat, as anyone can wake it): it goes to sleep, and
+  // is marked turned off by them, so nothing wakes it by itself until someone turns it on or its bot works on it.
+  // Refused while someone else is using it. Answers its status.
+  router.register("POST", `${base}/computer/sleep`, home, async function sleepComputer(request, reply) {
+    const computerId = await computerOf(request, reply);
+    if (!computerId) return;
+    const userId = String(request.user.id);
+    const now = await computer.status(computerId);
+    if (now.control && now.control.userId !== userId) {
+      reply.code(409).send({ error: `${now.control.name || "Someone"} is using the computer. Wait until they hand it back.`, code: "computer_driven" });
+      return;
+    }
+    // Marked first, so a screen that sees it go to sleep doesn't wake it again; a sleep that failed leaves it unmarked.
+    await computer.markOff(computerId, userId);
+    if (now.state !== "asleep") {
+      await computer.sleep(computerId).catch(async (error) => {
+        await computer.markOff(computerId, null).catch(() => {});
+        throw error;
+      });
+    }
     reply.send(await computer.status(computerId));
   });
 

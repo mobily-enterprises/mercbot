@@ -407,9 +407,12 @@ tab on `/help` (a page at `/help/<slug>`, both on the `help` surface), the short
 copy built on Mercbot adds its own there (`extensions.js`): menu items (`accountMenu`, each `{ title, icon, place, run
 }`, before Help and support for `place` `menu`, at the end of Help and support for `support` and at the menu's foot,
 after Settings and a divider, for `foot`, such as Add another account and Sign out; choosing one closes the menu and
-calls `run`), dialogs beside the shell's (`shellParts` with no `place`, each `{ component }`, given the open bot and
-the shell's `notify` and `failure`, and holding the shell's shortcuts while its own dialog is open through the chat's
-`holdKeys`, `shellChat.js`), tools beside a help page's Copy for AI and Plain text (`helpPageTools`), help pages
+calls `run`), dialogs beside the shell's (`shellParts` with no `place`, each `{ component }`, given the open chat, the
+amazing place open (`place`: `own` for the person's own chat with Mercbot, `den`, `quiet`, `room`, or "" outside amazing
+mode, `amazingPlaces.js`) and the shell's `notify` and `failure`, holding the shell's shortcuts while its own dialog is
+open through the chat's `holdKeys`, and opening the person's private chat with another person through its
+`openPerson(userId, line)`, made the first time, `line` left ready in its message box and never sent, unless a message is
+begun there, `shellChat.js`), tools beside a help page's Copy for AI and Plain text (`helpPageTools`), help pages
 (`help/extensions.json`, which `helpGroups.js` adds to Mercbot's group of the same name or as a group after
 Mercbot's, refusing a page listed twice) and what About says about updates (`aboutUpdates`, null for `updatesLine`).
 The Help centre's search reads the pages the first time something is typed, one read at a time; pages that couldn't

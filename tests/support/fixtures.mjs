@@ -51,6 +51,9 @@ try {
     "insert into person_tours (user_id, apps_due, apps_seen_at) select id, 'welcome', now() from users " +
     "on conflict (user_id) do update set apps_seen_at = excluded.apps_seen_at"
   );
+  // Everyone here has said where they are, so "Where are you?" never stands before a spec's home; the country specs
+  // take it away for their own person.
+  await knex.raw("insert into person_countries (user_id, country) select id, 'AU' from users on conflict (user_id) do nothing");
 
   await knex.transaction(async (trx) => {
     await trx("app_jobs").where({ workspace_id: workspaceId }).del();

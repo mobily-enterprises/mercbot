@@ -18,8 +18,9 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {
   const { ref } = await import("vue");
   return {
+    computerKey: (chatId) => String(chatId ?? ""),
     computerApi: { wake: () => Promise.resolve({}) },
-    useComputerStream: () => ({ state: ref("awake"), url: ref(""), error: ref("") }),
+    useComputerStream: () => ({ state: ref("awake"), url: ref(""), error: ref(""), learned() {}, reconnect() {} }),
     afterStateChange: () => ""
   };
 });

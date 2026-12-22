@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createTool } from "@jskit-ai/agent/server";
 import { listInWords } from "@local/account/list-in-words";
 import { managesHome } from "@local/account/manages-home";
+import { COUNTRIES, isCountry } from "@local/account/shared/countries";
 import { HOME_TONE as FOLLOW_HOME, TONES, TONE_LABELS } from "@local/homes/tones";
 import { z } from "zod";
 import { ROOM_CHANGES } from "./roomTools.js";
@@ -12,7 +13,7 @@ import { HIRE_MOST } from "./hireTools.js";
 // Mercbot as the person's assistant in the app itself (amazing mode), in every turn of their own:
 // help_search answers from Mercbot's help pages, with the page's link; manage makes the changes the person asks of the
 // app: their rooms, the rooms' bots and people and the bot's files (roomTools.js), their own light settings (theme,
-// accent, the bots' reply language, time zone), straight away, as Settings → General does, and, for the home's owners
+// accent, the bots' reply language, time zone) and their country, straight away, as Settings → General does, and, for the home's owners
 // alone, its tone at any time, as Settings does (outside the welcome chat, whose own set_home_tone does it,
 // gettingToKnow.js). A chat inside an app offers both, as the person's own turn does (D-274); work another bot asked
 // for offers manage and refuses it (PERSONS_OWN_TOOLS); a routine's run and an app's task offer neither (botTools.js).
@@ -21,7 +22,8 @@ import { HIRE_MOST } from "./hireTools.js";
 // time zone saved to their account from there too. So a change is a line in the chat carrying the new values
 // (`body.preferences`), which the person's page applies as Settings would, keeping what it had for the line's Undo; the
 // tool tells the model what the device said it had (the turn's language and time zone), so it can put them back by
-// calling it again.
+// calling it again. The person's country is kept on the server (personCountries.js), so a change of it is saved there
+// first, as the person, and its line carries it too, for the page's Undo (preferencesFromLine.js).
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 /** Mercbot's help pages (the help centre's, at /help/<slug>), with the groups a copy built on Mercbot adds. */
@@ -142,8 +144,18 @@ function timeZoneOf(value) {
   }
 }
 
+const englishRegion = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** A country by its two-letter code or its English name ("it", "Italy"), as its code; null for neither. */
+function countryOf(value) {
+  const wanted = String(value).trim();
+  if (isCountry(wanted.toUpperCase())) return wanted.toUpperCase();
+  return Object.keys(COUNTRIES).find((code) => englishRegion.of(code).toLowerCase() === wanted.toLowerCase()) ?? null;
+}
+
 /** Each change in words: "the theme to dark". */
 const SAID = Object.freeze({
+  country: (value) => `your country to ${englishRegion.of(value)}`,
   theme: (value) => `the theme to ${THEMES[value]}`,
   accent: (value) => `the accent to ${ACCENTS[value]}`,
   language: (value) => (value === "system" ? "the bots' reply language to follow your device" : `the bots' reply language to ${english.of(value)}`),
@@ -153,7 +165,7 @@ const SAID = Object.freeze({
 /**
  * The person's preferences a call asks for, checked as Settings offers them: `{ changes }`, each value as Settings
  * stores it, or `{ error }` in words naming what's offered.
- * @param {{ theme?: string, accent?: string, language?: string, timeZone?: string }} input
+ * @param {{ theme?: string, accent?: string, language?: string, timeZone?: string, country?: string }} input
  */
 export function preferenceChanges(input) {
   const changes = {};
@@ -175,7 +187,12 @@ export function preferenceChanges(input) {
     if (!zone) return { error: `"${input.timeZone}" isn't a time zone: give its region/city name, such as Australia/Perth, or auto.` };
     changes.timeZone = zone;
   }
-  if (!Object.keys(changes).length) return { error: "Say which preference to change: theme, accent, language or timeZone." };
+  if (input.country != null) {
+    const country = countryOf(input.country);
+    if (!country) return { error: `"${input.country}" isn't a country: give its name in English or its two-letter code, such as Italy or IT.` };
+    changes.country = country;
+  }
+  if (!Object.keys(changes).length) return { error: "Say which preference to change: theme, accent, language, timeZone or country." };
   return { changes };
 }
 
@@ -211,7 +228,7 @@ const ACTIONS_WORDS =
   "rename_room, join_in_on/join_in_off (whether its bots answer when useful without being asked) are for everyone; archive_room, delete_room come back as a card. " +
   "Members (name, room): take_bot_out, make_leader (the bot that uses its computer and runs its routines); take_person_out comes back as a card. " +
   "Files (path in /files/chat, /files/bot or /files/shared): make_folder, rename_file (name: the new name alone, it stays where it is); delete_file comes back as a card. " +
-  "set_preferences: the person's own theme, accent, reply language and time zone. " +
+  "set_preferences: the person's own theme, accent, reply language, time zone and country. " +
   "go_to (name; path for a page; target to say which: room, den, quiet, app, page, home) takes the person there; " +
   "show_card (target: room, bot, person, people, invite, settings or settings:<section>, accounts, homes, apps, files, page:share, page:versions, find, setup; " +
   "with room, name, path or text: an invite's email, find's words) opens a card for them. Neither changes anything. " +
@@ -243,6 +260,7 @@ function manageInput(withTone) {
     accent: z.string().optional().describe("set_preferences: bot (the open bot's colour) or black"),
     language: z.string().optional().describe("set_preferences: the bots' reply language, a language tag or its English name (it, Italian, pt-BR), or system"),
     timeZone: z.string().optional().describe("set_preferences: a time zone by its region/city name, or auto to follow the device"),
+    country: z.string().max(60).optional().describe("set_preferences: the person's country, by its English name or two-letter code"),
     tone: z.enum([...TONES, FOLLOW_HOME]).optional().describe(withTone ? "set_home_tone, set_bot_tone: how the bots should sound (a bot's may be home, to follow the home's)" : "set_bot_tone: how the bot should sound, or home to follow the home's"),
     bot: z.string().max(80).optional().describe("Bot actions: the bot, by its name"),
     target: z.string().max(60).optional().describe("show_card's card; go_to's kind of place"),
@@ -306,6 +324,8 @@ export function askerOf(seat, asPerson) {
  *   file actions (roomTools.js buildRoomChanges)
  * @param {() => Promise<Array<{ slug: string, title: string, text: string }>>} [options.helpPages] the help pages (readHelpPages)
  * @param {{ timeZone?: string, language?: string }} [options.device] what the person's device said it uses, this turn
+ * @param {{ read: () => Promise<string | null>, save: (country: string) => Promise<unknown> } | null} options.country
+ *   the person's country, read for this call and saved as them; none where it can't be changed (a warm-up)
  * @param {{ homeTone: () => Promise<string>, changeHomeTone: (tone: string) => Promise<unknown> } | null} options.tones
  *   the home's tone, read for this call and changed as the person who asked (403 for anyone but its owners); null where
  *   there is none (a warm-up)
@@ -318,7 +338,7 @@ export function askerOf(seat, asPerson) {
  *   has no person's call
  */
 export function buildAssistantTools({
-  post, userId, rooms, helpPages = readHelpPages, device = {}, tones, homeTone = true, places, bots, asker
+  post, userId, rooms, helpPages = readHelpPages, device = {}, country, tones, homeTone = true, places, bots, asker
 }) {
   let pages = null;
   /** The best help pages for the question, read once a turn. */
@@ -334,8 +354,20 @@ export function buildAssistantTools({
     const { changes, error } = preferenceChanges(input);
     if (error) return { error };
     // The device says its language and time zone each turn; its theme and accent only its page knows. The line is for the
-    // person who asked (`forUserId`): others reading the chat see it, and their pages leave their own settings be.
+    // person who asked alone (`forUserId`): nobody else reads it (messageRepository.js's person's reads).
     const previous = Object.fromEntries(Object.keys(changes).filter((key) => device[key]).map((key) => [key, device[key]]));
+    // The country is the server's: saved first, as the person, so a refusal changes nothing at all.
+    if (changes.country) {
+      if (!country) return { error: "Your country can't be changed from here." };
+      const before = await country.read();
+      try {
+        await country.save(changes.country);
+      } catch (error) {
+        if (error?.statusCode !== 400) throw error;
+        return { error: `${error.message} Nothing was changed.` };
+      }
+      if (before) previous.country = before;
+    }
     const text = `Changed ${listInWords(Object.entries(changes).map(([key, value]) => SAID[key](value)))}.`;
     await post([{ kind: "event", role: "bot", body: { text, detail: text, preferences: changes, forUserId: String(userId) } }]);
     return {
@@ -367,11 +399,13 @@ export function buildAssistantTools({
   }
 
   /** One action of manage, with its own fields alone. */
-  function manage({ action, room, name, path: given, theme, accent, language, timeZone, tone, bot, target, text, templates }) {
+  function manage({
+    action, room, name, path: given, theme, accent, language, timeZone, country: countryAsked, tone, bot, target, text, templates
+  }) {
     if (ROOM_CHANGES.room.includes(action)) return rooms.roomSettings({ action, room, name });
     if (ROOM_CHANGES.members.includes(action)) return rooms.roomMembers({ action, name, room });
     if (ROOM_CHANGES.files.includes(action)) return rooms.fileChange({ action, path: given, name });
-    if (action === PREFERENCES) return changePreferences({ theme, accent, language, timeZone });
+    if (action === PREFERENCES) return changePreferences({ theme, accent, language, timeZone, country: countryAsked });
     if (action === HOME_TONE && homeTone) return changeTone({ tone });
     if (PLACES.includes(action) && places) {
       return action === "go_to" ? places.goTo({ name, path: given, target }) : places.showCard({ target, room, name, path: given, text });

@@ -41,6 +41,10 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
 - `src/components/mercbot/MercbotStage.vue`
 - `src/components/mercbot/useAmazingStage.js`
 - `src/components/mercbot/MercbotScreenSlot.vue`
+- `src/components/mercbot/computerPower.js`
+- `src/components/mercbot/MercbotStageHost.vue`
+- `src/components/mercbot/appBubbles.js`
+- `src/components/mercbot/useWaitingMarks.js`
 - `src/components/mercbot/MercbotAppBubbles.vue`
 - `src/components/mercbot/MercbotPreviewBar.vue`
 - `src/components/mercbot/MercbotRoomCall.vue`
@@ -64,7 +68,10 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
   starts thinking and bounces when done, each motion a compositor transform, nothing running at rest; under reduced
   motion none of it moves. Left alone 30 seconds he sleeps, eyes closed, and the next input wakes him with a stretch
   (D-331, which amends D-44 for this alone); back after 8 hours or more away, he's found asleep. A den (a one-to-one chat
-  with another bot) shows that bot as it is.
+  with another bot) shows that bot as it is. Beside the bot of a one-to-one chat, Mercbot in his own and a den's bot in
+  its den, the chat's computer is a small desk computer (`MercbotDeskComputer`, its screen a `MercbotScreenSlot.vue`;
+  D-197: every chat with a bot keeps its computer), whose peek is the computer's switch as a room's screen is; the
+  header's other things act at their first tap (`tappables.js` `headerPeekHost`).
 - **One menu, opened by tapping Mercbot** (D-333; or its ☰): the place's few big drawn tiles, then Everything else…, with
   Mercbot's pocket around them (`MercbotPocket.vue`): the person's homes as little houses and their invitations as
   envelopes, quick switches (dark mode, notifications, Classic), what's waiting, then People, You, Help, Find anything,
@@ -80,7 +87,16 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
 - **Places:** a room is drawn as the place its name suggests, with who's in it standing at the front, Mercbot first
   (`MercbotRoomScene.vue`, `roomScenes.js`); going in, doors slide open once its messages are drawn and Mercbot flies in.
   A chat between two people is a quiet corner, without Mercbot and without a computer's screen (D-333); every other place has
-  the computer's screen slot, always in the same spot (`MercbotScreenSlot.vue`). Under Mercbot, three doors lead to the
+  the computer's screen slot, always in the same spot (`MercbotScreenSlot.vue`).
+- **The computer's switch** (`MercbotScreenSlot.vue`, `computerPower.js`; the server's side
+  `genesis/program/computer/bot-computer.md`): the small screen says what the computer is, "Off" on dark glass with its
+  power light dim, the start's phase and step on the little screen with a step dot (still under reduced motion), its live
+  picture with its power light lit, "Can't start" with Try again, or "On the big screen" while the big view shows that
+  same picture, and tells its place (`power`: `off`, `starting`, `on`, `failed`, or "" until heard). The screen's (or the
+  remote's) peek offers Turn on while it's off or couldn't start ("It's off. Turn it on to use it."), Make big and Turn
+  off while it starts or is on, and Take over once it's on. Turn off is done at once: "Turned the computer off." with Turn
+  on to undo it; a refusal says the server's words. The big view on the stage has labelled Make small (put away, the
+  computer left on) and Turn off (off, then put away) buttons, and says "The computer is off" with Turn on. Under Mercbot, three doors lead to the
   places the person most likely wants, then All rooms (`MercbotDoorRow.vue`; below 960 px wide the band shows All rooms
   alone). Things are drawn above the people, so a figure never covers a thing.
 - **One way out of everything** (D-333, `layerStack.js`): whatever opens over the chat (a peek, the menu, a card, a card
@@ -92,15 +108,22 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
   (`MercbotDialogFrame.vue`, `chatCardHost.js`), the same components Classic shows in dialogs: the Room card (Chat
   details), the Invitation card, a bot's and a person's card, People, Notifications, Home files, Settings as a card of
   drawn section tiles (`MercbotSettingsCards.vue`), Your accounts (`MercbotAccountsCards.vue`), the Find card, While you
-  were away, and a copy's own. Mercbot's reversible changes are done at once with an Undo chip; deleting,
+  were away, and a copy's own; files dropped on a bot standing in a room offer its knowledge card only to someone who
+  may change the bot (its maker, the home's owners and admins: Team's `canArchive`), as the server checks again before
+  a file goes in. Mercbot's reversible changes are done at once with an Undo chip; deleting,
   people, publishing, widening access and archiving are cards the person presses.
 - **The stage** (`MercbotStage.vue`): what's too big for a card (a page, the computer's live view, BotApp Center, My
   data, the files) grows from where it was tapped and shrinks back there; the person's apps float as bubbles by the
-  chat (`MercbotAppBubbles.vue`: pinned, open and their own drafts, at most six), and a draft's preview has its bar
-  (Practice data, Ask for changes, Publish, asked once).
+  chat (`MercbotAppBubbles.vue`: pinned, open and their own drafts, at most six; a draft is theirs only when it was made
+  for them, `appBubbles.js` `isOwnDraft`, so an older one with no maker floats for nobody and is reached from BotApp
+  Center), and a draft's preview has its bar (Practice data, Ask for changes, Publish, asked once). The open apps'
+  frames are made on the stage from the start (its place for them, `MercbotStageHost.vue`'s, drawn out of sight until it
+  first comes out, `useAmazingStage.js` `appsStaged`), so an app never reloads the first time it goes on the stage.
 - **Waiting and calls:** one life cycle for what waits in each room (`waitingMarks.js`: new, called, dismissed, seen),
   shared by door marks, the picker, Mercbot's count, the pocket, calls from other rooms (`MercbotRoomCall.vue`, a small
-  pill while the person is busy) and While you were away (`MercbotWhileAway.vue`, after 8 hours or more away). A room
+  pill while the person is busy) and While you were away (`MercbotWhileAway.vue`, after 8 hours or more away), whose
+  Mark all seen reads every waiting room in one request (`useWaitingMarks.js` `allSeen`, `POST …/chats/read`, 200 rooms
+  a request; `genesis/program/bots/chats.md`). A room
   where a bot works for the person shows the work light in its screen slot and a progress ring on its door
   (`workLight.js`).
 - **What Mercbot opens for the person:** the server's `go_to` and `show_card` (`genesis/program/bots/bot-tools.md`)
@@ -135,4 +158,8 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
 - `tests/client/appBubbles.vitest.js`
 - `tests/client/waitingMarks.vitest.js`
 - `tests/client/whileAway.vitest.js`
+- `tests/client/smallComputerPower.vitest.js`
+- `tests/client/denComputer.vitest.js`
+- `tests/client/stageAppNoReload.vitest.js`
+- `tests/client/knowledgeOfferRights.vitest.js`
 - `tests/e2e/amazing-journeys-m1.spec.ts` to `amazing-journeys-m6.spec.ts`

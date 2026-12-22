@@ -192,6 +192,20 @@ export const MESSAGE_SEARCH = Object.freeze({
   afterId: idBound(">"),
   atMostId: idBound("<="),
   kinds: Object.freeze({ type: "array", actualField: "kind", filterOperator: "in", items: { type: "string" } }),
+  // A person's read of a chat: every line but those for someone else (a line for one person, plan item 17).
+  seenBy: Object.freeze({
+    type: "id",
+    applyFilter(query, id, { column }) {
+      query.where((either) => either.whereNull(column("forUserId")).orWhere(column("forUserId"), id));
+    }
+  }),
+  // A read for nobody (a system context's): the lines for everyone alone.
+  forEveryone: Object.freeze({
+    type: "boolean",
+    applyFilter(query, everyone, { column }) {
+      if (everyone) query.whereNull(column("forUserId"));
+    }
+  }),
   // A chat's catch-up: the messages a transaction changed since the page's cursor (the trigger-kept xid8 stamp).
   changedSince: Object.freeze({ type: "xid8", actualField: "changed", filterOperator: ">=" }),
   // The person's message as their page sent it (D-19), a routine run's message (D-57) and a card's status, claimed
