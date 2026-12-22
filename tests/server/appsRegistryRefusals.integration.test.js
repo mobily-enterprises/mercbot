@@ -13,10 +13,10 @@ test("the registry's refusals", async (context) => {
   const clients = await registry.createTable(person, { key: "clients", fields: [{ key: "name", type: "text" }, { key: "email", type: "email" }] }, options);
 
   await context.test("a field of a type the registry hasn't got", async () => {
-    await assert.rejects(registry.addField(person, "clients", { key: "colour", type: "colour" }, options), {
+    await assert.rejects(registry.addField(person, "clients", { key: "glow", type: "hologram" }, options), {
       statusCode: 400,
       code: "apps_field_type_unknown",
-      message: 'Field type "colour" isn\'t one of: text, email, phone, choice, link, number, money, date, yesno, person, url, longtext, tags, datetime, file, image, sequence, lookup.'
+      message: 'Field type "hologram" isn\'t one of: text, email, phone, choice, link, number, money, date, yesno, person, url, longtext, tags, datetime, file, image, sequence, address, colour, rating, duration, time, lookup.'
     });
   });
 

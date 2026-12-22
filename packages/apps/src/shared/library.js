@@ -7,6 +7,7 @@ import { checkPieceFilter, checkPiecePeriod, filterChips, periodParts } from "./
 import { SEARCHED_WORDS, checkPieceSearchIn, checkPieceSorts, searchedFields, sortParts } from "./pieceSearch.js";
 import { checkPieceMoves, moveButtons, movesField, refuseMovePairs } from "./pieceMoves.js";
 import { checkPieceOrder } from "./pieceOrder.js";
+import { refuseScreenBodges } from "./bodges.js";
 import { BAR_UNDOES, UNDONE_REMOVES } from "./screenShape.js";
 
 // The library of ready-made pieces (D-177): an app's screens are composed freely of parts, and a ready-made piece does a
@@ -438,7 +439,9 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...colour, ...show("life"), ...chip, ...toggle, ...show("groupBy"), ...ordered, ...open, ...show("select"), empty: node.empty };
     }
   }
-  parts.push(remember(part, at, RENAMED));
+  // A board's groupBy is the piece's column and a timeline's its lane; every other kind's keeps its name.
+  const { groupBy, ...others } = RENAMED;
+  parts.push(remember(part, at, part.type === "board" ? RENAMED : part.type === "timeline" ? { ...others, groupBy: "lane" } : others));
   return parts;
 }
 
@@ -708,6 +711,8 @@ export function piecedScreen(base, screen, { screens, tableNamed, report, named,
   if (changed) {
     refuseFreeRecords(base, screen, report);
     refuseMovePairs(base, screen, { tableNamed, report });
+    // What the Builder improvised before its part did it (D-334), past a free part refused for its piece.
+    refuseScreenBodges(base, screen, { tableNamed, report, freed: (node) => Boolean(pieceFor(node, screen)) });
   }
   return checkPieces(base, screen, { screens, tableNamed, report, named }) ? expandPieces(screen, tables, base) : screen;
 }

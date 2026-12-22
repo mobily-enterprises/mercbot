@@ -61,13 +61,38 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Saved",
-            "Applied",
-            "Interview",
-            "Offer",
-            "Rejected",
-            "Withdrawn"
-          ]
+            {
+              "value": "Saved",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Applied",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Interview",
+              "tone": "warning",
+              "colour": "purple"
+            },
+            {
+              "value": "Offer",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Rejected",
+              "tone": "danger",
+              "colour": "red"
+            },
+            {
+              "value": "Withdrawn",
+              "colour": "brown",
+              "tone": "neutral"
+            }
+          ],
+          "default": "Saved"
         },
         {
           "key": "applied_on",

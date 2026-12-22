@@ -146,7 +146,7 @@ test("person and link fields that hold several", async (context) => {
     };
     assert.deepEqual(
       await refused(() => registry.addField(person, "meetings", { key: "notes", type: "text", multiple: true }, options)),
-      { code: "apps_field_multiple_invalid", message: "A text field can't hold several: only person and link fields can." },
+      { code: "apps_field_multiple_invalid", message: "A text field can't hold several: only person, link, file, and image fields can." },
       "a text field"
     );
     assert.deepEqual(

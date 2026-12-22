@@ -5,7 +5,10 @@ import { buildBuilderTools } from "../../packages/bots/src/server/builderTools.j
 import { createTrial } from "../../packages/apps/src/server/trial.js";
 import { GateError } from "../../packages/apps/src/server/validate.js";
 import { fenced } from "../../packages/account/src/shared/fenced.js";
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { drawDraftScreen } from "../../packages/apps/src/server/draftPictures.js";
+import { keyPictureCookies } from "../../packages/single-user/src/server/SingleUserFeature.js";
+import { requestContextOptions } from "../support/requestContextOptions.mjs";
 
 // A tryout that looks (app_try's look, D-334): the Builder can't see a screen, so with `look` its tryout has the screen
 // drawn as a picture (screenPictures.js, the server's own browser) and a vision model describe it, with the Builder's
@@ -64,7 +67,7 @@ function builder({ draw = async () => PNG, seen = () => SEEN } = {}) {
   const tools = buildBuilderTools({
     apps, call: {}, actor: async () => ({ type: "bot", id: "35", name: "Mercbot" }), ctx: async () => ({ options: {} }),
     failed: (error) => ({ error: error.message }), after: [], scriptModel: async () => ({}), fileAt: async () => null,
-    privateChat: false, skillsRead: new Set(["Building apps"]), model
+    privateChat: false, skillsRead: new Set(["Building apps"]), model, userId: "12"
   });
   return { appTry: (input) => tools.appTry.execute({ slug: "notes", ...input }), drawn, asked };
 }
@@ -81,13 +84,13 @@ test("with look, the tryout has the model's description of the screen's picture 
 test("the picture drawn is the screen tried, with its params, of the app's draft", async () => {
   const { appTry, drawn } = builder();
   await appTry({ look: true });
-  assert.deepEqual(drawn, [{ slug: "notes", screen: "main", params: {} }]);
+  assert.deepEqual(drawn, [{ slug: "notes", screen: "main", params: {}, person: "12" }]);
 });
 
 test("after a press that goes to another screen, the picture is of the screen it ended on", async () => {
   const { appTry, drawn } = builder();
   await appTry({ look: true, press: "Open" });
-  assert.deepEqual(drawn, [{ slug: "notes", screen: "other", params: { id: "7" } }]);
+  assert.deepEqual(drawn, [{ slug: "notes", screen: "other", params: { id: "7" }, person: "12" }]);
 });
 
 test("the model is shown the PNG and asked the one fixed question about what a person would see", async () => {
@@ -152,17 +155,167 @@ test("without look nothing is drawn or looked at, and the tryout has no look", a
   assert.deepEqual([drawn, asked, "look" in tried], [[], [], false]);
 });
 
-test("a draft's screen asked for with no sign-in for its page, as a bot's tryout asks, is refused in words and never drawn", async () => {
-  const drew = [];
+
+// A Builder's turn has no cookies of its own: its look is drawn signed in as the person the Builder works for, the turn's
+// own person, through a one-off session of the server's sign-in made for the picture alone and ended once it is drawn.
+const ONE_OFF_COOKIE = Object.freeze({ name: "access_token", value: "one-off", path: "/", httpOnly: true, sameSite: "lax", secure: false, expires: 1_900_000_000 });
+
+/**
+ * The drawing a draft's screen gets on a server listening on 127.0.0.1:4000, its sign-ins stand-ins: the person "12" is
+ * the sign-in's account "usr_pat", in the home "pats-home"; `refuse` makes the one-off session refuse with it.
+ */
+function drawingFor({ refuse = null, drawFails = null, profile = { id: "12", authProviderUserSid: "usr_pat" } } = {}) {
+  const happened = [];
+  const signIns = {
+    authService: {
+      oneOffSession: async (input) => {
+        happened.push(["session", input]);
+        if (refuse) throw refuse;
+        return { cookies: [ONE_OFF_COOKIE], expiresAt: "2030-03-17T17:46:40.000Z", end: async () => void happened.push(["ended"]) };
+      }
+    },
+    profiles: { findById: async (id) => (String(id) === "12" ? profile : null) },
+    workspaces: { findById: async (id) => (String(id) === "3" ? { id: "3", slug: "pats-home" } : null) },
+    pageCookies: () => []
+  };
   const drawing = {
     apps: { get: async () => ({ app: { slug: "notes" }, version: { id: "9", draft: true }, definition: structuredClone(DEFINITION) }) },
-    screenPictures: { draw: async (ask) => (drew.push(ask), PNG), tickets: { issue: () => "ticket" } },
-    server: { address: () => ({ address: "127.0.0.1", port: 4000 }) }
+    screenPictures: {
+      draw: async (ask) => {
+        happened.push(["drawn", ask]);
+        if (drawFails) throw drawFails;
+        return PNG;
+      },
+      tickets: { issue: (bound) => (happened.push(["ticket", bound]), "ticket") }
+    },
+    server: { address: () => ({ address: "127.0.0.1", port: 4000 }) },
+    signIns
   };
-  await assert.rejects(drawDraftScreen(drawing, { options: {} }, { slug: "notes", screen: "main", params: {} }), {
+  return { drawing, happened };
+}
+
+/** A Builder's gate context in the home "3", for the person "12", in a chat `readers` can open. */
+const builderCtx = (readers = [{ person: "12", role: "owner" }]) => ({
+  options: requestContextOptions({ user: { id: "12" }, workspace: { id: "3", slug: "pats-home" } }),
+  actor: { type: "bot", id: "35", name: "Mercbot" },
+  chatReaders: async () => readers
+});
+
+const BROWSER_COOKIE = { name: "access_token", value: "one-off", path: "/", httpOnly: true, sameSite: "Lax", secure: false, expires: 1_900_000_000 };
+
+test("a Builder's look is drawn signed in as its person, by a one-off session for the picture, ended once it is drawn", async () => {
+  const { drawing, happened } = drawingFor();
+  const png = await drawDraftScreen(drawing, builderCtx(), { slug: "notes", screen: "other", params: { id: "7" }, person: "12" });
+  assert.equal(png, PNG);
+  assert.deepEqual(happened, [
+    ["session", { userId: "usr_pat", purpose: "screen-picture", ttlSeconds: 60 }],
+    ["ticket", { cookie: "", path: "/w/pats-home/apps/notes/other/7", draft: "9" }],
+    ["drawn", {
+      url: "http://127.0.0.1:4000/w/pats-home/apps/notes/other/7?version=draft&in=picture&draft=9&ticket=ticket",
+      width: 390,
+      cookies: [BROWSER_COOKIE]
+    }],
+    ["ended"]
+  ]);
+});
+
+test("a Builder's one-off session is ended when its screen fails to draw", async () => {
+  const failure = new GateError(504, "The screen took too long to draw. Try again.", { code: "apps_picture_timeout" });
+  const { drawing, happened } = drawingFor({ drawFails: failure });
+  await assert.rejects(drawDraftScreen(drawing, builderCtx(), { slug: "notes", person: "12" }), failure);
+  assert.deepEqual(happened.map(([what]) => what), ["session", "ticket", "drawn", "ended"]);
+});
+
+test("a one-off session the sign-in refuses means no picture, said in words", async () => {
+  const refuse = new AppError(403, "This account is disabled.", { code: "auth.local.login.disabled" });
+  const { drawing, happened } = drawingFor({ refuse });
+  await assert.rejects(drawDraftScreen(drawing, builderCtx(), { slug: "notes", person: "12" }), {
+    statusCode: 503,
+    code: "apps_picture_signin",
+    message: "The person this tryout is for couldn't be signed in to the screen's page, so it has no picture."
+  });
+  assert.deepEqual(happened.map(([what]) => what), ["session"]);
+});
+
+test("a person with no sign-in account means no picture, said in words, and no session is asked for", async () => {
+  const { drawing, happened } = drawingFor({ profile: { id: "12", authProviderUserSid: "" } });
+  await assert.rejects(drawDraftScreen(drawing, builderCtx(), { slug: "notes", person: "12" }), {
+    statusCode: 503,
+    code: "apps_picture_signin",
+    message: "The person this tryout is for couldn't be signed in to the screen's page, so it has no picture."
+  });
+  assert.deepEqual(happened, []);
+});
+
+test("in a chat others can open too, a Builder's look isn't drawn as its person, and says why", async () => {
+  const { drawing, happened } = drawingFor();
+  const readers = [{ person: "12", role: "owner" }, { person: "13", role: "member" }];
+  await assert.rejects(drawDraftScreen(drawing, builderCtx(readers), { slug: "notes", person: "12" }), {
+    statusCode: 403,
+    code: "apps_picture_shared_chat",
+    message: "A screen is drawn as the person you work for sees it, which others in this chat may not see: its picture is drawn only in a chat they alone can open."
+  });
+  assert.deepEqual(happened, []);
+});
+
+test("a server without a one-off sign-in draws no Builder's look, and says so in words", async () => {
+  const { drawing, happened } = drawingFor();
+  drawing.signIns = null;
+  await assert.rejects(drawDraftScreen(drawing, builderCtx(), { slug: "notes", person: "12" }), {
     statusCode: 503,
     code: "apps_picture_signin",
     message: "This server can't sign a screen's page in for a bot's tryout, so it has no picture of it."
   });
-  assert.deepEqual(drew, []);
+  assert.deepEqual(happened, []);
+});
+
+test("a draft's screen asked for with neither cookies nor a person is refused in words and never drawn", async () => {
+  const { drawing, happened } = drawingFor();
+  await assert.rejects(drawDraftScreen(drawing, builderCtx(), { slug: "notes", screen: "main", params: {} }), {
+    statusCode: 503,
+    code: "apps_picture_signin",
+    message: "This server can't sign a screen's page in for a bot's tryout, so it has no picture of it."
+  });
+  assert.deepEqual(happened, []);
+});
+
+test("a person's own picture is signed in with their own cookies, through its ticket, and no one-off session", async () => {
+  const { drawing, happened } = drawingFor();
+  await drawDraftScreen(drawing, builderCtx(), { home: "pats-home", slug: "notes", cookie: "access_token=theirs" });
+  assert.deepEqual(happened, [
+    ["ticket", { cookie: "access_token=theirs", path: "/w/pats-home/apps/notes/main", draft: "9" }],
+    ["drawn", { url: "http://127.0.0.1:4000/w/pats-home/apps/notes/main?version=draft&in=picture&draft=9&ticket=ticket", width: 390 }]
+  ]);
+});
+
+test("a Builder's refused sign-in is said in its tryout's look, beside the rest of the tryout", async () => {
+  const refuse = new AppError(404, "No account has that id.", { code: "auth.local.oneOff.userMissing" });
+  const { drawing } = drawingFor({ refuse });
+  const { appTry } = builder({ draw: (ctx, where) => drawDraftScreen(drawing, builderCtx(), where) });
+  const tried = await appTry({ look: true });
+  assert.equal(tried.look, "No picture of the screen was drawn, so nothing was looked at: " +
+    "The person this tryout is for couldn't be signed in to the screen's page, so it has no picture.");
+  assert.ok(tried.phone);
+});
+
+test("on a person's own copy, a Builder's look also carries the copy's key, which its page's requests need", async () => {
+  const { drawing, happened } = drawingFor();
+  drawing.signIns.pageCookies = keyPictureCookies("the-copys-key").cookies;
+  await drawDraftScreen(drawing, builderCtx(), { slug: "notes", person: "12" });
+  const [, drawn] = happened.find(([what]) => what === "drawn");
+  assert.deepEqual(drawn.cookies, [
+    BROWSER_COOKIE,
+    { name: "mercbot_key", value: "the-copys-key", path: "/", httpOnly: true, sameSite: "Strict", secure: false }
+  ]);
+});
+
+// A server that listens on nothing (an evaluation run, a command) has no page to draw: the look says so in words, and
+// no session is asked for (it once failed reading the missing server's address, and said only "Try again").
+test("on a server that listens on nothing, a Builder's look isn't drawn, said in words, and no session is asked for", async () => {
+  const { drawing, happened } = drawingFor();
+  await assert.rejects(drawDraftScreen({ ...drawing, server: undefined }, builderCtx(), { slug: "notes", person: "12" }), {
+    statusCode: 503,
+    code: "apps_picture_unavailable"
+  });
+  assert.deepEqual(happened, []);
 });

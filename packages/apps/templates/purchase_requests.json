@@ -65,12 +65,33 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Requested",
-            "Approved",
-            "Ordered",
-            "Received",
-            "Declined"
-          ]
+            {
+              "value": "Requested",
+              "tone": "warning",
+              "colour": "amber"
+            },
+            {
+              "value": "Approved",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Ordered",
+              "tone": "primary",
+              "colour": "purple"
+            },
+            {
+              "value": "Received",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Declined",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "Requested"
         },
         {
           "key": "approver",
@@ -114,10 +135,9 @@
                     "overline": "=row.supplier",
                     "supporting": "=string(int(row.quantity)) + \" × \" + money(row.unit_price) + \" = \" + money(row.total)",
                     "image": "=row.item",
-                    "colour": "=status_colour(req_status(row.status))",
+                    "colour": "=row.status",
                     "chip": {
-                      "value": "=req_status(row.status)",
-                      "tone": "=status_tone(req_status(row.status))"
+                      "value": "=row.status"
                     },
                     "open": "request",
                     "preset": {
@@ -280,8 +300,7 @@
             },
             "chips": [
               {
-                "value": "=req_status(row.status)",
-                "tone": "=status_tone(req_status(row.status))"
+                "value": "=row.status"
               }
             ],
             "notices": [
@@ -326,7 +345,7 @@
               {
                 "label": "Approve",
                 "icon": "done",
-                "showIf": "=req_status(row.status) == \"Requested\"",
+                "showIf": "=row.status == \"\" || row.status == \"Requested\"",
                 "do": [
                   {
                     "update": {
@@ -439,24 +458,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Requested\" ? \"amber\" : status == \"Approved\" ? \"blue\" : status == \"Ordered\" ? \"purple\" : status == \"Received\" ? \"green\" : status == \"Declined\" ? \"red\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Requested\" ? \"warning\" : status == \"Approved\" || status == \"Ordered\" ? \"primary\" : status == \"Received\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"neutral\""
-      },
-      "req_status": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Requested\" : status"
       }
     },
     "tests": [
@@ -827,5 +828,20 @@
         "status": "Ordered"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "requests-requested",
+      "note": "A request saved with no status is Requested: each one saved without a status is marked Requested, as new requests now start.",
+      "steps": [
+        {
+          "fill": {
+            "table": "purchase_requests",
+            "field": "status",
+            "value": "Requested"
+          }
+        }
+      ]
+    }
+  ]
 }

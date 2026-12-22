@@ -8,9 +8,9 @@ import { queriesDuring } from "../support/queryCount.mjs";
 import { asOwner, day } from "../support/templateTests.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
-// Pocket money's balances, Budget's month and Habits' week on the real store (appsTemplateTotals.test.js runs the same
-// scripts in the sandbox): each adds up in the database, so a screen of them sends as many statements over a long
-// history as over a few records (Budget's and Habits'), and a balance past a page of records is still every record's.
+// Pocket money's balances, Budget's month and Habits' week on the real store (appsTemplateTotals.test.js runs Budget's
+// and Habits' scripts in the sandbox): each adds up in the database, so a screen of them sends as many statements over a
+// long history as over a few records, and a balance past a page of records is still every record's.
 async function homeWith(context, slug, templateKey) {
   // Today stands still while the test runs: the records' days and the screens' "today", "this week" and "this month" agree.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
@@ -33,16 +33,19 @@ async function homeWith(context, slug, templateKey) {
   return { gate: home.apps.gate, ctx, add, query, counted };
 }
 
-// Its reads, a few moves or thousands, are counted at the script's level (appsTemplateScriptCalls.test.js): here, that
-// the store adds up every one of 304 moves, past a page, Spent taken off.
-test("Pocket money's balances add up every one of 304 money moves on the store, spending taken off", async (context) => {
-  const { gate, ctx, add, query } = await homeWith(context, "pocket-money-totals", "pocket_money");
+// Its balances are roll-ups on each child (money in, and spent), kept by the store as moves are made: the children's
+// list sends the same statements over 304 moves as over 4, and every move counts, past a page, Spent taken off.
+test("Pocket money's balances add up every one of 304 money moves on the store, spending taken off, in the same statements", async (context) => {
+  const { gate, ctx, add, query, counted } = await homeWith(context, "pocket-money-totals", "pocket_money");
   const maya = await gate.create(ctx, "kids", { name: "Maya", goal: 50000 });
   const theo = await gate.create(ctx, "kids", { name: "Theo" });
   await add("money_moves", 4, (index) => ({ kid: index % 2 ? theo.id : maya.id, on: day(-index), kind: "Allowance", amount: "1.00" }));
+  await query("kids", "kids_shown");
+  const few = await counted("kids", "kids_shown");
   await add("money_moves", 300, (index) => ({ kid: maya.id, on: day(-index), kind: index % 3 ? "Allowance" : "Spent", amount: "1.00" }));
+  assert.equal(await counted("kids", "kids_shown"), few, "300 more moves send no more statements");
   // Maya: 2 allowances, then 200 more and 100 spent, of $1.00 each. Theo: 2 allowances.
-  assert.deepEqual((await query("kids", "kids_shown")).map((row) => [row.name, row.balance]), [["Maya", 10200], ["Theo", 200]]);
+  assert.deepEqual((await query("kids", "kids_shown")).map((row) => [row.name, row.money_in - row.money_spent]), [["Maya", 10200], ["Theo", 200]]);
 });
 
 test("Budget's month: the same statements for 3 transactions as for 403, every one this month counted", async (context) => {

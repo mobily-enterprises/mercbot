@@ -482,17 +482,12 @@ test("Plant care's Watered and its Undo read the same for a plant watered 3 time
   }
 });
 
-test("Budget's month and Pocket money's children read the same for a few transactions as for thousands", async () => {
+test("Budget's month reads the same for a few transactions as for thousands", async () => {
   const budget = (count) => ({
     budget_categories: [{ name: "Food", kind: "Needs", monthly_limit: 50000 }, { name: "Fun", kind: "Wants" }],
     transactions: range(count, (index) => ({ on: daysBefore("2026-11-29", index % 60), description: `Spent ${index}`, category: String((index % 2) + 1), direction: "Out", amount: 1000 }))
   });
   assert.deepEqual([(await run("budget", "month_categories", { records: budget(5) })).reads, (await run("budget", "month_categories", { records: budget(2000) })).reads], [2, 2]);
-  const kids = (count) => ({
-    kids: [{ name: "Ada", goal: 5000 }, { name: "Ben" }],
-    money_moves: range(count, (index) => ({ kid: String((index % 2) + 1), on: daysBefore("2026-11-29", index % 300), kind: index % 3 ? "Pocket money" : "Spent", amount: 200 }))
-  });
-  assert.deepEqual([(await run("pocket_money", "kids_money", { records: kids(5) })).reads, (await run("pocket_money", "kids_money", { records: kids(2000) })).reads], [3, 3]);
 });
 
 test("Expenses' rule on a claim's items reads the same for a claim of 2 items as for one of 300", async () => {

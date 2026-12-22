@@ -153,6 +153,45 @@ export function noOverlapChanger({ appTables, tableOf, lockedHeld, audit, change
 }
 
 /**
+ * The registry's `changeRepeat`: an existing table made to repeat (D-334, shared/repeats.js), `given` by names, checked
+ * against its fields as they are, stored by ids with its other options kept, in its own transaction, its row locked and
+ * its home held first (D-130), audited and answered by names. Its Previous field, the link from each next record to the
+ * one it follows, is added first when it has none (`addFields`), as a new repeating table gets it. One that repeats
+ * already keeps its repeat. Refused in words for a repeat naming fields the table lacks, or a "previous" field of its own
+ * that isn't that link.
+ * @param {{ appTables: object, tableOf: Function, lockedHeld: Function, audit: Function, changed: Function, addFields: Function }} registry
+ */
+export function repeatChanger({ appTables, tableOf, lockedHeld, audit, changed, addFields }) {
+  return async function changeRepeat(actor, tableIdOrKey, given, options) {
+    const refused = (key, problem) =>
+      new RegistryError(400, `${key}'s repeat: ${problem}`, { code: "apps_table_repeat_invalid", params: { table: key, problem } });
+    const before = await appTables.withTransaction(options, async (txOptions) => {
+      const row = await tableOf(tableIdOrKey, txOptions);
+      if (row.obsoleteAt) throw new RegistryError(404, `No table "${tableIdOrKey}".`, { code: "apps_table_not_found", params: { table: tableIdOrKey } });
+      return lockedHeld(row.id, txOptions);
+    });
+    const previous = before.fields.find((field) => !field.obsolete && field.key === PREVIOUS_KEY);
+    if (previous && (previous.type !== "link" || previous.options?.target !== before.id)) {
+      throw refused(before.key, `"${PREVIOUS_KEY}" is the field it links each next record to the one it follows by, and ${before.key} has a field of that name already.`);
+    }
+    const checked = repeatByIds(given, before.fields);
+    if (checked.problem && !before.options?.repeat) throw refused(before.key, checked.problem);
+    if (!previous && !before.options?.repeat) await addFields(actor, before.id, [{ key: PREVIOUS_KEY, label: "Previous", type: "link", target: before.id }], options);
+    const table = await appTables.withTransaction(options, async (txOptions) => {
+      const locked = await lockedHeld(before.id, txOptions);
+      if (locked.options?.repeat) return { id: locked.id, key: locked.key, repeat: locked.options.repeat };
+      const { repeat, problem } = repeatByIds(given, locked.fields);
+      if (problem) throw refused(locked.key, problem);
+      await audit(actor, locked.id, { changedRepeat: { key: locked.key, to: given } }, txOptions);
+      await appTables.patch(locked.id, { options: { ...locked.options, repeat } }, { ...txOptions, returning: "none" });
+      return { id: locked.id, key: locked.key, repeat };
+    });
+    await changed(options);
+    return table;
+  };
+}
+
+/**
  * A new table's own options (D-334), whichever are given, in one object: its `checks`, its `repeat` (by ids, already
  * worked out), its fields `unique` together and its `noOverlap`; null when it has none.
  * @param {{ id: string, key: string, fields: object[] }} table the table as it will be

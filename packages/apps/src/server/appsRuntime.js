@@ -185,7 +185,9 @@ export function createAppsRuntime({
   // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
   // and the home's today, which a sample's dates move on to from the day it was written for. A sample is written past the
   // layers' write-through (`layerGate`): made-up records never go to a linked calendar or address book.
-  const installing = { registry, apps, gate, sampleGate: layerGate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf };
+  const installing = {
+    registry, apps, gate, sampleGate: layerGate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf, anyapi
+  };
   const installTemplateFor = (ctx, key, options) =>
     installTemplate(
       { ...installing, today: homeZone.today },
@@ -200,7 +202,7 @@ export function createAppsRuntime({
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
   // Someone's role, as an update with upgrades to run is an owner's or admin's (D-169).
-  const updating = { registry, apps, catalog, scripts, gate, connected, appTests, roleOf: people.roleOf };
+  const updating = { registry, apps, catalog, scripts, gate, connected, appTests, roleOf: people.roleOf, anyapi };
   const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate(updating, ctx, slugOrId);
   // What an app's template update would change, changing nothing (D-162), and what it would do to its records (D-169).
   const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId);

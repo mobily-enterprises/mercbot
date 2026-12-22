@@ -37,8 +37,14 @@
           "type": "choice",
           "choices": [
             "Dreaming",
-            "Planning",
-            "Booked",
+            {
+              "value": "Planning",
+              "tone": "primary"
+            },
+            {
+              "value": "Booked",
+              "tone": "success"
+            },
             "Done"
           ]
         },
@@ -86,13 +92,34 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Flight",
-            "Train",
-            "Car",
-            "Stay",
-            "Activity",
-            "Food",
-            "Other"
+            {
+              "value": "Flight",
+              "colour": "blue"
+            },
+            {
+              "value": "Train",
+              "colour": "indigo"
+            },
+            {
+              "value": "Car",
+              "colour": "orange"
+            },
+            {
+              "value": "Stay",
+              "colour": "purple"
+            },
+            {
+              "value": "Activity",
+              "colour": "green"
+            },
+            {
+              "value": "Food",
+              "colour": "amber"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -164,8 +191,7 @@
             "supporting": "=trip_dates(row.starts, row.ends)",
             "image": "=row.name",
             "chip": {
-              "value": "=countdown(row.starts, row.ends)",
-              "tone": "=status_tone(status_of(row.status))"
+              "value": "=countdown(row.starts, row.ends)"
             },
             "open": "trip",
             "preset": {
@@ -239,8 +265,7 @@
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=status_tone(status_of(row.status))"
+                "value": "=row.status"
               }
             ],
             "notices": [
@@ -266,7 +291,7 @@
               {
                 "label": "Mark as booked",
                 "icon": "done",
-                "showIf": "=status_of(row.status) == \"Dreaming\" || row.status == \"Planning\"",
+                "showIf": "=row.status == \"\" || row.status == \"Dreaming\" || row.status == \"Planning\"",
                 "do": [
                   {
                     "update": {
@@ -284,7 +309,7 @@
               {
                 "label": "Start planning",
                 "icon": "edit",
-                "showIf": "=status_of(row.status) == \"Dreaming\"",
+                "showIf": "=row.status == \"\" || row.status == \"Dreaming\"",
                 "do": [
                   {
                     "update": {
@@ -335,7 +360,7 @@
             "overline": "=row.kind",
             "supporting": "=row.day == \"\" ? row.booking_ref : formatDate(row.day, \"d MMM\") + (row.booking_ref != \"\" ? \" · \" + row.booking_ref : \"\")",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.cost > 0 ? money(row.cost) : \"\"",
               "tone": "neutral"
@@ -438,18 +463,6 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Dreaming\" : status"
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Booked\" ? \"success\" : status == \"Planning\" ? \"primary\" : \"neutral\""
-      },
       "trip_dates": {
         "params": [
           "starts",
@@ -462,13 +475,7 @@
           "starts",
           "ends"
         ],
-        "formula": "=daysBetween(today(), starts) > 1 ? \"In \" + string(daysBetween(today(), starts)) + \" days\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), ends) >= 0 ? \"On now\" : \"Back home\""
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Flight\" ? \"blue\" : kind == \"Train\" ? \"indigo\" : kind == \"Car\" ? \"orange\" : kind == \"Stay\" ? \"purple\" : kind == \"Activity\" ? \"green\" : kind == \"Food\" ? \"amber\" : \"grey\""
+        "formula": "=starts > today() ? dateWords(starts) : ends >= today() ? \"On now\" : \"Back home\""
       }
     },
     "tests": [
@@ -974,6 +981,21 @@
             }
           },
           "expect": {}
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "status-dreaming",
+      "note": "A trip saved without a status was shown as Dreaming: its status now says so, as each status shows in its own colour.",
+      "steps": [
+        {
+          "fill": {
+            "table": "trips",
+            "field": "status",
+            "value": "Dreaming"
+          }
         }
       ]
     }

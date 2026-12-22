@@ -65,6 +65,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/shared/lookups.js`
 - `packages/apps/src/server/lookupReads.js`
 - `packages/apps/src/shared/multiple.js`
+- `packages/apps/src/server/heldFiles.js`
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261125120000_app_settings_starter_apps.cjs`
 - `migrations/20270119120000_app_settings_sample_calendar.cjs`
@@ -181,7 +182,9 @@ home, with every change audited and nothing ever deleted (D-35).
   and only gains fields, and a choice field the choices the catalog added since, such as a layer's new provider, through
   `registry.addChoices`: added after its own, none taken away, audited; a tags field with no list of its own keeps
   none; seed rows go only into a table it made). Making a table reads the live tables its key could clash with and its
-  links point at in one read (`registry.js` `createTable`, `platformTables.js` `idsOrKeys`), and the table it made or
+  links point at in one read (`registry.js` `createTable`, `platformTables.js` `idsOrKeys`); a table of its key made by
+  another call after that read is refused as one found (409 `apps_table_key_taken`, from the unique key
+  `ux_app_tables_key`), so two bots ensuring a table at once both get it, made once. The table it made or
   found is answered as it is, read again only after a change it can't follow (a field another bot added meanwhile, a
   choice added), so a new home's starter apps take fewer statements. `ensureExtension` and
   `ensureOwnTable` make a one-to-one extension and a template's own table. `catalogMatch` finds a
@@ -373,6 +376,17 @@ home, with every change audited and nothing ever deleted (D-35).
   field as 0, money rounded to whole cents as the record shows it); any other calculated field is `apps_rollup_invalid`,
   and `registry.changeFormula` works those roll-ups out again, refusing 409 `apps_rollup_formula` a formula that would
   leave one the database can't work out (`appsRollupCalculated.integration.test.js`).
+- **Day roll-ups (D-334, `shared/dayRollups.js`, `server/dayRollups.js`):** `measure: streak` (a number field) and
+  `measure: today` (a yesno field), with `field` a date field of `from`: how many days in a row, up to today or up to
+  yesterday while today has none, a linked record falls on, else 0; and whether one falls today (the home's day, or an
+  app test's fixed day). Both depend on the day, so neither is stored (no slot, no fill, no follow): the gate works them
+  out as records are read (`withLinks`, `fillDayRollups`), those reading the same table, link, date and filter in one
+  grouped statement a page (`anyapi.js` `dayRuns`, the run ending on each record's latest day up to today), over the
+  linked records the reader reaches, so on a personal table (allowed here, unlike a stored roll-up) each person's own; a
+  linked table the reader can't read leaves them empty. Filters, sorts and totals by one are refused (400
+  `apps_day_rollup_unqueried`, the save check alike), as are a calculated field, a lookup or a stored roll-up using one;
+  `apps_rollup_invalid` names a wrong type or a field that isn't a date. Tests:
+  `tests/server/appsStreakAndToday.integration.test.js`.
 - **Sequence fields (D-334):** a `sequence` field, options `prefix` (up to 20 characters), `start` (1 when left out) and
   `pad` (a width of up to 12 digits, zeros in front), each stored only when given (`apps_sequence_invalid`; no checks,
   formula or roll-up), is a stored text the gate gives each new record of its table: its counter's next number with the
@@ -447,6 +461,18 @@ home, with every change audited and nothing ever deleted (D-35).
   `apps_multiple_group`). Forms and the record dialog pick several, each a chip; a field saved without the option holds
   one value as it always has, and a record made before the field reads it as empty. Tests:
   `tests/server/appsMultiLink.integration.test.js`.
+- **Files holding several (D-334, `heldFiles.js`):** a file or picture field made with `multiple: true` holds a list of
+  its files, at most 20 (`FILES_MAX`, 400 `apps_value_files_too_many`): a job's photos, a claim's receipts. Each file goes
+  on as a single one does (`attachFile`) and is added onto the list under the record's row lock (`anyapi.js`
+  `lockRecords`), so files added at once all stay. A change names the files it keeps by the place a read gave each
+  (`validate.js` `KEPT_FILE`, a value naming no place itself): the gate swaps each for the record's own, so a caller
+  never names a path, and refuses one the record doesn't hold (400 `apps_value_file_from_upload`, as on a new record,
+  which holds none yet). `change` and `updateMany` (one lock statement for all their records, the same statements for 3
+  as for 200) remove from Database files only the files that leave the list once the change is in. A record's file
+  served or read as text (`fileOf`, `textOf`) is its list's first; formulas see the names' list, it shows as them
+  joined, a card's or a row's picture is the first (`firstFile`), a record's field and the Data tab show each, and the
+  forms list each with Remove and add several chosen at once, one after another. A field saved without the option, and
+  a record made before the field, are as they were. Tests: `tests/server/appsMultiFile.integration.test.js`.
 - **Lookups (D-334, `shared/lookups.js`):** a `lookup` field with `{ link, field }` (stored by ids, `lookupByNames`
   gives names back, and the loaded tables add `shows`, the type it reads at last, so screens, the tryout, exports and
   formulas show its values by that type) shows the field of the record its link points to. It has no slot: `withLinks`
@@ -488,7 +514,8 @@ home, with every change audited and nothing ever deleted (D-35).
   such as `[["habit", "day"]]` for one tick a habit a day, beside each field's own `unique`. Stored in `app_tables.options`
   by field ids (migration `20270225120000_app_tables_options.cjs`; null, a table stored before them, has none), given
   with `createTable` and a template's table, changed by `registry.changeUniqueTogether` (400
-  `apps_unique_together_invalid` for a field the table lacks, one field alone or a field that isn't one typed value; 409
+  `apps_unique_together_invalid` for a field the table lacks, one field alone or a field that isn't one typed value;
+  `table_create` refuses a list of one field, or more than 4, saying a field unique alone is its own `"unique": true`; 409
   `apps_unique_together_shared` while live records share their values, read by `anyapi.sharedTogether`), offered by the
   Builder's `table_create`, and written into an app made a template and its guide. The record store's unique keys take
   one field each, so the gate keeps them itself (`dataGate.js` `heldTogether`, through `written`, an import's and a

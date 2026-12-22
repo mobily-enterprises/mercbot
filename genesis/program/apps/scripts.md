@@ -8,6 +8,7 @@ everything they read or write goes through the data gate, audited as the script.
 
 - Main: `packages/apps/src/server/scripts.js`
 - `packages/apps/src/server/scriptChecks.js`
+- `packages/apps/src/shared/bodges.js`
 - `packages/apps/src/server/scriptRename.js`
 - `packages/apps/src/shared/scriptReferences.js`
 - `packages/apps/src/server/scriptPool.js`
@@ -66,7 +67,8 @@ everything they read or write goes through the data gate, audited as the script.
   D-66), `rule` (settings `{ table, on }`; runs inside the data gate before every
   create and update by anyone; `{ refuse }` stops the save with that message (`refuse: true`, with no words, says
   "“<summary>” refused this save."), `{ set }` fills fields; a failing rule stops the save; rules only read; a save in a transaction runs its rules in it, seeing what
-  the transaction wrote, D-200), `function` (settings `{ params }`; pure
+  the transaction wrote, D-200; a rule the Builder saves that copies a field of the record a link points to into its
+  own, `records.get` then `set`, is refused for a `lookup`, D-334, `shared/bodges.js`), `function` (settings `{ params }`; pure
   and synchronous; formulas call it by key on the server and in the browser, never in filters),
   `job` (settings `{ every, at, day, days, dayOfMonth, timeZone }`, `timeZone` a zone such as Europe/Rome or `"home"`, the
   home's own as it is when its next slot is worked out (published, run, switched on, brought back: `nextSlotOf`, D-308),
@@ -260,6 +262,7 @@ everything they read or write goes through the data gate, audited as the script.
 
 ## Proved by
 
+- `tests/server/appsBodgeRefusals.test.js` (a Builder's rule copying a linked record's field is refused for a lookup)
 - `tests/server/appsDates.integration.test.js`
 - `tests/server/appsPublishingDesk.test.js`
 - `tests/server/appsSandbox.test.js`

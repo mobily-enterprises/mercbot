@@ -37,11 +37,26 @@
           "key": "purpose",
           "type": "choice",
           "choices": [
-            "Meeting",
-            "Interview",
-            "Delivery",
-            "Contractor",
-            "Other"
+            {
+              "value": "Meeting",
+              "colour": "blue"
+            },
+            {
+              "value": "Interview",
+              "colour": "purple"
+            },
+            {
+              "value": "Delivery",
+              "colour": "orange"
+            },
+            {
+              "value": "Contractor",
+              "colour": "brown"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -61,7 +76,10 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Here",
+            {
+              "value": "Here",
+              "tone": "success"
+            },
             "Left"
           ]
         }
@@ -119,14 +137,13 @@
                     "title": "=row.name",
                     "overline": "=row.company",
                     "image": "=row.name",
-                    "colour": "=purpose_colour(row.purpose)",
+                    "colour": "=row.purpose",
                     "open": "visit",
                     "add": false,
                     "sort": "-arrived",
                     "supporting": "=\"Visiting \" + row.visiting + (row.arrived != \"\" ? \" · since \" + formatDate(row.arrived, \"HH:mm\") : \"\")",
                     "chip": {
-                      "value": "=row.purpose",
-                      "tone": "=purpose_colour(row.purpose)"
+                      "value": "=row.purpose"
                     },
                     "tick": {
                       "checked": "=row.status == \"Left\"",
@@ -211,12 +228,10 @@
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=row.status == \"Here\" ? \"success\" : \"neutral\"",
                 "showIf": "=row.status != \"\""
               },
               {
                 "value": "=row.purpose",
-                "tone": "=purpose_colour(row.purpose)",
                 "showIf": "=row.purpose != \"\""
               }
             ],
@@ -370,14 +385,6 @@
         "Who's here now?",
         "Who visited yesterday?"
       ]
-    },
-    "formulas": {
-      "purpose_colour": {
-        "params": [
-          "purpose"
-        ],
-        "formula": "=purpose == \"Meeting\" ? \"blue\" : purpose == \"Interview\" ? \"purple\" : purpose == \"Delivery\" ? \"orange\" : purpose == \"Contractor\" ? \"brown\" : \"grey\""
-      }
     },
     "tests": [
       {

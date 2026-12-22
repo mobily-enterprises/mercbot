@@ -56,12 +56,30 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Supplier",
-            "Customer",
-            "Lease",
-            "Software",
-            "Insurance",
-            "Other"
+            {
+              "value": "Supplier",
+              "colour": "blue"
+            },
+            {
+              "value": "Customer",
+              "colour": "green"
+            },
+            {
+              "value": "Lease",
+              "colour": "brown"
+            },
+            {
+              "value": "Software",
+              "colour": "indigo"
+            },
+            {
+              "value": "Insurance",
+              "colour": "purple"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -111,10 +129,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Active",
-            "Ending",
-            "Ended"
+            {
+              "value": "Draft",
+              "tone": "neutral"
+            },
+            {
+              "value": "Active",
+              "tone": "success"
+            },
+            {
+              "value": "Ending",
+              "tone": "warning"
+            },
+            {
+              "value": "Ended",
+              "tone": "neutral"
+            }
           ]
         },
         {

@@ -67,6 +67,17 @@ test("a bot adds a shared table with what it links to, in one line and no card, 
   assert.deepEqual([graphics.made, max.notes], [["place_categories", "places", "events", "graphics"], ["Added the shared Graphics table, linked to Place categories, Places and Events."]]);
 });
 
+test("two bots ensuring the same shared table at once both answer it, and the home has it once", async (context) => {
+  const { apps, call, botTools, run } = await setup(context);
+  const [tess, max] = [botTools("1", "Tess"), botTools("2", "Max")];
+  const answers = await Promise.all([run(tess.tools.tableEnsure, { table: "places" }), run(max.tools.tableEnsure, { table: "places" })]);
+  assert.deepEqual(answers.map((answer) => [answer.error, answer.table]).sort(), [[undefined, "places"], [undefined, "places"]], JSON.stringify(answers));
+  // Each table is made by one of them, whichever got there first; the other reuses it.
+  assert.deepEqual(answers.flatMap((answer) => answer.made).sort(), ["place_categories", "places"]);
+  const tables = (await apps.registry.loadTables(call)).filter((table) => !table.obsolete && table.key === "places");
+  assert.equal(tables.length, 1);
+});
+
 test("fields and one-to-one extensions wait for the person's yes, then are made as the bot that asked", async (context) => {
   const { apps, call, botTools, run } = await setup(context);
   const tess = botTools("1", "Tess");

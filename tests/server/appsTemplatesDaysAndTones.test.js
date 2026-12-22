@@ -27,16 +27,18 @@ function onTheEighth(context) {
 // No date, a day late, today, tomorrow, the last day of the week ahead, and ten days on.
 const DUE = ["", "2026-06-07T09:00:00.000Z", "2026-06-08T09:00:00.000Z", "2026-06-09T09:00:00.000Z", "2026-06-15T09:00:00.000Z", "2026-06-18T09:00:00.000Z"];
 
+// Its headings are the platform's date bands (D-334): the week ahead is the next 6 days.
 test("To-dos heads each to-do by No due date, Overdue, Today, This week or Later", (context) => {
   onTheEighth(context);
   const list = listOf("todos", "todos", "todos");
-  assert.deepEqual(each("todos", list.groupBy, DUE.map((due) => ({ due }))), ["No due date", "Overdue", "Today", "This week", "This week", "Later"]);
+  assert.deepEqual(each("todos", list.groupBy, DUE.map((due) => ({ due }))), ["No due date", "Overdue", "Today", "This week", "Later", "Later"]);
 });
 
+// Its words are the platform's dateWords (D-334): "Yesterday" for a day late.
 test("To-dos says when each to-do is due, in its words", (context) => {
   onTheEighth(context);
   const list = listOf("todos", "todos", "todos");
-  assert.deepEqual(each("todos", list.chip.value, DUE.map((due) => ({ due }))), ["No date", "1 day late", "Today", "Tomorrow", "In 7 days", "In 10 days"]);
+  assert.deepEqual(each("todos", list.chip.value, DUE.map((due) => ({ due }))), ["No date", "Yesterday", "Today", "Tomorrow", "In 7 days", "In 10 days"]);
 });
 
 test("To-dos colours each due time by how near it is", (context) => {
@@ -94,11 +96,12 @@ test("A training record's page leads with danger only for a certificate that exp
 
 // ---- Jobs and work orders: the heading a job sits under ----
 
-test("Jobs and work orders heads each open job by On now, Running late, This week or Later", (context) => {
+// The date bands (D-334): a job on today, its days begun and not over, is under Today, one past its finish Overdue.
+test("Jobs and work orders heads each open job by Overdue, Today, This week or Later", (context) => {
   onTheEighth(context);
   const list = listOf("work_orders", "jobs", "work_orders");
   const jobs = [["2026-06-06", "2026-06-10"], ["2026-06-08", "2026-06-08"], ["2026-06-03", "2026-06-07"], ["2026-06-09", "2026-06-09"], ["2026-06-15", "2026-06-16"], ["2026-06-16", "2026-06-17"]];
-  assert.deepEqual(each("work_orders", list.groupBy, jobs.map(([starts, finishes]) => ({ starts, finishes }))), ["On now", "On now", "Running late", "This week", "This week", "Later"]);
+  assert.deepEqual(each("work_orders", list.groupBy, jobs.map(([starts, finishes]) => ({ starts, finishes }))), ["Today", "Today", "Overdue", "This week", "Later", "Later"]);
 });
 
 // ---- Timesheets: hours in words, and whether an entry is billable ----
@@ -115,12 +118,12 @@ test("A time entry's page says whether it's billable, in its tone", () => {
   assert.deepEqual(each("timesheets", chip.tone, rows), ["success", "neutral"]);
 });
 
-// ---- Films and shows: a rating ----
+// ---- Films and shows: a status and a rating ----
 
-test("Films and shows' All gives a watched title's rating out of 5, and any other title's status", () => {
+// All's chip is the title's status in its choice's look (D-334); its rating is on its page.
+test("Films and shows' All gives each title's status", () => {
   const all = partsIn(definitionOf("watchlist").screens.board.content).filter((part) => part.type === "records" && !part.where).at(0);
-  const rows = [{ status: "Watched", rating: 4 }, { status: "Watched", rating: 0 }, { status: "Watching", rating: 3 }, { status: "", rating: 0 }];
-  assert.deepEqual(each("watchlist", all.chip.value, rows), ["4 of 5", "Watched", "Watching", "Want to watch"]);
+  assert.deepEqual(all.chip, { value: "=row.status" });
 });
 
 test("A title's page says how it was rated, or that it's on the list", () => {

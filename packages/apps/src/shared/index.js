@@ -4,6 +4,7 @@ export { ICONS, checkView, viewBody, viewDefinition } from "./check.js";
 export { DATA_REFERENCE, dialogRows, formFieldKey, isFormHeading, openedDialog, someStep } from "./definitions.js";
 export { NeedsAttention, calculatedOrder, compileWhere, idsOnlyMatched, planToIds } from "./where.js";
 export { CALCULATED_TYPES, calculate, calculatedFormulas, calculatedUsing, checkCalculated, fieldByNames, formulaByNames, isCalculated, isRollup, isSequence, isWorkedOut, ROLLUP_MEASURES, rollupByNames, sequenceValue, storedFieldIds, withCalculated } from "./calculated.js";
+export { DAY_MEASURES, dayBefore, isDayRollup } from "./dayRollups.js";
 export { LOOKUP_DEPTH, LOOKUP_SHOWS, isLookup, lookupByNames, lookupChain, linkedTables, lookupShows, lookupStep } from "./lookups.js";
 export { withNamedFormulas } from "./namedFormulas.js";
 export { changesOn, jobSchedule } from "./schedules.js";
@@ -35,7 +36,7 @@ export { durationMinutes, durationText, timeOfDay, typedTimeProblem } from "./du
 export { choiceLook, choiceValue, choicesWithLooks, lookTone, referencedLook, splitChoices } from "./choiceLooks.js";
 export { IMPORT_LIMITS, matchColumns, rowsFromSheet, toCell } from "./sheetColumns.js";
 export { EVERY_GROUPS } from "./rhythm.js";
-export { MULTIPLE_MAX, MULTIPLE_TYPES, idOfValue, isMultiple, valuesIn } from "./multiple.js";
+export { FILES_MAX, MULTIPLE_MAX, MULTIPLE_TYPES, firstFile, idOfValue, isMultiple, multipleMax, valuesIn } from "./multiple.js";
 export { APP_ICONS, APP_ICON_GROUPS, APP_ICON_NAMES, isAppIcon } from "./appIcons.js";
 
 /**

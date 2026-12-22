@@ -1,6 +1,7 @@
 import { MANY_MAX } from "./manyRecords.js";
 import { isDeepStrictEqual } from "node:util";
 import { calculatedFormulas, isCalculated, storedFieldIds } from "../shared/calculated.js";
+import { copiedLinkField } from "../shared/bodges.js";
 import { fieldsIn } from "../shared/definitions.js";
 import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFileField, isFormula, isTimeZone } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
@@ -358,12 +359,16 @@ export const hostFor = (kind) =>
  * @param {() => Promise<object>} dependencies.ready The QuickJS module formula functions run in.
  */
 export function createScriptChecks({ pool, ready }) {
-  /** What a script must look like to be saved, by kind. Returns cleaned settings (tables by id). */
-  function checkScript(input, tables) {
+  /**
+   * What a script must look like to be saved, by kind. Returns cleaned settings (tables by id). `refuseBodges`, on a
+   * script the Builder writes (never a template's), also refuses a rule copying what a lookup shows (D-334).
+   */
+  function checkScript(input, tables, { refuseBodges = false } = {}) {
     const live = tables.filter((table) => !table.obsolete);
     const tableNamed = (key) => live.find((table) => table.key === key);
     const errors = [];
     const fail = (path, message) => errors.push({ path, message });
+    const copied = refuseBodges ? copiedLinkField(input, live) : null;
     if (!SCRIPT_KEY.test(String(input.key || ""))) fail("key", "use a–z, 0–9 and _, starting with a letter (e.g. score_leads).");
     if (!KINDS.includes(input.kind)) fail("kind", `must be one of: ${KINDS.join(", ")}.`);
     if (!String(input.summary || "").trim()) fail("summary", "say in a sentence what it does, for people to read.");
@@ -375,6 +380,8 @@ export function createScriptChecks({ pool, ready }) {
       fail("code", "a screen's data can't use connected accounts: it runs as whoever opens the screen. Read them in a button's script or a job instead.");
     } else if (totalsUnsaid(input.code)) {
       fail("code", TOTALS_UNSAID);
+    } else if (copied) {
+      fail("code", copied);
     }
     if (!Array.isArray(input.tests) || !input.tests.length) {
       fail("tests", "needs at least one test: { name, input, expect }.");

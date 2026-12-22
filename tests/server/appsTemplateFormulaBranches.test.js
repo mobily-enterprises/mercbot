@@ -5,7 +5,7 @@ import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.
 import { __testables } from "../../packages/apps/src/server/templates.js";
 
 // The words and tones a ready-made app's own formulas give, each branch of them, on 8 June 2026: how Appointments groups
-// and says a day and colours a status, what Budget's chip says and how it warns as a category nears its limit, when Car
+// and says a day (dateBand and dateWords, D-334) and the look of each status, what Budget's chip says and how it warns as a category nears its limit, when Car
 // log's page warns of a date and how its chip's tone says how near it is, and when Contacts' page says a birthday is near.
 // The template tests run only a few of these days; the rest are here, the formula itself evaluated as the screens do.
 const definitionOf = (key) => __testables.TEMPLATES.find((template) => template.key === key).definition;
@@ -33,28 +33,36 @@ function onTheDay(context) {
   context.after(() => useDaySource(() => null));
 }
 
-test("Appointments groups an appointment under Today, Tomorrow, This week up to seven days on, and Later after", (context) => {
+/** What a formula of a screen's part gives for `row`, on the test's day, as the screens work it out. */
+const said = (key, formula, row) => evaluateFormula({ row: "map" }, formula, { row }, withNamedFormulas(definitionOf(key).formulas, null));
+
+test("Appointments' Upcoming groups an appointment by its band: Today, This week up to six days on, and Later after", (context) => {
   onTheDay(context);
-  const group = (starts) => call("appointments", "day_group", starts);
+  const { groupBy } = definitionOf("appointments").screens.upcoming.content[0];
   assert.deepEqual(
-    ["2026-06-05T10:00:00.000Z", "2026-06-08T10:00:00.000Z", "2026-06-09T10:00:00.000Z", "2026-06-10T10:00:00.000Z", "2026-06-15T10:00:00.000Z", "2026-06-16T10:00:00.000Z"].map(group),
-    ["Today", "Today", "Tomorrow", "This week", "This week", "Later"]
+    ["2026-06-08T10:00:00.000Z", "2026-06-09T10:00:00.000Z", "2026-06-14T10:00:00.000Z", "2026-06-15T10:00:00.000Z"].map((starts) => said("appointments", groupBy, { starts })),
+    ["Today", "This week", "This week", "Later"]
   );
 });
 
-test("Appointments says a day as Today, Tomorrow, in so many days, or the date of one gone by", (context) => {
+test("Appointments says an appointment's day as Today, Tomorrow, in so many days, or the date of one gone by", (context) => {
   onTheDay(context);
-  const words = (starts) => call("appointments", "day_words", starts);
+  const { value } = definitionOf("appointments").screens.appointment.content[0].focus;
   assert.deepEqual(
-    ["2026-06-08T10:00:00.000Z", "2026-06-09T10:00:00.000Z", "2026-06-11T10:00:00.000Z", "2026-06-05T10:00:00.000Z"].map(words),
+    ["2026-06-08T10:00:00.000Z", "2026-06-09T10:00:00.000Z", "2026-06-11T10:00:00.000Z", "2026-06-05T10:00:00.000Z"].map((starts) => said("appointments", value, { starts })),
     ["Today", "Tomorrow", "In 3 days", "5 Jun 2026"]
   );
 });
 
-test("Appointments gives each status its tone and colour: a request amber, confirmed green, done grey, cancelled and no show red", () => {
-  const statuses = ["Requested", "Confirmed", "Done", "Cancelled", "No show"];
-  assert.deepEqual(statuses.map((status) => call("appointments", "status_tone", status)), ["warning", "success", "neutral", "danger", "danger"]);
-  assert.deepEqual(statuses.map((status) => call("appointments", "status_colour", status)), ["amber", "green", "grey", "red", "red"]);
+test("Appointments gives each status its look: a request amber, confirmed green, done grey, cancelled and no show red", () => {
+  const status = __testables.TEMPLATES.find((template) => template.key === "appointments").tables.find((table) => table.key === "appointments").fields.find((field) => field.key === "status");
+  assert.deepEqual(status.choices, [
+    { value: "Requested", tone: "warning", colour: "amber" },
+    { value: "Confirmed", tone: "success", colour: "green" },
+    { value: "Done", tone: "neutral", colour: "grey" },
+    { value: "Cancelled", tone: "danger", colour: "red" },
+    { value: "No show", tone: "danger", colour: "red" }
+  ]);
 });
 
 test("Budget's chip says what's left of a limit, how much it's over, or what was spent where there's no limit", () => {
@@ -72,7 +80,7 @@ test("Budget's chip is green up to 80% of the limit, amber past it, red over it,
 
 test("Car log's page warns of a date 30 days off, and not of one 31 days off", (context) => {
   onTheDay(context);
-  assert.deepEqual(notices("car_log", "vehicle", { service_due: "2026-07-09", insurance_renews: "", tax_due: "2026-07-08" }), ["Tax due in 30 days."]);
+  assert.deepEqual(notices("car_log", "vehicle", { service_due: "2026-07-09", insurance_renews: "", tax_due: "2026-07-08" }), ["Tax on 8 Jul."]);
   assert.deepEqual(notices("car_log", "vehicle", { service_due: "", insurance_renews: "2026-07-09", tax_due: "" }), []);
 });
 

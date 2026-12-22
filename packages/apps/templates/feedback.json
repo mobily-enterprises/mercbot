@@ -58,14 +58,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "New",
+            {
+              "value": "New",
+              "tone": "primary"
+            },
             "Read",
-            "Followed up"
-          ]
+            {
+              "value": "Followed up",
+              "tone": "success"
+            }
+          ],
+          "default": "New"
         },
         {
           "key": "received",
-          "type": "date"
+          "type": "date",
+          "default": "=today()"
         }
       ]
     }
@@ -245,8 +253,7 @@
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=row.status == \"Followed up\" ? \"success\" : \"neutral\""
+                "value": "=row.status"
               },
               {
                 "value": "Wants a reply",
@@ -269,7 +276,7 @@
               {
                 "label": "Mark as read",
                 "icon": "done",
-                "showIf": "=status_of(row.status) == \"New\"",
+                "showIf": "=row.status == \"New\"",
                 "do": [
                   {
                     "update": {
@@ -337,11 +344,7 @@
                   {
                     "create": {
                       "table": "feedback",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "New",
-                        "received": "=today()"
-                      }
+                      "values": "=form.values"
                     }
                   },
                   {
@@ -406,12 +409,6 @@
           "r"
         ],
         "formula": "=r >= 4.0 ? \"green\" : r >= 3.0 ? \"amber\" : \"red\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"New\" : status"
       }
     },
     "tests": [
@@ -603,5 +600,20 @@
         "received": "2026-11-26"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-new",
+      "note": "Feedback with no status is New, as the inbox called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "feedback",
+            "field": "status",
+            "value": "New"
+          }
+        }
+      ]
+    }
+  ]
 }

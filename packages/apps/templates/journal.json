@@ -16,7 +16,8 @@
         {
           "key": "day",
           "type": "date",
-          "required": true
+          "required": true,
+          "default": "=today()"
         },
         {
           "key": "title",
@@ -26,11 +27,26 @@
           "key": "mood",
           "type": "choice",
           "choices": [
-            "Great",
-            "Good",
-            "Okay",
-            "Low",
-            "Bad"
+            {
+              "value": "Great",
+              "colour": "green"
+            },
+            {
+              "value": "Good",
+              "colour": "teal"
+            },
+            {
+              "value": "Okay",
+              "colour": "blue"
+            },
+            {
+              "value": "Low",
+              "colour": "orange"
+            },
+            {
+              "value": "Bad",
+              "colour": "red"
+            }
           ]
         },
         {
@@ -90,15 +106,11 @@
             "supporting": "=row.grateful_for != \"\" ? \"Grateful for \" + row.grateful_for : \"\"",
             "groupBy": "=formatDate(row.day, \"MMM yyyy\")",
             "image": "=row.mood",
-            "colour": "=mood_colour(row.mood)",
+            "colour": "=row.mood",
             "chip": {
-              "value": "=row.mood",
-              "tone": "=mood_colour(row.mood)"
+              "value": "=row.mood"
             },
             "open": "entry",
-            "preset": {
-              "day": "=today()"
-            },
             "fields": [
               "day",
               "title",
@@ -125,9 +137,6 @@
             "name": "entry",
             "title": "=entry_title(row.title, row.day)",
             "open": "entry",
-            "preset": {
-              "day": "=today()"
-            },
             "fields": [
               "day",
               "title",
@@ -179,7 +188,6 @@
             "chips": [
               {
                 "value": "=row.mood",
-                "tone": "=mood_colour(row.mood)",
                 "showIf": "=row.mood != \"\""
               }
             ],
@@ -223,12 +231,6 @@
       ]
     },
     "formulas": {
-      "mood_colour": {
-        "params": [
-          "mood"
-        ],
-        "formula": "=mood == \"Great\" ? \"green\" : mood == \"Good\" ? \"teal\" : mood == \"Okay\" ? \"blue\" : mood == \"Low\" ? \"orange\" : mood == \"Bad\" ? \"red\" : \"grey\""
-      },
       "entry_title": {
         "params": [
           "title",

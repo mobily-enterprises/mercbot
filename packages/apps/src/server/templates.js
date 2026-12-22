@@ -7,10 +7,13 @@ import { CATALOG } from "./tableCatalog.js";
 import { humanize } from "./registry.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { LOOKUP_DEPTH } from "../shared/lookups.js";
+import { splitChoices } from "../shared/choiceLooks.js";
+import { cleanMoves, stampsByIds } from "../shared/choiceMoves.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
 import { isRefusal } from "./validate.js";
 import { daysBetween, movedSample } from "./sampleDays.js";
+import { bringTableRules } from "./templateRules.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
 // (by names, as the Builder writes it) and optional sample records. Read once; they're data.
@@ -165,8 +168,33 @@ export const noticesOnInstall = (template) =>
 /** What the template `key` is for, in its own words, or "" (the app guide's first line, D-147). */
 export const templateDescription = (key) => templateNamed(key)?.description ?? "";
 
-/** The tables a template needs, made or completed with the fields they lack: nothing removed or renamed. */
-async function prepareTables({ registry, catalog }, ctx, template) {
+/**
+ * What an update gives a home's field from its template (D-334, D-169's amendment of 2026-12-22): its choices' looks, a
+ * default, a date-and-time field's reminder and a choice field's moves, each only where the field has none of its own,
+ * a choice's only for the choices it has and moves only when they name its choices and their stamps the table's date
+ * fields (`fields`, the table's as they are now). Null when it gives nothing. A table's rules come with bringTableRules.
+ */
+function decorations(wanted, field, fields) {
+  if (wanted.type !== field.type) return null;
+  const have = field.options?.choices || [];
+  const given = {};
+  if (field.type === "choice" && !field.options?.looks) {
+    const looks = Object.entries(splitChoices(wanted.choices || []).looks).filter(([value]) => have.includes(value));
+    if (looks.length) given.looks = Object.fromEntries(looks);
+  }
+  const fits = (value) => field.type !== "choice" || have.includes(value);
+  if (wanted.default !== undefined && field.options?.default === undefined && fits(wanted.default)) given.default = wanted.default;
+  if (wanted.remind !== undefined && field.options?.remind === undefined) given.remind = wanted.remind;
+  const { moves } = field.type === "choice" && wanted.moves && !field.options?.moves ? cleanMoves(wanted.moves, have) : {};
+  if (moves && !stampsByIds(moves, fields).problem) given.moves = wanted.moves;
+  return Object.keys(given).length ? given : null;
+}
+
+/**
+ * The tables a template needs, made or completed with the fields they lack, and the table rules the home's records keep
+ * (bringTableRules): nothing removed or renamed. Answers the words of each table rule left out of the home.
+ */
+async function prepareTables({ registry, catalog, anyapi }, ctx, template) {
   const { options, actor } = ctx;
   // The shared tables it's built on (D-130), with those they link to, made or completed once.
   for (const shared of template.uses || []) await catalog.ensureTable(ctx, shared);
@@ -190,11 +218,12 @@ async function prepareTables({ registry, catalog }, ctx, template) {
     const { existing, lacking } = missing(table);
     if (!existing) {
       // A table that's each person's own says so (D-145): it's made personal, with its Whose field; one that repeats, with
-      // its repeat and Previous field (D-334); one with fields unique together (D-334), with its lists.
+      // its repeat and Previous field (D-334); one with checks across its fields or fields unique together (D-334), with them.
       const made = {
         key: table.key,
         fields: table.fields.filter(stored),
         ...(table.personal ? { personal: true } : {}),
+        ...(table.checks ? { checks: table.checks } : {}),
         ...(table.repeat ? { repeat: table.repeat } : {}),
         ...(table.unique ? { unique: table.unique } : {})
       };
@@ -206,6 +235,12 @@ async function prepareTables({ registry, catalog }, ctx, template) {
       // its owner field: the template's own upgrade gives each record its person and makes it so (dataUpgrades.js own).
       const whose = existing.fields.some((field) => !field.obsolete && (field.key === OWNER_KEY || field.options?.owner === true));
       await addFields(table.key, [...lacking.filter(stored), ...(table.personal && !whose ? [{ key: OWNER_KEY, type: "person", label: "Whose" }] : [])]);
+      // The fields it had take the template's new looks, default, reminder and moves, where they have none (decorations).
+      for (const wanted of table.fields) {
+        const field = existing.fields.find((entry) => !entry.obsolete && entry.key === wanted.key);
+        const given = field && decorations(wanted, field, known.get(table.key).fields);
+        if (given) await registry.changeChecks(actor, field.id, given, options);
+      }
     }
   }
   // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143): the
@@ -236,6 +271,16 @@ async function prepareTables({ registry, catalog }, ctx, template) {
       await addFields(table.key, adding.map((entry) => entry.field));
     }
   }
+  // The table rules of the tables the home had, once every field is there: each the home's records keep (D-169's
+  // amendment of 2026-12-22), the others named.
+  const had = template.tables.filter((table) => live.some((entry) => entry.key === table.key));
+  const now = had.length ? await registry.loadTables(options) : [];
+  const left = [];
+  for (const table of had) {
+    const home = now.find((entry) => !entry.obsolete && entry.key === table.key);
+    if (home) left.push(...(await bringTableRules({ registry, anyapi }, ctx, table, home)));
+  }
+  return left;
 }
 
 /**
@@ -250,7 +295,7 @@ async function prepareTables({ registry, catalog }, ctx, template) {
  */
 export async function installTemplate(parts, ctx, key, settings = {}) {
   const { sample = false, again = false, fresh = false, allowAi = false, allowNotices = false } = settings;
-  const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf, today } = parts;
+  const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf, today, anyapi } = parts;
   // The sample is made-up records showing the app at work: they stay the home's own, never sent to a linked calendar or
   // address book chosen for the home's new events or contacts (D-253), so its gate is the one past that write-through.
   const sampleGate = parts.sampleGate ?? gate;
@@ -291,7 +336,7 @@ export async function installTemplate(parts, ctx, key, settings = {}) {
   if (shared.length) {
     await mustManage(roleOf, ctx, `Installing ${named.name} makes records everyone in the home shares each person's own, so only the home's owners and admins can install it here: ask one of them to.`);
   }
-  await prepareTables({ registry, catalog }, ctx, template);
+  const rulesLeftOut = await prepareTables({ registry, catalog, anyapi }, ctx, template);
   if (shared.length) {
     await gate.upgrade({ ...ctx, via: { kind: "upgrade", template: template.key } }, shared.map((table) => ({ own: { table: table.key } })));
   }
@@ -346,7 +391,7 @@ export async function installTemplate(parts, ctx, key, settings = {}) {
   }
   // The bots it came with, by name, so the page says so rather than adding them without a word: `bot`, the app's own.
   const came = bots.filter(Boolean).map((each) => ({ id: String(each.id), name: each.name }));
-  return { app, errors, skipped, aiOn, noticesOn, bot: came[0] || null, bots: came };
+  return { app, errors, skipped, aiOn, noticesOn, bot: came[0] || null, bots: came, rulesLeftOut };
 }
 
 /**
@@ -439,7 +484,7 @@ async function mustManage(roleOf, ctx, message) {
  * @param {{ strict?: boolean, first?: (txOptions: object) => Promise<unknown>, then?: (txOptions: object) => Promise<unknown> }} [how]
  */
 export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false, first = null, then = null } = {}) {
-  const { registry, apps, catalog, scripts, gate, connected, appTests, roleOf } = parts;
+  const { registry, apps, catalog, scripts, gate, connected, appTests, roleOf, anyapi } = parts;
   const { options, actor } = ctx;
   const before = await apps.get(slugOrId, { version: "draft" }, options);
   const found = templateOfApp(before.app);
@@ -458,7 +503,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   // The home's tables before and after the update makes what its template needs: the registry keeps the very same
   // tables while nothing changed them (registry.js tablesOf), so a change, by this update or another's, shows.
   const tablesBefore = await registry.loadTables(options);
-  await prepareTables({ registry, catalog }, ctx, template);
+  const rulesLeftOut = await prepareTables({ registry, catalog, anyapi }, ctx, template);
   const tablesChanged = tablesBefore !== (await registry.loadTables(options))
     || pending.some((upgrade) => upgrade.steps.some((step) => step.own || step.optional));
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
@@ -514,7 +559,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith, upgrades: done };
     await apps.markTemplate(before.app.id, marked, txOptions);
     if (then) await then(txOptions);
-    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests };
+    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests, rulesLeftOut };
   });
   // A table an upgrade made each person's own, or a field it made optional, reads so once the update committed: the home's
   // cached tables go.

@@ -22,12 +22,30 @@
           "key": "role",
           "type": "choice",
           "choices": [
-            "Front",
-            "Kitchen",
-            "Bar",
-            "Floor",
-            "Office",
-            "Delivery"
+            {
+              "value": "Front",
+              "colour": "blue"
+            },
+            {
+              "value": "Kitchen",
+              "colour": "orange"
+            },
+            {
+              "value": "Bar",
+              "colour": "purple"
+            },
+            {
+              "value": "Floor",
+              "colour": "teal"
+            },
+            {
+              "value": "Office",
+              "colour": "indigo"
+            },
+            {
+              "value": "Delivery",
+              "colour": "brown"
+            }
           ]
         },
         {
@@ -48,10 +66,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Planned",
-            "Confirmed",
-            "Swapped",
-            "Off sick"
+            {
+              "value": "Planned",
+              "tone": "neutral"
+            },
+            {
+              "value": "Confirmed",
+              "tone": "success"
+            },
+            {
+              "value": "Swapped",
+              "tone": "warning"
+            },
+            {
+              "value": "Off sick",
+              "tone": "danger"
+            }
           ]
         },
         {
@@ -95,12 +125,11 @@
             "title": "=row.who",
             "overline": "=row.role",
             "supporting": "=hours(row.starts, row.ends) + (row.location != \"\" ? \" · \" + row.location : \"\")",
-            "groupBy": "=day_group(row.starts)",
+            "groupBy": "=daysBetween(today(), row.starts) < 0 ? \"Earlier\" : daysBetween(today(), row.starts) < 2 ? dateWords(row.starts) : formatDate(row.starts, \"d MMM\")",
             "image": "=row.who",
-            "colour": "=role_colour(row.role)",
+            "colour": "=row.role",
             "chip": {
-              "value": "=row.status",
-              "tone": "=status_tone(row.status)"
+              "value": "=row.status"
             },
             "open": "shift",
             "preset": {
@@ -190,12 +219,10 @@
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=status_tone(row.status)",
                 "showIf": "=row.status != \"\""
               },
               {
                 "value": "=row.role",
-                "tone": "=role_colour(row.role)",
                 "showIf": "=row.role != \"\""
               }
             ],
@@ -277,24 +304,6 @@
       ]
     },
     "formulas": {
-      "day_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : formatDate(d, \"d MMM\")"
-      },
-      "role_colour": {
-        "params": [
-          "role"
-        ],
-        "formula": "=role == \"Front\" ? \"blue\" : role == \"Kitchen\" ? \"orange\" : role == \"Bar\" ? \"purple\" : role == \"Floor\" ? \"teal\" : role == \"Office\" ? \"indigo\" : role == \"Delivery\" ? \"brown\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Swapped\" ? \"warning\" : status == \"Off sick\" ? \"danger\" : \"neutral\""
-      },
       "hours": {
         "params": [
           "starts",

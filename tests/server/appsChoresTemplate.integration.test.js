@@ -34,9 +34,12 @@ test("an app on the old chores takes the new template and keeps every record whe
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  // Every record exactly as it was, the chore each comes after (a field the update adds) empty.
-  const after = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "chores").fields.find((field) => field.key === "after").id;
-  assert.deepEqual(await records(["chores"]), { chores: before.chores.map((chore) => ({ ...chore, [after]: null })) }, "every record exactly as it was");
+  // Every record exactly as it was, the chore each comes after (a field the update adds) empty, and one saved without a
+  // status marked To do by the update's upgrade (chores-to-do), so its chip says so.
+  const fields = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "chores").fields;
+  const [after, status] = ["after", "status"].map((key) => fields.find((field) => field.key === key).id);
+  const expected = before.chores.map((chore) => ({ ...chore, [after]: null, [status]: chore[status] ?? "To do" }));
+  assert.deepEqual(await records(["chores"]), { chores: expected }, "every record as it was, its status filled in");
   assert.deepEqual(await shown("chores", "chores_shown", "task"), ["Feed the cat", "Water plants"]);
   assert.deepEqual(await shown("chores", "chores_shown_2", "task"), ["Tidy up"]);
 });

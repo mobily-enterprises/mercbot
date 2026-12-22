@@ -1,7 +1,7 @@
 // readable-check: allow no-transaction-reader - infrastructure: AnyAPI writes a home's runtime tables (no table resource describes them) in the transaction the audit_events handle opened, which it takes as its own Knex transaction, as the data gate's own writes do
-import { isFileField } from "../shared/index.js";
-import { OBSOLETE } from "./anyapi.js";
+import { OBSOLETE, lockRecords } from "./anyapi.js";
 import { same } from "./changeRecords.js";
+import { filesLeaving, heldFiles, setsFileList } from "./heldFiles.js";
 import { rollupStarts } from "./rollups.js";
 import { GateError, cleanRecord } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
@@ -125,6 +125,8 @@ export function createManyRecords({ reads, checks, writes }) {
       const inTx = ctx.txOptions ? ctx : { ...ctx, txOptions };
       const api = await apiFor(inTx, tables, table);
       const known = await linkedOf(inTx, api, tables, table, inputs);
+      // Lists of files change from the records as the last changes left them (D-334), locked together in one statement.
+      if (!ctx.practice && inputs.some((values) => setsFileList(table, values))) await lockRecords(api, table, ids);
       const befores = await rowsById(api, table, ids);
       const rules = await beforeSaveEach(inTx, table, "update", cleanRecord);
       const checked = [];
@@ -135,9 +137,9 @@ export function createManyRecords({ reads, checks, writes }) {
           if (!before || !(await guard.reaches(inTx, table, before))) {
             throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
           }
-          let values = guard.keepOwner(table, inputs[index], before); // whose it is never changes (D-145)
+          let values = heldFiles(table, guard.keepOwner(table, inputs[index], before), before); // whose it is never changes (D-145)
           const ruled = await rules.apply(values, before);
-          if (ruled !== values) await checkLinks(api, tables, table, (values = ruled), known, inTx);
+          if (ruled !== values) await checkLinks(api, tables, table, (values = heldFiles(table, ruled, before)), known, inTx);
           await checkPeople(inTx, table, values, before);
           checked.push({ id, before, values });
         }
@@ -146,13 +148,12 @@ export function createManyRecords({ reads, checks, writes }) {
       }
       await locks.check(inTx, tables, table, checked); // a linked record's layer fields change only through its layer (D-252)
       const changing = [];
-      const isFile = (fieldId) => table.fields.some((field) => field.id === fieldId && isFileField(field));
-      // Files the changes replaced or cleared, removed from Database files once they're in.
+      // Files the changes replaced, cleared or took off a list, removed from Database files once they're in.
       const replaced = filesEnding(ctx, txOptions)?.cleared ?? [];
       for (const { id, before, values } of checked) {
         const changed = Object.entries(values).filter(([fieldId, value]) => !same(before[fieldId], value));
         if (!changed.length) continue;
-        for (const [fieldId] of changed) if (before[fieldId]?.path && isFile(fieldId)) replaced.push(before[fieldId].path);
+        replaced.push(...filesLeaving(table, before, values));
         const diff = Object.fromEntries(changed.map(([fieldId, value]) => [fieldId, [before[fieldId] ?? null, value]]));
         changing.push({ id, before, values, diff });
       }

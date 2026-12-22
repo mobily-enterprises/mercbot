@@ -33,8 +33,14 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "New",
-            "Answered"
+            {
+              "value": "New",
+              "tone": "warning"
+            },
+            {
+              "value": "Answered",
+              "tone": "success"
+            }
           ]
         },
         {
@@ -141,8 +147,7 @@
             "subtitle": "=row.email",
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=row.status == \"Answered\" ? \"success\" : \"warning\""
+                "value": "=row.status"
               }
             ],
             "fields": [
@@ -291,14 +296,6 @@
         "Who wrote in this week?"
       ]
     },
-    "formulas": {
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"New\" : status"
-      }
-    },
     "tests": [
       {
         "name": "A new enquiry waits to be answered",
@@ -412,5 +409,20 @@
       }
     ]
   },
-  "sample": {}
+  "sample": {},
+  "upgrades": [
+    {
+      "id": "enquiries-new",
+      "note": "An enquiry saved without a status is new: each one is marked New, so its chip says so.",
+      "steps": [
+        {
+          "fill": {
+            "table": "enquiries",
+            "field": "status",
+            "value": "New"
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -30,11 +30,31 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Submitted",
-            "Approved",
-            "Rejected",
-            "Paid"
+            {
+              "value": "Draft",
+              "tone": "neutral",
+              "colour": "grey"
+            },
+            {
+              "value": "Submitted",
+              "tone": "warning",
+              "colour": "amber"
+            },
+            {
+              "value": "Approved",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Rejected",
+              "tone": "danger",
+              "colour": "red"
+            },
+            {
+              "value": "Paid",
+              "tone": "success",
+              "colour": "green"
+            }
           ]
         },
         {
@@ -791,10 +811,9 @@
             "overline": "=row.claimant",
             "supporting": "=money(row.total) + (row.submitted != \"\" ? \" · \" + formatDate(row.submitted, \"d MMM\") : \"\")",
             "image": "=row.title",
-            "colour": "=status_colour(claim_status(row.status))",
+            "colour": "=row.status",
             "chip": {
-              "value": "=claim_status(row.status)",
-              "tone": "=status_tone(claim_status(row.status))"
+              "value": "=row.status"
             },
             "open": "claim",
             "preset": {
@@ -862,8 +881,7 @@
             },
             "chips": [
               {
-                "value": "=claim_status(row.status)",
-                "tone": "=status_tone(claim_status(row.status))"
+                "value": "=row.status"
               }
             ],
             "fields": [
@@ -1065,18 +1083,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Submitted\" ? \"amber\" : status == \"Approved\" ? \"blue\" : status == \"Rejected\" ? \"red\" : status == \"Paid\" ? \"green\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Submitted\" ? \"warning\" : status == \"Approved\" ? \"primary\" : status == \"Rejected\" ? \"danger\" : status == \"Paid\" ? \"success\" : \"neutral\""
       },
       "claim_status": {
         "params": [
@@ -1374,5 +1380,20 @@
         "amount": 2399
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "claims-draft",
+      "note": "A claim saved without a status is a draft: each one is marked Draft, so its chip says so.",
+      "steps": [
+        {
+          "fill": {
+            "table": "expense_claims",
+            "field": "status",
+            "value": "Draft"
+          }
+        }
+      ]
+    }
+  ]
 }

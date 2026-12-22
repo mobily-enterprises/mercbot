@@ -32,6 +32,17 @@ export function oneRunner(profiles) {
   });
 }
 
+/**
+ * The cookies a draft screen's picture carries on this copy (`mercbot.picture-cookies`, D-334): the key's, which every
+ * request its page makes needs to pass the gate (gate.js), as the person's own browser sends it.
+ * @param {string} key the copy's key
+ */
+export function keyPictureCookies(key) {
+  return Object.freeze({
+    cookies: () => [{ name: KEY_COOKIE, value: key, path: "/", httpOnly: true, sameSite: "strict", secure: false }]
+  });
+}
+
 // A person's own copy (D-81): one person, made on the first start, signed in by the copy's key
 // instead of a password, who runs the copy (`mercbot.copy-runners`). The gate in front of every request (gate.js) has
 // already checked the key; this signs the person in with JSKIT's own sessions, so everything else works as for anyone
@@ -48,7 +59,10 @@ const SingleUserFeature = defineFeature({
     profiles: "users.profiles"
   },
   provides: {
-    copyRunners: "mercbot.copy-runners"
+    copyRunners: "mercbot.copy-runners",
+    // The key's cookie for a draft screen's picture (D-334): the page's own requests pass the gate with it, as the
+    // person's do, beside the one-off sign-in a Builder's look gets (the apps' draftPictures.js).
+    pictureCookies: "mercbot.picture-cookies"
   },
   /**
    * @param {object} capabilities
@@ -94,7 +108,7 @@ const SingleUserFeature = defineFeature({
       if (authService.hasSessionCookie(request) || !matches(cookieOf(request, KEY_COOKIE))) return;
       await signIn(request, reply);
     });
-    return { copyRunners: oneRunner(profiles) };
+    return { copyRunners: oneRunner(profiles), pictureCookies: keyPictureCookies(key) };
   },
   /**
    * The person, made on the first start. Their password follows the key, so after `mercbot new-key` it's changed and

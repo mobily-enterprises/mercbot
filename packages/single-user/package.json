@@ -20,7 +20,8 @@
     "kind": "runtime",
     "capabilities": {
       "provides": [
-        "mercbot.copy-runners"
+        "mercbot.copy-runners",
+        "mercbot.picture-cookies"
       ],
       "requires": [
         "runtime.env",

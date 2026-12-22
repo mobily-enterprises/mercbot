@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
+import { boxedText } from "../shared/bodges.js";
 
 const require = createRequire(import.meta.url);
 // The CSS parsers, loaded at the first style checked or served, not with every server's start.
@@ -231,8 +232,9 @@ function controlIn(selector, controls) {
  * Checks an app's CSS. Returns { errors } (each { path, message }) and, when it's fine, the CSS
  * as written (stored with the app; scoped when served).
  * With `rails`, as on every save of an app, it also refuses the platform's parts, colours of the app's own and !important.
+ * `texts` are the class names of the app's text parts when the Builder changed its style: a box round one is a callout.
  */
-export function checkStyle(css, { rails = false, controls = new Map() } = {}) {
+export function checkStyle(css, { rails = false, controls = new Map(), texts = new Set() } = {}) {
   if (css === undefined || css === null || css === "") return { errors: [], css: "" };
   if (typeof css !== "string") return { errors: [{ path: "style", message: "is the app's CSS, as text." }] };
   if (css.length > MAX_CHARS) return { errors: [{ path: "style", message: `at most ${MAX_CHARS} characters.` }] };
@@ -287,6 +289,8 @@ export function checkStyle(css, { rails = false, controls = new Map() } = {}) {
         fail(rule, `"${selector.trim()}" restyles a ${control} (${looks.join(", ")}): a control keeps the platform's shape, a filled or outlined container (and a select's ▾), ` +
           'so people can see it can be tapped. Leave its look to the platform and choose its kind instead: "emphasis" for a button, a select for a choice among many.');
       }
+      const boxed = rails && texts.size ? boxedText(selector, rule.nodes.filter((node) => node.type === "decl").map((node) => node.prop), texts) : null;
+      if (boxed) fail(rule, boxed);
     }
   });
   return errors.length ? { errors } : { errors: [], css };

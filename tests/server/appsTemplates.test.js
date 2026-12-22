@@ -7,6 +7,7 @@ import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.
 import { __testables, botsOf, botsProblems, templateSummaries, useTemplate } from "../../packages/apps/src/server/templates.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
+import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { APP_ICON_NAMES } from "../../packages/apps/src/shared/appIcons.js";
@@ -42,13 +43,8 @@ test("each template is a valid app on its own tables", () => {
     // A personal table (D-145) has its Whose field, the person each record is.
     const whose = { key: "whose", type: "person", options: { owner: true } };
     const own = [...sharedTables, ...template.tables.filter((table) => !shared.has(table.key)).map((table) => (table.personal ? { ...table, fields: [...table.fields, whose] } : table))];
-    const tables = own.map((table) => ({
-      id: `t_${table.key}`,
-      key: table.key,
-      label: table.key,
-      obsolete: false,
-      fields: table.fields.map((field) => ({ id: `f_${table.key}_${field.key}`, key: field.key, label: field.key, type: field.type, options: { required: field.required, choices: field.choices, target: field.target && `t_${field.target}`, ...(field.options?.owner ? { owner: true } : {}) }, obsolete: false }))
-    }));
+    // As the catalogue checks it (appCatalogue.js templateTables): looks, moves, defaults, sequences and lookups kept.
+    const tables = templateTables(template);
     // With the scripts it brings (D-141): its buttons and data name them, and its formulas call its functions (D-143).
     const scripts = (template.scripts || []).map((script) => ({ key: script.key, kind: script.kind, params: script.settings?.params || [], writes: scriptWrites(script.code) }));
     const problems = checkApp(template.definition, tables, { scripts });
@@ -513,7 +509,8 @@ test("a calendar of things with a start and an end names both, so moving one mov
 });
 
 // How far off a date is, said inside a sentence (the templates review, 2 Dec): in lower case where the sentence goes on,
-// and late as overdue or ago, never "Tax due In 12 days." or "It was expected 3 days late."
+// never "Tax due In 12 days."; Car log's are dateWords' own (D-334), and an expected delivery's late is ago, never "It
+// was expected 3 days late."
 test("Car log and Supplier orders say how far off a date is as part of their sentences", (context) => {
   useDaySource(() => "2026-06-08");
   context.after(() => useDaySource(() => null));
@@ -526,17 +523,17 @@ test("Car log and Supplier orders say how far off a date is as part of their sen
       .map((notice) => evaluateFormula({ row: "map" }, notice.text, { row }, functions));
   };
   assert.deepEqual(said("car_log", "vehicle", { service_due: "2026-06-05", insurance_renews: "2026-06-09", tax_due: "2026-06-20" }), [
-    "Service 3 days overdue.",
-    "Insurance renewal due tomorrow.",
-    "Tax due in 12 days."
+    "Service 3 days late.",
+    "Insurance renewal tomorrow.",
+    "Tax in 12 days."
   ]);
   assert.deepEqual(said("car_log", "vehicle", { service_due: "2026-06-07", insurance_renews: "2026-06-08", tax_due: "" }), [
-    "Service 1 day overdue.",
-    "Insurance renewal due today."
+    "Service yesterday.",
+    "Insurance renewal today."
   ]);
   const car = templateNamed("car_log").definition;
   const next = (service, insurance, tax) => evaluateFormula({}, `=next_thing("${service}", "${insurance}", "${tax}")`, {}, withNamedFormulas(car.formulas, null));
-  assert.deepEqual([next("2027-01-20", "", "2026-06-20"), next("2026-06-05", "2026-06-09", "")], ["Tax due in 12 days", "Service 3 days overdue"]);
+  assert.deepEqual([next("2027-01-20", "", "2026-06-20"), next("2026-06-05", "2026-06-09", "")], ["Tax in 12 days", "Service 3 days late"]);
   const late = { status: "Ordered" };
   assert.deepEqual(
     [said("supplier_orders", "order", { ...late, expected: "2026-06-05" }), said("supplier_orders", "order", { ...late, expected: "2026-06-07" })],
@@ -936,7 +933,7 @@ test("a ready-made app's list row says each of its facts at most twice, and a gr
   }
   // Overdue is To be paid's heading and its chip says how late: the avatar isn't red as well.
   const toBePaid = list("invoices", "invoices");
-  assert.deepEqual([toBePaid.groupBy, toBePaid.chip.value, toBePaid.colour], ['=row.overdue ? "Overdue" : "Waiting to be paid"', "=due_words(row.due)", undefined]);
+  assert.deepEqual([toBePaid.groupBy, toBePaid.chip.value, toBePaid.colour], ['=row.overdue ? "Overdue" : "Waiting to be paid"', "=dateWords(row.due)", undefined]);
 });
 
 // A record's page says its state once: overdue in its notice (not a late chip and a red total as well), a red project
@@ -960,7 +957,7 @@ test("a ready-made app's record page says each state once, in its notice or its 
     };
   };
   assert.deepEqual(page("invoices", "invoice", { number: "INV-1", status: "Sent", due: "2026-06-01", overdue: true, total: 1000 }), { focus: "primary", chips: ["Sent"], notices: 1 });
-  assert.deepEqual(page("invoices", "invoice", { number: "INV-1", status: "Sent", due: "2026-06-20", overdue: false, total: 1000 }), { focus: "primary", chips: ["Sent", "Due in 12 days"], notices: 0 });
+  assert.deepEqual(page("invoices", "invoice", { number: "INV-1", status: "Sent", due: "2026-06-20", overdue: false, total: 1000 }), { focus: "primary", chips: ["Sent", "In 12 days"], notices: 0 });
   assert.deepEqual(page("projects", "project", { name: "Site", status: "Active", health: "Red", starts: "", ends: "" }), { focus: "primary", chips: [], notices: 1 });
   assert.deepEqual(page("projects", "project", { name: "Site", status: "Active", health: "Amber", starts: "", ends: "" }), { focus: "primary", chips: ["Amber"], notices: 0 });
   const failed = page("content_calendar", "post", { title: "Hi", status: "Failed", ideal_at: "2026-06-01T09:00:00Z", problem: "", over: false, limit: 0, characters: 2, kind: "" });

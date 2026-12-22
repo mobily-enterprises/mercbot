@@ -72,7 +72,7 @@
             "title": "=row.title",
             "supporting": "=formatDate(row.starts, \"d MMM\")",
             "overline": "=row.place",
-            "groupBy": "=day_group(row.starts)",
+            "groupBy": "=dateBand(row.starts)",
             "image": "=row.title",
             "chip": {
               "value": "=row.status",
@@ -115,7 +115,7 @@
             "subtitle": "=row.place",
             "image": "=row.poster",
             "focus": {
-              "value": "=day_words(row.starts)",
+              "value": "=row.starts == \"\" ? \"No date\" : daysBetween(today(), row.starts) < 0 ? formatDate(row.starts, \"d MMM yyyy\") : dateWords(row.starts)",
               "label": "When",
               "tone": "=row.status == \"Cancelled\" ? \"neutral\" : \"primary\""
             },
@@ -244,18 +244,6 @@
       ]
     },
     "formulas": {
-      "day_group": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
-      },
-      "day_words": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
-      },
       "status_tone": {
         "params": [
           "status"
@@ -265,7 +253,7 @@
     },
     "tests": [
       {
-        "name": "Coming up groups today's and tomorrow's plans, each with its status",
+        "name": "Coming up groups today's and this week's plans, each with its status",
         "today": "2026-06-08",
         "given": [
           {
@@ -293,7 +281,7 @@
                 "Today",
                 "Football match",
                 "Confirmed",
-                "Tomorrow",
+                "This week",
                 "Dentist",
                 "Planned"
               ]

@@ -23,14 +23,38 @@
           "key": "course",
           "type": "choice",
           "choices": [
-            "Breakfast",
-            "Starter",
-            "Main",
-            "Side",
-            "Dessert",
-            "Baking",
-            "Drink",
-            "Snack"
+            {
+              "value": "Breakfast",
+              "colour": "amber"
+            },
+            {
+              "value": "Starter",
+              "colour": "teal"
+            },
+            {
+              "value": "Main",
+              "colour": "indigo"
+            },
+            {
+              "value": "Side",
+              "colour": "green"
+            },
+            {
+              "value": "Dessert",
+              "colour": "pink"
+            },
+            {
+              "value": "Baking",
+              "colour": "brown"
+            },
+            {
+              "value": "Drink",
+              "colour": "blue"
+            },
+            {
+              "value": "Snack",
+              "colour": "orange"
+            }
           ]
         },
         {
@@ -119,7 +143,7 @@
             "overline": "=row.course",
             "supporting": "=time_words(row.minutes, row.serves)",
             "image": "=row.photo",
-            "colour": "=course_colour(row.course)",
+            "colour": "=row.course",
             "chip": {
               "value": "=row.favourite ? \"Favourite\" : \"\"",
               "tone": "primary"
@@ -206,7 +230,6 @@
             "chips": [
               {
                 "value": "=row.course",
-                "tone": "=course_colour(row.course)",
                 "showIf": "=row.course != \"\""
               },
               {
@@ -300,12 +323,6 @@
     },
     "brief": "You help with Family recipes. Answer what to cook, how long it takes, who it serves and whose recipe it is from the app's own recipes (name, course, minutes, serves, ingredients, method, from_whom, rating, favourite), never from memory.",
     "formulas": {
-      "course_colour": {
-        "params": [
-          "course"
-        ],
-        "formula": "=course == \"Breakfast\" ? \"amber\" : course == \"Starter\" ? \"teal\" : course == \"Main\" ? \"indigo\" : course == \"Side\" ? \"green\" : course == \"Dessert\" ? \"pink\" : course == \"Baking\" ? \"brown\" : course == \"Drink\" ? \"blue\" : course == \"Snack\" ? \"orange\" : \"grey\""
-      },
       "time_words": {
         "params": [
           "minutes",

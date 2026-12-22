@@ -78,12 +78,22 @@ const calculatedFields = computed(() => (props.table?.fields || []).filter((fiel
 const workedOutFields = computed(() => (props.table?.fields || []).filter((field) => !field.obsolete && isWorkedOut(field)));
 const workedOut = (field) => (isRollup(field) || isSequence(field) || isLookup(field) ? (props.record?.[field.id] ?? null) : worked.value[field.key]);
 const workedHint = (field) => {
-  if (isRollup(field)) return `The ${field.options.rollup.measure} of the ${field.options.rollup.from} records linked to this one`;
+  const { measure, from } = field.options?.rollup || {};
+  // A streak or today roll-up (D-334) is worked out for today as the record is read.
+  if (measure === "streak") return `Days in a row, up to today, with ${from} records linked to this one`;
+  if (measure === "today") return `Whether a ${from} record linked to this one falls today`;
+  if (isRollup(field)) return `The ${measure} of the ${from} records linked to this one`;
   if (isSequence(field)) return "Numbered by the app as each record is added";
   if (isLookup(field)) return `Looked up: ${field.options.field} of the record ${field.options.link} links to`;
   return `Calculated: ${field.options.formula}`;
 };
 const labelOf = (field) => field.label + (field.options?.required ? " *" : "");
+
+/** Whether a field holding several files (D-334) keeps fewer than its record holds: a file was taken off. */
+const filesTakenOff = (field, record) => {
+  const kept = new Set(valuesIn(field, draft[field.id]).map((file) => file?.path));
+  return valuesIn(field, record?.[field.id]).some((file) => !kept.has(file?.path));
+};
 
 const toInput = (field, value) => {
   if (SHARED_TYPES.has(field.type)) return inputOf(field, value);
@@ -141,19 +151,21 @@ async function save() {
   for (const key of Object.keys(fileProblems)) delete fileProblems[key];
   let wrote = false;
   try {
-    // A file field is sent only to take its file away; a new file goes up on its own once the record exists.
+    // A file field is sent only to take its file away, or (holding several, D-334) the files it keeps once one is taken
+    // off; a new file goes up on its own once the record exists.
     const record = props.record || made.value;
-    const sent = fields.value.filter((field) => !isFileField(field) || (record?.[field.id] && !draft[field.id]));
+    const sent = fields.value.filter((field) => !isFileField(field) || (isMultiple(field) ? filesTakenOff(field, record) : record?.[field.id] && !draft[field.id]));
     const values = Object.fromEntries(sent.map((field) => [field.id, toStored(field, draft[field.id])]));
     let saved = record ? await appsApi.updateRecord(props.table.key, record.id, values) : await appsApi.createRecord(props.table.key, values);
     wrote = true;
     const isNew = !record;
     made.value = props.record ? null : saved;
-    for (const field of fields.value.filter((entry) => chosen[entry.id])) {
+    // Each chosen file in turn; a field holding several adds its chosen ones one after another, each onto its list.
+    for (const [field, file] of fields.value.flatMap((entry) => valuesIn(entry, chosen[entry.id]).map((each) => [entry, each]))) {
       const stop = new AbortController();
       Object.assign(sending, { field: field.id, percent: null, stop });
       try {
-        saved = await appsApi.attachFile(props.table.key, saved.id, field.id, chosen[field.id], (percent) => {
+        saved = await appsApi.attachFile(props.table.key, saved.id, field.id, file, (percent) => {
           sending.percent = percent;
         }, stop.signal);
       } catch (error) {
@@ -171,7 +183,7 @@ async function save() {
       }
       made.value = props.record ? null : saved;
       draft[field.id] = saved[field.id];
-      chosen[field.id] = null;
+      chosen[field.id] = isMultiple(field) ? chosen[field.id].slice(1) : null;
     }
     emit("saved", saved);
     emit("update:open", false);

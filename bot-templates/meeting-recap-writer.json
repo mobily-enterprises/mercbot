@@ -75,12 +75,30 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Team",
-            "One-to-one",
-            "Board",
-            "Client",
-            "Project",
-            "Other"
+            {
+              "value": "Team",
+              "colour": "blue"
+            },
+            {
+              "value": "One-to-one",
+              "colour": "teal"
+            },
+            {
+              "value": "Board",
+              "colour": "purple"
+            },
+            {
+              "value": "Client",
+              "colour": "orange"
+            },
+            {
+              "value": "Project",
+              "colour": "indigo"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {

@@ -22,9 +22,18 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Film",
-            "Series",
-            "Documentary"
+            {
+              "value": "Film",
+              "colour": "red"
+            },
+            {
+              "value": "Series",
+              "colour": "blue"
+            },
+            {
+              "value": "Documentary",
+              "colour": "green"
+            }
           ]
         },
         {
@@ -37,8 +46,14 @@
           "type": "choice",
           "choices": [
             "Want to watch",
-            "Watching",
-            "Watched",
+            {
+              "value": "Watching",
+              "tone": "primary"
+            },
+            {
+              "value": "Watched",
+              "tone": "success"
+            },
             "Gave up"
           ]
         },
@@ -100,7 +115,7 @@
                     "overline": "=row.kind",
                     "supporting": "=line(row.where_to_watch, row.suggested_by)",
                     "image": "=row.title",
-                    "colour": "=kind_colour(row.kind)",
+                    "colour": "=row.kind",
                     "chip": {
                       "value": "Watching",
                       "tone": "primary"
@@ -123,7 +138,7 @@
                     "overline": "=row.kind",
                     "supporting": "=line(row.where_to_watch, row.suggested_by)",
                     "image": "=row.title",
-                    "colour": "=kind_colour(row.kind)",
+                    "colour": "=row.kind",
                     "open": "title",
                     "preset": {
                       "status": "Want to watch"
@@ -160,10 +175,9 @@
                     "overline": "=row.kind",
                     "supporting": "=line(row.where_to_watch, row.suggested_by)",
                     "image": "=row.title",
-                    "colour": "=kind_colour(row.kind)",
+                    "colour": "=row.kind",
                     "chip": {
-                      "value": "=row.status == \"Watched\" && row.rating > 0.0 ? string(int(row.rating)) + \" of 5\" : status_of(row.status)",
-                      "tone": "=status_tone(row.status)"
+                      "value": "=row.status"
                     },
                     "open": "title",
                     "add": false,
@@ -191,14 +205,13 @@
             "title": "=row.title",
             "subtitle": "=row.kind",
             "focus": {
-              "value": "=status_of(row.status)",
+              "value": "=row.status",
               "label": "=row.rating > 0.0 ? \"Rated \" + string(int(row.rating)) + \" of 5\" : \"On the list\"",
               "tone": "primary"
             },
             "chips": [
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               }
             ],
@@ -313,30 +326,12 @@
       ]
     },
     "formulas": {
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Film\" ? \"red\" : kind == \"Series\" ? \"blue\" : kind == \"Documentary\" ? \"green\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Watching\" ? \"primary\" : status == \"Watched\" ? \"success\" : \"neutral\""
-      },
       "line": {
         "params": [
           "where",
           "by"
         ],
         "formula": "=where + (where != \"\" && by != \"\" ? \" · \" : \"\") + (by != \"\" ? \"from \" + by : \"\")"
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Want to watch\" : status"
       }
     },
     "tests": [
@@ -545,7 +540,7 @@
             "expect": {
               "shows": [
                 "Spirited Away",
-                "4 of 5"
+                "Watched"
               ]
             }
           },
@@ -620,5 +615,20 @@
         "suggested_by": "Luis"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-want",
+      "note": "A title saved without a status was shown as Want to watch: its status now says so, as each status shows in its own colour.",
+      "steps": [
+        {
+          "fill": {
+            "table": "watchlist",
+            "field": "status",
+            "value": "Want to watch"
+          }
+        }
+      ]
+    }
+  ]
 }

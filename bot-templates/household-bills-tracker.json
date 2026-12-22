@@ -60,11 +60,26 @@
           "key": "every",
           "type": "choice",
           "choices": [
-            "Week",
-            "Month",
-            "Quarter",
-            "Year",
-            "Once"
+            {
+              "value": "Week",
+              "colour": "orange"
+            },
+            {
+              "value": "Month",
+              "colour": "blue"
+            },
+            {
+              "value": "Quarter",
+              "colour": "teal"
+            },
+            {
+              "value": "Year",
+              "colour": "purple"
+            },
+            {
+              "value": "Once",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -135,14 +150,38 @@
           "key": "category",
           "type": "choice",
           "choices": [
-            "Streaming",
-            "Music",
-            "Software",
-            "News",
-            "Fitness",
-            "Cloud storage",
-            "Phone and internet",
-            "Other"
+            {
+              "value": "Streaming",
+              "colour": "red"
+            },
+            {
+              "value": "Music",
+              "colour": "purple"
+            },
+            {
+              "value": "Software",
+              "colour": "indigo"
+            },
+            {
+              "value": "News",
+              "colour": "grey"
+            },
+            {
+              "value": "Fitness",
+              "colour": "green"
+            },
+            {
+              "value": "Cloud storage",
+              "colour": "blue"
+            },
+            {
+              "value": "Phone and internet",
+              "colour": "teal"
+            },
+            {
+              "value": "Other",
+              "colour": "brown"
+            }
           ]
         },
         {

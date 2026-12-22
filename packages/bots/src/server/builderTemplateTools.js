@@ -136,7 +136,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
   }
   async function templateUpdate({ app: slug }) {
     try {
-      const { app, errors, previous, upgrades, tests } = await apps.updateFromTemplate(await ctx(), slug);
+      const { app, errors, previous, upgrades, tests, rulesLeftOut = [] } = await apps.updateFromTemplate(await ctx(), slug);
       if (!errors.length) {
         after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `Updated from the ready-made app ${app.name}` } });
       }
@@ -150,10 +150,12 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
         previousScreens: previous,
         // What each upgrade it ran did to the records (D-169), each once and never again.
         upgrades,
+        // The table rules it left out, as this home's records don't keep them (D-169's amendment of 2026-12-22), in words.
+        ...(rulesLeftOut.length ? { rulesLeftOut } : {}),
         note:
           "The draft is now the template's latest version. Compare it with previousScreens: anything the person changed " +
           "themselves (a field, a screen, a column, wording) is carried over into the draft with app_get and app_save_draft, " +
-          "then tell the person what changed, what upgrades did to their records (their counts), and that it's live once they publish. " +
+          "then tell the person what changed, what upgrades did to their records (their counts), any rulesLeftOut in its words, and that it's live once they publish. " +
           "If tests failed, fix the draft (or the test with app_test_save) until app_test_run passes: it can't be published while one fails."
       };
     } catch (error) {

@@ -1,3 +1,5 @@
+import { isDayRollup } from "./dayRollups.js";
+
 // Lookup fields (D-334): a field of a table that shows a field of the record one of its links points to, "an invoice's
 // client's email". It is never stored and nobody types it: whoever reads a record gets the linked record's value as it is
 // then (the data gate fills it in with the link's own read, one query per linked table however many records), so no
@@ -59,6 +61,11 @@ export function linkedTables(tables, table) {
   found.delete(undefined);
   for (const field of table.fields.filter((entry) => !entry.obsolete && isLookup(entry))) {
     for (const step of (lookupChain(tables, table, field) || []).slice(1)) found.add(step.target);
+  }
+  // A day roll-up (D-334) reads the table it counts as records are read.
+  for (const field of table.fields.filter((entry) => !entry.obsolete && isDayRollup(entry))) {
+    const from = tables.find((entry) => entry.id === field.options.rollup.from);
+    if (from) found.add(from);
   }
   return [...found];
 }

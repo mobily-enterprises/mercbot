@@ -65,14 +65,38 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Appointment",
-            "Vaccination",
-            "Prescription",
-            "Test result",
-            "Illness",
-            "Dentist",
-            "Eyes",
-            "Other"
+            {
+              "value": "Appointment",
+              "colour": "blue"
+            },
+            {
+              "value": "Vaccination",
+              "colour": "purple"
+            },
+            {
+              "value": "Prescription",
+              "colour": "orange"
+            },
+            {
+              "value": "Test result",
+              "colour": "teal"
+            },
+            {
+              "value": "Illness",
+              "colour": "red"
+            },
+            {
+              "value": "Dentist",
+              "colour": "green"
+            },
+            {
+              "value": "Eyes",
+              "colour": "indigo"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -165,9 +189,9 @@
                 "title": "=kind_name(row.kind)",
                 "supporting": "=row.member",
                 "image": "=row.kind",
-                "colour": "=kind_colour(row.kind)",
+                "colour": "=row.kind",
                 "chip": {
-                  "value": "=due_words(row.next_due)",
+                  "value": "=dateWords(row.next_due)",
                   "tone": "=due_tone(row.next_due)"
                 },
                 "add": false,
@@ -264,7 +288,7 @@
             "overline": "=formatDate(row.on, \"d MMM yyyy\")",
             "supporting": "=row.with_whom",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.next_due != \"\" && row.next_due >= today() ? \"Next \" + formatDate(row.next_due, \"d MMM\") : \"\"",
               "tone": "primary"
@@ -303,11 +327,11 @@
             "name": "health event",
             "title": "=kind_name(row.kind)",
             "supporting": "=row.member",
-            "groupBy": "=due_group(row.next_due)",
+            "groupBy": "=dateBand(row.next_due)",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
-              "value": "=due_words(row.next_due)",
+              "value": "=dateWords(row.next_due)",
               "tone": "=due_tone(row.next_due)"
             },
             "add": false,
@@ -368,29 +392,11 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Appointment\" ? \"blue\" : kind == \"Vaccination\" ? \"purple\" : kind == \"Prescription\" ? \"orange\" : kind == \"Test result\" ? \"teal\" : kind == \"Illness\" ? \"red\" : kind == \"Dentist\" ? \"green\" : kind == \"Eyes\" ? \"indigo\" : \"grey\""
       },
       "age_words": {
         "params": [

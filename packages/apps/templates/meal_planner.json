@@ -32,10 +32,22 @@
           "key": "meal",
           "type": "choice",
           "choices": [
-            "Breakfast",
-            "Lunch",
-            "Dinner",
-            "Snack"
+            {
+              "value": "Breakfast",
+              "colour": "amber"
+            },
+            {
+              "value": "Lunch",
+              "colour": "green"
+            },
+            {
+              "value": "Dinner",
+              "colour": "indigo"
+            },
+            {
+              "value": "Snack",
+              "colour": "pink"
+            }
           ]
         },
         {
@@ -1117,9 +1129,9 @@
             "title": "=row.dish",
             "overline": "=row.meal",
             "supporting": "=row.cook != \"\" ? row.cook + \" cooks\" : \"\"",
-            "groupBy": "=day_words(row.day)",
+            "groupBy": "=dateWords(row.day)",
             "image": "=row.dish",
-            "colour": "=meal_colour(row.meal)",
+            "colour": "=row.meal",
             "open": "meal",
             "preset": {
               "day": "=today()",
@@ -1390,14 +1402,13 @@
             "title": "=row.dish",
             "subtitle": "=row.cook != \"\" ? row.cook + \" cooks\" : \"\"",
             "focus": {
-              "value": "=day_words(row.day)",
+              "value": "=dateWords(row.day)",
               "label": "=row.meal != \"\" ? row.meal : \"When\"",
               "tone": "primary"
             },
             "chips": [
               {
                 "value": "=row.meal",
-                "tone": "=meal_colour(row.meal)",
                 "showIf": "=row.meal != \"\""
               }
             ],
@@ -1499,18 +1510,6 @@
       ]
     },
     "formulas": {
-      "day_words": {
-        "params": [
-          "day"
-        ],
-        "formula": "=daysBetween(today(), day) == 0 ? \"Today\" : daysBetween(today(), day) == 1 ? \"Tomorrow\" : daysBetween(today(), day) == -1 ? \"Yesterday\" : formatDate(day, \"d MMM\")"
-      },
-      "meal_colour": {
-        "params": [
-          "meal"
-        ],
-        "formula": "=meal == \"Breakfast\" ? \"amber\" : meal == \"Lunch\" ? \"green\" : meal == \"Dinner\" ? \"indigo\" : meal == \"Snack\" ? \"pink\" : \"grey\""
-      },
       "how_many": {
         "params": [
           "amount",

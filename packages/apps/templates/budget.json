@@ -24,10 +24,22 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Needs",
-            "Wants",
-            "Savings",
-            "Income"
+            {
+              "value": "Needs",
+              "colour": "blue"
+            },
+            {
+              "value": "Wants",
+              "colour": "orange"
+            },
+            {
+              "value": "Savings",
+              "colour": "green"
+            },
+            {
+              "value": "Income",
+              "colour": "teal"
+            }
           ]
         },
         {
@@ -328,7 +340,7 @@
             "title": "=row.name",
             "supporting": "=row.kind",
             "image": "=row.name",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.monthly_limit > 0 ? money(row.monthly_limit) + \" a month\" : \"\"",
               "tone": "neutral"
@@ -376,7 +388,6 @@
             "chips": [
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               }
             ],
@@ -436,12 +447,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Needs\" ? \"blue\" : kind == \"Wants\" ? \"orange\" : kind == \"Savings\" ? \"green\" : kind == \"Income\" ? \"teal\" : \"grey\""
       },
       "left_words": {
         "params": [

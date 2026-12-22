@@ -32,12 +32,30 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Supplier",
-            "Customer",
-            "Lease",
-            "Software",
-            "Insurance",
-            "Other"
+            {
+              "value": "Supplier",
+              "colour": "blue"
+            },
+            {
+              "value": "Customer",
+              "colour": "green"
+            },
+            {
+              "value": "Lease",
+              "colour": "brown"
+            },
+            {
+              "value": "Software",
+              "colour": "indigo"
+            },
+            {
+              "value": "Insurance",
+              "colour": "purple"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -87,10 +105,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Active",
-            "Ending",
-            "Ended"
+            {
+              "value": "Draft",
+              "tone": "neutral"
+            },
+            {
+              "value": "Active",
+              "tone": "success"
+            },
+            {
+              "value": "Ending",
+              "tone": "warning"
+            },
+            {
+              "value": "Ended",
+              "tone": "neutral"
+            }
           ]
         },
         {
@@ -335,7 +365,7 @@
             "overline": "=row.organisation",
             "supporting": "=row.renewal != \"\" ? renewal_words(row.renewal) : row.kind",
             "image": "=row.title",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.ends != \"\" ? \"Ends \" + formatDate(row.ends, \"d MMM yyyy\") : \"\"",
               "tone": "=due_tone(row.ends)"
@@ -464,12 +494,10 @@
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=status_tone(row.status)",
                 "showIf": "=row.status != \"\""
               },
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               }
             ],
@@ -592,18 +620,6 @@
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Supplier\" ? \"blue\" : kind == \"Customer\" ? \"green\" : kind == \"Lease\" ? \"brown\" : kind == \"Software\" ? \"indigo\" : kind == \"Insurance\" ? \"purple\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Active\" ? \"success\" : status == \"Ending\" ? \"warning\" : \"neutral\""
       },
       "renewal_words": {
         "params": [

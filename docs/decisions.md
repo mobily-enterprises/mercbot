@@ -7524,6 +7524,15 @@ app_data_upgrade takes no such step (it changes a field's checks with field_chec
 (its checks) and `appsOrdersTemplate.integration.test.js` (an app on the old template, updated, then a line with no price
 takes the product's, its minimum kept), each seen to fail first.*
 
+*Amended 2026-12-22 (the owner, on D-334's ready-made apps; changes the amendment of 2026-12-12 for a template's fields
+and tables): an update always brings a template's field looks and defaults, and a choice field's moves, where the home's
+field has none of its own; moves govern only changes made from then on and refuse no record already stored. It adds a
+table rule (checks across fields, fields unique together, no overlap, a repeat) to a home's existing table only when
+the home's live records already keep it; otherwise that rule is left out of that home, the update says so in its answer
+(`rulesLeftOut`, in words) and goes on. A repeat refuses nothing, so it always comes. A table the update makes new gets
+every rule, its checks too. A field still never becomes required through an update. Proved by
+`appsTemplateFieldLooks.integration.test.js` and `appsTemplateUpdateRules.integration.test.js`, each seen to fail first.*
+
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
 *Amended by D-179 (2026-12-01): the list pane is only ever a list screen, never another record's page, and between 840
@@ -14412,8 +14421,12 @@ enforced where the data is written, and let the Builder look at its screens. So:
   (Mine, yes/no, tags), narrow by a date `period`, search the fields they name (`searchIn`) and offer `sorts`.
 - **The Builder looks at its screens:** the server draws a draft screen as a picture at phone width on the practice
   copy, signed in as the person trying it, and refuses anyone else; `app_try` with `look` gives what a vision model
-  sees on it (`trialLook.js`). A Builder's own turn has no sign-in for the picture's page yet: until JSKIT gives a
-  server a one-off session for one person, its look answers so in words (`apps_picture_signin`).
+  sees on it (`trialLook.js`). A Builder's own turn signs the picture's page in as the person it works for (the
+  turn's own person, never an id a model gives) through JSKIT's one-off session (`authService.oneOffSession`,
+  purpose `screen-picture`, 60 s), ended as soon as the picture is drawn; a person's own copy adds its key cookie
+  (`mercbot.picture-cookies`). A chat others can open gets no look (403 `apps_picture_shared_chat`), since the picture
+  shows what this person may see (D-112). The guide has the Builder look at each main screen before saying an app is
+  done and fix what it sees with parts, never CSS.
 
 Stored definitions and field options from earlier releases load, draw and save unchanged. Proved by each part's own
 tests, among them `tests/server/appsChoiceLooks.test.js`, `appsChoiceMoves.integration.test.js`,

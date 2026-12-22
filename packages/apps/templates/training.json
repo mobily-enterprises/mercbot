@@ -26,11 +26,26 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Mandatory",
-            "Safety",
-            "Skills",
-            "Certification",
-            "Induction"
+            {
+              "value": "Mandatory",
+              "colour": "red"
+            },
+            {
+              "value": "Safety",
+              "colour": "orange"
+            },
+            {
+              "value": "Skills",
+              "colour": "blue"
+            },
+            {
+              "value": "Certification",
+              "colour": "purple"
+            },
+            {
+              "value": "Induction",
+              "colour": "teal"
+            }
           ]
         },
         {
@@ -194,7 +209,7 @@
             "supporting": "=row.provider",
             "overline": "=row.kind",
             "image": "=row.name",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.valid_months > 0.0 ? \"Valid \" + string(int(row.valid_months)) + \" months\" : \"\"",
               "tone": "neutral"
@@ -287,7 +302,6 @@
             "chips": [
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               }
             ],
@@ -371,12 +385,6 @@
       ]
     },
     "formulas": {
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Mandatory\" ? \"red\" : kind == \"Safety\" ? \"orange\" : kind == \"Skills\" ? \"blue\" : kind == \"Certification\" ? \"purple\" : kind == \"Induction\" ? \"teal\" : \"grey\""
-      },
       "expiry_words": {
         "params": [
           "d"

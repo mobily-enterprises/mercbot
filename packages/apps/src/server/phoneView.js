@@ -59,6 +59,8 @@ function formLine(part) {
     ...(part.numbered?.length ? [`${part.numbered.join(", ")} read-only (numbered as the record is added)`] : []),
     // Its fields holding several (D-334) pick several, each shown as a chip.
     ...(part.several?.length ? [`${part.several.join(", ")} picking several, each a chip`] : []),
+    // Its file and picture fields holding several add files onto their list, each listed with Remove.
+    ...(part.files?.length ? [`${part.files.join(", ")} adding several files, each listed with Remove`] : []),
     ...(part.drawn || [])
   ];
   return `form "${part.form}"${notes.length ? `, ${notes.join(", ")}` : ""}`;

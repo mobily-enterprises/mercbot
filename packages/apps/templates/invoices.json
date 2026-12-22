@@ -47,11 +47,28 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Sent",
-            "Paid",
-            "Cancelled"
-          ]
+            {
+              "value": "Draft",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Sent",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Paid",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "Draft"
         },
         {
           "key": "paid_on",
@@ -153,12 +170,33 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Sent",
-            "Accepted",
-            "Declined",
-            "Expired"
-          ]
+            {
+              "value": "Draft",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Sent",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Accepted",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Declined",
+              "tone": "danger",
+              "colour": "red"
+            },
+            {
+              "value": "Expired",
+              "colour": "brown",
+              "tone": "neutral"
+            }
+          ],
+          "default": "Draft"
         },
         {
           "key": "invoice",
@@ -264,12 +302,11 @@
                     "groupBy": "=row.overdue ? \"Overdue\" : \"Waiting to be paid\"",
                     "image": "=row.customer",
                     "chip": {
-                      "value": "=due_words(row.due)",
+                      "value": "=dateWords(row.due)",
                       "tone": "=due_tone(row.due)"
                     },
                     "open": "invoice",
                     "preset": {
-                      "status": "Draft",
                       "issued": "=today()",
                       "due": "=addDays(today(), 30)"
                     },
@@ -299,10 +336,9 @@
                     "overline": "=row.customer",
                     "supporting": "=money(row.total) + \" · \" + formatDate(row.issued, \"d MMM yyyy\")",
                     "image": "=row.customer",
-                    "colour": "=invoice_colour(status_of(row.status))",
+                    "colour": "=row.status",
                     "chip": {
-                      "value": "=status_of(row.status)",
-                      "tone": "=invoice_tone(status_of(row.status))"
+                      "value": "=row.status"
                     },
                     "open": "invoice",
                     "add": false,
@@ -362,16 +398,15 @@
             "subtitle": "=row.customer",
             "focus": {
               "value": "=money(row.total)",
-              "label": "=status_of(row.status) == \"Paid\" ? \"Paid\" : \"Total\"",
+              "label": "=row.status == \"Paid\" ? \"Paid\" : \"Total\"",
               "tone": "primary"
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=invoice_tone(status_of(row.status))"
+                "value": "=row.status"
               },
               {
-                "value": "=due_words(row.due)",
+                "value": "=dateWords(row.due)",
                 "tone": "=due_tone(row.due)",
                 "showIf": "=row.status == \"Sent\" && row.overdue != true"
               }
@@ -424,7 +459,7 @@
               {
                 "label": "Mark as sent",
                 "icon": "mail",
-                "showIf": "=status_of(row.status) == \"Draft\"",
+                "showIf": "=row.status == \"Draft\"",
                 "do": [
                   {
                     "update": {
@@ -461,7 +496,7 @@
               {
                 "label": "Cancel invoice",
                 "icon": "close",
-                "showIf": "=status_of(row.status) == \"Draft\" || row.status == \"Sent\"",
+                "showIf": "=row.status == \"Draft\" || row.status == \"Sent\"",
                 "do": [
                   {
                     "update": {
@@ -534,14 +569,12 @@
             "overline": "=row.number",
             "supporting": "=money(row.total)",
             "image": "=row.title",
-            "colour": "=quote_colour(status_of(row.status))",
+            "colour": "=row.status",
             "chip": {
-              "value": "=status_of(row.status)",
-              "tone": "=quote_tone(status_of(row.status))"
+              "value": "=row.status"
             },
             "open": "quote",
             "preset": {
-              "status": "Draft",
               "issued": "=today()",
               "valid_until": "=addDays(today(), 30)"
             },
@@ -593,8 +626,7 @@
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=quote_tone(status_of(row.status))"
+                "value": "=row.status"
               }
             ],
             "notices": [
@@ -649,7 +681,7 @@
               {
                 "label": "Mark as sent",
                 "icon": "mail",
-                "showIf": "=status_of(row.status) == \"Draft\"",
+                "showIf": "=row.status == \"Draft\"",
                 "do": [
                   {
                     "update": {
@@ -811,47 +843,11 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "due_words": {
-        "params": [
-          "due"
-        ],
-        "formula": "=due == \"\" ? \"No due date\" : daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), due) == 0 ? \"Due today\" : daysBetween(today(), due) == 1 ? \"Due tomorrow\" : \"Due in \" + string(daysBetween(today(), due)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "due"
         ],
         "formula": "=due == \"\" ? \"neutral\" : daysBetween(due, today()) > 0 ? \"danger\" : daysBetween(today(), due) <= 3 ? \"warning\" : \"neutral\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Draft\" : status"
-      },
-      "invoice_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Paid\" ? \"success\" : status == \"Sent\" ? \"primary\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
-      },
-      "invoice_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Paid\" ? \"green\" : status == \"Sent\" ? \"blue\" : status == \"Cancelled\" ? \"red\" : \"grey\""
-      },
-      "quote_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Accepted\" ? \"success\" : status == \"Sent\" ? \"primary\" : status == \"Declined\" ? \"danger\" : \"neutral\""
-      },
-      "quote_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Accepted\" ? \"green\" : status == \"Sent\" ? \"blue\" : status == \"Declined\" ? \"red\" : status == \"Expired\" ? \"brown\" : \"grey\""
       }
     },
     "tests": [
@@ -895,7 +891,7 @@
                 "3 days late",
                 "Waiting to be paid",
                 "INV-1042",
-                "Due in 12 days"
+                "In 12 days"
               ]
             }
           }
@@ -933,7 +929,7 @@
               "shows": [
                 "INV-1041",
                 "Sent",
-                "Due in 12 days"
+                "In 12 days"
               ]
             }
           },
@@ -1673,6 +1669,28 @@
           },
           "expect": {
             "notify": "That quote is no longer there."
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "status-draft",
+      "note": "An invoice or quote with no status is a Draft, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "invoices",
+            "field": "status",
+            "value": "Draft"
+          }
+        },
+        {
+          "fill": {
+            "table": "quotes",
+            "field": "status",
+            "value": "Draft"
           }
         }
       ]

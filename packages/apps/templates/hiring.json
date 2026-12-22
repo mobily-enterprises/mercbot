@@ -51,15 +51,23 @@
           "label": "Status",
           "type": "choice",
           "choices": [
-            "Open",
-            "Filled",
+            {
+              "value": "Open",
+              "tone": "primary"
+            },
+            {
+              "value": "Filled",
+              "tone": "success"
+            },
             "Closed"
-          ]
+          ],
+          "default": "Open"
         },
         {
           "key": "opened",
           "label": "Opened",
-          "type": "date"
+          "type": "date",
+          "default": "=today()"
         }
       ]
     },
@@ -90,17 +98,39 @@
           "key": "stage",
           "type": "choice",
           "choices": [
-            "Applied",
-            "Interview",
-            "Offer",
-            "Hired",
-            "Rejected"
-          ]
+            {
+              "value": "Applied",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Interview",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Offer",
+              "tone": "warning",
+              "colour": "purple"
+            },
+            {
+              "value": "Hired",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Rejected",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "Applied"
         },
         {
           "key": "applied",
           "label": "Applied on",
-          "type": "date"
+          "type": "date",
+          "default": "=today()"
         },
         {
           "key": "next_step",
@@ -148,13 +178,9 @@
             "title": "=row.name",
             "supporting": "=row.opening",
             "overline": "=row.opening == \"\" ? row.role : \"\"",
-            "groupBy": "=stage_of(row.stage)",
+            "groupBy": "=row.stage",
             "image": "=row.name",
             "open": "candidate",
-            "preset": {
-              "stage": "Applied",
-              "applied": "=today()"
-            },
             "fields": [
               "name",
               "email",
@@ -186,10 +212,9 @@
                 "supporting": "=row.opening",
                 "overline": "=row.opening == \"\" ? row.role : \"\"",
                 "image": "=row.name",
-                "colour": "=stage_colour(row.stage)",
+                "colour": "=row.stage",
                 "chip": {
-                  "value": "=row.stage",
-                  "tone": "=stage_tone(row.stage)"
+                  "value": "=row.stage"
                 },
                 "open": "candidate",
                 "add": false,
@@ -230,7 +255,7 @@
             "title": "=row.name",
             "subtitle": "=row.opening",
             "focus": {
-              "value": "=stage_of(row.stage)",
+              "value": "=row.stage",
               "label": "Stage",
               "tone": "=row.stage == \"Rejected\" ? \"neutral\" : \"primary\""
             },
@@ -264,7 +289,7 @@
               {
                 "label": "Move to interview",
                 "icon": "calendar",
-                "showIf": "=stage_of(row.stage) == \"Applied\"",
+                "showIf": "=row.stage == \"Applied\"",
                 "do": [
                   {
                     "update": {
@@ -377,16 +402,11 @@
             "name": "role",
             "title": "=row.title",
             "supporting": "=row.opened != \"\" ? \"Opened \" + formatDate(row.opened, \"d MMM yyyy\") : \"\"",
-            "groupBy": "=row.status != \"\" ? row.status : \"Open\"",
+            "groupBy": "=row.status",
             "chip": {
-              "value": "=row.status != \"\" ? row.status : \"Open\"",
-              "tone": "=row.status == \"Filled\" ? \"success\" : row.status == \"Closed\" ? \"neutral\" : \"primary\""
+              "value": "=row.status"
             },
             "open": "role",
-            "preset": {
-              "status": "Open",
-              "opened": "=today()"
-            },
             "fields": [
               {
                 "field": "title",
@@ -421,7 +441,7 @@
             "title": "=row.title",
             "subtitle": "=row.opened != \"\" ? \"Opened \" + formatDate(row.opened, \"d MMM yyyy\") : \"\"",
             "focus": {
-              "value": "=row.status != \"\" ? row.status : \"Open\"",
+              "value": "=row.status",
               "label": "Status",
               "tone": "=row.status == \"Filled\" ? \"success\" : row.status == \"Closed\" ? \"neutral\" : \"primary\""
             },
@@ -490,14 +510,11 @@
             "title": "=row.name",
             "image": "=row.name",
             "chip": {
-              "value": "=stage_of(row.stage)",
-              "tone": "=stage_tone(stage_of(row.stage))"
+              "value": "=row.stage"
             },
             "open": "candidate",
             "preset": {
-              "opening": "=params.id",
-              "stage": "Applied",
-              "applied": "=today()"
+              "opening": "=params.id"
             },
             "fields": [
               "name",
@@ -524,26 +541,7 @@
         "Who has applied for the designer role?"
       ]
     },
-    "formulas": {
-      "stage_colour": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"Applied\" ? \"grey\" : stage == \"Interview\" ? \"blue\" : stage == \"Offer\" ? \"purple\" : stage == \"Hired\" ? \"green\" : stage == \"Rejected\" ? \"red\" : \"grey\""
-      },
-      "stage_tone": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"Interview\" ? \"primary\" : stage == \"Offer\" ? \"warning\" : stage == \"Hired\" ? \"success\" : stage == \"Rejected\" ? \"danger\" : \"neutral\""
-      },
-      "stage_of": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"\" ? \"Applied\" : stage"
-      }
-    },
+    "formulas": {},
     "tests": [
       {
         "name": "Candidates are grouped by stage",
@@ -963,6 +961,32 @@
             "field": "opening",
             "from": "role",
             "by": "title"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage-applied",
+      "note": "A candidate with no stage has Applied, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "candidates",
+            "field": "stage",
+            "value": "Applied"
+          }
+        }
+      ]
+    },
+    {
+      "id": "status-open",
+      "note": "A role with no status is Open, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "job_openings",
+            "field": "status",
+            "value": "Open"
           }
         }
       ]

@@ -74,13 +74,38 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "New",
-            "Paid",
-            "Packed",
-            "Shipped",
-            "Delivered",
-            "Cancelled"
-          ]
+            {
+              "value": "New",
+              "tone": "neutral",
+              "colour": "grey"
+            },
+            {
+              "value": "Paid",
+              "tone": "warning",
+              "colour": "blue"
+            },
+            {
+              "value": "Packed",
+              "tone": "primary",
+              "colour": "purple"
+            },
+            {
+              "value": "Shipped",
+              "tone": "primary",
+              "colour": "teal"
+            },
+            {
+              "value": "Delivered",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "New"
         },
         {
           "key": "ship_to",
@@ -171,10 +196,9 @@
             "overline": "=row.customer",
             "supporting": "=money(row.total) + \" · \" + formatDate(row.ordered_on, \"d MMM\")",
             "image": "=row.customer",
-            "colour": "=status_colour(order_status(row.status))",
+            "colour": "=row.status",
             "chip": {
-              "value": "=order_status(row.status)",
-              "tone": "=status_tone(order_status(row.status))"
+              "value": "=row.status"
             },
             "open": "order",
             "preset": {
@@ -250,8 +274,7 @@
             },
             "chips": [
               {
-                "value": "=order_status(row.status)",
-                "tone": "=status_tone(order_status(row.status))"
+                "value": "=row.status"
               }
             ],
             "fields": [
@@ -269,7 +292,7 @@
               {
                 "label": "Mark as paid",
                 "icon": "money",
-                "showIf": "=order_status(row.status) == \"New\"",
+                "showIf": "=row.status == \"\" || row.status == \"New\"",
                 "do": [
                   {
                     "update": {
@@ -476,24 +499,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Paid\" ? \"blue\" : status == \"Packed\" ? \"purple\" : status == \"Shipped\" ? \"teal\" : status == \"Delivered\" ? \"green\" : status == \"Cancelled\" ? \"red\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Paid\" ? \"warning\" : status == \"Packed\" || status == \"Shipped\" ? \"primary\" : status == \"Delivered\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
-      },
-      "order_status": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"New\" : status"
       }
     },
     "tests": [
@@ -1020,6 +1025,19 @@
           "optional": {
             "table": "order_lines",
             "field": "unit_price"
+          }
+        }
+      ]
+    },
+    {
+      "id": "orders-new",
+      "note": "An order saved with no status is New: each one saved without a status is marked New, as new orders now start.",
+      "steps": [
+        {
+          "fill": {
+            "table": "orders",
+            "field": "status",
+            "value": "New"
           }
         }
       ]

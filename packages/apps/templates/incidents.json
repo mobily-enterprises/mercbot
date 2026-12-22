@@ -23,7 +23,8 @@
           "key": "happened",
           "type": "datetime",
           "required": true,
-          "label": "When"
+          "label": "When",
+          "default": "=now()"
         },
         {
           "key": "place",
@@ -45,15 +46,32 @@
           "key": "severity",
           "type": "choice",
           "choices": [
-            "Low",
-            "Medium",
-            "High",
-            "Critical"
+            {
+              "value": "Low",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Medium",
+              "tone": "warning",
+              "colour": "amber"
+            },
+            {
+              "value": "High",
+              "tone": "danger",
+              "colour": "orange"
+            },
+            {
+              "value": "Critical",
+              "tone": "danger",
+              "colour": "red"
+            }
           ]
         },
         {
           "key": "reported_by",
-          "type": "person"
+          "type": "person",
+          "default": "=me.id"
         },
         {
           "key": "people_involved",
@@ -76,10 +94,20 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Reported",
-            "Investigating",
-            "Closed"
-          ]
+            {
+              "value": "Reported",
+              "tone": "warning"
+            },
+            {
+              "value": "Investigating",
+              "tone": "warning"
+            },
+            {
+              "value": "Closed",
+              "tone": "success"
+            }
+          ],
+          "default": "Reported"
         }
       ]
     }
@@ -114,16 +142,11 @@
             "overline": "=row.kind",
             "supporting": "=formatDate(row.happened, \"d MMM, HH:mm\") + (row.place != \"\" ? \" · \" + row.place : \"\")",
             "image": "=row.kind",
-            "colour": "=sev_colour(row.severity)",
+            "colour": "=row.severity",
             "chip": {
-              "value": "=row.severity",
-              "tone": "=sev_tone(row.severity)"
+              "value": "=row.severity"
             },
             "open": "incident",
-            "preset": {
-              "status": "Reported",
-              "reported_by": "=me.id"
-            },
             "fields": [
               "title",
               "happened",
@@ -224,8 +247,7 @@
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=row.status == \"Closed\" ? \"success\" : \"warning\""
+                "value": "=row.status"
               },
               {
                 "value": "=row.kind",
@@ -258,7 +280,7 @@
               {
                 "label": "Investigate",
                 "icon": "search",
-                "showIf": "=status_of(row.status) == \"Reported\"",
+                "showIf": "=row.status == \"Reported\"",
                 "do": [
                   {
                     "update": {
@@ -322,26 +344,7 @@
         "How many near misses this month?"
       ]
     },
-    "formulas": {
-      "sev_colour": {
-        "params": [
-          "severity"
-        ],
-        "formula": "=severity == \"Low\" ? \"green\" : severity == \"Medium\" ? \"amber\" : severity == \"High\" ? \"orange\" : severity == \"Critical\" ? \"red\" : \"grey\""
-      },
-      "sev_tone": {
-        "params": [
-          "severity"
-        ],
-        "formula": "=severity == \"Low\" ? \"success\" : severity == \"Medium\" ? \"warning\" : severity == \"High\" || severity == \"Critical\" ? \"danger\" : \"neutral\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Reported\" : status"
-      }
-    },
+    "formulas": {},
     "tests": [
       {
         "name": "An open incident shows its severity and time",
@@ -523,5 +526,20 @@
         "status": "Closed"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-reported",
+      "note": "An incident with no status is Reported, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "incidents",
+            "field": "status",
+            "value": "Reported"
+          }
+        }
+      ]
+    }
+  ]
 }

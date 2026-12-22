@@ -105,11 +105,28 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Sent",
-            "Paid",
-            "Cancelled"
-          ]
+            {
+              "value": "Draft",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Sent",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Paid",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "Draft"
         },
         {
           "key": "paid_on",
@@ -165,12 +182,33 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Sent",
-            "Accepted",
-            "Declined",
-            "Expired"
-          ]
+            {
+              "value": "Draft",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Sent",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Accepted",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Declined",
+              "tone": "danger",
+              "colour": "red"
+            },
+            {
+              "value": "Expired",
+              "colour": "brown",
+              "tone": "neutral"
+            }
+          ],
+          "default": "Draft"
         },
         {
           "key": "invoice",

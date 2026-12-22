@@ -27,14 +27,38 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Homework",
-            "Event",
-            "Trip",
-            "Form to sign",
-            "Payment",
-            "Club",
-            "Exam",
-            "Holiday"
+            {
+              "value": "Homework",
+              "colour": "blue"
+            },
+            {
+              "value": "Event",
+              "colour": "purple"
+            },
+            {
+              "value": "Trip",
+              "colour": "teal"
+            },
+            {
+              "value": "Form to sign",
+              "colour": "orange"
+            },
+            {
+              "value": "Payment",
+              "colour": "green"
+            },
+            {
+              "value": "Club",
+              "colour": "pink"
+            },
+            {
+              "value": "Exam",
+              "colour": "red"
+            },
+            {
+              "value": "Holiday",
+              "colour": "amber"
+            }
           ]
         },
         {
@@ -92,10 +116,10 @@
             "name": "item",
             "title": "=row.title",
             "supporting": "=item_line(row.child, row.kind, row.amount)",
-            "groupBy": "=due_group(row.due)",
+            "groupBy": "=dateBand(row.due)",
             "chip": {
-              "value": "=due_words(row.due)",
-              "tone": "=due_tone(row.due)"
+              "value": "=dateWords(row.due)",
+              "tone": "=dateBand(row.due) == \"Overdue\" ? \"danger\" : dateBand(row.due) == \"Today\" ? \"warning\" : \"neutral\""
             },
             "tick": {
               "checked": "=row.done == true",
@@ -239,14 +263,13 @@
             "title": "=row.title",
             "subtitle": "=row.child",
             "focus": {
-              "value": "=row.done == true ? \"Done\" : due_words(row.due)",
+              "value": "=row.done == true ? \"Done\" : dateWords(row.due)",
               "label": "=row.done == true ? \"Ticked off\" : \"Due\"",
-              "tone": "=row.done == true ? \"primary\" : due_tone(row.due) == \"danger\" ? \"danger\" : \"primary\""
+              "tone": "=row.done == true ? \"primary\" : dateBand(row.due) == \"Overdue\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               },
               {
@@ -356,30 +379,6 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "due"
-        ],
-        "formula": "=due == \"\" ? \"No date\" : daysBetween(due, today()) > 0 ? \"Overdue\" : daysBetween(today(), due) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "due"
-        ],
-        "formula": "=due == \"\" ? \"No date\" : daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), due) == 0 ? \"Today\" : daysBetween(today(), due) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), due)) + \" days\""
-      },
-      "due_tone": {
-        "params": [
-          "due"
-        ],
-        "formula": "=due == \"\" ? \"neutral\" : daysBetween(due, today()) > 0 ? \"danger\" : daysBetween(today(), due) <= 1 ? \"warning\" : daysBetween(today(), due) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Homework\" ? \"blue\" : kind == \"Event\" ? \"purple\" : kind == \"Trip\" ? \"teal\" : kind == \"Form to sign\" ? \"orange\" : kind == \"Payment\" ? \"green\" : kind == \"Club\" ? \"pink\" : kind == \"Exam\" ? \"red\" : kind == \"Holiday\" ? \"amber\" : \"grey\""
-      },
       "item_line": {
         "params": [
           "child",

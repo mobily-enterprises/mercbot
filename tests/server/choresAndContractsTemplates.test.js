@@ -46,7 +46,7 @@ test("Sweep never sets a chore to Approved: approving, which adds up its points,
   const sweep = LIBRARY.get("family-chores-rota");
   assert.ok(sweep.instructions.includes("When the person tells you what got done, set those chores to Done. Approving them, which adds up their points, is a grown-up's job in the app: never set a chore to Approved yourself."));
   assert.doesNotMatch(wordsOf("family-chores-rota"), /\bstatus Approved\b|\bset (?:it|them|each|the chores?) to Approved\b/u);
-  assert.ok(appTable("chores", "chores").fields.find((field) => field.key === "status").choices.includes("Approved"), "Approved is the app's own status");
+  assert.ok(appTable("chores", "chores").fields.find((field) => field.key === "status").choices.map((choice) => choice.value ?? choice).includes("Approved"), "Approved is the app's own status");
 });
 
 test("Sweep adds a week's chores only after reading that week's rows, never one the table has already", () => {

@@ -71,11 +71,28 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Sent",
-            "Paid",
-            "Cancelled"
-          ]
+            {
+              "value": "Draft",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Sent",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Paid",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "Draft"
         },
         {
           "key": "paid_on",

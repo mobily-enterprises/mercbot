@@ -5399,7 +5399,7 @@
             "value": "=data.lesson.text",
             "size": "body",
             "showIf": "=data.lesson.status != \"Writing\"",
-            "class": "lesson-text"
+            "format": "markdown"
           },
           {
             "type": "records",
@@ -5740,10 +5740,9 @@
             "max": "=data.lesson.questions"
           },
           {
-            "type": "text",
-            "value": "=data.q.question",
-            "size": "headline",
-            "class": "question"
+            "type": "callout",
+            "tone": "primary",
+            "value": "=data.q.question"
           },
           {
             "type": "list",
@@ -5871,7 +5870,6 @@
         ]
       }
     },
-    "style": ".x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  padding: 16px;\n  border-radius: 12px;\n  background: rgba(var(--v-theme-tertiary-container), 0.5);\n  color: rgb(var(--v-theme-on-surface));\n}\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 8px auto;\n  padding: 16px;\n  border-radius: 12px;\n  text-align: center;\n  font-weight: 600;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n",
     "tests": [
       {
         "name": "A first visit says how to start a course, and the form to make one opens",

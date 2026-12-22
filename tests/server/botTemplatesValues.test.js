@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { choiceValue } from "../../packages/apps/src/shared/choiceLooks.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { runTemplateScript } from "../support/templateScripts.mjs";
@@ -20,7 +21,8 @@ const catalogTable = (key) => JSON.parse(readFileSync(new URL(`../../packages/ap
 const choiceFieldsOf = (template) =>
   (template.tables || []).flatMap((entry) => {
     const table = typeof entry === "string" ? catalogTable(entry) : entry;
-    return table.fields.filter((field) => field.type === "choice").map((field) => ({ table: table.key, field }));
+    // A choice with a look (D-334) is named by its words.
+    return table.fields.filter((field) => field.type === "choice").map((field) => ({ table: table.key, field: { ...field, choices: field.choices.map(choiceValue) } }));
   });
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");

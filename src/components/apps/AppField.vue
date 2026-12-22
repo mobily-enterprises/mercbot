@@ -3,7 +3,7 @@ import { computed, inject, reactive } from "vue";
 import { useTheme } from "vuetify";
 import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, recordSource, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
-import { isFileField, fieldAsShown, valueHref } from "@local/apps/shared";
+import { isFileField, isMultiple, fieldAsShown, valueHref, valuesIn } from "@local/apps/shared";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 import AppPictureFailed from "./AppPictureFailed.vue";
 import AppRating from "./AppRating.vue";
@@ -44,7 +44,7 @@ const stored = computed(() => (field.value ? source.value.record[field.value.key
 const empty = computed(() => {
   if (field.value?.type === "yesno") return false; // never set is off, as its switch shows it: "No"
   const raw = stored.value;
-  return raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) || (field.value && isFileField(field.value) && !raw?.name && !raw?.path);
+  return raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) || (field.value && isFileField(field.value) && !isMultiple(field.value) && !raw?.name && !raw?.path);
 });
 const value = computed(() => {
   if (empty.value) return "Not set";
@@ -68,9 +68,10 @@ const rating = computed(() => field.value?.type === "rating" && !empty.value);
 // A picture that couldn't load (`pictureFailed`, by its file's path) says so in its 160px box (AppPictureFailed).
 const failedPictures = reactive(new Set());
 const pictureFailed = (path) => failedPictures.add(path);
-const picture = computed(() => {
-  const stored = field.value?.type === "image" && runtime.showsPictures ? source.value.record[field.value.key] : null;
-  return stored?.path ? { src: fileUrl(null, stored.path, { download: false, chat: null }), name: stored.name, path: stored.path, failed: failedPictures.has(stored.path) } : null;
+// Each of a picture field holding several (D-334), side by side.
+const pictures = computed(() => {
+  const stored = field.value?.type === "image" && runtime.showsPictures ? valuesIn(field.value, source.value.record[field.value.key]) : [];
+  return stored.filter((file) => file?.path).map((file) => ({ src: fileUrl(null, file.path, { download: false, chat: null }), name: file.name, path: file.path, failed: failedPictures.has(file.path) }));
 });
 </script>
 
@@ -82,8 +83,12 @@ const picture = computed(() => {
     <dl class="app-field">
       <dt class="app-field__label">{{ label }}</dt>
       <dd class="app-field__value" :class="{ 'app-field__value--empty': empty, 'app-field__value--long': long }">
-        <AppPictureFailed v-if="picture?.failed && !empty" :name="picture.name" :size="160" rounded="lg" />
-        <v-img v-else-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" @error="pictureFailed(picture.path)" />
+        <div v-if="pictures.length && !empty" class="d-flex flex-wrap ga-2">
+          <template v-for="picture in pictures" :key="picture.path">
+            <AppPictureFailed v-if="picture.failed" :name="picture.name" :size="160" rounded="lg" />
+            <v-img v-else :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="flex-grow-0 bg-surface-container-low" @error="pictureFailed(picture.path)" />
+          </template>
+        </div>
         <AppRating v-else-if="rating" :field="field" :model-value="stored" readonly />
         <a v-else-if="href" :href="href" v-bind="linkTarget(href)" class="app-field__link">{{ value }}</a>
         <template v-else>{{ value }}</template>
@@ -93,8 +98,12 @@ const picture = computed(() => {
   <dl v-else class="app-field">
     <dt class="app-field__label">{{ label }}</dt>
     <dd class="app-field__value" :class="{ 'app-field__value--empty': empty, 'app-field__value--long': long }">
-      <AppPictureFailed v-if="picture?.failed && !empty" :name="picture.name" :size="160" rounded="lg" />
-      <v-img v-else-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" @error="pictureFailed(picture.path)" />
+      <div v-if="pictures.length && !empty" class="d-flex flex-wrap ga-2">
+        <template v-for="picture in pictures" :key="picture.path">
+          <AppPictureFailed v-if="picture.failed" :name="picture.name" :size="160" rounded="lg" />
+          <v-img v-else :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="flex-grow-0 bg-surface-container-low" @error="pictureFailed(picture.path)" />
+        </template>
+      </div>
       <AppRating v-else-if="rating" :field="field" :model-value="stored" readonly />
       <a v-else-if="href" :href="href" v-bind="linkTarget(href)" class="app-field__link">{{ value }}</a>
       <template v-else>{{ value }}</template>

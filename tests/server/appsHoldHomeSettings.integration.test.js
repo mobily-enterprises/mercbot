@@ -80,8 +80,8 @@ test("updating an app from its template holds the home before it locks the app, 
   const home = await homeOf(context, "hold-home-update");
   const { apps: capability, person, options } = home;
   const ctx = home.ctx(person);
-  // Pocket money has a script: saving it to the update's draft locks the app, then makes the draft's version.
-  const installed = await capability.installTemplate(ctx, "pocket_money", {});
+  // Plant care has scripts: saving them to the update's draft locks the app, then makes the draft's version.
+  const installed = await capability.installTemplate(ctx, "plants", {});
   assert.deepEqual(installed.errors, []);
   await capability.apps.publish(person, installed.app.slug, {}, options);
   const result = await deletedWhileStopped(home, {
@@ -107,14 +107,14 @@ test("saving a script holds the home before it locks the app, so a delete of the
   assert.deepEqual(outcome(result), BOTH_FINISHED);
 });
 
-/** Pocket money installed from its template and published, not a fork yet: its script, kids_money, is live. */
+/** Plant care installed from its template and published, not a fork yet: its script, next_water_follows, is live. */
 async function templateApp(home) {
   const { apps: capability, person, options } = home;
-  const installed = await capability.installTemplate(home.ctx(person), "pocket_money", {});
+  const installed = await capability.installTemplate(home.ctx(person), "plants", {});
   assert.deepEqual(installed.errors, []);
   await capability.apps.publish(person, installed.app.slug, {}, options);
   const app = await capability.apps.find(installed.app.slug, options);
-  assert.deepEqual({ templateKey: app.templateKey, forkedAt: app.forkedAt ?? null }, { templateKey: "pocket_money", forkedAt: null });
+  assert.deepEqual({ templateKey: app.templateKey, forkedAt: app.forkedAt ?? null }, { templateKey: "plants", forkedAt: null });
   return app;
 }
 
@@ -137,7 +137,7 @@ test("taking a script away from a template's app holds the home before it makes 
   const home = await homeOf(context, "hold-home-fork-remove");
   const { apps: { scripts }, person, options } = home;
   const app = await templateApp(home);
-  const result = await deletedWhileStopped(home, { ...atFork(app), operation: () => scripts.remove(person, app.slug, "kids_money", options) });
+  const result = await deletedWhileStopped(home, { ...atFork(app), operation: () => scripts.remove(person, app.slug, "next_water_follows", options) });
   assert.deepEqual(outcome(result), BOTH_FINISHED);
 });
 
@@ -147,9 +147,9 @@ test("switching a script off holds the home before it changes the script, so a d
   const app = await templateApp(home);
   // The live script's row, locked by the test: the switch waits there, then audits, naming the home.
   const result = await deletedWhileStopped(home, {
-    stop: (held) => held.raw("SELECT id FROM app_scripts WHERE app_id = ? AND key = 'kids_money' AND NOT draft FOR UPDATE", [app.id]),
+    stop: (held) => held.raw("SELECT id FROM app_scripts WHERE app_id = ? AND key = 'next_water_follows' AND NOT draft FOR UPDATE", [app.id]),
     stoppedAt: 'update "app_scripts"',
-    operation: () => scripts.setEnabled(person, app.slug, "kids_money", false, options)
+    operation: () => scripts.setEnabled(person, app.slug, "next_water_follows", false, options)
   });
   assert.deepEqual(outcome(result), BOTH_FINISHED);
 });

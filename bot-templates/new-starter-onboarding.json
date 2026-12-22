@@ -76,10 +76,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Preparing",
-            "First week",
-            "First month",
-            "Done"
+            {
+              "value": "Preparing",
+              "tone": "warning"
+            },
+            {
+              "value": "First week",
+              "tone": "primary"
+            },
+            {
+              "value": "First month",
+              "tone": "primary"
+            },
+            {
+              "value": "Done",
+              "tone": "success"
+            }
           ]
         },
         {
@@ -107,10 +119,22 @@
           "key": "stage",
           "type": "choice",
           "choices": [
-            "Before day one",
-            "Day one",
-            "First week",
-            "First month"
+            {
+              "value": "Before day one",
+              "colour": "amber"
+            },
+            {
+              "value": "Day one",
+              "colour": "blue"
+            },
+            {
+              "value": "First week",
+              "colour": "teal"
+            },
+            {
+              "value": "First month",
+              "colour": "purple"
+            }
           ]
         },
         {

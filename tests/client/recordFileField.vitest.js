@@ -101,3 +101,36 @@ describe("a field holding a file", () => {
     expect([named, buttons(html)]).toEqual([["Replace vet-nursing.pdf", "Remove vet-nursing.pdf"], ["Replace", "Remove"]]);
   });
 });
+
+// A file or picture field holding several (D-334) lists each file it holds with its own Remove, and the files chosen to
+// add as cards, the first going up; it adds more until it holds 20, then says why it takes no more.
+describe("a field holding several files", () => {
+  const receipts = { key: "receipts", label: "Receipts", type: "file", options: { multiple: true } };
+  const held = (count) => Array.from({ length: count }, (_, index) => ({ path: `/files/db/tables/jobs/1/receipts/r${index + 1}.pdf`, name: `r${index + 1}.pdf`, size: 2048 }));
+  const several = async (props) => (await rendered(RecordFileField, { field: receipts, ...props })).html;
+
+  it("lists each file with a Remove naming it, and offers to add another", async () => {
+    const html = await several({ current: held(2) });
+    const named = [...html.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>/gu)].map(([, name]) => name);
+    expect([text(html), named]).toEqual([
+      "Receipts r1.pdf 2 KB Remove r2.pdf 2 KB Remove Add a file",
+      ["Remove r1.pdf", "Remove r2.pdf"]
+    ]);
+  });
+
+  it("shows the files chosen to add as cards, the first going up", async () => {
+    const html = await several({ current: held(1), chosen: [book, { name: "second.pdf", size: 1024 }], busy: true, progress: 42 });
+    expect(text(html)).toBe("Receipts r1.pdf 2 KB Remove vet-nursing.pdf Uploading… 42% Cancel second.pdf 1 KB Remove Add a file");
+  });
+
+  it("chooses several at once", async () => {
+    expect(await several({})).toMatch(/<input[^>]*type="file"[^>]*multiple/u);
+    expect(await render({})).not.toMatch(/<input[^>]*type="file"[^>]*multiple/u);
+  });
+
+  it("takes no more once it holds 20, and says so", async () => {
+    const html = await several({ current: held(20) });
+    expect(buttons(html)).not.toContain("Add a file");
+    expect(text(html).endsWith("r20.pdf 2 KB Remove At most 20 files: remove one to add another.")).toBe(true);
+  });
+});

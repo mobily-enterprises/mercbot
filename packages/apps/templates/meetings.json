@@ -29,12 +29,30 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Team",
-            "One-to-one",
-            "Board",
-            "Client",
-            "Project",
-            "Other"
+            {
+              "value": "Team",
+              "colour": "blue"
+            },
+            {
+              "value": "One-to-one",
+              "colour": "teal"
+            },
+            {
+              "value": "Board",
+              "colour": "purple"
+            },
+            {
+              "value": "Client",
+              "colour": "orange"
+            },
+            {
+              "value": "Project",
+              "colour": "indigo"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -122,7 +140,7 @@
             "overline": "=row.kind",
             "supporting": "=formatDate(row.held_on, \"d MMM yyyy\")",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "open": "meeting",
             "preset": {
               "held_on": "=today()"
@@ -157,7 +175,7 @@
                 "name": "action",
                 "title": "=row.action",
                 "chip": {
-                  "value": "=due_words(row.due)",
+                  "value": "=dateWords(row.due)",
                   "tone": "=due_tone(row.due)"
                 },
                 "tick": {
@@ -210,7 +228,7 @@
             "name": "action",
             "title": "=row.action",
             "chip": {
-              "value": "=due_words(row.due)",
+              "value": "=dateWords(row.due)",
               "tone": "=due_tone(row.due)"
             },
             "tick": {
@@ -244,7 +262,7 @@
             ],
             "supporting": "=row.owner",
             "overline": "=row.meeting",
-            "groupBy": "=due_group(row.due)",
+            "groupBy": "=dateBand(row.due)",
             "add": false,
             "empty": "No open actions: add them on a meeting's page."
           }
@@ -318,7 +336,7 @@
             "name": "action",
             "title": "=row.action",
             "chip": {
-              "value": "=row.status == \"Dropped\" ? \"Dropped\" : row.status == \"Done\" ? \"Done\" : due_words(row.due)",
+              "value": "=row.status == \"Dropped\" ? \"Dropped\" : row.status == \"Done\" ? \"Done\" : dateWords(row.due)",
               "tone": "=row.status == \"Dropped\" ? \"neutral\" : row.status == \"Done\" ? \"success\" : due_tone(row.due)"
             },
             "tick": {
@@ -369,29 +387,11 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Team\" ? \"blue\" : kind == \"One-to-one\" ? \"teal\" : kind == \"Board\" ? \"purple\" : kind == \"Client\" ? \"orange\" : kind == \"Project\" ? \"indigo\" : \"grey\""
       }
     },
     "tests": [

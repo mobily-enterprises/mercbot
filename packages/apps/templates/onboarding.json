@@ -52,10 +52,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Preparing",
-            "First week",
-            "First month",
-            "Done"
+            {
+              "value": "Preparing",
+              "tone": "warning"
+            },
+            {
+              "value": "First week",
+              "tone": "primary"
+            },
+            {
+              "value": "First month",
+              "tone": "primary"
+            },
+            {
+              "value": "Done",
+              "tone": "success"
+            }
           ]
         },
         {
@@ -82,10 +94,22 @@
           "key": "stage",
           "type": "choice",
           "choices": [
-            "Before day one",
-            "Day one",
-            "First week",
-            "First month"
+            {
+              "value": "Before day one",
+              "colour": "amber"
+            },
+            {
+              "value": "Day one",
+              "colour": "blue"
+            },
+            {
+              "value": "First week",
+              "colour": "teal"
+            },
+            {
+              "value": "First month",
+              "colour": "purple"
+            }
           ]
         },
         {
@@ -138,8 +162,7 @@
             "supporting": "=row.role != \"\" ? row.role + \" · starts \" + formatDate(row.start_date, \"d MMM\") : \"Starts \" + formatDate(row.start_date, \"d MMM\")",
             "image": "=row.name",
             "chip": {
-              "value": "=row.status == \"\" ? \"Preparing\" : row.status",
-              "tone": "=status_tone(row.status == \"\" ? \"Preparing\" : row.status)"
+              "value": "=row.status"
             },
             "open": "starter",
             "preset": {
@@ -175,12 +198,12 @@
             "title": "=row.step",
             "overline": "=row.starter",
             "supporting": "=row.stage",
-            "groupBy": "=due_group(row.due)",
+            "groupBy": "=dateBand(row.due)",
             "image": "=row.stage",
-            "colour": "=stage_colour(row.stage)",
+            "colour": "=row.stage",
             "chip": {
-              "value": "=due_words(row.due)",
-              "tone": "=due_tone(row.due)"
+              "value": "=dateWords(row.due)",
+              "tone": "=dateBand(row.due) == \"Overdue\" ? \"danger\" : dateBand(row.due) == \"Today\" ? \"warning\" : \"neutral\""
             },
             "tick": {
               "checked": "=row.done == true",
@@ -248,14 +271,13 @@
             "title": "=row.name",
             "subtitle": "=row.role",
             "focus": {
-              "value": "=start_words(row.start_date)",
-              "label": "=(row.start_date < today() ? \"Started \" : \"Starts \") + formatDate(row.start_date, \"d MMM yyyy\")",
+              "value": "=row.start_date < today() ? \"Started\" : dateWords(row.start_date)",
+              "label": "=(row.start_date < today() ? \"On \" : \"Starts \") + formatDate(row.start_date, \"d MMM yyyy\")",
               "tone": "primary"
             },
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"Preparing\" : row.status",
-                "tone": "=status_tone(row.status == \"\" ? \"Preparing\" : row.status)"
+                "value": "=row.status"
               }
             ],
             "fields": [
@@ -369,8 +391,8 @@
             "supporting": "=row.stage",
             "groupBy": "=row.stage",
             "chip": {
-              "value": "=row.done ? \"\" : due_words(row.due)",
-              "tone": "=due_tone(row.due)"
+              "value": "=row.done ? \"\" : dateWords(row.due)",
+              "tone": "=dateBand(row.due) == \"Overdue\" ? \"danger\" : dateBand(row.due) == \"Today\" ? \"warning\" : \"neutral\""
             },
             "tick": {
               "checked": "=row.done == true",
@@ -420,44 +442,7 @@
         "What's left to do for the next starter?"
       ]
     },
-    "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
-      "due_tone": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "start_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=daysBetween(today(), d) > 1 ? \"In \" + string(daysBetween(today(), d)) + \" days\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(d, today()) == 1 ? \"Yesterday\" : string(daysBetween(d, today())) + \" days ago\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Preparing\" ? \"warning\" : status == \"First week\" ? \"primary\" : status == \"First month\" ? \"primary\" : status == \"Done\" ? \"success\" : \"neutral\""
-      },
-      "stage_colour": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"Before day one\" ? \"amber\" : stage == \"Day one\" ? \"blue\" : stage == \"First week\" ? \"teal\" : stage == \"First month\" ? \"purple\" : \"grey\""
-      }
-    },
+    "formulas": {},
     "tests": [
       {
         "name": "A starter's page counts down to their first day and lists their steps",
@@ -638,7 +623,7 @@
         ]
       },
       {
-        "name": "A starter who has started says how long ago, never late",
+        "name": "A starter who has started says so, and the day, never late",
         "today": "2026-06-08",
         "given": [
           {
@@ -659,8 +644,8 @@
             "expect": {
               "screen": "starter",
               "shows": [
-                "7 days ago",
-                "Started 1 Jun 2026"
+                "Started",
+                "On 1 Jun 2026"
               ],
               "hides": [
                 "days late",
@@ -918,5 +903,20 @@
         "done": false
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "starters-preparing",
+      "note": "A starter saved with no status is Preparing: each one saved without a status is marked Preparing, as a starter added in the app starts.",
+      "steps": [
+        {
+          "fill": {
+            "table": "starters",
+            "field": "status",
+            "value": "Preparing"
+          }
+        }
+      ]
+    }
+  ]
 }

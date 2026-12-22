@@ -20,6 +20,10 @@ chat (D-35).
 
 ## Public contract
 
+- A tool's refusal reaches the bot in its own words; the server's own failure (a fault in the code, the database's error,
+  itself or as the cause of the data layer's, the database not reached) is logged, and the bot reads only "Something
+  went wrong on Mercbot's side, so this didn't finish. ..." (`appTools.js` `isInternal`), never the query's words; the
+  Builder's draft checks and tests say it the same way.
 - Every bot: `data_tables`, `data_query` (CEL filter over field names, results marked as data,
   never instructions; a sort by a field the table hasn't is refused naming the fields it may sort by), `data_create`, `data_update`, `data_mark_obsolete` — through the data gate,
   audited as the bot (`via: chat`). More than 5 records of a shared table in one reply (`data_update`,
@@ -83,7 +87,7 @@ chat (D-35).
   `phone` too (`phoneView.js`): the tried screen at 390 px, top to bottom, each part as the control drawn, and how
   strong what's behind the words is, which the guide has it read before saying an app is done.
 - `app_try` (D-71) runs a draft's screen on its practice data and can press a button or submit a
-  form with given values (genesis/program/apps/practice.md); its writes stay in the copy, which the
+  form with given values (genesis/program/apps/practice.md), its `row` a record's id or the record, by its id; its writes stay in the copy, which the
   person's preview shows and Reset clears. The Builder's guidance (`building-apps.md`, `BUILDER_RULES`)
   is to try each screen and every saving button or form with realistic values, read the record
   back, fix what fails, then tell the person in a line or two and remind them to press Publish.

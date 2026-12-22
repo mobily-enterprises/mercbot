@@ -33,19 +33,39 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Holiday",
-            "Sick",
-            "Other"
-          ]
+            {
+              "value": "Holiday",
+              "colour": "teal"
+            },
+            {
+              "value": "Sick",
+              "colour": "orange"
+            },
+            {
+              "value": "Other",
+              "colour": "purple"
+            }
+          ],
+          "default": "Holiday"
         },
         {
           "key": "status",
           "type": "choice",
           "choices": [
-            "Pending",
-            "Approved",
-            "Declined"
-          ]
+            {
+              "value": "Pending",
+              "tone": "warning"
+            },
+            {
+              "value": "Approved",
+              "tone": "success"
+            },
+            {
+              "value": "Declined",
+              "tone": "danger"
+            }
+          ],
+          "default": "Pending"
         },
         {
           "key": "note",
@@ -88,18 +108,13 @@
             "title": "=row.person",
             "overline": "=row.kind",
             "supporting": "=dates(row.from, row.to) + \" · \" + days_words(row.from, row.to)",
-            "groupBy": "=day_group(row.from)",
+            "groupBy": "=dateBand(row.from) == \"Overdue\" ? \"Today\" : dateBand(row.from)",
             "image": "=row.person",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
-              "value": "=status_of(row.status)",
-              "tone": "=status_tone(status_of(row.status))"
+              "value": "=row.status"
             },
             "open": "request",
-            "preset": {
-              "status": "Pending",
-              "kind": "Holiday"
-            },
             "fields": [
               "person",
               "from",
@@ -206,12 +221,10 @@
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=status_tone(status_of(row.status))"
+                "value": "=row.status"
               },
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               }
             ],
@@ -225,7 +238,7 @@
               {
                 "label": "Approve",
                 "icon": "done",
-                "showIf": "=status_of(row.status) == \"Pending\" || row.status == \"Declined\"",
+                "showIf": "=row.status == \"Pending\" || row.status == \"Declined\"",
                 "do": [
                   {
                     "update": {
@@ -243,7 +256,7 @@
               {
                 "label": "Decline",
                 "icon": "close",
-                "showIf": "=status_of(row.status) == \"Pending\"",
+                "showIf": "=row.status == \"Pending\"",
                 "do": [
                   {
                     "update": {
@@ -280,24 +293,6 @@
       ]
     },
     "formulas": {
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Holiday\" ? \"teal\" : kind == \"Sick\" ? \"orange\" : kind == \"Other\" ? \"purple\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Approved\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"warning\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Pending\" : status"
-      },
       "days_words": {
         "params": [
           "from",
@@ -311,12 +306,6 @@
           "to"
         ],
         "formula": "=from == to ? formatDate(from, \"d MMM\") : formatDate(from, \"d MMM\") + \" – \" + formatDate(to, \"d MMM\")"
-      },
-      "day_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
       },
       "working_days": {
         "params": [
@@ -588,6 +577,21 @@
           },
           "expect": {
             "refuse": "A request ends on its first day or after it: check its from and to dates."
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "status-pending",
+      "note": "A request with no status is Pending, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "leave_requests",
+            "field": "status",
+            "value": "Pending"
           }
         }
       ]

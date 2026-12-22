@@ -43,14 +43,38 @@
           "key": "category",
           "type": "choice",
           "choices": [
-            "Streaming",
-            "Music",
-            "Software",
-            "News",
-            "Fitness",
-            "Cloud storage",
-            "Phone and internet",
-            "Other"
+            {
+              "value": "Streaming",
+              "colour": "red"
+            },
+            {
+              "value": "Music",
+              "colour": "purple"
+            },
+            {
+              "value": "Software",
+              "colour": "indigo"
+            },
+            {
+              "value": "News",
+              "colour": "grey"
+            },
+            {
+              "value": "Fitness",
+              "colour": "green"
+            },
+            {
+              "value": "Cloud storage",
+              "colour": "blue"
+            },
+            {
+              "value": "Phone and internet",
+              "colour": "teal"
+            },
+            {
+              "value": "Other",
+              "colour": "brown"
+            }
           ]
         },
         {
@@ -97,11 +121,26 @@
           "key": "every",
           "type": "choice",
           "choices": [
-            "Week",
-            "Month",
-            "Quarter",
-            "Year",
-            "Once"
+            {
+              "value": "Week",
+              "colour": "orange"
+            },
+            {
+              "value": "Month",
+              "colour": "blue"
+            },
+            {
+              "value": "Quarter",
+              "colour": "teal"
+            },
+            {
+              "value": "Year",
+              "colour": "purple"
+            },
+            {
+              "value": "Once",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -180,9 +219,9 @@
             "name": "bill",
             "title": "=row.name",
             "supporting": "=money(row.amount) + \" \" + every_words(row.every) + (row.direct_debit ? \" · pays by itself\" : \"\")",
-            "groupBy": "=due_group(row.next_due)",
+            "groupBy": "=dateBand(row.next_due)",
             "chip": {
-              "value": "=due_words(row.next_due)",
+              "value": "=dateWords(row.next_due)",
               "tone": "=due_tone(row.next_due)"
             },
             "tick": {
@@ -262,7 +301,7 @@
                 "supporting": "=money(row.cost) + \" \" + every_words(row.every)",
                 "image": "=row.name",
                 "chip": {
-                  "value": "=renew_short(row.renews)",
+                  "value": "=row.renews < today() ? \"Renewed\" : dateWords(row.renews)",
                   "tone": "=renew_tone(row.renews)"
                 },
                 "open": "subscription",
@@ -304,14 +343,13 @@
             "title": "=row.name",
             "subtitle": "=money(row.amount) + \" \" + every_words(row.every)",
             "focus": {
-              "value": "=once_paid(row.every, row.paid_last, row.next_due) ? \"Paid\" : due_words(row.next_due)",
+              "value": "=once_paid(row.every, row.paid_last, row.next_due) ? \"Paid\" : dateWords(row.next_due)",
               "label": "=once_paid(row.every, row.paid_last, row.next_due) ? \"On \" + formatDate(row.paid_last, \"d MMM yyyy\") : \"Next due\"",
               "tone": "=once_paid(row.every, row.paid_last, row.next_due) ? \"success\" : due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
                 "value": "=row.every",
-                "tone": "=every_colour(row.every)",
                 "showIf": "=row.every != \"\""
               },
               {
@@ -323,7 +361,7 @@
             "notices": [
               {
                 "tone": "warning",
-                "text": "=\"This is \" + due_words(row.next_due) + \": tick it paid once it's paid.\"",
+                "text": "=dateWords(row.next_due) + \": tick it paid once it's paid.\"",
                 "showIf": "=daysBetween(row.next_due, today()) > 0 && row.direct_debit != true && !once_paid(row.every, row.paid_last, row.next_due)"
               }
             ],
@@ -422,9 +460,9 @@
             "title": "=row.name",
             "supporting": "=money(row.cost) + \" \" + every_words(row.every) + (row.category != \"\" ? \" · \" + row.category : \"\")",
             "image": "=row.name",
-            "colour": "=category_colour(row.category)",
+            "colour": "=row.category",
             "chip": {
-              "value": "=renew_short(row.renews)",
+              "value": "=row.renews != \"\" && row.renews < today() ? \"Renewed\" : dateWords(row.renews)",
               "tone": "=renew_tone(row.renews)"
             },
             "open": "subscription",
@@ -500,7 +538,6 @@
             "chips": [
               {
                 "value": "=row.category",
-                "tone": "=category_colour(row.category)",
                 "showIf": "=row.category != \"\""
               },
               {
@@ -694,18 +731,6 @@
         ],
         "formula": "=every == \"Once\" && paid != \"\" && paid >= due"
       },
-      "due_group": {
-        "params": [
-          "due"
-        ],
-        "formula": "=daysBetween(due, today()) > 0 ? \"Overdue\" : daysBetween(today(), due) <= 7 ? \"This week\" : daysBetween(today(), due) <= 31 ? \"This month\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "due"
-        ],
-        "formula": "=daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), due) == 0 ? \"Today\" : daysBetween(today(), due) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), due)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "due"
@@ -716,31 +741,13 @@
         "params": [
           "renews"
         ],
-        "formula": "=renews == \"\" ? \"\" : daysBetween(renews, today()) > 0 ? \"Renewed\" : daysBetween(today(), renews) == 0 ? \"Renews today\" : daysBetween(today(), renews) == 1 ? \"Renews tomorrow\" : \"Renews in \" + string(daysBetween(today(), renews)) + \" days\""
-      },
-      "renew_short": {
-        "params": [
-          "renews"
-        ],
-        "formula": "=renews == \"\" ? \"\" : daysBetween(renews, today()) > 0 ? \"Renewed\" : daysBetween(today(), renews) == 0 ? \"Today\" : daysBetween(today(), renews) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), renews)) + \" days\""
+        "formula": "=renews == \"\" ? \"\" : renews < today() ? \"Renewed\" : \"Renews \" + (dateWords(renews).startsWith(\"on \") ? dateWords(renews) : dateWords(renews).lowerAscii())"
       },
       "renew_tone": {
         "params": [
           "renews"
         ],
         "formula": "=renews == \"\" || daysBetween(renews, today()) > 0 ? \"neutral\" : daysBetween(today(), renews) <= 3 ? \"warning\" : daysBetween(today(), renews) <= 14 ? \"primary\" : \"neutral\""
-      },
-      "category_colour": {
-        "params": [
-          "category"
-        ],
-        "formula": "=category == \"Streaming\" ? \"red\" : category == \"Music\" ? \"purple\" : category == \"Software\" ? \"indigo\" : category == \"News\" ? \"grey\" : category == \"Fitness\" ? \"green\" : category == \"Cloud storage\" ? \"blue\" : category == \"Phone and internet\" ? \"teal\" : \"brown\""
-      },
-      "every_colour": {
-        "params": [
-          "every"
-        ],
-        "formula": "=every == \"Week\" ? \"orange\" : every == \"Quarter\" ? \"teal\" : every == \"Year\" ? \"purple\" : every == \"Once\" ? \"grey\" : \"blue\""
       }
     },
     "tests": [
@@ -814,8 +821,8 @@
                 }
               ],
               "shows": [
-                "This month",
-                "In 30 days"
+                "Later",
+                "on 8 Jul"
               ]
             }
           }
@@ -1191,7 +1198,7 @@
               ],
               "notify": "Paid: Rent",
               "shows": [
-                "In 30 days"
+                "on 8 Jul"
               ]
             }
           }
@@ -1220,7 +1227,7 @@
             "expect": {
               "screen": "bill",
               "shows": [
-                "This is 2 days late: tick it paid once it's paid."
+                "2 days late: tick it paid once it's paid."
               ]
             }
           }

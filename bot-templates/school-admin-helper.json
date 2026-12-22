@@ -74,14 +74,38 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Homework",
-            "Event",
-            "Trip",
-            "Form to sign",
-            "Payment",
-            "Club",
-            "Exam",
-            "Holiday"
+            {
+              "value": "Homework",
+              "colour": "blue"
+            },
+            {
+              "value": "Event",
+              "colour": "purple"
+            },
+            {
+              "value": "Trip",
+              "colour": "teal"
+            },
+            {
+              "value": "Form to sign",
+              "colour": "orange"
+            },
+            {
+              "value": "Payment",
+              "colour": "green"
+            },
+            {
+              "value": "Club",
+              "colour": "pink"
+            },
+            {
+              "value": "Exam",
+              "colour": "red"
+            },
+            {
+              "value": "Holiday",
+              "colour": "amber"
+            }
           ]
         },
         {

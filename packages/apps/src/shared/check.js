@@ -1,5 +1,6 @@
 import { ME, VISITOR, celSchema, formulaChecker, isFixedFormula, isFormula } from "./formulas.js";
 import { calculatedFormulas, calculatedFrom, isCalculated, isSequence, storedFieldIds } from "./calculated.js";
+import { isDayRollup } from "./dayRollups.js";
 import { isLookup } from "./lookups.js";
 import { isMultiple } from "./multiple.js";
 import { DATA_REFERENCE, closest, dialogRows, fieldsIn, formFieldKey, isFormHeading, isObject, openedDialog, toIds } from "./definitions.js";
@@ -14,6 +15,7 @@ import { openable, webAddress } from "./addresses.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
 import { checkAppTests } from "./appTests.js";
+import { refuseFormulaBodges } from "./bodges.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
@@ -197,6 +199,8 @@ export function checkAppWithIds(definition, tables, options = {}) {
 
   // The app's named formulas (D-78), callable like its script functions from every formula below.
   checkNamedFormulas(definition, { scripts, report });
+  // The Builder's own named formulas give no choice's look nor a date's words by hand (D-334): its parts do.
+  if (before !== undefined) refuseFormulaBodges(definition, before, { tables: live, icons: ICONS, report });
   const functions = functionsForCheck(definition.formulas, scripts);
   const known = knownCalls(definition.formulas, scripts);
   for (const [screenKey, screen] of Object.entries(screens)) {
@@ -363,6 +367,8 @@ function calculatedRefusal(table, name, doing) {
     // A lookup (D-334) is filled in from the linked record as records are read.
     return `"${name}" is a lookup, filled in from the record ${lookupLink(table, field)} links to as records are read, and ${doing} runs in the database, where it isn't stored, so it can't use it yet. Use a field this table keeps, or show it in a column.`;
   }
+  // A streak or today roll-up (D-334) depends on today, so it is worked out as records are read.
+  if (isDayRollup(field)) return `"${name}" is a roll-up worked out for today as records are read, and ${doing} runs in the database, where it isn't stored, so it can't use it. Show it in a column instead.`;
   if (!isCalculated(field)) return null;
   const from = calculatedFrom(table, field);
   return `"${name}" is a calculated field, and ${doing} runs in the database, where it isn't stored, so it can't use it yet.` +
@@ -497,7 +503,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       // compile below refuses one that isn't. Any other calculated field can't be filtered on, which says why, alone.
       const refusals = [...new Set(fieldsIn(query.where, { bareTable: table.key }).map(([, used]) => used))].map((name) => {
         const field = table.fields.find((entry) => !entry.obsolete && entry.key === name);
-        return ["number", "money"].includes(field?.type) ? null : calculatedRefusal(table, name, "a filter");
+        return ["number", "money"].includes(field?.type) && !isDayRollup(field) ? null : calculatedRefusal(table, name, "a filter");
       }).filter(Boolean);
       try {
         // A record's own id is matched as ids are (D-166): with ==, != or in, such as the shops picked in a screen value.

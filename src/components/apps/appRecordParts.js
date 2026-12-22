@@ -1,7 +1,7 @@
 import { computed, inject, reactive } from "vue";
 import { useTheme } from "vuetify";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { headingOrder } from "@local/apps/shared";
+import { firstFile, headingOrder } from "@local/apps/shared";
 import { groupRows } from "./appLists.js";
 import { FIELD_REFERENCE, dayText, emptyOf, isDay, showValue } from "./appRuntime.js";
 import { initialOf } from "./appListItems.js";
@@ -54,7 +54,7 @@ export function useRecordPart(props) {
     if (setting === undefined || !runtime.showsPictures) return null;
     const key = FIELD_REFERENCE.exec(String(setting))?.[1];
     const field = key && rowScope(record).table?.fields.find((entry) => entry.key === key);
-    const picture = field && record[key];
+    const picture = field && firstFile(field, record[key]); // a field holding several shows its first (D-334)
     const isPicture = field?.type === "image" || (field?.type === "file" && String(picture?.type || "").startsWith("image/"));
     if (!isPicture || !picture?.path || failed.has(picture.path)) return null;
     return { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name, path: picture.path };

@@ -50,9 +50,18 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Going",
-            "Waiting list",
-            "Cancelled"
+            {
+              "value": "Going",
+              "tone": "success"
+            },
+            {
+              "value": "Waiting list",
+              "tone": "warning"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger"
+            }
           ]
         },
         {
@@ -196,8 +205,7 @@
             "supporting": "=row.guests > 0.0 ? \"Plus \" + string(int(row.guests)) : \"\"",
             "image": "=row.name",
             "chip": {
-              "value": "=signup_status(row.status)",
-              "tone": "=signup_tone(signup_status(row.status))"
+              "value": "=row.status"
             },
             "open": "signup",
             "add": false,
@@ -230,7 +238,7 @@
             "subtitle": "=row.place",
             "image": "=row.poster",
             "focus": {
-              "value": "=day_words(row.starts)",
+              "value": "=row.starts == \"\" ? \"\" : daysBetween(today(), row.starts) < 0 ? formatDate(row.starts, \"d MMM yyyy\") : dateWords(row.starts)",
               "label": "=formatDate(row.starts, \"d MMM yyyy, HH:mm\")",
               "tone": "primary"
             },
@@ -362,8 +370,7 @@
             "supporting": "=row.guests > 0.0 ? \"Plus \" + string(int(row.guests)) : \"\"",
             "image": "=row.name",
             "chip": {
-              "value": "=signup_status(row.status)",
-              "tone": "=signup_tone(signup_status(row.status))"
+              "value": "=row.status"
             },
             "open": "signup",
             "preset": {
@@ -397,8 +404,7 @@
             "subtitle": "=row.event",
             "chips": [
               {
-                "value": "=signup_status(row.status)",
-                "tone": "=signup_tone(signup_status(row.status))"
+                "value": "=row.status"
               }
             ],
             "fields": [
@@ -645,18 +651,6 @@
           "status"
         ],
         "formula": "=status == \"Confirmed\" ? \"green\" : status == \"Cancelled\" ? \"red\" : status == \"Done\" ? \"grey\" : \"blue\""
-      },
-      "signup_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Going\" ? \"success\" : status == \"Waiting list\" ? \"warning\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
-      },
-      "day_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) < 0 ? formatDate(d, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), d)) + \" days\""
       },
       "event_status": {
         "params": [

@@ -1,6 +1,6 @@
 // readable-check: allow no-transaction-reader - infrastructure: AnyAPI writes a home's runtime tables (no table resource describes them) in the transaction the audit_events handle opened, which it takes as its own Knex transaction
 import { publishIn } from "@local/notices/server/publishIn";
-import { IMPORT_LIMITS, PAGE_MAX, defaultOf, isCalculated, isFileField, isWorkedOut, linkedTables, withCalculated } from "../shared/index.js";
+import { IMPORT_LIMITS, PAGE_MAX, defaultOf, isCalculated, isWorkedOut, linkedTables, withCalculated } from "../shared/index.js";
 import { OBSOLETE } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { createCalculatedMeasure } from "./calculatedTotals.js";
@@ -26,8 +26,10 @@ import { createLayerLocks } from "./layerLocks.js";
 import { createAuditReads } from "./auditReads.js";
 import { createRecordFiles } from "./recordFiles.js";
 import { createFileEndings } from "./fileEndings.js";
+import { filesLeaving, heldFiles, setsFileList } from "./heldFiles.js";
 import { createRelatedRecords } from "./relatedRecords.js";
 import { createLookupReads, lookupsThrough, refuseLookups } from "./lookupReads.js";
+import { createDayRollups, refuseDayRollups } from "./dayRollups.js";
 import { actingPerson, createTableGuard } from "./tableGuard.js";
 import { gateUpgrades } from "./dataUpgrades.js";
 import { isPersonal } from "../shared/tableAccess.js";
@@ -328,6 +330,7 @@ export function createDataGate({
   const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update, ending });
   const relatedRecords = createRelatedRecords({ tableAs: guard.tableAs, canRead: guard.canRead, read });
   const { lookUp } = createLookupReads({ guard, rowsById, toRecord });
+  const { fillDayRollups } = createDayRollups({ guard, anyapi }); // streaks and today, as records are read (D-334)
 
   /** A table of the call's home by id, or by its live key. */
   async function tableFor(tableIdOrKey, options, { forWrite = false } = {}) {
@@ -359,13 +362,15 @@ export function createDataGate({
 
   /**
    * Link values come back as { id, label, obsolete }, one batched read per link field, which fills the lookups through
-   * it too (lookUp, D-334), and a list of them from a field holding several (D-334). A visitor gets a label only when the
+   * it too (lookUp, D-334), and a list of them from a field holding several (D-334). Day roll-ups are worked out first,
+   * a grouped read for those reading the same records (fillDayRollups, D-334). A visitor gets a label only when the
    * linked table's title is theirs to read, and only for the records they reach there (its rows); otherwise
    * { id, label: null }, whether or not the record exists.
    */
   async function withLinks(ctx, api, tables, table, records) {
     await labelPeople(ctx, table, records);
     await guard.hideRollups(ctx, table, tables, records);
+    await fillDayRollups(ctx, api, tables, table, records);
     for (const field of table.fields.filter((entry) => entry.type === "link")) {
       const target = tables.find((entry) => entry.id === field.options?.target);
       const ids = [...new Set(records.flatMap((record) => valuesIn(field, record[field.id])).filter(Boolean).map(String))];
@@ -398,6 +403,7 @@ export function createDataGate({
     const ordered = sort.find((entry) => entry.expr) || null;
     const asked = [...planFields(where?.plan), ...sorted.map((entry) => entry.field), ...exprFields(ordered?.expr)];
     refuseLookups(table, asked);
+    refuseDayRollups(tables, table, asked);
     await guard.refuseHidden(ctx, table, tables, asked);
     if (access) {
       checkFields(access, table, asked);
@@ -580,32 +586,31 @@ export function createDataGate({
     const api = await apiFor(ctx, tables, table);
     const row = await within(ctx, given, async (txOptions) => {
       const transaction = txOptions.trx;
+      // A list of files changes from the record as the last change left it (D-334): two files added at once both stay.
+      if (!ctx.practice && setsFileList(table, values)) await anyapi.lockRecord(boundTo(api, transaction), table, id);
       // AnyAPI's get() has no not-found answer: it throws for a missing record, which reads as null here.
       const before = await api.resources[table.id].get({ id: String(id), transaction }, { includeObsolete: true }).catch(() => null);
       if (!before || !(access ? !before[OBSOLETE] && ownsRecord(access, ctx, before) : await guard.reaches(ctx, table, before))) {
         throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
       }
-      values = guard.keepOwner(table, values, before); // whose it is never changes (D-145)
+      values = heldFiles(table, guard.keepOwner(table, values, before), before); // whose it is never changes (D-145)
       // Put away only where the table's rules on putting away let it (D-301): they see the record as it is, and set nothing.
       if (action === "obsolete" && !before[OBSOLETE]) await beforeSave(ctx, table, "markObsolete", {}, before, cleanRecord);
       if (action === "update") {
         const saved = await ruled(ctx, table, "update", values, before, cleanRecord);
-        if (saved !== values) await checkLinks(api, tables, table, (values = saved), new Map(), ctx);
+        if (saved !== values) await checkLinks(api, tables, table, (values = heldFiles(table, saved, before)), new Map(), ctx);
         // Someone set now is in the home; a person kept as they were (a member who has left) stays.
         await checkPeople(ctx, table, values, before);
       }
       if (action === "restore" && before[OBSOLETE]) values = await broughtBack(restoring, ctx, { api, tables, table }, values, before);
       if (!access && action !== "restore") await checks.locks.check(ctx, tables, table, [{ id, before, values: action === "obsolete" ? null : values }]); // D-252, rules' values too
       const changes = {};
-      // Files the change replaced or cleared, removed from Database files once it's in.
-      const replaced = [];
       for (const [fieldId, value] of Object.entries(values)) {
         const old = before[fieldId] ?? null;
-        if (same(old, value)) continue;
-        changes[fieldId] = [old, value];
-        if (old?.path && table.fields.some((field) => field.id === fieldId && isFileField(field))) replaced.push(old.path);
+        if (!same(old, value)) changes[fieldId] = [old, value];
       }
-      filesEnding(ctx, txOptions)?.cleared.push(...replaced);
+      // Files the change replaced, cleared or took off a list, removed from Database files once it's in.
+      filesEnding(ctx, txOptions)?.cleared.push(...filesLeaving(table, before, values));
       if (!Object.keys(changes).length) return before;
       // A record restored, or a unique value changed, the only live one holding it (the database's, written); a record
       // put away, or kept away, holds none.

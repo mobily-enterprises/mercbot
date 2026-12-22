@@ -55,19 +55,39 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Holiday",
-            "Sick",
-            "Other"
-          ]
+            {
+              "value": "Holiday",
+              "colour": "teal"
+            },
+            {
+              "value": "Sick",
+              "colour": "orange"
+            },
+            {
+              "value": "Other",
+              "colour": "purple"
+            }
+          ],
+          "default": "Holiday"
         },
         {
           "key": "status",
           "type": "choice",
           "choices": [
-            "Pending",
-            "Approved",
-            "Declined"
-          ]
+            {
+              "value": "Pending",
+              "tone": "warning"
+            },
+            {
+              "value": "Approved",
+              "tone": "success"
+            },
+            {
+              "value": "Declined",
+              "tone": "danger"
+            }
+          ],
+          "default": "Pending"
         },
         {
           "key": "note",

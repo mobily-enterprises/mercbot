@@ -38,9 +38,18 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "To do",
-            "Done",
-            "Approved"
+            {
+              "value": "To do",
+              "tone": "neutral"
+            },
+            {
+              "value": "Done",
+              "tone": "warning"
+            },
+            {
+              "value": "Approved",
+              "tone": "success"
+            }
           ]
         },
         {
@@ -428,9 +437,9 @@
             "name": "chore",
             "title": "=row.task",
             "supporting": "=row.who + \" · \" + points_words(row.points)",
-            "groupBy": "=due_group(row.due)",
+            "groupBy": "=dateBand(row.due)",
             "chip": {
-              "value": "=due_words(row.due)",
+              "value": "=dateWords(row.due)",
               "tone": "=due_tone(row.due)"
             },
             "tick": {
@@ -617,8 +626,7 @@
             },
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"To do\" : row.status",
-                "tone": "=status_tone(row.status)"
+                "value": "=row.status"
               },
               {
                 "value": "=row.repeat",
@@ -744,29 +752,11 @@
     },
     "brief": "You help with Chores and points. Answer who has what to do, what's done and who has the most points from the app's own chores (task, who, points, due, status, repeat), never from memory. A chore is done when its doer ticks it, and its points count once a grown-up approves it. A chore that repeats (Every day, Every week) comes back: approving it makes the next one, To do, due a day or a week after it, and taking the approval back takes that one away.",
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Done\" ? \"warning\" : status == \"Approved\" ? \"success\" : \"neutral\""
       },
       "points_words": {
         "params": [
@@ -806,7 +796,7 @@
             "expect": {
               "shows": [
                 "Overdue",
-                "1 day late",
+                "Yesterday",
                 "Feed the cat",
                 "Maya · 3 points",
                 "This week",
@@ -1030,5 +1020,20 @@
         "repeat": "Once"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "chores-to-do",
+      "note": "A chore saved without a status is still to do: each one is marked To do, so its chip says so.",
+      "steps": [
+        {
+          "fill": {
+            "table": "chores",
+            "field": "status",
+            "value": "To do"
+          }
+        }
+      ]
+    }
+  ]
 }

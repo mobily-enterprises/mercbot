@@ -26,16 +26,46 @@
           "key": "area",
           "type": "choice",
           "choices": [
-            "Kitchen",
-            "Bathroom",
-            "Heating",
-            "Electrics",
-            "Plumbing",
-            "Roof and gutters",
-            "Garden",
-            "Safety",
-            "Appliances",
-            "Other"
+            {
+              "value": "Kitchen",
+              "colour": "orange"
+            },
+            {
+              "value": "Bathroom",
+              "colour": "teal"
+            },
+            {
+              "value": "Heating",
+              "colour": "red"
+            },
+            {
+              "value": "Electrics",
+              "colour": "amber"
+            },
+            {
+              "value": "Plumbing",
+              "colour": "blue"
+            },
+            {
+              "value": "Roof and gutters",
+              "colour": "brown"
+            },
+            {
+              "value": "Garden",
+              "colour": "green"
+            },
+            {
+              "value": "Safety",
+              "colour": "purple"
+            },
+            {
+              "value": "Appliances",
+              "colour": "indigo"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -119,9 +149,9 @@
             "title": "=row.task",
             "overline": "=row.area",
             "supporting": "=every_words(row.every_months)",
-            "groupBy": "=due_group(row.next_due)",
+            "groupBy": "=dateBand(row.next_due)",
             "chip": {
-              "value": "=done_once(row.next_due, row.last_done, row.every_months) ? \"Done\" : due_words(row.next_due)",
+              "value": "=done_once(row.next_due, row.last_done, row.every_months) ? \"Done\" : dateWords(row.next_due)",
               "tone": "=done_once(row.next_due, row.last_done, row.every_months) ? \"success\" : due_tone(row.next_due)"
             },
             "tick": {
@@ -252,14 +282,13 @@
             "title": "=row.task",
             "subtitle": "=every_words(row.every_months)",
             "focus": {
-              "value": "=done_once(row.next_due, row.last_done, row.every_months) ? \"Done\" : due_words(row.next_due)",
+              "value": "=done_once(row.next_due, row.last_done, row.every_months) ? \"Done\" : dateWords(row.next_due)",
               "label": "Next due",
               "tone": "=done_once(row.next_due, row.last_done, row.every_months) ? \"success\" : due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
                 "value": "=row.area",
-                "tone": "=area_colour(row.area)",
                 "showIf": "=row.area != \"\""
               }
             ],
@@ -346,18 +375,6 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
@@ -371,12 +388,6 @@
           "months"
         ],
         "formula": "=months > 0.0 ? false : d == \"\" && done != \"\""
-      },
-      "area_colour": {
-        "params": [
-          "area"
-        ],
-        "formula": "=area == \"Kitchen\" ? \"orange\" : area == \"Bathroom\" ? \"teal\" : area == \"Heating\" ? \"red\" : area == \"Electrics\" ? \"amber\" : area == \"Plumbing\" ? \"blue\" : area == \"Roof and gutters\" ? \"brown\" : area == \"Garden\" ? \"green\" : area == \"Safety\" ? \"purple\" : area == \"Appliances\" ? \"indigo\" : \"grey\""
       },
       "next_after": {
         "params": [
@@ -463,7 +474,7 @@
                 }
               ],
               "shows": [
-                "In 30 days"
+                "on 8 Jul"
               ]
             }
           }
@@ -695,7 +706,7 @@
             },
             "expect": {
               "shows": [
-                "In 365 days"
+                "on 8 Jun 2027"
               ],
               "hides": [
                 "No date"

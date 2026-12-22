@@ -115,10 +115,22 @@
           "key": "family",
           "type": "choice",
           "choices": [
-            "Social",
-            "Blog",
-            "Newsletter",
-            "Video"
+            {
+              "value": "Social",
+              "colour": "blue"
+            },
+            {
+              "value": "Blog",
+              "colour": "green"
+            },
+            {
+              "value": "Newsletter",
+              "colour": "orange"
+            },
+            {
+              "value": "Video",
+              "colour": "red"
+            }
           ]
         },
         {
@@ -355,11 +367,26 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Queued",
-            "Typed in",
-            "Posted",
-            "Failed"
+            {
+              "value": "Draft",
+              "tone": "neutral"
+            },
+            {
+              "value": "Queued",
+              "tone": "primary"
+            },
+            {
+              "value": "Typed in",
+              "tone": "primary"
+            },
+            {
+              "value": "Posted",
+              "tone": "success"
+            },
+            {
+              "value": "Failed",
+              "tone": "danger"
+            }
           ]
         },
         {
@@ -4307,10 +4334,9 @@
             "image": "=row.kind",
             "open": "post",
             "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
-            "groupBy": "=row.status == \"Failed\" ? \"Didn't go out\" : when_group(row.ideal_at)",
+            "groupBy": "=row.status == \"Failed\" ? \"Didn't go out\" : row.ideal_at == \"\" ? \"Any time\" : dateBand(row.ideal_at)",
             "chip": {
-              "value": "=row.status",
-              "tone": "=status_tone(row.status)"
+              "value": "=row.status"
             },
             "filter": "brand",
             "search": "Find a post",
@@ -4786,7 +4812,7 @@
             "overline": "=row.family",
             "supporting": "=kind_words(row.max_characters, row.pictures)",
             "image": "=row.name",
-            "colour": "=family_colour(row.family)",
+            "colour": "=row.family",
             "open": "kind",
             "fields": [
               "name",
@@ -4832,7 +4858,6 @@
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=status_tone(row.status)",
                 "showIf": "=row.status != \"Failed\""
               },
               {
@@ -5107,8 +5132,7 @@
             "open": "post",
             "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
             "chip": {
-              "value": "=row.status",
-              "tone": "=status_tone(row.status)"
+              "value": "=row.status"
             },
             "preset": {
               "story": "=params.id"
@@ -5370,8 +5394,7 @@
             "open": "post",
             "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
             "chip": {
-              "value": "=row.status",
-              "tone": "=status_tone(row.status)"
+              "value": "=row.status"
             },
             "preset": {
               "channel": "=params.id"
@@ -5495,17 +5518,11 @@
       ]
     },
     "formulas": {
-      "when_group": {
-        "params": [
-          "t"
-        ],
-        "formula": "=t == \"\" ? \"Any time\" : (daysBetween(t, today()) > 0 ? \"Overdue\" : (daysBetween(today(), t) == 0 ? \"Today\" : (daysBetween(today(), t) == 1 ? \"Tomorrow\" : (daysBetween(today(), t) <= 7 ? \"This week\" : \"Later\"))))"
-      },
       "when_words": {
         "params": [
           "t"
         ],
-        "formula": "=t == \"\" ? \"Any time\" : (daysBetween(today(), t) == 0 ? formatDate(t, \"Today, HH:mm\") : (daysBetween(today(), t) == 1 ? formatDate(t, \"Tomorrow, HH:mm\") : formatDate(t, \"d MMM, HH:mm\")))"
+        "formula": "=t == \"\" ? \"Any time\" : formatDate(t, \"d MMM, HH:mm\")"
       },
       "late": {
         "params": [
@@ -5527,18 +5544,6 @@
           "limit"
         ],
         "formula": "=count_shown(chars, limit) ? \" · \" + string(int(chars)) + \"/\" + string(int(limit)) : \"\""
-      },
-      "family_colour": {
-        "params": [
-          "family"
-        ],
-        "formula": "=family == \"Social\" ? \"blue\" : (family == \"Blog\" ? \"green\" : (family == \"Newsletter\" ? \"orange\" : (family == \"Video\" ? \"red\" : \"grey\")))"
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=(status == \"Queued\" || status == \"Typed in\") ? \"primary\" : (status == \"Posted\" ? \"success\" : (status == \"Failed\" ? \"danger\" : \"neutral\"))"
       },
       "queued_words": {
         "params": [
@@ -5565,17 +5570,11 @@
         ],
         "formula": "=all == 0.0 ? \"No posts yet\" : string(int(done)) + \" of \" + string(int(all)) + \" out\""
       },
-      "days_words": {
-        "params": [
-          "n"
-        ],
-        "formula": "=n == 1.0 ? \"1 day\" : string(int(n)) + \" days\""
-      },
       "story_when": {
         "params": [
           "d"
         ],
-        "formula": "=d == \"\" ? \"Key date\" : (daysBetween(today(), d) == 0 ? \"Key date, today\" : (daysBetween(today(), d) > 0 ? \"Key date, in \" + days_words(daysBetween(today(), d)) : \"Key date, \" + days_words(daysBetween(d, today())) + \" ago\"))"
+        "formula": "=d == \"\" ? \"Key date\" : \"Key date, \" + (d < today() ? formatDate(d, \"d MMM\") : (dateWords(d).startsWith(\"on \") ? dateWords(d) : dateWords(d).lowerAscii()))"
       },
       "kind_words": {
         "params": [
@@ -5660,7 +5659,7 @@
           {
             "expect": {
               "shows": [
-                "Tomorrow",
+                "This week",
                 "Winter blend is here",
                 "Lantern on X",
                 "Queued",

@@ -1,6 +1,6 @@
 import { FIELD_REFERENCE, ME, celSchema, evaluateFormula, formulaRecord, headingOrder, isFileField, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { COLOUR_NAMES, isMultiple, isSequence, valueHref, withNamedFormulas } from "../shared/index.js";
-import { DATA_REFERENCE, dialogRows, formFieldKey } from "../shared/definitions.js";
+import { DATA_REFERENCE, dialogRows, formFieldKey, openedDialog } from "../shared/definitions.js";
 import { freeFormTable, isFreeForm } from "../shared/freeForms.js";
 import { SHOWN_RECORDS, fromScript, pickedAnswer, rowControlName, rowStepPlaces, shownRowButtons, steppedValue } from "../shared/listParts.js";
 import { buttonsOf, listNames, onList, placeLabel, pressWords, stepPresses } from "../shared/presses.js";
@@ -60,6 +60,34 @@ function rowsPartAt(screen, path) {
     node = Array.isArray(node) ? node[Number(step)] : node[step];
   }
   return part;
+}
+
+/** The key of the dialog the press at `path` sits in, or null. */
+function dialogAt(screen, path) {
+  let node = screen;
+  let key = null;
+  for (const step of String(path || "").split("/").filter(Boolean)) {
+    if (node === null || typeof node !== "object") break;
+    if (node.type === "dialog") key = node.key;
+    node = Array.isArray(node) ? node[Number(step)] : node[step];
+  }
+  return key;
+}
+
+/**
+ * Where a row opens the dialog `key` with its record named in a screen value, as a row's Edit does it: its steps set the
+ * value to the row's id and open the dialog (`{ "set": { "state": "editing", "value": "=row.id" } }` and
+ * `{ "openDialog": "edit" }`, a lines part's Edit too, lines.js). The press of those steps and the screen value, or null.
+ */
+function rowOpening(screen, key) {
+  if (!key) return null;
+  for (const button of buttonsOf(screen).filter((entry) => entry.row)) {
+    const steps = String(button.press).split("/").reduce((node, step) => (Array.isArray(node) ? node[Number(step)] : node?.[step]), screen);
+    if (!Array.isArray(steps) || !steps.some((step) => step?.openDialog !== undefined && openedDialog(step.openDialog) === key)) continue;
+    const naming = steps.find((step) => step?.set?.value === "=row.id" && typeof step.set.state === "string");
+    if (naming) return { press: button.press, state: naming.set.state };
+  }
+  return null;
 }
 
 /** Whether the button at `path` (its press) or a part it sits in has a showIf, so whether it's on the screen depends on it. */
@@ -493,8 +521,12 @@ export function createTrial({ apps, runtime, scripts }) {
           const numbered = fields.filter((key) => isSequence(table?.fields.find((field) => !field.obsolete && field.key === key)));
           const drawn = drawnFields(table, fields);
           const reminds = remindsIn(table, fields); // its date fields' reminders (D-334), sent by the platform once saved
-          // Its person and link fields holding several (D-334): each picks several, shown as chips.
-          const several = fields.filter((key) => isMultiple(table?.fields.find((field) => !field.obsolete && field.key === key)));
+          // Its person and link fields holding several (D-334): each picks several, shown as chips; its file and picture
+          // fields holding several each add files onto their list.
+          const listed = fields.filter((key) => isMultiple(table?.fields.find((field) => !field.obsolete && field.key === key)));
+          const filesOf = (key) => isFileField(table?.fields.find((field) => !field.obsolete && field.key === key));
+          const several = listed.filter((key) => !filesOf(key));
+          const files = listed.filter(filesOf);
           return {
             form: node.table ? `new ${node.table}` : `edit ${table?.key ?? "?"}${record ? ` ${record.id}` : " (no record)"}`,
             fields,
@@ -502,6 +534,7 @@ export function createTrial({ apps, runtime, scripts }) {
             ...(drawn.length ? { drawn } : {}),
             ...(reminds.length ? { reminds } : {}),
             ...(several.length ? { several } : {}),
+            ...(files.length ? { files } : {}),
             ...(shownValues ? { values: shownValues } : {}),
             buttons: describe(node.buttons, `${path}/buttons`, { ...scope, ...formScope })
           };
@@ -666,27 +699,35 @@ export function createTrial({ apps, runtime, scripts }) {
       // Pressed on the screen as it runs: a lines part's Add line, Edit, Remove, Add and Save are buttons there (lines.js).
       const running = expandLines(screens[key]);
       const button = buttonNamed(running, press, list);
+      let pressState = state; // the screen's values as the press finds them
       try {
+        // A press in a dialog a row's Edit opens, its record named in a screen value, runs on the row given: the screen
+        // sets that value as the row's Edit opens the dialog, so a save there changes the row's record.
+        const opening = !button.row && row !== null ? rowOpening(running, dialogAt(running, button.press)) : null;
+        if (opening) {
+          const named = await rowOf(ctx, slug, loaded, key, opening.press, row, state, params);
+          pressState = { ...state, [opening.state]: String(named !== null && typeof named === "object" ? named.id : named) };
+        }
         // Pressed as the screen shows it: a button its showIf hides, or the part it sits in, isn't there to press. Worked
         // out on the screen as it is before the press, only for a button a showIf can hide. A row's button is left to its
         // row's own steps: the outline shows only the first row's.
         const hidden = !button.row && shownOnlyIf(running, button.press)
-          && hiddenIn((await outline(ctx, slug, loaded, key, params, state)).parts, button.press);
+          && hiddenIn((await outline(ctx, slug, loaded, key, params, pressState)).parts, button.press);
         if (hidden) {
           const label = button.label ?? button.press;
           throw new GateError(409, `"${label}" isn't on the screen right now (its showIf hides it), so it can't be pressed.`, { code: "apps_button_hidden" });
         }
-        const pressedRow = button.row ? await rowOf(ctx, slug, loaded, key, button.press, row, state, params) : row;
+        const pressedRow = button.row ? await rowOf(ctx, slug, loaded, key, button.press, row, pressState, params) : row;
         // Pressed as the screen shows it: a button its `disabled` turns off isn't pressed (runtime.js asShown).
         // A box's − or + saves what a tap saves: the value it shows (a money box's cents in units, an empty one 0) moved by
         // its step (AppSaveInput.vue bump).
         let saving = typed;
         if (button.step) {
-          const shownValue = Number(boxIn((await outline(ctx, slug, loaded, key, params, state)).parts, button.press)?.value);
+          const shownValue = Number(boxIn((await outline(ctx, slug, loaded, key, params, pressState)).parts, button.press)?.value);
           const base = Number.isFinite(shownValue) ? (button.money ? shownValue / 100 : shownValue) : 0;
           saving = String(steppedValue(base, button.step, button.sign));
         }
-        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row: pressedRow, values, typed: saving, state, params, loaded, asShown: true });
+        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row: pressedRow, values, typed: saving, state: pressState, params, loaded, asShown: true });
         const practice = result.practice || { changes: [], wouldSend: [], simulated: [] };
         pressed = {
           button: button.label ?? button.press,
@@ -703,7 +744,7 @@ export function createTrial({ apps, runtime, scripts }) {
           shownState = {};
         } else {
           // What the press set on the screen (a chosen chip, a record picked) is what the screen shows next.
-          shownState = { ...state, ...setsOf(result.effects) };
+          shownState = { ...pressState, ...setsOf(result.effects) };
         }
       } catch (error) {
         if (!(error?.statusCode < 500)) throw error;

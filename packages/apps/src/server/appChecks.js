@@ -3,6 +3,7 @@ import { checkAppWithIds, withCopies } from "../shared/check.js";
 import { scriptWrites } from "../shared/listParts.js";
 import { controlClasses } from "../shared/choices.js";
 import { toNames, viewsIn } from "../shared/definitions.js";
+import { textClasses } from "../shared/bodges.js";
 import { checkStyle } from "./appStyle.js";
 import { RegistryError } from "./registry.js";
 
@@ -59,7 +60,9 @@ export function createAppChecks({ registry, botsOf, viewsOf, namedViews, namedBo
     // Every save keeps an app's style off the platform's parts and on the theme's colours (D-179).
     const checked = checkAppWithIds(expanded, tables, { bots: bots.map((bot) => bot.name), scripts: runs, views, before, parents });
     // Its style keeps its controls' Material 3 shape too (D-283): a control's class never restyles its look.
-    const errors = [...checked.errors, ...checkStyle(expanded?.style, { rails: true, controls: controlClasses(expanded) }).errors];
+    // A style the Builder changed boxes no text (D-334): a callout is that box.
+    const texts = before !== undefined && expanded?.style !== before?.style ? textClasses(expanded) : new Set();
+    const errors = [...checked.errors, ...checkStyle(expanded?.style, { rails: true, controls: controlClasses(expanded), texts }).errors];
     return { errors, checked, views, expanded, bots, tables };
   }
 

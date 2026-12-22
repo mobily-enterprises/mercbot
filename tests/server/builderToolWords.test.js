@@ -12,3 +12,27 @@ test("script_save says a summary is one sentence of at most 300 characters", () 
   assert.match(description, /summary: one sentence, at most 300 characters/u);
   assert.match(inputSchema.shape.summary.description, /at most 300 characters/u);
 });
+
+// A refusal of a tool's input says what to give (item 42): a list of fields unique together holds 2 to 4 of them, and one
+// field unique on its own is that field's own "unique": true.
+test("table_create's unique refuses a one-field list by naming the field's own unique", () => {
+  const refused = tools.tableCreate.inputSchema.safeParse({ key: "lessons", fields: [{ key: "lesson", type: "text" }], unique: [["lesson"]] });
+  assert.deepEqual(refused.error.issues.map((issue) => [issue.path.join("."), issue.message]), [
+    ["unique.0", 'One field unique on its own is that field\'s "unique": true; each list here is 2 to 4 fields unique together.']
+  ]);
+});
+
+// app_try's row is a record's id, which an earlier answer gives with its record: the record itself names it by its id.
+test("app_try takes a row given as its record, by the record's id", async () => {
+  const tried = [];
+  const trying = buildBuilderTools({
+    apps: { trial: { tryScreen: async (_ctx, asked) => tried.push(asked.row) }, screenPictures: {} },
+    ctx: async () => ({}),
+    failed: (error) => ({ error: error.message })
+  });
+  const input = { slug: "habits", press: "Tick", row: { id: "r_7", name: "Run" } };
+  assert.equal(trying.appTry.inputSchema.safeParse(input).success, true);
+  await trying.appTry.execute(trying.appTry.inputSchema.parse(input));
+  await trying.appTry.execute(trying.appTry.inputSchema.parse({ ...input, row: "r_8" }));
+  assert.deepEqual(tried, ["r_7", "r_8"]);
+});

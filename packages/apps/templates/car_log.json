@@ -89,15 +89,42 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Fuel",
-            "Charging",
-            "Service",
-            "Repair",
-            "Tyres",
-            "Insurance",
-            "Tax",
-            "Parking",
-            "Other"
+            {
+              "value": "Fuel",
+              "colour": "orange"
+            },
+            {
+              "value": "Charging",
+              "colour": "green"
+            },
+            {
+              "value": "Service",
+              "colour": "blue"
+            },
+            {
+              "value": "Repair",
+              "colour": "red"
+            },
+            {
+              "value": "Tyres",
+              "colour": "brown"
+            },
+            {
+              "value": "Insurance",
+              "colour": "purple"
+            },
+            {
+              "value": "Tax",
+              "colour": "indigo"
+            },
+            {
+              "value": "Parking",
+              "colour": "teal"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -304,7 +331,7 @@
             "overline": "=formatDate(row.on, \"d MMM yyyy\")",
             "supporting": "=row.odometer > 0.0 ? string(int(row.odometer)) + \" miles\" + (row.garage != \"\" ? \" · \" + row.garage : \"\") : row.garage",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.cost > 0 ? money(row.cost) : \"\"",
               "tone": "neutral"
@@ -395,17 +422,11 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Fuel\" ? \"orange\" : kind == \"Charging\" ? \"green\" : kind == \"Service\" ? \"blue\" : kind == \"Repair\" ? \"red\" : kind == \"Tyres\" ? \"brown\" : kind == \"Insurance\" ? \"purple\" : kind == \"Tax\" ? \"indigo\" : kind == \"Parking\" ? \"teal\" : \"grey\""
-      },
       "due_phrase": {
         "params": [
           "d"
         ],
-        "formula": "=d == \"\" ? \"with no date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day overdue\" : \" days overdue\") : daysBetween(today(), d) == 0 ? \"due today\" : daysBetween(today(), d) == 1 ? \"due tomorrow\" : \"due in \" + string(daysBetween(today(), d)) + \" days\""
+        "formula": "=d == \"\" ? \"with no date\" : (dateWords(d).startsWith(\"on \") ? dateWords(d) : dateWords(d).lowerAscii())"
       },
       "due_tone": {
         "params": [
@@ -459,7 +480,7 @@
                 "The blue car",
                 "AB12 CDE",
                 "Skoda Octavia",
-                "Tax due in 12 days"
+                "Tax in 12 days"
               ]
             }
           }
@@ -499,7 +520,7 @@
             "expect": {
               "screen": "vehicle",
               "shows": [
-                "Tax due in 12 days.",
+                "Tax in 12 days.",
                 "Fuel",
                 "61240 miles",
                 "62.80"

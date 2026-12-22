@@ -1,6 +1,6 @@
 // readable-check: allow no-transaction-reader - infrastructure: roll-ups (D-140) are written in the AnyAPI runtime tables of a home, in the transaction of the write they follow, which AnyAPI takes as its own Knex transaction
 import { tableFormulaToNames } from "../shared/definitions.js";
-import { PAGE_MAX, calculatedFormulas, celSchema, isCalculated, isRollup, storedFieldIds } from "../shared/index.js";
+import { PAGE_MAX, calculatedFormulas, celSchema, isCalculated, isDayRollup, isRollup, storedFieldIds } from "../shared/index.js";
 import { calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
 import { groupedTotals } from "./anyapi.js";
 
@@ -15,13 +15,16 @@ import { groupedTotals } from "./anyapi.js";
 // amount the database works out (a line's quantity × price, D-334): the grouped read works out each record's in SQL.
 const DEPTH = 3;
 
-/** The roll-ups over `tableId`'s records, grouped by the table they're on, the link and the filter: one read a group. */
+/**
+ * The stored roll-ups over `tableId`'s records, grouped by the table they're on, the link and the filter: one read a
+ * group. A day roll-up (D-334) is worked out as records are read (dayRollups.js), so no write follows it.
+ */
 function rollupsFrom(tables, tableId) {
   const groups = new Map();
   for (const parent of tables) {
     if (parent.obsolete) continue;
     for (const field of parent.fields) {
-      if (field.obsolete || !isRollup(field) || field.options.rollup.from !== tableId) continue;
+      if (field.obsolete || !isRollup(field) || isDayRollup(field) || field.options.rollup.from !== tableId) continue;
       const { link, where = "" } = field.options.rollup;
       const key = `${parent.id}\n${link}\n${where}`;
       if (!groups.has(key)) groups.set(key, { parent, link, where, fields: [] });

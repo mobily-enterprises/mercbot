@@ -296,11 +296,13 @@ const manyCall = (gate, ctx, table, name, list) => (name === "markObsoleteMany"
  * @param {{ checkScript: Function, runTests: Function }} checks
  * @param {object} input the script as given
  * @param {object[]} tables the home's
- * @param {{ createdBy: object, runsAsUserId: string | null, has?: object | null }} by who saves it, whose job it runs as, and
- *   the script the draft has already under its key (draftedByKey): when it holds this one exactly, it's kept, not tested
+ * @param {{ createdBy: object, runsAsUserId: string | null, has?: object | null, fromTemplate?: boolean }} by who saves it,
+ *   whose job it runs as, the script the draft has already under its key (draftedByKey): when it holds this one exactly,
+ *   it's kept, not tested, and whether a template's install saves it
  */
-async function checkedToSave({ checkScript, runTests }, input, tables, { createdBy, runsAsUserId, has = null }) {
-  const { errors, settings } = checkScript(input, tables);
+async function checkedToSave({ checkScript, runTests }, input, tables, { createdBy, runsAsUserId, has = null, fromTemplate = false }) {
+  // A script the Builder writes holds to the refusals of what it improvised before its part (D-334); a template's keeps its own.
+  const { errors, settings } = checkScript(input, tables, { refuseBodges: !fromTemplate });
   if (errors.length) return { answer: { errors, results: [] } };
   const content = {
     kind: input.kind,
@@ -396,7 +398,7 @@ export function createScripts({
   /** Checks and tests a script without saving it (the coding loop's rounds). */
   async function test(input, options) {
     const tables = await registry.loadTables(options);
-    const { errors } = checkScript(input, tables);
+    const { errors } = checkScript(input, tables, { refuseBodges: true });
     return { errors, results: errors.length ? [] : await runTests(input, tables) };
   }
 
@@ -419,7 +421,7 @@ export function createScripts({
     // Checked side by side: their tests share the pool, which runs as many as it has workers and queues the rest (D-35,
     // amended 2026-12-18).
     const checked = await Promise.all(inputs.map((input) => checkedToSave({ checkScript, runTests }, input, tables, {
-      createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key))
+      createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key)), fromTemplate
     })));
     const answers = checked.map(({ answer }) => answer);
     const saving = checked.filter(({ content }) => content);

@@ -114,7 +114,7 @@
                 "icon": "clock",
                 "supporting": "=row.next_step",
                 "chip": {
-                  "value": "=due_words(row.next_step_date)",
+                  "value": "=dateWords(row.next_step_date)",
                   "tone": "=due_tone(row.next_step_date)"
                 },
                 "add": false,
@@ -378,7 +378,7 @@
               {
                 "tone": "warning",
                 "title": "=row.next_step",
-                "text": "=due_words(row.next_step_date)",
+                "text": "=row.next_step_date == \"\" ? \"No date\" : dateWords(row.next_step_date)",
                 "showIf": "=row.next_step != \"\" && row.stage != \"Lost\" && row.stage != \"Customer\""
               }
             ],
@@ -582,12 +582,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
       },
       "due_tone": {
         "params": [

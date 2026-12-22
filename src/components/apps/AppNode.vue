@@ -11,7 +11,7 @@ import { groupRows } from "./appLists.js";
 import AppConfirm from "./AppConfirm.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import { BOUND_BOXES, FIGURE_TYPES, headingOrder, isCalculated, progressPercent, referencedLook, wordsOf } from "@local/apps/shared";
+import { BOUND_BOXES, FIGURE_TYPES, firstFile, headingOrder, isCalculated, progressPercent, referencedLook, wordsOf } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, cappedText, dayText, emptyOf, groupLabel, isDay, listProblem, readProblem, recordSource, refersToRemovedField, showValue } from "./appRuntime.js";
 import { appGlyph } from "./appGlyph.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
@@ -133,7 +133,7 @@ const pictureFailed = (path) => failedPictures.add(path);
 function pictureOf(setting, record, table) {
   const key = FIELD_REFERENCE.exec(String(setting || ""))?.[1];
   const field = key && record && table?.fields.find((entry) => entry.key === key);
-  const picture = field?.type === "image" && runtime.showsPictures ? record[key] : null;
+  const picture = field?.type === "image" && runtime.showsPictures ? firstFile(field, record[key]) : null;
   return picture?.path ? { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name, path: picture.path, failed: failedPictures.has(picture.path) } : null;
 }
 

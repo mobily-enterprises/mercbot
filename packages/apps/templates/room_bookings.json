@@ -371,7 +371,7 @@
             "overline": "=row.room",
             "supporting": "=hours(row.starts, row.ends)",
             "open": "booking",
-            "groupBy": "=day_group(row.starts)",
+            "groupBy": "=daysBetween(today(), row.starts) < 0 ? \"Earlier\" : daysBetween(today(), row.starts) < 2 ? dateWords(row.starts) : formatDate(row.starts, \"d MMM\")",
             "image": "=row.room",
             "preset": {
               "booked_by": "=me.id"
@@ -574,12 +574,6 @@
       ]
     },
     "formulas": {
-      "day_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : formatDate(d, \"d MMM\")"
-      },
       "hours": {
         "params": [
           "starts",

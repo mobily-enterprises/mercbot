@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { AI_KINDS, WORK } from "../../packages/account/src/server/providers/index.js";
 import { __testables as appTemplates, templateSummaries } from "../../packages/apps/src/server/templates.js";
+import { choiceValue } from "../../packages/apps/src/shared/choiceLooks.js";
 import { createBotTemplates } from "../../packages/bots/src/server/botTemplates.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import {
@@ -354,7 +355,9 @@ test("a template's own table that a ready-made app also makes agrees with the ap
           }
           assert.equal(field.type, theirs.type, `${where}: ${field.key}'s type`);
           assert.equal(field.target, theirs.target, `${where}: what ${field.key} links to`);
-          for (const choice of field.choices || []) assert.ok((theirs.choices || []).includes(choice), `${where}: ${field.key} "${choice}" is one of its choices`);
+          // A choice with a look (D-334) is its words to the other table: the looks are each table's own.
+          const words = (theirs.choices || []).map(choiceValue);
+          for (const choice of (field.choices || []).map(choiceValue)) assert.ok(words.includes(choice), `${where}: ${field.key} "${choice}" is one of its choices`);
         }
         for (const required of table.fields.filter((entry) => entry.required && !entry.rollup)) {
           assert.ok(own.fields.some((field) => field.key === required.key), `${where}, which requires ${required.key}`);

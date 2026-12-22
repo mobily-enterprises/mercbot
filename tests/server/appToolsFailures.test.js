@@ -53,3 +53,12 @@ test("a fault in the code is the server's failure too, not words for the bot", a
   const tools = toolsWith({ watches: { setEnabled: async () => { throw new TypeError("Cannot read properties of undefined (reading 'id')"); } } });
   assert.deepEqual(await tools.watchPause.execute({ name: "Big" }), SORRY);
 });
+
+test("the database's error wrapped by the data layer is the server's failure too, never its SQL", async (context) => {
+  const logged = context.mock.method(console, "error", () => {});
+  const database = Object.assign(new Error('duplicate key value violates unique constraint "ux_app_tables_key"'), { severity: "ERROR", routine: "_bt_check_unique", code: "23505" });
+  const wrapped = Object.assign(new Error('insert into "app_tables" ("id") values ($1) - duplicate key value violates unique constraint "ux_app_tables_key"', { cause: database }), { name: "RestApiWriteError", code: "23505" });
+  const tools = toolsWith({ catalog: { ensureTable: async () => { throw wrapped; } } });
+  assert.deepEqual(await tools.tableEnsure.execute({ table: "contacts" }), SORRY);
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments), [["A bot's apps tool failed:", wrapped]]);
+});

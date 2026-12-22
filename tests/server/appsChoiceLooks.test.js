@@ -3,6 +3,7 @@ import test from "node:test";
 import { choiceLook, choicesWithLooks, splitChoices } from "../../packages/apps/src/shared/choiceLooks.js";
 import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 import { createTrial } from "../../packages/apps/src/server/trial.js";
+import { fieldChecks } from "../../packages/apps/src/server/registry.js";
 import { field } from "../support/appFields.mjs";
 
 // A choice field's values carry their own look (D-334): a field's choices are plain words, as ever, or
@@ -62,6 +63,41 @@ test("a template's choices with looks reach its tables as words, with their look
   const template = { key: "jobs", tables: [{ key: "jobs", fields: [{ key: "status", type: "choice", choices: ["To do", { value: "Done", tone: "success" }] }] }] };
   const [status] = templateTables(template)[0].fields;
   assert.deepEqual([status.options.choices, status.options.looks], [["To do", "Done"], { Done: { tone: "success" } }]);
+});
+
+// A template's fields reach the catalogue's checks as installing keeps them (D-334): a choice's moves and default, a
+// sequence's settings, and a lookup's link and field by ids with the type it shows, so a piece offering the moves and
+// a screen showing the lookup pass there as they do in a home; a field without them has none.
+test("a template's moves, defaults, sequence settings and lookups reach its tables as installing keeps them", () => {
+  const moves = { "": ["To do"], "To do": ["Done"] };
+  const template = { key: "jobs", tables: [
+    { key: "clients", fields: [{ key: "email", type: "email" }] },
+    { key: "jobs", fields: [
+      { key: "status", type: "choice", choices: ["To do", "Done"], moves, default: "To do" },
+      { key: "number", type: "sequence", prefix: "J-", start: 100, pad: 4 },
+      { key: "client", type: "link", target: "clients" },
+      { key: "client_email", type: "lookup", link: "client", field: "email" },
+      { key: "name", type: "text" }
+    ] }
+  ] };
+  const [status, number, , lookup, name] = templateTables(template)[1].fields;
+  assert.deepEqual([status.options.moves, status.options.default], [moves, "To do"]);
+  assert.deepEqual([number.options.prefix, number.options.start, number.options.pad], ["J-", 100, 4]);
+  assert.deepEqual([lookup.options.link, lookup.options.field, lookup.options.shows], ["f_jobs_client", "f_clients_email", "email"]);
+  assert.deepEqual(name.options, { required: undefined, choices: undefined, target: undefined });
+});
+
+// A choice field's default is one of its choices' words, looks or none (D-334): the looks are the words' own.
+test("a choice field whose choices carry looks takes one of their words as its default", () => {
+  const choices = [{ value: "New", tone: "primary" }, "Read", { value: "Done", tone: "success" }];
+  assert.equal(fieldChecks("choice", { choices, default: "New" }).default, "New");
+  assert.equal(fieldChecks("choice", { choices: ["New", "Read"], default: "Read" }).default, "Read");
+  assert.throws(() => fieldChecks("choice", { choices, default: "Later" }), { code: "apps_field_check_invalid" });
+});
+
+test("a choice field's default that isn't one of its choices is refused, naming the choices' words", () => {
+  const choices = [{ value: "New", tone: "primary" }, "Read", { value: "Done", tone: "success" }];
+  assert.throws(() => fieldChecks("choice", { choices, default: "Later" }), { message: "A choice field default: must be one of: New, Read, Done." });
 });
 
 const JOBS = (status) => ({ id: "t_jobs", key: "jobs", label: "Jobs", obsolete: false, fields: [field("f_name", "name", "text"), status] });

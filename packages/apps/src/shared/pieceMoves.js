@@ -66,8 +66,9 @@ export function moveButtons(field) {
 const listed = (values) => (values.length > 1 ? `${values.slice(0, -1).join(", ")} and ${values.at(-1)}` : values[0]);
 
 /**
- * The field with moves a button only sets to a fixed value, and the value: its one step an update of one field to
- * words, never a formula, on a record of `tableOf(record)`. Null for any other button.
+ * The choice field a button only sets to a fixed value, and the value: its one step an update of one field to words,
+ * never a formula, on a record of `tableOf(record)`, and the value its showIf shows it from (`=row.stage == "New"`), if
+ * any. Null for any other button.
  */
 function fixedMove(button, tableOf) {
   const steps = isObject(button) && Array.isArray(button.do) ? button.do : [];
@@ -75,13 +76,25 @@ function fixedMove(button, tableOf) {
   const set = isObject(update?.set) ? Object.entries(update.set) : [];
   if (set.length !== 1 || typeof set[0][1] !== "string" || set[0][1].startsWith("=")) return null;
   const field = fieldsOf(tableOf(update.record)).find((entry) => entry.key === set[0][0]);
-  return hasMoves(field) ? { field: field.key, value: set[0][1] } : null;
+  if (field?.type !== "choice") return null;
+  const shownBy = typeof button.showIf === "string" && new RegExp(`\\brow\\.${field.key}\\b`, "u").test(button.showIf);
+  const from = shownBy ? new RegExp(`\\brow\\.${field.key}\\s*==\\s*"([^"]*)"`, "u").exec(button.showIf)?.[1] : undefined;
+  return { field: field.key, value: set[0][1], moves: hasMoves(field), shownBy, from };
+}
+
+/** The moves buttons shown from one value each make, as field_checks takes them: { "New": ["Doing"] }, or a sketch. */
+function movesWritten(found) {
+  if (found.some((move) => move.from === undefined)) return '{ "<from>": ["<to>", …] }';
+  const moves = new Map();
+  for (const move of found) moves.set(move.from, [...(moves.get(move.from) || []), move.value]);
+  return `{ ${[...moves].map(([from, to]) => `${JSON.stringify(from)}: ${JSON.stringify(to)}`).join(", ").replaceAll('","', '", "')} }`;
 }
 
 /**
- * The Builder's buttons that set a field with moves to fixed values, button by button, each refused where they sit (a
+ * The Builder's buttons that set a choice field to fixed values, button by button, each refused where they sit (a
  * list's ⋮ menu, cards' buttons, a table's row actions, a record page's actions, a bar's or a row's buttons): two or
- * more on one part setting the same field are the moves written out by hand, which a records piece offers itself.
+ * more on one part setting the same field with moves are those moves written out by hand, which a records piece offers
+ * itself; on a field without moves, two or more each shown by its value (their showIf) are the moves it should have.
  * @param {string} base the screen's path
  * @param {object} screen by names
  * @param {{ tableNamed: (key: unknown) => object | null, report: (path: string, message: string) => void }} parts
@@ -93,11 +106,16 @@ export function refuseMovePairs(base, screen, { tableNamed, report }) {
     const found = new Map();
     for (const button of Array.isArray(buttons) ? buttons : []) {
       const move = fixedMove(button, tableOf);
-      if (move) found.set(move.field, [...(found.get(move.field) || []), move.value]);
+      if (move && (move.moves || move.shownBy)) found.set(move.field, [...(found.get(move.field) || []), move]);
     }
-    for (const [key, values] of found) {
-      if (values.length < 2) continue;
-      report(at, `sets ${key} to ${listed(values)} button by button, and ${key} has moves: let a records piece offer them, with "moves": "${key}" (a list's ⋮ menu, cards' buttons, a record page's top bar), never buttons with showIf.`);
+    for (const [key, moves] of found) {
+      if (moves.length < 2) continue;
+      const values = listed(moves.map((move) => move.value));
+      if (moves[0].moves) {
+        report(at, `sets ${key} to ${values} button by button, and ${key} has moves: let a records piece offer them, with "moves": "${key}" (a list's ⋮ menu, cards' buttons, a record page's top bar), never buttons with showIf.`);
+      } else {
+        report(at, `sets ${key} to ${values} button by button, each shown by ${key}'s value: those are ${key}'s moves. Give ${key} its moves with field_checks ("moves": ${movesWritten(moves)}), then let a records piece offer them, with "moves": "${key}", never buttons with showIf.`);
+      }
     }
   };
   const walk = (path, list) => {

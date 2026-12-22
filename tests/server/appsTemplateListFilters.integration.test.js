@@ -38,7 +38,7 @@ test("Contacts' People", async (context) => {
   await gate.create(ctx, "contacts", { name: "Ana Ruiz", email: "ana@harbour.example.com", tags: ["supplier"], owner: String(home.userId) });
   await gate.create(ctx, "contacts", { name: "Ben Okafor", email: "ben@school.example.com", tags: ["school"], owner: bo.actor.id });
   await gate.create(ctx, "contacts", { name: "Cy Moss", email: "cy@example.com" });
-  const people = (state) => shown("people", "contacts_shown", "name", { search: "", mine: "", ...state });
+  const people = (state) => shown("people", "contacts_shown", "name", { search: "", mine: "everyone", ...state });
 
   await context.test("lists everyone at first", async () => {
     assert.deepEqual(await people({}), ["Ana Ruiz", "Ben Okafor", "Cy Moss"]);
@@ -50,6 +50,6 @@ test("Contacts' People", async (context) => {
     assert.deepEqual(await people({ search: "supplier" }), ["Ana Ruiz"]);
   });
   await context.test("Only mine shows only the people the person using it looks after", async () => {
-    assert.deepEqual(await people({ mine: "yes" }), ["Ana Ruiz"]);
+    assert.deepEqual(await people({ mine: "mine" }), ["Ana Ruiz"]);
   });
 });

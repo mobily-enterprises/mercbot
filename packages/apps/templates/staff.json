@@ -56,8 +56,14 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Active",
-            "On leave",
+            {
+              "value": "Active",
+              "tone": "success"
+            },
+            {
+              "value": "On leave",
+              "tone": "warning"
+            },
             "Left"
           ]
         },
@@ -178,7 +184,13 @@
               "photo"
             ],
             "search": "Find someone",
-            "empty": "Nobody here yet: add each person."
+            "empty": "Nobody here yet: add each person.",
+            "searchIn": [
+              "name",
+              "job_title",
+              "email"
+            ],
+            "filter": "department"
           },
           {
             "type": "supporting",
@@ -228,8 +240,7 @@
             "image": "=row.photo",
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=status_tone(status_of(row.status))"
+                "value": "=row.status"
               }
             ],
             "fields": [
@@ -492,20 +503,6 @@
         "Who started this year?"
       ]
     },
-    "formulas": {
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Active\" ? \"success\" : status == \"On leave\" ? \"warning\" : \"neutral\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Active\" : status"
-      }
-    },
     "tests": [
       {
         "name": "The directory shows each person's job and department",
@@ -554,7 +551,7 @@
         ],
         "steps": [
           {
-            "press": "content/1/onOpen",
+            "press": "content/2/onOpen",
             "row": {
               "name": "Ana Lima"
             },
@@ -672,5 +669,20 @@
         "emergency_phone": "+44 7700 900123"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-active",
+      "note": "A person saved without a status was shown as Active: their status now says so, as each status shows in its own colour.",
+      "steps": [
+        {
+          "fill": {
+            "table": "staff",
+            "field": "status",
+            "value": "Active"
+          }
+        }
+      ]
+    }
+  ]
 }

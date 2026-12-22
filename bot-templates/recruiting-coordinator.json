@@ -78,15 +78,23 @@
           "label": "Status",
           "type": "choice",
           "choices": [
-            "Open",
-            "Filled",
+            {
+              "value": "Open",
+              "tone": "primary"
+            },
+            {
+              "value": "Filled",
+              "tone": "success"
+            },
             "Closed"
-          ]
+          ],
+          "default": "Open"
         },
         {
           "key": "opened",
           "label": "Opened",
-          "type": "date"
+          "type": "date",
+          "default": "=today()"
         }
       ]
     },
@@ -118,17 +126,39 @@
           "key": "stage",
           "type": "choice",
           "choices": [
-            "Applied",
-            "Interview",
-            "Offer",
-            "Hired",
-            "Rejected"
-          ]
+            {
+              "value": "Applied",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Interview",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Offer",
+              "tone": "warning",
+              "colour": "purple"
+            },
+            {
+              "value": "Hired",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Rejected",
+              "tone": "danger",
+              "colour": "red"
+            }
+          ],
+          "default": "Applied"
         },
         {
           "key": "applied",
           "label": "Applied on",
-          "type": "date"
+          "type": "date",
+          "default": "=today()"
         },
         {
           "key": "next_step",

@@ -25,7 +25,8 @@
         },
         {
           "key": "requester",
-          "type": "person"
+          "type": "person",
+          "default": "=me.id"
         },
         {
           "key": "category",
@@ -42,21 +43,44 @@
           "key": "priority",
           "type": "choice",
           "choices": [
-            "Low",
-            "Normal",
-            "High",
-            "Urgent"
-          ]
+            {
+              "value": "Low",
+              "colour": "green"
+            },
+            {
+              "value": "Normal",
+              "colour": "blue"
+            },
+            {
+              "value": "High",
+              "colour": "orange"
+            },
+            {
+              "value": "Urgent",
+              "colour": "red"
+            }
+          ],
+          "default": "Normal"
         },
         {
           "key": "status",
           "type": "choice",
           "choices": [
             "New",
-            "In progress",
-            "Waiting",
-            "Resolved"
-          ]
+            {
+              "value": "In progress",
+              "tone": "primary"
+            },
+            {
+              "value": "Waiting",
+              "tone": "warning"
+            },
+            {
+              "value": "Resolved",
+              "tone": "success"
+            }
+          ],
+          "default": "New"
         },
         {
           "key": "assignee",
@@ -64,7 +88,8 @@
         },
         {
           "key": "opened",
-          "type": "datetime"
+          "type": "datetime",
+          "default": "=now()"
         },
         {
           "key": "resolved_on",
@@ -225,20 +250,13 @@
             "title": "=row.title",
             "overline": "=[row.priority, row.category].filter(s, s != \"\").join(\" · \")",
             "image": "=row.priority",
-            "colour": "=prio_colour(row.priority)",
+            "colour": "=row.priority",
             "chip": {
-              "value": "=status_of(row.status)",
-              "tone": "=status_tone(status_of(row.status))"
+              "value": "=row.status"
             },
             "open": "ticket",
             "supporting": "=row.requester",
-            "groupBy": "=status_of(row.status)",
-            "preset": {
-              "status": "New",
-              "priority": "Normal",
-              "requester": "=me.id",
-              "opened": "=now()"
-            },
+            "groupBy": "=row.status",
             "fields": [
               "title",
               "details",
@@ -264,10 +282,9 @@
                 "title": "=row.title",
                 "overline": "=[row.priority, row.category].filter(s, s != \"\").join(\" · \")",
                 "image": "=row.priority",
-                "colour": "=prio_colour(row.priority)",
+                "colour": "=row.priority",
                 "chip": {
-                  "value": "=status_of(row.status)",
-                  "tone": "=status_tone(status_of(row.status))"
+                  "value": "=row.status"
                 },
                 "open": "ticket",
                 "label": "Assigned to me",
@@ -347,14 +364,13 @@
             "title": "=row.title",
             "subtitle": "=row.category",
             "focus": {
-              "value": "=status_of(row.status)",
+              "value": "=row.status",
               "label": "=\"Opened \" + formatDate(row.opened, \"d MMM, HH:mm\")",
               "tone": "=row.priority == \"Urgent\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
                 "value": "=row.priority",
-                "tone": "=prio_colour(row.priority)",
                 "showIf": "=row.priority != \"\""
               }
             ],
@@ -388,7 +404,7 @@
               {
                 "label": "Take it",
                 "icon": "person",
-                "showIf": "=status_of(row.status) == \"New\"",
+                "showIf": "=row.status == \"New\"",
                 "do": [
                   {
                     "update": {
@@ -457,26 +473,7 @@
       }
     },
     "brief": "You help with the IT helpdesk. Answer what's open, what's urgent, who's working on what and what was fixed from the app's own tickets (title, details, requester, category, priority, status, assignee, opened, resolved_on), never from memory.",
-    "formulas": {
-      "prio_colour": {
-        "params": [
-          "priority"
-        ],
-        "formula": "=priority == \"Low\" ? \"green\" : priority == \"Normal\" ? \"blue\" : priority == \"High\" ? \"orange\" : priority == \"Urgent\" ? \"red\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"In progress\" ? \"primary\" : status == \"Waiting\" ? \"warning\" : status == \"Resolved\" ? \"success\" : \"neutral\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"New\" : status"
-      }
-    },
+    "formulas": {},
     "tests": [
       {
         "name": "Open tickets are grouped by status, with their priority",
@@ -704,5 +701,20 @@
         "opened": "2026-11-20T10:15:00.000Z"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-new",
+      "note": "A ticket with no status is New, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "tickets",
+            "field": "status",
+            "value": "New"
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -30,10 +30,22 @@
           "key": "plan",
           "type": "choice",
           "choices": [
-            "Monthly",
-            "Yearly",
-            "Student",
-            "Life"
+            {
+              "value": "Monthly",
+              "colour": "blue"
+            },
+            {
+              "value": "Yearly",
+              "colour": "purple"
+            },
+            {
+              "value": "Student",
+              "colour": "teal"
+            },
+            {
+              "value": "Life",
+              "colour": "amber"
+            }
           ]
         },
         {
@@ -48,9 +60,18 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Active",
-            "Lapsed",
-            "Cancelled"
+            {
+              "value": "Active",
+              "tone": "success"
+            },
+            {
+              "value": "Lapsed",
+              "tone": "warning"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger"
+            }
           ]
         },
         {
@@ -99,12 +120,11 @@
             "name": "member",
             "title": "=row.name",
             "overline": "=row.member_number",
-            "supporting": "=row.plan",
+            "supporting": "=row.plan + (row.status == \"Active\" && row.renews != \"\" ? (row.plan != \"\" ? \" · \" : \"\") + \"Renews \" + formatDate(row.renews, \"d MMM\") : \"\")",
             "image": "=row.name",
-            "colour": "=plan_colour(row.plan)",
+            "colour": "=row.plan",
             "chip": {
-              "value": "=row.status == \"Active\" ? (row.renews != \"\" ? \"Renews \" + formatDate(row.renews, \"d MMM\") : \"Active\") : row.status",
-              "tone": "=row.status == \"Active\" && row.renews_soon ? \"warning\" : status_tone(row.status)"
+              "value": "=row.status"
             },
             "open": "member",
             "preset": {
@@ -144,10 +164,10 @@
                 "title": "=row.name",
                 "supporting": "=row.plan",
                 "image": "=row.name",
-                "colour": "=plan_colour(row.plan)",
+                "colour": "=row.plan",
                 "chip": {
-                  "value": "=due_words(row.renews)",
-                  "tone": "=due_tone(row.renews)"
+                  "value": "=dateWords(row.renews)",
+                  "tone": "=dateBand(row.renews) == \"Overdue\" ? \"danger\" : \"warning\""
                 },
                 "open": "member",
                 "add": false,
@@ -213,12 +233,10 @@
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=status_tone(row.status)",
                 "showIf": "=row.status != \"\""
               },
               {
                 "value": "=row.plan",
-                "tone": "=plan_colour(row.plan)",
                 "showIf": "=row.plan != \"\""
               }
             ],
@@ -328,30 +346,6 @@
       ]
     },
     "formulas": {
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
-      "due_tone": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "plan_colour": {
-        "params": [
-          "plan"
-        ],
-        "formula": "=plan == \"Monthly\" ? \"blue\" : plan == \"Yearly\" ? \"purple\" : plan == \"Student\" ? \"teal\" : plan == \"Life\" ? \"amber\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Active\" ? \"success\" : status == \"Lapsed\" ? \"warning\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
-      },
       "next_renewal": {
         "params": [
           "renews",

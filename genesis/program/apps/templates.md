@@ -155,7 +155,15 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   with no price on either, "Sample has no price: type this line's price, or give the product one."; a line changed to
   another product at the price it had takes the new product's, when that has one, as an edit's record holds its earlier
   values and its price is never empty, so a price typed in equal to the earlier one is taken for it; its Unit price is
-  optional, in apps installed before through the upgrade `unit-price-optional`, D-234's and D-169's amendments); an accepted quote's
+  optional, in apps installed before through the upgrade `unit-price-optional`, D-234's and D-169's amendments). Pocket
+  money's children carry two roll-ups of their money moves, `money_in` (all but Spent) and `money_spent` (Spent), so its
+  Children list is the children's own records, a page at a time, each balance `money_in - money_spent`, with no script
+  paging through them (D-334). Members and renewals, New starter onboarding, Customer orders, Purchase requests,
+  Pet care, Policies and reviews, Projects, School and activities, Family recipes and Staff rota give their statuses' and categories' tones and colours
+  as their choices' looks, their due dates in words and bands with `dateWords` and `dateBand`, with no formula of their
+  own for either; Staff rota's and Room bookings' day headings say Today and Tomorrow with `dateWords` (D-334); Customer orders and Purchase requests start a status at New and Requested (`default`), and
+  their upgrades `orders-new`, `requests-requested` and onboarding's `starters-preparing` mark the records saved without a
+  status so. An accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
   lines (D-162's amendment), links the quote to it (`invoice`, a one-to-one link) and says what it made ("Made INV-1042
   from this quote, as a draft: check it, then mark it as sent."): the button shows while that's empty, and a quote
@@ -352,9 +360,16 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     admins are notified. Contact form tells them of each new enquiry ("New enquiry from Rosa", its form's `onSubmit`,
     once notices are switched on: D-137, D-234's amendment). Appointments' Booking page lists only the bookable
     services, to members as to visitors, whose read of services has `bookable` for it (D-66; `appsPublicTemplatesFence`).
-  - Car log's notices name what's due and when ("Service due in 12 days.", "Insurance renewal due tomorrow.", "Tax 3
-    days overdue.", "… with no date."); Suppliers and orders says a late order "was expected yesterday" or "N days
+  - Car log's notices name what's due and when in dateWords' words (D-334: "Service in 12 days.", "Insurance renewal
+    tomorrow.", "Tax 3 days late.", "… with no date."); Suppliers and orders says a late order "was expected yesterday" or "N days
     ago", and with no suppliers says to add each one it orders from (Suppliers adds an organisation tagged "supplier").
+  - The ready-made apps on the parts D-334 gave them (2026-12-22): Appointments', Asset register's, Budget's, Car log's,
+    Chores and points', Contact form's, Contracts and renewals', Expense claims', Event sign-ups' and Publishing desk's
+    own choice fields carry their values' looks (a status's tone, a kind's colour), which their chips and avatars take,
+    with no tone or colour formula; their lists group by `dateBand` (Overdue, Today, This week, Later) and say a date
+    with `dateWords`, a past event's or appointment's page its date; a status saved empty is filled in by the update
+    (Appointments' Requested, Contact form's New, Chores' To do, Expense claims' Draft: `fill` upgrades), so its chip
+    shows it. Contacts' People chooses Everyone or Only mine with a segmented part.
   - Totals count what the lists show (2026-12-16, each template's own tests): Gift ideas' Spending leaves out ideas,
     one with no status too, as its lists show one with none as an Idea (a filter's `!=` finds empty fields, D-205);
     Event sign-ups marks a sign-up saved with no status Going (the rule `signup_going`, its upgrade `signups-going`
@@ -389,6 +404,16 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   channels yet; Hiring's Mark as rejected names the stage it sets; Meetings' actions open with their status, so one can
   be Dropped; New starter onboarding moves a starter into the first month; Trip planner's money is what the plan costs
   ("planned"); Quotes and invoices titles invoices by number. Each is in `tests/server/appsTemplatesAnswers.test.js`.
+- On the platform's own parts (D-334): Staff records, Bills and subscriptions, Suppliers and orders, Daily takings,
+  Training records, Trip planner, Visitor sign-in, Films and shows, Jobs and work orders and Workouts colour a status,
+  kind, crew, till, category, purpose or effort by its choice's look, never a formula naming each value, and their
+  chips and avatars read the field itself; an upgrade of each (`status-active`, `status-draft`, `status-dreaming`,
+  `status-want`, `status-booked`) fills an empty status with the one its old formula showed for it. Bills and
+  subscriptions, Suppliers and orders and To-dos say a date with `dateWords` and head a list by `dateBand` (Jobs and
+  work orders' open jobs under Overdue, Today, This week and Later; Trip planner's countdown says a trip's start in
+  its words); Staff records' directory searches name, job and email and narrows by department; Stock's item counts
+  with a box's − and +; Study's lesson text is Markdown and its question a callout, with no CSS of its own
+  (`tests/server/appsTemplatesOwnParts.test.js`).
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
   `study_progress` and `study_answers`), brings 24 scripts (jobs reading a book in parts, planning a course, building
@@ -660,7 +685,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   for owners and admins only (403 `apps_upgrade_forbidden`).
 - Installing (`POST /api/w/:slug/apps-templates/:key/install`, owners and admins, else 403
   `apps_template_install_forbidden`, "…; or ask the Builder.", or the
-  Builder's `template_install`) reuses tables with the same key, adding only missing fields, or
+  Builder's `template_install`) reuses tables with the same key, adding only missing fields and giving the fields it has the template's choice looks,
+  default, reminder and a choice field's moves where they have none of their own (D-334, `decorations`,
+  `appsTemplateFieldLooks.integration.test.js`), and each table rule of the template's (checks across fields, unique
+  together, no overlap, repeat) only when the home's live records keep it, each worked out in one statement (a check
+  the database can't run read in pages, at most 5,000 records), a rule they don't keep left out and named in the
+  answer's `rulesLeftOut` ("Bookings: the rule that its records don't overlap wasn't added, as 2 of its records already
+  overlap."), as an update does (D-169's amendment of 2026-12-22, `templateRules.js`,
+  `appsTemplateUpdateRules.integration.test.js`); a table it makes new gets every rule, its checks too; or
   creates them; creates the app with the template as a draft (the install route then publishes it at once, running its
   tests, and answers `published`, or `publishError` and keeps the draft when refused, D-293; the Builder's
   `template_install` leaves the draft); the install route alone (owners and admins) passes `allowAi` and
@@ -716,6 +748,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplateTotals.integration.test.js`
 - `tests/server/appsTemplates.test.js`
 - `tests/server/appsTemplates.integration.test.js`
+- `tests/server/appsTemplatesOwnParts.test.js` (ready-made apps on the platform's own parts, D-334)
 - `tests/server/appsTemplateNotices.test.js` and `tests/server/appsTemplateNotices.integration.test.js` (a template's
   jobs' notices switched on as an owner or admin installs it, D-309)
 - `tests/server/appsTemplateInstallRoute.test.js` and `tests/client/appsTemplatesInstall.vitest.js`

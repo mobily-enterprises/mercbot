@@ -95,8 +95,9 @@ describe("a toolbar row of a search box, a filter and a button", () => {
   });
 });
 
-// Contacts' People list finds people through its own `where`, which reads the screen's search box and Only mine: a
-// search with no match is "nothing matches", with Clear filters, never the first use's "No one yet".
+// Contacts' People list finds people through its own `where`, which reads the screen's search box and its Everyone or
+// Only mine choice (a segmented part): a search with no match is "nothing matches", with Clear filters, never the first
+// use's "No one yet".
 describe("Contacts' People, a list whose own where reads the screen's search and Only mine", () => {
   async function people() {
     const { readFile } = await import("node:fs/promises");
@@ -118,10 +119,10 @@ describe("Contacts' People, a list whose own where reads the screen's search and
 
   it("says nothing matches Only mine with none of the person's own, and Clear filters shows everyone again", async () => {
     const { runtime, node, query } = await people();
-    runtime.state.mine = "yes";
+    runtime.state.mine = "mine";
     expect(emptyOf(runtime, query, node.empty).text).toBe("Nothing matches these filters.");
     runtime.clearFilters(query);
-    expect(runtime.state.mine).toBe("");
+    expect(runtime.state.mine).toBe("everyone");
   });
 
   // Since the Quality pass (f10c3193), Contacts' first use also points to linking an address book.

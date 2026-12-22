@@ -25,15 +25,42 @@
           "key": "species",
           "type": "choice",
           "choices": [
-            "Dog",
-            "Cat",
-            "Rabbit",
-            "Guinea pig",
-            "Bird",
-            "Fish",
-            "Reptile",
-            "Horse",
-            "Other"
+            {
+              "value": "Dog",
+              "colour": "orange"
+            },
+            {
+              "value": "Cat",
+              "colour": "purple"
+            },
+            {
+              "value": "Rabbit",
+              "colour": "grey"
+            },
+            {
+              "value": "Guinea pig",
+              "colour": "brown"
+            },
+            {
+              "value": "Bird",
+              "colour": "teal"
+            },
+            {
+              "value": "Fish",
+              "colour": "blue"
+            },
+            {
+              "value": "Reptile",
+              "colour": "green"
+            },
+            {
+              "value": "Horse",
+              "colour": "indigo"
+            },
+            {
+              "value": "Other",
+              "colour": "pink"
+            }
           ]
         },
         {
@@ -99,13 +126,34 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Vet visit",
-            "Vaccination",
-            "Flea and worm",
-            "Grooming",
-            "Weigh-in",
-            "Medicine",
-            "Other"
+            {
+              "value": "Vet visit",
+              "colour": "blue"
+            },
+            {
+              "value": "Vaccination",
+              "colour": "purple"
+            },
+            {
+              "value": "Flea and worm",
+              "colour": "green"
+            },
+            {
+              "value": "Grooming",
+              "colour": "pink"
+            },
+            {
+              "value": "Weigh-in",
+              "colour": "teal"
+            },
+            {
+              "value": "Medicine",
+              "colour": "red"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -184,7 +232,7 @@
             "title": "=row.name",
             "supporting": "=pet_line(row.species, row.breed, row.birthday)",
             "image": "=row.photo",
-            "colour": "=species_colour(row.species)",
+            "colour": "=row.species",
             "open": "pet",
             "fields": [
               "name",
@@ -216,9 +264,9 @@
                 "name": "reminder",
                 "title": "=row.kind",
                 "supporting": "=row.pet",
-                "colour": "=kind_colour(row.kind)",
+                "colour": "=row.kind",
                 "chip": {
-                  "value": "=due_words(row.next_due)",
+                  "value": "=dateWords(row.next_due)",
                   "tone": "=due_tone(row.next_due)"
                 },
                 "tick": {
@@ -268,7 +316,7 @@
                   "notes"
                 ],
                 "add": false,
-                "groupBy": "=due_group(row.next_due)",
+                "groupBy": "=dateBand(row.next_due)",
                 "empty": "Nothing overdue or due in the next six weeks."
               }
             ]
@@ -307,7 +355,6 @@
             "chips": [
               {
                 "value": "=row.species",
-                "tone": "=species_colour(row.species)",
                 "showIf": "=row.species != \"\""
               }
             ],
@@ -368,9 +415,9 @@
             "name": "reminder",
             "title": "=row.kind",
             "supporting": "=formatDate(row.next_due, \"d MMM yyyy\")",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
-              "value": "=due_words(row.next_due)",
+              "value": "=dateWords(row.next_due)",
               "tone": "=due_tone(row.next_due)"
             },
             "tick": {
@@ -433,7 +480,7 @@
             "name": "care record",
             "title": "=row.kind",
             "supporting": "=row.notes == \"\" ? formatDate(row.on, \"d MMM yyyy\") : formatDate(row.on, \"d MMM yyyy\") + \" · \" + row.notes",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
               "value": "=row.cost > 0 ? formatMoney(double(row.cost)) : \"\"",
               "tone": "neutral"
@@ -482,9 +529,9 @@
             "sort": "next_due",
             "title": "=row.kind",
             "supporting": "=row.pet",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
-              "value": "=due_words(row.next_due)",
+              "value": "=dateWords(row.next_due)",
               "tone": "=due_tone(row.next_due)"
             },
             "tick": {
@@ -534,7 +581,7 @@
               "notes"
             ],
             "add": false,
-            "groupBy": "=due_group(row.next_due)",
+            "groupBy": "=dateBand(row.next_due)",
             "empty": "Nothing overdue or due in the next six weeks.",
             "name": "reminder"
           },
@@ -555,7 +602,7 @@
                 "title": "=row.kind",
                 "supporting": "=row.pet",
                 "overline": "=formatDate(row.on, \"d MMM yyyy\")",
-                "colour": "=kind_colour(row.kind)",
+                "colour": "=row.kind",
                 "preset": {
                   "on": "=today()"
                 },
@@ -654,18 +701,6 @@
       }
     },
     "formulas": {
-      "species_colour": {
-        "params": [
-          "species"
-        ],
-        "formula": "=species == \"Dog\" ? \"orange\" : (species == \"Cat\" ? \"purple\" : (species == \"Rabbit\" ? \"grey\" : (species == \"Guinea pig\" ? \"brown\" : (species == \"Bird\" ? \"teal\" : (species == \"Fish\" ? \"blue\" : (species == \"Reptile\" ? \"green\" : (species == \"Horse\" ? \"indigo\" : \"pink\")))))))"
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Vet visit\" ? \"blue\" : (kind == \"Vaccination\" ? \"purple\" : (kind == \"Flea and worm\" ? \"green\" : (kind == \"Grooming\" ? \"pink\" : (kind == \"Weigh-in\" ? \"teal\" : (kind == \"Medicine\" ? \"red\" : \"grey\")))))"
-      },
       "age_words": {
         "params": [
           "birthday"
@@ -679,18 +714,6 @@
           "birthday"
         ],
         "formula": "=[species, breed, birthday == \"\" ? \"\" : age_words(birthday)].filter(s, s != \"\").join(\" · \")"
-      },
-      "due_group": {
-        "params": [
-          "due"
-        ],
-        "formula": "=daysBetween(due, today()) > 0 ? \"Overdue\" : (daysBetween(today(), due) <= 7 ? \"This week\" : \"Coming up\")"
-      },
-      "due_words": {
-        "params": [
-          "due"
-        ],
-        "formula": "=daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : (daysBetween(today(), due) == 0 ? \"Today\" : (daysBetween(today(), due) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), due)) + \" days\"))"
       },
       "due_tone": {
         "params": [
@@ -1046,7 +1069,7 @@
         ]
       },
       {
-        "name": "Reminders due in 45 days are listed, and none later",
+        "name": "Reminders due in the next 45 days are listed, and none later",
         "today": "2026-06-08",
         "given": [
           {
@@ -1081,11 +1104,11 @@
             "expect": {
               "shows": [
                 "Vaccination",
-                "In 45 days"
+                "on 23 Jul"
               ],
               "hides": [
                 "Grooming",
-                "In 46 days"
+                "on 24 Jul"
               ]
             }
           },
@@ -1094,11 +1117,11 @@
             "expect": {
               "shows": [
                 "Vaccination",
-                "In 45 days"
+                "on 23 Jul"
               ],
               "hides": [
                 "Grooming",
-                "In 46 days"
+                "on 24 Jul"
               ]
             }
           }

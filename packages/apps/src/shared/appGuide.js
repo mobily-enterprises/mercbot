@@ -282,7 +282,11 @@ function fieldLine(field, tableOf, fieldOf) {
     const of = added ? ` of ${fieldOf(source, added)?.key ?? added}` : "";
     // Its filter keeps its fields by id: they're named here.
     const filter = where ? String(where).replace(/\bf_[0-9a-z]{16}\b/gu, (id) => fieldOf(source, id)?.key ?? id) : "";
-    bits.push(`roll-up: the ${measure}${of} of ${tableWords(source, from)} by ${fieldOf(source, link)?.key ?? link}${filter ? ` where ${said(filter)}` : ""}`);
+    const by = `${tableWords(source, from)} by ${fieldOf(source, link)?.key ?? link}${filter ? ` where ${said(filter)}` : ""}`;
+    // A streak or today (D-334) is worked out for today as records are read, so lists can't filter or sort by it.
+    const on = fieldOf(source, added)?.key ?? added;
+    const day = { streak: `days in a row, up to today, with a record of ${by} on its ${on}`, today: `whether a record of ${by} has today as its ${on}` }[measure];
+    bits.push(day ? `roll-up: ${day}, worked out as records are read (no filter or sort)` : `roll-up: the ${measure}${of} of ${by}`);
   }
   for (const check of ["min", "max", "pattern"]) if (options[check] !== undefined) bits.push(`${check} ${said(options[check])}`);
   if (options.unique && field.type !== "link") bits.push("unique");

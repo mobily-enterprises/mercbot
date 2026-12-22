@@ -34,13 +34,18 @@ const SEVERAL = "To change or put away several records, use one data_change_many
 /**
  * The server's own failure, never a refusal of the data gate or an app (its words, a script's error): a fault in the code
  * (a TypeError and its kind), the database's error (its severity and routine, its words naming the query), or the
- * database not reached (a connection's system error, a pool with no connection free). It's logged, and the bot reads
- * only that it went wrong, as apps' layer parts treat one (layerParts.js).
+ * database not reached (a connection's system error, a pool with no connection free), itself or as the cause of the data
+ * layer's error (a write's, whose words are the query's). It's logged, and the bot reads only that it went wrong, as apps'
+ * layer parts treat one (layerParts.js).
  * @param {any} error
  */
-const isInternal = (error) =>
-  [TypeError, RangeError, ReferenceError, SyntaxError].some((kind) => error instanceof kind) ||
-  Boolean(error?.severity && error?.routine) || Boolean(error?.syscall) || error?.name === "KnexTimeoutError";
+const isInternal = (error) => {
+  if ([TypeError, RangeError, ReferenceError, SyntaxError].some((kind) => error instanceof kind)) return true;
+  for (let cause = error; cause; cause = cause.cause) {
+    if ((cause.severity && cause.routine) || cause.syscall || cause.name === "KnexTimeoutError") return true;
+  }
+  return false;
+};
 /** What a bot reads of an apps tool's internal failure (isInternal). */
 const INTERNAL_FAILURE =
   "Something went wrong on Mercbot's side, so this didn't finish. Say so plainly, and read the records again before you try a change again.";

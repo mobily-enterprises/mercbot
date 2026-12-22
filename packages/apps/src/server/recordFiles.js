@@ -2,6 +2,8 @@ import { mkdtemp, open, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { isFileField } from "../shared/formulas.js";
+import { isMultiple, valuesIn } from "../shared/multiple.js";
+import { addedOnto } from "./heldFiles.js";
 import { fence, refuse } from "./visitorAccess.js";
 import { GateError, STORED_FILE } from "./validate.js";
 
@@ -123,7 +125,8 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
     await tableAs(writer, table.id, { forWrite: true });
     const stored = await store(writer, table, id, field, upload);
     try {
-      const record = await update(writer, table.id, id, { [field.id]: stored });
+      // A field holding several (D-334) takes it onto the files it holds, read under the record's lock as the change goes in.
+      const record = await update(writer, table.id, id, { [field.id]: isMultiple(field) ? addedOnto(stored) : stored });
       ending(writer)?.written.push(stored.path);
       return record;
     } catch (error) {
@@ -155,12 +158,13 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
 
   /**
    * A record's file or picture to serve, by its record, never by a path: read through the gate, so a visitor gets one
-   * only from a record and field the public app lets them read (D-66). Answers { real, path, name, type, size }.
+   * only from a record and field the public app lets them read (D-66). A field holding several (D-334) serves its first.
+   * Answers { real, path, name, type, size }.
    */
   async function fileOf(ctx, tableIdOrKey, id, fieldName) {
     const { table } = await tableFor(tableIdOrKey, ctx.options);
     const field = fileFieldOf(table, fieldName);
-    const value = field ? (await get(ctx, table.id, id))[field.id] : null;
+    const value = field ? (valuesIn(field, (await get(ctx, table.id, id))[field.id])[0] ?? null) : null;
     if (!value?.path) throw new GateError(404, "That file isn't there.", { code: "apps_record_file_missing" });
     return { real: await files().real(homeOf(ctx), value.path), path: value.path, name: value.name, type: value.type, size: value.size };
   }

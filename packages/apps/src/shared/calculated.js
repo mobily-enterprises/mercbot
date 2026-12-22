@@ -1,6 +1,7 @@
 import { callsIn, cycleFrom, fieldsIn, tableFormulaToIds, tableFormulaToNames } from "./definitions.js";
 import { BUILT_IN_FUNCTIONS, TEXT_MAX, celSchema, checkFormula, environmentFor, formulaValue, isFormula, plainValue } from "./formulas.js";
 import { movesByNames } from "./choiceMoves.js";
+import { isDayRollup } from "./dayRollups.js";
 import { isLookup, lookupByNames } from "./lookups.js";
 import { remindByNames } from "./reminders.js";
 
@@ -30,6 +31,7 @@ export const isCalculated = (field) => typeof field?.options?.formula === "strin
 /**
  * Whether a field is a roll-up (D-140): a stored number or amount totalling the records of another table that link to
  * its record ("an invoice's total of its lines"). The data gate keeps it up to date (rollups.js); nobody types it in.
+ * A streak or today roll-up (a day roll-up, D-334, dayRollups.js) is one too, worked out as records are read instead.
  */
 export const isRollup = (field) => Boolean(field?.options?.rollup);
 
@@ -244,6 +246,9 @@ export function checkCalculated(table, field) {
   // A lookup is filled in after a record's calculated fields are worked out (D-334), so a formula would read it empty.
   const looked = idsUsed(formula).map((id) => table.fields.find((entry) => entry.id === id)).find(isLookup);
   if (looked) return { error: `a calculated field can't use the lookup ${looked.key} yet: lookups are filled in after calculated fields are worked out.` };
+  // So is a day roll-up (D-334), worked out for today as records are read.
+  const daily = idsUsed(formula).map((id) => table.fields.find((entry) => entry.id === id)).find(isDayRollup);
+  if (daily) return { error: `a calculated field can't use the roll-up ${daily.key}: it is worked out for today after calculated fields are.` };
   const result = checkFormula(celSchema(table), source);
   if (result.error) {
     const called = /^found no matching overload for '(\w+)\(/u.exec(result.error)?.[1];

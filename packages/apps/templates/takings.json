@@ -22,10 +22,22 @@
           "key": "till",
           "type": "choice",
           "choices": [
-            "Main till",
-            "Second till",
-            "Web shop",
-            "Market stall"
+            {
+              "value": "Main till",
+              "colour": "blue"
+            },
+            {
+              "value": "Second till",
+              "colour": "teal"
+            },
+            {
+              "value": "Web shop",
+              "colour": "purple"
+            },
+            {
+              "value": "Market stall",
+              "colour": "orange"
+            }
           ]
         },
         {
@@ -106,7 +118,7 @@
             "supporting": "=\"Cash \" + money(row.cash) + \" · card \" + money(row.card)",
             "groupBy": "=formatDate(row.day, \"MMM yyyy\")",
             "image": "=row.till",
-            "colour": "=till_colour(row.till)",
+            "colour": "=row.till",
             "chip": {
               "value": "=money(row.total)",
               "tone": "primary"
@@ -261,12 +273,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "till_colour": {
-        "params": [
-          "till"
-        ],
-        "formula": "=till == \"Main till\" ? \"blue\" : till == \"Second till\" ? \"teal\" : till == \"Web shop\" ? \"purple\" : till == \"Market stall\" ? \"orange\" : \"grey\""
       }
     },
     "tests": [

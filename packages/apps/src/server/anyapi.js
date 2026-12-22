@@ -2,7 +2,7 @@
 // readable-check: allow no-transaction-reader - infrastructure: a draft's practice copy (D-71) is written and cleared in the transaction that holds its app_practices row, and a field's shared values are read in the registry's transaction that makes it unique, which AnyAPI takes as its own Knex transaction
 import { randomUUID } from "node:crypto";
 import { AnyapiRegistry, JsonRestApi, RestApiAnyapiKnexPlugin, RestApiPlugin, RowPolicyPlugin } from "@jskit-ai/resource-runtime/server/anyapi";
-import { PAGE_MAX, isCalculated, isLookup } from "../shared/index.js";
+import { PAGE_MAX, isCalculated, isDayRollup, isLookup } from "../shared/index.js";
 import { CASELESS_TYPES } from "../shared/fieldChecks.js";
 import { OWNER_KEY, ownerFieldOf } from "../shared/tableAccess.js";
 import { EVERY_AMOUNT_MAX, EVERY_DAYS_MAX } from "../shared/rhythm.js";
@@ -181,10 +181,30 @@ export async function lockValues(trx, keys) {
   await trx.raw("select pg_advisory_xact_lock(hashtext(k)) from (select distinct unnest(?::text[]) as k order by k) as keys", [keys]);
 }
 
-// A calculated field (D-78) or a lookup (D-334) has no slot: it is worked out whenever a record is read.
+/**
+ * Locks records of `table` in `api` (bound to a transaction, as lockRecord's) until that transaction ends, in one
+ * statement, in id order so two writes locking several never wait on each other in a ring. Ids that aren't there lock
+ * nothing.
+ * @param {object} api
+ * @param {{ id: string, label: string }} table
+ * @param {string[]} ids
+ */
+export async function lockRecords(api, table, ids) {
+  if (!api.trx) throw new Error("A record is locked only in a transaction.");
+  const adapter = api.knex.helpers.getStorageAdapter(table.id);
+  if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be locked here.`);
+  const column = adapter.getIdColumn();
+  const wanted = [...new Set(ids.map(String))];
+  const query = adapter.buildBaseQuery({ transaction: api.trx });
+  await (wanted.length === 1 ? query.where(column, wanted[0]) : query.whereIn(column, wanted).orderBy(column)).select(column).forUpdate();
+}
+
+/** Whether a field has a slot: a calculated field (D-78), a lookup or a day roll-up (D-334) is worked out whenever a record is read. */
+const isStored = (field) => !isCalculated(field) && !isLookup(field) && !isDayRollup(field);
+
 function resourceSchema(table) {
   const schema = { [OBSOLETE]: { type: "dateTime", nullable: true } };
-  for (const field of table.fields) if (!isCalculated(field) && !isLookup(field)) schema[field.id] = fieldStorage(field, table);
+  for (const field of table.fields) if (isStored(field)) schema[field.id] = fieldStorage(field, table);
   return schema;
 }
 
@@ -350,7 +370,7 @@ export function createAnyapi({ knex, notices, loadTables }) {
       .limit(PRACTICE_RECORDS)
       .pluck("logical_id");
     const ids = newest.reverse();
-    const stored = table.fields.filter((field) => !isCalculated(field) && !isLookup(field));
+    const stored = table.fields.filter(isStored);
     const records = [];
     for (let start = 0; start < ids.length; start += PAGE_MAX) {
       const batch = ids.slice(start, start + PAGE_MAX);
@@ -520,6 +540,42 @@ export function createAnyapi({ knex, notices, loadTables }) {
   }
 
   /**
+   * The day roll-ups' runs (D-334, dayRollups.js) of the records `ids` of the table `link` points to: for each that a
+   * live record of `table` in `api` links to on a day of its date field `date` up to `today` (none after it), the latest
+   * such day (`last`, YYYY-MM-DD) and how many days in a row end on it (`streak`). One statement however many records and
+   * days: the days each record has, in the database, numbered from the latest back, a day plus its number the same along
+   * a run. Only the records `where` keeps (a roll-up's filter, the reader's reach) count. A Map of linked id → its run.
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {object | null} where
+   * @param {{ link: string, date: string, ids: string[], today: string }} runs
+   */
+  async function dayRuns(api, table, where, { link, date, ids, today }) {
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+    const slot = columnsOf(adapter, table);
+    // A date field is kept as its YYYY-MM-DD text.
+    const dayOf = knex.raw("substr(??, 1, 10)::date", [slot(date)]);
+    const days = adapter.buildBaseQuery({})
+      .select({ key: slot(link) })
+      .select(knex.raw("? as day", [dayOf]))
+      .whereNull(slot(OBSOLETE))
+      .whereIn(slot(link), ids)
+      .whereNotNull(slot(date))
+      .whereRaw("? <= ?::date", [dayOf, today])
+      .groupByRaw("1, 2");
+    if (where) days.where((builder) => applyPlan(builder, where.plan, where, slot, knex));
+    const numbered = knex.from(days.as("d")).select("key", "day")
+      .select(knex.raw("day + (row_number() over (partition by key order by day desc))::int as run"))
+      .select(knex.raw("max(day) over (partition by key) + 1 as top"));
+    const found = await (api.trx ?? knex).from(numbered.as("n")).select("key")
+      .select(knex.raw("to_char(max(day), 'YYYY-MM-DD') as last, count(*)::int as streak"))
+      .whereRaw("run = top")
+      .groupBy("key");
+    return new Map(found.map((row) => [String(row.key), { last: row.last, streak: Number(row.streak) }]));
+  }
+
+  /**
    * How many live records of `table` in `api` (a home's instance or its practice copy's) hold each tag of the tags field
    * `groupBy` (a field id), for a records piece's chips (library.js, D-334): one group a tag, never one a list of tags,
    * in one statement however many records, each record's list taken apart in the database. Obsolete records and those
@@ -632,18 +688,47 @@ export function createAnyapi({ knex, notices, loadTables }) {
    * @param {{ id: string, label: string }} table
    * @param {string} id
    */
-  async function lockRecord(api, table, id) {
-    if (!api.trx) throw new Error("A record is locked only in a transaction.");
+  const lockRecord = (api, table, id) => lockRecords(api, table, [id]);
+
+  /**
+   * How many live records of `table` in `api` have a range overlapping another's in their group, as the data gate's
+   * no-overlap compares them (noOverlap.js): `setting` its start, end and within fields (shared/noOverlap.js noOverlapOf),
+   * a record without a start, an end or a group in no range, and each person's own on a personal table (`owner`, its
+   * owner field's id). Whether a table's records already keep a no-overlap given it (templateRules.js). One statement:
+   * each record, by start within its group, against the latest end before it and the earliest start after it.
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {{ start: { id: string }, end: { id: string }, within?: { id: string } | null }} setting
+   * @param {{ owner?: string | null }} [how]
+   */
+  async function overlapping(api, table, setting, { owner = null } = {}) {
     const adapter = api.knex.helpers.getStorageAdapter(table.id);
-    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be locked here.`);
-    const column = adapter.getIdColumn();
-    await adapter.buildBaseQuery({ transaction: api.trx }).where(column, String(id)).select(column).forUpdate();
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+    const slot = columnsOf(adapter, table);
+    const [start, end] = [slot(setting.start.id), slot(setting.end.id)];
+    const groups = [...(setting.within ? [slot(setting.within.id)] : []), ...(owner ? [slot(owner)] : [])];
+    // The group's two parts, each a column or, without it, one value for every record.
+    const parts = [0, 1].map((index) => (groups[index] ? knex.ref(groups[index]) : knex.raw("null::int")));
+    const id = adapter.getIdColumn();
+    const ranges = adapter.buildBaseQuery({})
+      .select(knex.raw(
+        "?? as s, ?? as e, max(??) over (partition by ?, ? order by ??, ?? rows between unbounded preceding and 1 preceding) as before_end, min(??) over (partition by ?, ? order by ??, ?? rows between 1 following and unbounded following) as after_start",
+        [start, end, end, ...parts, start, id, start, ...parts, start, id]
+      ))
+      .whereNull(slot(OBSOLETE))
+      .whereNotNull(start)
+      .whereNotNull(end);
+    for (const group of groups) ranges.whereNotNull(group).whereRaw("??::text <> ''", [group]);
+    const [row] = await (api.trx ?? knex).from(ranges.as("r")).count({ count: "*" }).whereRaw("r.before_end > r.s or r.after_start < r.e");
+    return Number(row?.count ?? 0);
   }
 
   return Object.freeze({
+    overlapping,
     origin,
     everyGroups,
     tagGroups,
+    dayRuns,
     lockRecord,
     liveCounts,
     sharedValue,

@@ -31,13 +31,34 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Laptop",
-            "Phone",
-            "Monitor",
-            "Furniture",
-            "Vehicle",
-            "Tool",
-            "Other"
+            {
+              "value": "Laptop",
+              "colour": "blue"
+            },
+            {
+              "value": "Phone",
+              "colour": "teal"
+            },
+            {
+              "value": "Monitor",
+              "colour": "indigo"
+            },
+            {
+              "value": "Furniture",
+              "colour": "brown"
+            },
+            {
+              "value": "Vehicle",
+              "colour": "orange"
+            },
+            {
+              "value": "Tool",
+              "colour": "amber"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -59,10 +80,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "In use",
-            "In storage",
-            "Being repaired",
-            "Retired"
+            {
+              "value": "In use",
+              "tone": "success"
+            },
+            {
+              "value": "In storage",
+              "tone": "neutral"
+            },
+            {
+              "value": "Being repaired",
+              "tone": "warning"
+            },
+            {
+              "value": "Retired",
+              "tone": "neutral"
+            }
           ]
         },
         {
@@ -125,8 +158,7 @@
             "supporting": "=row.assigned_to",
             "image": "=row.photo",
             "chip": {
-              "value": "=row.status",
-              "tone": "=status_tone(row.status)"
+              "value": "=row.status"
             },
             "open": "asset",
             "preset": {
@@ -178,7 +210,7 @@
                 "supporting": "=row.assigned_to",
                 "image": "=row.photo",
                 "chip": {
-                  "value": "=due_words(row.warranty_until)",
+                  "value": "=dateWords(row.warranty_until)",
                   "tone": "warning"
                 },
                 "open": "asset",
@@ -269,7 +301,6 @@
             "chips": [
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               }
             ],
@@ -403,26 +434,6 @@
         "What's in storage?"
       ]
     },
-    "formulas": {
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Laptop\" ? \"blue\" : kind == \"Phone\" ? \"teal\" : kind == \"Monitor\" ? \"indigo\" : kind == \"Furniture\" ? \"brown\" : kind == \"Vehicle\" ? \"orange\" : kind == \"Tool\" ? \"amber\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"In use\" ? \"success\" : status == \"Being repaired\" ? \"warning\" : \"neutral\""
-      }
-    },
     "tests": [
       {
         "name": "An asset shows its tag, who has it and its status",
@@ -447,7 +458,7 @@
                 "IT-0042",
                 "In use",
                 "Warranty ending",
-                "In 23 days"
+                "on 1 Jul"
               ]
             }
           }

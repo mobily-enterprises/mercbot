@@ -81,9 +81,9 @@
             "overline": "=subtask_words(row.open_subtasks)",
             "title": "=row.title",
             "supporting": "=row.todo_list",
-            "groupBy": "=due_group(row.due)",
+            "groupBy": "=row.due == \"\" ? \"No due date\" : dateBand(row.due)",
             "chip": {
-              "value": "=due_words(row.due)",
+              "value": "=dateWords(row.due) == \"\" ? \"No date\" : dateWords(row.due)",
               "tone": "=due_tone(row.due)"
             },
             "tick": {
@@ -158,7 +158,7 @@
                 "title": "=row.title",
                 "supporting": "=row.todo_list",
                 "chip": {
-                  "value": "=due_words(row.due)",
+                  "value": "=dateWords(row.due) == \"\" ? \"No date\" : dateWords(row.due)",
                   "tone": "=due_tone(row.due)"
                 },
                 "tick": {
@@ -322,7 +322,7 @@
             "title": "=row.title",
             "supporting": "=row.assignee",
             "chip": {
-              "value": "=due_words(row.due)",
+              "value": "=dateWords(row.due) == \"\" ? \"No date\" : dateWords(row.due)",
               "tone": "=due_tone(row.due)"
             },
             "tick": {
@@ -438,7 +438,7 @@
             "name": "to-do",
             "title": "=row.title",
             "focus": {
-              "value": "=row.status == \"Done\" ? \"Done\" : due_words(row.due)",
+              "value": "=row.status == \"Done\" ? \"Done\" : dateWords(row.due) == \"\" ? \"No date\" : dateWords(row.due)",
               "label": "=row.status == \"Done\" ? \"Finished\" : \"Due\"",
               "tone": "=row.status == \"Done\" ? \"primary\" : (due_tone(row.due) == \"danger\" ? \"danger\" : (row.due == \"\" ? \"neutral\" : \"primary\"))"
             },
@@ -569,7 +569,7 @@
             "title": "=row.title",
             "supporting": "=row.assignee",
             "chip": {
-              "value": "=due_words(row.due)",
+              "value": "=dateWords(row.due) == \"\" ? \"No date\" : dateWords(row.due)",
               "tone": "=due_tone(row.due)"
             },
             "tick": {
@@ -651,18 +651,6 @@
           "open"
         ],
         "formula": "=open > 0.0 ? string(int(open)) + (open == 1.0 ? \" subtask\" : \" subtasks\") : \"\""
-      },
-      "due_group": {
-        "params": [
-          "due"
-        ],
-        "formula": "=due == \"\" ? \"No due date\" : (daysBetween(due, today()) > 0 ? \"Overdue\" : (daysBetween(today(), due) == 0 ? \"Today\" : (daysBetween(today(), due) <= 7 ? \"This week\" : \"Later\")))"
-      },
-      "due_words": {
-        "params": [
-          "due"
-        ],
-        "formula": "=due == \"\" ? \"No date\" : (daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : (daysBetween(today(), due) == 0 ? \"Today\" : (daysBetween(today(), due) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), due)) + \" days\")))"
       },
       "due_tone": {
         "params": [

@@ -61,7 +61,7 @@
           },
           "mine": {
             "type": "string",
-            "default": ""
+            "default": "everyone"
           }
         },
         "content": [
@@ -72,37 +72,18 @@
             "icon": "search"
           },
           {
-            "type": "row",
-            "content": [
+            "type": "segmented",
+            "label": "Show",
+            "bind": "state.mine",
+            "options": [
               {
-                "type": "button",
-                "label": "Only mine",
-                "icon": "star",
-                "emphasis": "subtle",
-                "showIf": "=state.mine == \"\"",
-                "do": [
-                  {
-                    "set": {
-                      "state": "mine",
-                      "value": "yes"
-                    }
-                  }
-                ]
+                "value": "everyone",
+                "label": "Everyone"
               },
               {
-                "type": "button",
-                "label": "Everyone",
-                "icon": "star",
-                "emphasis": "subtle",
-                "showIf": "=state.mine == \"yes\"",
-                "do": [
-                  {
-                    "set": {
-                      "state": "mine",
-                      "value": ""
-                    }
-                  }
-                ]
+                "value": "mine",
+                "label": "Only mine",
+                "icon": "star"
               }
             ]
           },
@@ -110,7 +91,7 @@
             "type": "records",
             "kind": "list",
             "from": "contacts",
-            "where": "=(state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii()) || email.lowerAscii().contains(state.search.lowerAscii()) || state.search in tags) && (state.mine == \"\" || owner == me.id)",
+            "where": "=(state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii()) || email.lowerAscii().contains(state.search.lowerAscii()) || state.search in tags) && (state.mine != \"mine\" || owner == me.id)",
             "sort": "name",
             "name": "person",
             "title": "=row.name",

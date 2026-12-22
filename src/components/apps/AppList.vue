@@ -20,7 +20,7 @@ import { useRecordOrder } from "./appRecordOrder.js";
 import { APP_PANE_KEY, NO_APP_PANE, destructive } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { EVERY_GROUPS, checkboxUndo, headingOrder, referencedLook, rowControlName, valueHref } from "@local/apps/shared";
+import { EVERY_GROUPS, checkboxUndo, firstFile, headingOrder, referencedLook, rowControlName, valueHref } from "@local/apps/shared";
 import { linkTarget } from "./appOpenCopyShare.js";
 
 // A Material 3 list (D-167): one, two or three lines an item, under headings, with a leading icon, avatar or checkbox and
@@ -149,7 +149,7 @@ const pictureFailed = (path) => failedPictures.add(path);
 function avatarOf(record) {
   const key = FIELD_REFERENCE.exec(String(props.node.leading?.avatar ?? ""))?.[1];
   const field = key && rowScope(record).table?.fields.find((entry) => entry.key === key);
-  const picture = field?.type === "image" && runtime.showsPictures ? record[key] : null;
+  const picture = field?.type === "image" && runtime.showsPictures ? firstFile(field, record[key]) : null;
   if (picture?.path && !failedPictures.has(picture.path)) return { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name, path: picture.path };
   const letter = initialOf(shown(field?.type === "image" ? props.node.title : props.node.leading.avatar, record));
   return { letter, failed: picture?.path ? `Picture that couldn't load: ${picture.name || shown(props.node.title, record)}` : null };

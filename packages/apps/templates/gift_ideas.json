@@ -33,13 +33,34 @@
           "key": "occasion",
           "type": "choice",
           "choices": [
-            "Birthday",
-            "Christmas",
-            "Anniversary",
-            "Wedding",
-            "New baby",
-            "Thank you",
-            "Other"
+            {
+              "value": "Birthday",
+              "colour": "pink"
+            },
+            {
+              "value": "Christmas",
+              "colour": "green"
+            },
+            {
+              "value": "Anniversary",
+              "colour": "purple"
+            },
+            {
+              "value": "Wedding",
+              "colour": "indigo"
+            },
+            {
+              "value": "New baby",
+              "colour": "amber"
+            },
+            {
+              "value": "Thank you",
+              "colour": "teal"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -61,10 +82,20 @@
           "type": "choice",
           "choices": [
             "Idea",
-            "Bought",
-            "Wrapped",
-            "Given"
-          ]
+            {
+              "value": "Bought",
+              "tone": "primary"
+            },
+            {
+              "value": "Wrapped",
+              "tone": "primary"
+            },
+            {
+              "value": "Given",
+              "tone": "success"
+            }
+          ],
+          "default": "Idea"
         },
         {
           "key": "notes",
@@ -107,17 +138,13 @@
             "title": "=row.idea",
             "overline": "=row.occasion",
             "supporting": "=row.for_whom",
-            "groupBy": "=when_group(row.when)",
+            "groupBy": "=dateBand(row.when)",
             "image": "=row.for_whom",
-            "colour": "=occasion_colour(row.occasion)",
+            "colour": "=row.occasion",
             "chip": {
-              "value": "=status_of(row.status)",
-              "tone": "=status_tone(status_of(row.status))"
+              "value": "=row.status"
             },
             "open": "gift",
-            "preset": {
-              "status": "Idea"
-            },
             "fields": [
               "idea",
               "for_whom",
@@ -173,18 +200,16 @@
             "title": "=row.idea",
             "subtitle": "=row.for_whom",
             "focus": {
-              "value": "=when_words(row.when)",
+              "value": "=dateWords(row.when)",
               "label": "=row.occasion != \"\" ? row.occasion : \"When\"",
               "tone": "primary"
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=status_tone(status_of(row.status))"
+                "value": "=row.status"
               },
               {
                 "value": "=row.occasion",
-                "tone": "=occasion_colour(row.occasion)",
                 "showIf": "=row.occasion != \"\""
               }
             ],
@@ -192,7 +217,7 @@
               {
                 "tone": "warning",
                 "text": "It's soon and not bought yet.",
-                "showIf": "=status_of(row.status) == \"Idea\" && row.when != \"\" && daysBetween(today(), row.when) >= 0 && daysBetween(today(), row.when) <= 14"
+                "showIf": "=row.status == \"Idea\" && row.when != \"\" && daysBetween(today(), row.when) >= 0 && daysBetween(today(), row.when) <= 14"
               }
             ],
             "fields": [
@@ -220,7 +245,7 @@
               {
                 "label": "Mark as bought",
                 "icon": "cart",
-                "showIf": "=status_of(row.status) == \"Idea\"",
+                "showIf": "=row.status == \"Idea\"",
                 "do": [
                   {
                     "update": {
@@ -453,41 +478,11 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Idea\" : status"
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Given\" ? \"success\" : status == \"Bought\" || status == \"Wrapped\" ? \"primary\" : \"neutral\""
-      },
-      "occasion_colour": {
-        "params": [
-          "occasion"
-        ],
-        "formula": "=occasion == \"Birthday\" ? \"pink\" : occasion == \"Christmas\" ? \"green\" : occasion == \"Anniversary\" ? \"purple\" : occasion == \"Wedding\" ? \"indigo\" : occasion == \"New baby\" ? \"amber\" : occasion == \"Thank you\" ? \"teal\" : \"grey\""
-      },
-      "when_group": {
-        "params": [
-          "when"
-        ],
-        "formula": "=when == \"\" ? \"Some day\" : daysBetween(today(), when) < 0 ? \"Already past\" : daysBetween(today(), when) <= 31 ? \"This month\" : \"Later\""
-      },
-      "when_words": {
-        "params": [
-          "when"
-        ],
-        "formula": "=when == \"\" ? \"No date\" : daysBetween(today(), when) == 0 ? \"Today\" : daysBetween(today(), when) == 1 ? \"Tomorrow\" : daysBetween(today(), when) < 0 ? formatDate(when, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), when)) + \" days\""
       }
     },
     "tests": [
       {
-        "name": "Gifts coming up this month say who they're for and how far along they are",
+        "name": "Gifts coming up say who they're for and how far along they are",
         "today": "2026-06-08",
         "given": [
           {
@@ -511,7 +506,7 @@
           {
             "expect": {
               "shows": [
-                "This month",
+                "Later",
                 "Framed photo",
                 "Birthday",
                 "Grandma Rose",
@@ -695,7 +690,7 @@
             "expect": {
               "screen": "gift",
               "shows": [
-                "In 15 days"
+                "on 23 Jun"
               ],
               "hides": [
                 "It's soon"
@@ -722,7 +717,7 @@
         ]
       },
       {
-        "name": "A gift whose day has gone is already past, and one with no day is some day",
+        "name": "A gift whose day has gone is overdue, and one with no day has no date",
         "today": "2026-06-08",
         "given": [
           {
@@ -755,13 +750,13 @@
           {
             "expect": {
               "shows": [
-                "Already past",
+                "Overdue",
                 "Framed photo",
-                "Some day",
+                "No date",
                 "Teapot"
               ],
               "hides": [
-                "This month",
+                "This week",
                 "Later"
               ]
             }
@@ -880,5 +875,20 @@
         "notes": "Any cooperative game"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-idea",
+      "note": "A gift with no status is an Idea, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "gifts",
+            "field": "status",
+            "value": "Idea"
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -47,10 +47,22 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Needs",
-            "Wants",
-            "Savings",
-            "Income"
+            {
+              "value": "Needs",
+              "colour": "blue"
+            },
+            {
+              "value": "Wants",
+              "colour": "orange"
+            },
+            {
+              "value": "Savings",
+              "colour": "green"
+            },
+            {
+              "value": "Income",
+              "colour": "teal"
+            }
           ]
         },
         {

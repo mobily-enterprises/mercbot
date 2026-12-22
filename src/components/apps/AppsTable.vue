@@ -11,7 +11,7 @@ import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { linksOf } from "./tableLinks.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { accessOf, changeWithinRead, isCalculated, isLookup, isPersonal, isPrivate, isRollup, isSequence, remindWords, sequenceValue, useCurrencySource } from "@local/apps/shared";
+import { accessOf, changeWithinRead, isCalculated, isFileField, isLookup, isPersonal, isPrivate, isRollup, isSequence, remindWords, sequenceValue, useCurrencySource, valuesIn } from "@local/apps/shared";
 import { FIELD_TYPE_WORDS, changedBy, showValue, whenText as when } from "./appRuntime.js";
 import { exportTable, importProblemsLead, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
@@ -96,6 +96,8 @@ const fields = computed(() => (table.value?.fields || []).filter((field) => !fie
 // A record's picture that couldn't load (`pictureFailed`, by its file's path) says so in its 32px box (AppPictureFailed).
 const failedPictures = reactive(new Set());
 const pictureFailed = (path) => failedPictures.add(path);
+/** A record's files of a file or picture field, as its cell shows them: its one, or each of several (D-334). */
+const filesOf = (field, item) => (isFileField(field) ? valuesIn(field, item[field.id]).filter((file) => file?.path) : []);
 // What this table links to, what links to it and what extends it (D-130), each opening that table.
 const links = computed(() => {
   const found = linksOf(tableEntry.value, tables.value);
@@ -370,12 +372,15 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
         >
           <template #loading><v-skeleton-loader type="table-row@5" /></template>
           <template v-for="field in fields" :key="field.id" #[`item.${field.id}`]="{ item }">
-            <!-- A record's picture as a thumbnail, its file as a link (D-130); the click opens the file, not the record. -->
-            <a v-if="item[field.id]?.path" :href="fileUrl(null, item[field.id].path, { download: field.type !== 'image', chat: null })" target="_blank" rel="noopener" class="d-inline-flex align-center ga-2" @click.stop>
-              <AppPictureFailed v-if="field.type === 'image' && failedPictures.has(item[field.id].path)" :name="item[field.id].name" :size="32" />
-              <v-img v-else-if="field.type === 'image'" :src="fileUrl(null, item[field.id].path, { download: false, chat: null })" :alt="item[field.id].name" width="32" height="32" cover rounded="lg" class="flex-grow-0" @error="pictureFailed(item[field.id].path)" />
-              <span v-else>{{ item[field.id].name }}</span>
-            </a>
+            <!-- A record's picture as a thumbnail, its file as a link (D-130), each of a field holding several (D-334); the
+                 click opens the file, not the record. -->
+            <span v-if="filesOf(field, item).length" class="d-inline-flex flex-wrap align-center ga-2">
+              <a v-for="file in filesOf(field, item)" :key="file.path" :href="fileUrl(null, file.path, { download: field.type !== 'image', chat: null })" target="_blank" rel="noopener" class="d-inline-flex align-center ga-2" @click.stop>
+                <AppPictureFailed v-if="field.type === 'image' && failedPictures.has(file.path)" :name="file.name" :size="32" />
+                <v-img v-else-if="field.type === 'image'" :src="fileUrl(null, file.path, { download: false, chat: null })" :alt="file.name" width="32" height="32" cover rounded="lg" class="flex-grow-0" @error="pictureFailed(file.path)" />
+                <span v-else>{{ file.name }}</span>
+              </a>
+            </span>
             <span v-else :class="{ 'text-disabled': item.obsolete }">{{ showValue(field, item[field.id]) }}</span>
           </template>
           <template #[`item.actions`]="{ item }">

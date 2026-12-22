@@ -271,15 +271,30 @@ async function sending(field, file, send) {
   }
 }
 
-/** A chosen file onto the record at once, or (`file` null) the record's taken away; the screen's lists read it again. */
-async function attach(entry, file) {
+/**
+ * A chosen file onto the record at once, or (`file` null) the record's taken away, or for a field holding several (D-334)
+ * the files it keeps (`kept`) once one is taken off; the screen's lists read it again.
+ */
+async function attach(entry, file, kept = null) {
   // One at a time: the file fields take nothing while one goes up.
   if (attaching.field) return;
   // By the field's name: an app's tables come without field ids.
   const why = file
     ? await sending(entry.field, file, (signal) => appsApi.attachFile(table.value.key, record.value.id, entry.field, file, uploading, signal))
-    : await sending(entry.field, null, () => appsApi.updateRecord(table.value.key, record.value.id, { [entry.field]: null }));
+    : await sending(entry.field, null, () => appsApi.updateRecord(table.value.key, record.value.id, { [entry.field]: kept }));
   if (!why) await runtime.reloadChanged([table.value.id]);
+}
+/** Files chosen for a field holding several (D-334), each onto the record in turn: one that doesn't go up stops the rest. */
+async function attachEach(entry, files) {
+  for (const file of files.filter((each) => each !== attaching.file)) {
+    await attach(entry, file);
+    if (attaching.failed) return;
+  }
+}
+/** What a file field's card shows as chosen: the file going up or that didn't, as a list for a field holding several. */
+function chosenOf(entry) {
+  const file = attaching.field === entry.field || attaching.failed === entry.field ? attaching.file : null;
+  return isMultiple(entry.def) ? (file ? [file] : []) : file;
 }
 
 /** A file that didn't go up, sent again: the record's at once, or a new record's by pressing its button again. */
@@ -300,7 +315,11 @@ function formRecord(asFormulas) {
   for (const entry of entries.value) if (typedIn(entry)) current[entry.field] = formulaRecord(table.value, { [entry.field]: toStored(entry.def, draft[entry.field]) })[entry.field];
   // A file chosen for a new record goes on once the record is made; its formulas see it now, by its name, so a button can
   // wait for one (`form.picture == ""` until a picture is chosen).
-  if (creating.value) for (const entry of entries.value) if (isFileField(entry.def) && pending[entry.field]) current[entry.field] = String(pending[entry.field].name || "");
+  // Several chosen (D-334) are their names' list.
+  for (const entry of creating.value ? entries.value : []) {
+    if (!isFileField(entry.def) || !pending[entry.field]) continue;
+    current[entry.field] = isMultiple(entry.def) ? pending[entry.field].map((file) => String(file.name || "")) : String(pending[entry.field].name || "");
+  }
   return table.value ? calculate(table.value, current, { asFormulas }) : current;
 }
 const worked = computed(() => formRecord(false));
@@ -404,7 +423,8 @@ async function submit(steps) {
   if (!result || !creating.value || free.value) return;
   // The record this form's button made, and the files chosen for it, each put on once it exists.
   const made = (result.created || []).find((entry) => entry.table === table.value?.key && entry.files);
-  const chosen = Object.entries(pending).filter(([field, file]) => file && made?.files.includes(field));
+  // Each of a field holding several (D-334) in turn.
+  const chosen = Object.entries(pending).filter(([field]) => made?.files.includes(field)).flatMap(([field, files]) => [].concat(files ?? []).map((file) => [field, file]));
   for (const [field, file] of chosen) {
     const why = await sending(field, file, (signal) => runtime.attachNew(made, field, file, uploading, signal));
     if (why) {
@@ -587,11 +607,12 @@ provide(APP_FORM_KEY, {
               in-app
               :field="entry.def"
               :chosen="pending[entry.field] || null"
+              :going-file="attaching.file"
               :problem="attaching.failed === entry.field ? attaching.problem : ''"
               :busy="attaching.field === entry.field"
               :progress="attaching.percent"
               :disabled="Boolean(attaching.field)"
-              @update:chosen="(file) => { putAside(entry); if (file) pending[entry.field] = file; }"
+              @update:chosen="(file) => { putAside(entry); if (file && (!Array.isArray(file) || file.length)) pending[entry.field] = file; }"
               @cancel="attaching.stop?.abort()"
               @retry="retry(entry)"
             />
@@ -600,13 +621,13 @@ provide(APP_FORM_KEY, {
               in-app
               :field="entry.def"
               :current="record?.[entry.field] || null"
-              :chosen="attaching.field === entry.field || attaching.failed === entry.field ? attaching.file : null"
+              :chosen="chosenOf(entry)"
               :problem="attaching.failed === entry.field ? attaching.problem : ''"
               :busy="attaching.field === entry.field"
               :progress="attaching.percent"
               :disabled="Boolean(attaching.field)"
-              @update:chosen="(file) => (file ? attach(entry, file) : putAside(entry))"
-              @update:current="(value) => value === null && attach(entry, null)"
+              @update:chosen="(file) => (Array.isArray(file) ? (file.length ? attachEach(entry, file) : putAside(entry)) : file ? attach(entry, file) : putAside(entry))"
+              @update:current="(value) => (isMultiple(entry.def) ? attach(entry, null, value) : value === null && attach(entry, null))"
               @cancel="attaching.stop?.abort()"
               @retry="retry(entry)"
             />

@@ -8,6 +8,7 @@ import { GateError, cleanRecord, cleanValueOf, isRefusal } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 import { celSchema } from "../shared/formulas.js";
 import { choiceValue } from "../shared/choiceLooks.js";
+import { isDayRollup } from "../shared/dayRollups.js";
 import { compileWhere, planToIds } from "../shared/where.js";
 import { OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 
@@ -707,7 +708,8 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     const table = await tableOf(ctx, tables, step.table, true);
     const total = tables
       .filter((other) => !other.obsolete && other.id !== table.id && !isPersonal(other) && !owned.has(other.id))
-      .flatMap((other) => other.fields.filter((field) => !field.obsolete && field.options?.rollup?.from === table.id)
+      // A day roll-up (D-334) is worked out for each reader from their own records, so it doesn't stand in the way.
+      .flatMap((other) => other.fields.filter((field) => !field.obsolete && field.options?.rollup?.from === table.id && !isDayRollup(field))
         .map((field) => ({ other, field })))[0];
     if (total) {
       const sum = `${whoseWords(total.other.label)} ${total.field.label} adds up ${table.label}, a stored total everyone sees`;

@@ -73,8 +73,11 @@ export function createScreenPictures({ env }) {
   let turn = Promise.resolve();
   let waiting = 0;
 
-  /** The page at `url` drawn at `width`, on a fresh browser that reaches only the page's own address. */
-  async function drawNow({ url, width }) {
+  /**
+   * The page at `url` drawn at `width`, on a fresh browser that reaches only the page's own address, carrying `cookies`
+   * for that address alone.
+   */
+  async function drawNow({ url, width, cookies }) {
     const origin = new URL(url).origin;
     const allowed = ownRequest(origin);
     let browser = null;
@@ -86,7 +89,9 @@ export function createScreenPictures({ env }) {
     const work = (async () => {
       browser = await puppeteer.launch({ executablePath, headless: true, args: [...ARGS] });
       if (stopped) throw new Error("stopped");
-      const page = await (await browser.createBrowserContext()).newPage();
+      const context = await browser.createBrowserContext();
+      if (cookies.length) await context.setCookie(...cookies.map((cookie) => ({ ...cookie, domain: new URL(origin).hostname })));
+      const page = await context.newPage();
       // A service worker's requests pass no page's check: the page runs without one.
       await page.setBypassServiceWorker(true);
       await page.setRequestInterception(true);
@@ -124,11 +129,13 @@ export function createScreenPictures({ env }) {
   const available = () => Boolean(executablePath);
   /**
    * The page at `url`, drawn as a PNG `width` pixels wide, once the pictures before it are drawn; refused when this
-   * server has no Chromium, or too many are waiting already.
-   * @param {{ url: string, width?: number }} ask
+   * server has no Chromium, or too many are waiting already. `cookies` are the browser's own for the page's address,
+   * in Puppeteer's form (a one-off sign-in's, draftPictures.js).
+   * @param {{ url: string, width?: number, cookies?: Array<{ name: string, value: string, path?: string,
+   *   httpOnly?: boolean, secure?: boolean, sameSite?: "Strict" | "Lax" | "None", expires?: number }> }} ask
    * @returns {Promise<Buffer>}
    */
-  function draw({ url, width = PHONE.width }) {
+  function draw({ url, width = PHONE.width, cookies = [] }) {
     if (!executablePath) {
       return Promise.reject(new GateError(503, "This server can't draw screens: it has no Chromium.", { code: "apps_picture_unavailable" }));
     }
@@ -136,7 +143,7 @@ export function createScreenPictures({ env }) {
       return Promise.reject(new GateError(429, "Other screens are being drawn just now. Try again in a moment.", { code: "apps_picture_busy" }));
     }
     waiting += 1;
-    const mine = turn.then(() => drawNow({ url, width }));
+    const mine = turn.then(() => drawNow({ url, width, cookies }));
     turn = mine.catch(() => {}).finally(() => {
       waiting -= 1;
     });

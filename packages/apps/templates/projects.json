@@ -61,9 +61,21 @@
           "key": "health",
           "type": "choice",
           "choices": [
-            "Green",
-            "Amber",
-            "Red"
+            {
+              "value": "Green",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Amber",
+              "tone": "warning",
+              "colour": "amber"
+            },
+            {
+              "value": "Red",
+              "tone": "danger",
+              "colour": "red"
+            }
           ]
         },
         {
@@ -143,10 +155,9 @@
             "supporting": "=pdates(row.starts, row.ends)",
             "groupBy": "=status_of(row.status)",
             "image": "=row.name",
-            "colour": "=health_colour(row.health)",
+            "colour": "=row.health",
             "chip": {
-              "value": "=row.health",
-              "tone": "=health_tone(row.health)"
+              "value": "=row.health"
             },
             "open": "project",
             "preset": {
@@ -221,10 +232,10 @@
             "title": "=row.milestone",
             "overline": "=row.project",
             "supporting": "=row.owner",
-            "groupBy": "=due_group(row.due)",
+            "groupBy": "=dateBand(row.due)",
             "chip": {
-              "value": "=due_words(row.due)",
-              "tone": "=due_tone(row.due)"
+              "value": "=dateWords(row.due)",
+              "tone": "=dateBand(row.due) == \"Overdue\" ? \"danger\" : dateBand(row.due) == \"Today\" ? \"warning\" : \"neutral\""
             },
             "tick": {
               "checked": "=row.done == true",
@@ -281,7 +292,6 @@
             "chips": [
               {
                 "value": "=row.health",
-                "tone": "=health_tone(row.health)",
                 "showIf": "=row.health != \"\" && row.health != \"Red\""
               }
             ],
@@ -395,8 +405,8 @@
             "title": "=row.milestone",
             "supporting": "=row.owner",
             "chip": {
-              "value": "=row.done ? \"\" : due_words(row.due)",
-              "tone": "=due_tone(row.due)"
+              "value": "=row.done ? \"\" : dateWords(row.due)",
+              "tone": "=dateBand(row.due) == \"Overdue\" ? \"danger\" : dateBand(row.due) == \"Today\" ? \"warning\" : \"neutral\""
             },
             "tick": {
               "checked": "=row.done == true",
@@ -443,36 +453,6 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
-      "due_tone": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "health_colour": {
-        "params": [
-          "health"
-        ],
-        "formula": "=health == \"Green\" ? \"green\" : health == \"Amber\" ? \"amber\" : health == \"Red\" ? \"red\" : \"grey\""
-      },
-      "health_tone": {
-        "params": [
-          "health"
-        ],
-        "formula": "=health == \"Green\" ? \"success\" : health == \"Amber\" ? \"warning\" : health == \"Red\" ? \"danger\" : \"neutral\""
-      },
       "status_of": {
         "params": [
           "status"

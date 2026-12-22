@@ -121,7 +121,7 @@ test("roll-ups on invoices and clients", async (context) => {
     );
     assert.deepEqual(
       await refused("invoices", "f", "number", { from: "lines", link: "invoice", measure: "median" }),
-      invalid("measure is one of sum, count, min, max."),
+      invalid("measure is one of sum, count, min, max, streak, today."),
       "a known measure"
     );
     assert.deepEqual(

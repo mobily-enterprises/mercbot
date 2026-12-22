@@ -36,13 +36,38 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Saved",
-            "Applied",
-            "Interview",
-            "Offer",
-            "Rejected",
-            "Withdrawn"
-          ]
+            {
+              "value": "Saved",
+              "colour": "grey",
+              "tone": "neutral"
+            },
+            {
+              "value": "Applied",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Interview",
+              "tone": "warning",
+              "colour": "purple"
+            },
+            {
+              "value": "Offer",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Rejected",
+              "tone": "danger",
+              "colour": "red"
+            },
+            {
+              "value": "Withdrawn",
+              "colour": "brown",
+              "tone": "neutral"
+            }
+          ],
+          "default": "Saved"
         },
         {
           "key": "applied_on",
@@ -108,13 +133,10 @@
                     "title": "=row.role",
                     "overline": "=row.company",
                     "supporting": "=row.next_step != \"\" ? row.next_step + (row.next_date != \"\" ? \" · \" + formatDate(row.next_date, \"d MMM\") : \"\") : \"\"",
-                    "groupBy": "=row.status == \"\" ? \"Saved\" : row.status",
+                    "groupBy": "=row.status",
                     "image": "=row.company",
-                    "colour": "=status_colour(row.status)",
+                    "colour": "=row.status",
                     "open": "application",
-                    "preset": {
-                      "status": "Saved"
-                    },
                     "fields": [
                       "role",
                       "company",
@@ -154,10 +176,10 @@
                     "title": "=row.next_step != \"\" ? row.next_step : row.role",
                     "overline": "=row.company",
                     "supporting": "=row.next_step != \"\" ? row.role : \"\"",
-                    "groupBy": "=due_group(row.next_date)",
+                    "groupBy": "=dateBand(row.next_date)",
                     "image": "=row.company",
                     "chip": {
-                      "value": "=due_words(row.next_date)",
+                      "value": "=dateWords(row.next_date)",
                       "tone": "=due_tone(row.next_date)"
                     },
                     "open": "application",
@@ -185,10 +207,9 @@
                 "title": "=row.role",
                 "supporting": "=row.company",
                 "image": "=row.company",
-                "colour": "=status_colour(row.status)",
+                "colour": "=row.status",
                 "chip": {
-                  "value": "=row.status",
-                  "tone": "=status_tone(row.status)"
+                  "value": "=row.status"
                 },
                 "open": "application",
                 "add": false,
@@ -213,7 +234,7 @@
             "title": "=row.role",
             "subtitle": "=row.company",
             "focus": {
-              "value": "=row.status == \"\" ? \"Saved\" : row.status",
+              "value": "=row.status",
               "label": "=row.applied_on != \"\" ? \"Applied \" + formatDate(row.applied_on, \"d MMM yyyy\") : \"Not applied yet\"",
               "tone": "=row.status == \"Offer\" ? \"primary\" : \"neutral\""
             },
@@ -221,7 +242,7 @@
               {
                 "tone": "primary",
                 "title": "=row.next_step",
-                "text": "=due_words(row.next_date)",
+                "text": "=dateWords(row.next_date)",
                 "showIf": "=row.next_step != \"\" && row.next_date >= today()"
               }
             ],
@@ -343,35 +364,11 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Saved\" ? \"grey\" : status == \"Applied\" ? \"blue\" : status == \"Interview\" ? \"purple\" : status == \"Offer\" ? \"green\" : status == \"Rejected\" ? \"red\" : status == \"Withdrawn\" ? \"brown\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Applied\" ? \"primary\" : status == \"Interview\" ? \"warning\" : status == \"Offer\" ? \"success\" : status == \"Rejected\" ? \"danger\" : \"neutral\""
       }
     },
     "tests": [
@@ -636,6 +633,19 @@
         {
           "own": {
             "table": "job_applications"
+          }
+        }
+      ]
+    },
+    {
+      "id": "status-saved",
+      "note": "An application with no status is Saved, as the app called it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "job_applications",
+            "field": "status",
+            "value": "Saved"
           }
         }
       ]

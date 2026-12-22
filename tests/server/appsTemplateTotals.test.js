@@ -5,7 +5,8 @@ import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.
 import { __testables } from "../../packages/apps/src/server/templates.js";
 
 // A template's script that adds up a table's history adds it up in the store, never over one page of records (a list
-// gives at most 100): Pocket money's balances, Budget's month and Habits' week stay right past a page.
+// gives at most 100): Budget's month and Habits' week stay right past a page. Pocket money's balances are roll-ups
+// now (appsTemplateTotals.integration.test.js).
 const template = (key) => __testables.TEMPLATES.find((entry) => entry.key === key);
 const tablesOf = (entry) => entry.tables.map(({ key, fields }) => ({
   id: `t_${key}`,
@@ -25,16 +26,6 @@ async function run(context, templateKey, scriptKey, test) {
   const [result] = await runTests({ ...script, tests: [{ name: "past a page", ...test }] }, tablesOf(entry));
   return result;
 }
-
-test("Pocket money's balances add up every money move, past a page", async (context) => {
-  const moves = [...times(120, () => ({ kid: "1", on: "2026-06-01", kind: "Allowance", amount: 100 })), ...times(30, () => ({ kid: "1", on: "2026-06-02", kind: "Spent", amount: 50 }))];
-  const result = await run(context, "pocket_money", "kids_money", {
-    input: null,
-    records: { kids: [{ name: "Maya", goal: 20000 }], money_moves: moves },
-    expect: [{ id: "1", name: "Maya", photo: null, saving_for: "", goal: 20000, balance: 10500, left: 9500 }]
-  });
-  assert.deepEqual([result.passed, result.error ?? null], [true, null], JSON.stringify(result));
-});
 
 test("Budget's month adds up every transaction out this month, past a page", async (context) => {
   const result = await run(context, "budget", "month_categories", {

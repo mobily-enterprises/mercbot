@@ -62,9 +62,18 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "To do",
-            "Done",
-            "Approved"
+            {
+              "value": "To do",
+              "tone": "neutral"
+            },
+            {
+              "value": "Done",
+              "tone": "warning"
+            },
+            {
+              "value": "Approved",
+              "tone": "success"
+            }
           ]
         },
         {

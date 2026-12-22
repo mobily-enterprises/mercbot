@@ -61,10 +61,22 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Approved",
-            "Under review",
-            "Retired"
+            {
+              "value": "Draft",
+              "tone": "neutral"
+            },
+            {
+              "value": "Approved",
+              "tone": "success"
+            },
+            {
+              "value": "Under review",
+              "tone": "warning"
+            },
+            {
+              "value": "Retired",
+              "tone": "neutral"
+            }
           ]
         },
         {
@@ -110,8 +122,7 @@
                     "groupBy": "=row.area",
                     "image": "=row.title",
                     "chip": {
-                      "value": "=row.status",
-                      "tone": "=status_tone(row.status)"
+                      "value": "=row.status"
                     },
                     "open": "policy",
                     "preset": {
@@ -155,11 +166,11 @@
                     "name": "policy",
                     "title": "=row.title",
                     "supporting": "=row.owner",
-                    "groupBy": "=due_group(row.next_review)",
+                    "groupBy": "=dateBand(row.next_review)",
                     "image": "=row.title",
                     "chip": {
-                      "value": "=due_words(row.next_review)",
-                      "tone": "=due_tone(row.next_review)"
+                      "value": "=dateWords(row.next_review)",
+                      "tone": "=dateBand(row.next_review) == \"Overdue\" ? \"danger\" : dateBand(row.next_review) == \"Today\" ? \"warning\" : \"neutral\""
                     },
                     "open": "policy",
                     "add": false,
@@ -206,14 +217,13 @@
             "title": "=row.title",
             "subtitle": "=row.area",
             "focus": {
-              "value": "=row.next_review != \"\" ? due_words(row.next_review) : \"Not set\"",
+              "value": "=row.next_review != \"\" ? dateWords(row.next_review) : \"Not set\"",
               "label": "Next review",
-              "tone": "=due_tone(row.next_review) == \"danger\" ? \"danger\" : \"primary\""
+              "tone": "=dateBand(row.next_review) == \"Overdue\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=status_tone(row.status)",
                 "showIf": "=row.status != \"\""
               },
               {
@@ -300,30 +310,6 @@
       ]
     },
     "formulas": {
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
-      "due_tone": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Approved\" ? \"success\" : status == \"Under review\" ? \"warning\" : \"neutral\""
-      },
       "next_after": {
         "params": [
           "months",
@@ -437,7 +423,7 @@
             "expect": {
               "screen": "policy",
               "shows": [
-                "In 23 days"
+                "on 1 Jul"
               ]
             }
           },
@@ -456,7 +442,7 @@
               ],
               "notify": "Reviewed. Set Review every to plan its next review.",
               "shows": [
-                "In 23 days"
+                "on 1 Jul"
               ],
               "hides": [
                 "Today"

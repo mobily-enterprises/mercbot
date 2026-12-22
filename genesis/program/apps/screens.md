@@ -11,6 +11,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppSelect.vue`
 - `migrations/20270204120000_multiple_selects_keep_lists.cjs`
 - `packages/apps/src/shared/library.js`
+- `packages/apps/src/shared/bodges.js`
 - `packages/apps/src/shared/choices.js`
 - `src/components/apps/AppCards.vue`
 - `src/components/apps/AppGallery.vue`
@@ -370,13 +371,26 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   list does, and a board's column counts then read "· N+", never standing for the column's whole (`useBoardCards.js`).
 - **Buttons (D-140):** `if { when, then, else }`, `set` (a declared screen value from a formula, applied by the browser,
   visitors too), `confirm` (the browser asks first) and "=row" as a row action's record. A group of data steps that
-  updates a record (the row, or a single-record query: Stock's One used, `=row.quantity - 1.0`) reads it again in its
+  updates a record (the row, or a single-record query: a One used button's `=data.item.quantity - 1.0`) reads it again in its
   transaction under its row lock (`gate.get(…, { txOptions, lock })`, `anyapi.lockRecord`) before its formulas are
   worked out, so two presses at once each count (`appsStockTemplate.integration.test.js`). A create form's file and
   picture fields go onto the record once its button made it (`created`; a visitor's only for that record, 3 files of
   10 MB), and a picture field takes a photo on a phone. A plain reference to a picture field shows the picture, small,
   to members (`showsPictures`); a visitor sees its name.
 - A create form's `onSubmit` sends (D-137) are sending.md's.
+- **What Builders improvised before a part did it (D-334, `shared/bodges.js`, `shared/pieceMoves.js`):** the Builder's
+  own changes are refused, each in words naming the part to use: a named formula mapping a choice field's values to
+  tones, colours or icons (the choice values' looks), a formula working out a date's words or band against `today()`
+  (`dateWords`; `dateBand`, a `groupBy` always), two or more buttons setting one choice field each shown by its value
+  (the field's moves, which a records piece offers), a screen value set to `=row.id` beside the `openDialog` it is for
+  (`openDialog` with its row), two buttons side by side adding and taking away one amount of a field (a saving box's
+  `step`), two buttons or two chips of one part shown by opposite `showIf`s over one value (`=x` and `=!x`, `== true`
+  and `!= true`, `== ""` and `!= ""`), each button setting only that value, which are one control (a row's leading
+  checkbox or switch, a record form's yes/no, one chip or one screen button whose words are a formula), a style giving
+  a text part's class padding, a background or a border (a `callout`), and a rule script
+  copying a linked record's field into its own (a `lookup`). A screen, named formula or style the draft had as it is,
+  a template's install and a stored app keep theirs; a free part already refused for its records piece isn't refused
+  its dialog's screen value too.
 - **A form of its own fields (D-334):** a `form` with `fields: [{ "key", "type", "label", … }]` and neither `record` nor
   `table` (`shared/freeForms.js`) asks for values no record keeps (a report's period, a question's answers): text, long
   text, email, phone, web address, choice and tags (their `choices`), number, money, date, date and time and yes/no,
@@ -546,6 +560,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 - `tests/client/appDialogDone.vitest.js`, `tests/client/appConfirmDialog.vitest.js`, `tests/client/appRowMenuConfirm.vitest.js`, `tests/client/appButtonStyles.vitest.js`, `tests/client/appRowSwitch.vitest.js`, `tests/client/appInputSaves.vitest.js`, `tests/client/appInputRefused.vitest.js`, `tests/client/appSegmented.vitest.js`, `tests/client/appFormRadios.vitest.js`, `tests/client/appFormYesNo.vitest.js`, `tests/client/appFormHeadings.vitest.js` (D-330's parts)
 - `tests/server/appsCheckPutsAway.test.js`, `tests/server/appsCheckDialogButtons.test.js`, `tests/server/appsCheckInputSaves.test.js`, `tests/server/appsCheckSegmented.test.js`, `tests/server/appsCheckRowSwitch.test.js`, `tests/server/appsSaveInput.integration.test.js`, `tests/server/appsGuideParts.test.js` (D-330's checks and the guide)
+- `tests/server/appsGuideNewParts.test.js` (D-334's parts and settings in the Builder's guide, `building-apps.md`: each taught where its job is and named in the job table, its worked screen taken by the save check as a Builder's new draft, its worked table or field taken by table_create's or field_add's input and the registry's checks, and each rule a refusal of them states taught in the same words)
 - `tests/client/appBotChatDrafts.vitest.js` (a draft card's Discard and Send in an app's chat reach the server; one that didn't go through is ready again and says why)
 - `tests/client/appBotChatCards.vitest.js` (in an app's chat a hand-over card's Take over opens the computer in the person's control and its I'm done hands it back and asks the bot to carry on; a secure form's answer reaches the server and the bot carries on; a connect card opens its explainer, tells the card's chat and signs in back to the app's chat; a request card's Cancel stops the request; each refusal says why)
 - `tests/client/screenReturns.vitest.js` (a screen returned to starts with its values and reads its data again with them; what no longer fits starts afresh; Back, Forward and Up return)
@@ -555,6 +570,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appLayouts.vitest.js`
 
 - `tests/server/appsLibrary.test.js` (pieces, their checks and expansion, the Builder's refusals)
+- `tests/server/appsBodgeRefusals.test.js` (each improvised shape refused for its part, the part's own shape and older stored shapes taken)
 - `tests/client/appCards.vitest.js`, `tests/client/appScreenParts.vitest.js`, `tests/client/appRowChips.vitest.js`
 - `tests/server/appsMaterialScreens.test.js`
 - `tests/server/appsListRows.integration.test.js`

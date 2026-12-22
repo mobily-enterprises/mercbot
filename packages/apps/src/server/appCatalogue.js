@@ -5,6 +5,7 @@ import { scriptWrites } from "../shared/listParts.js";
 import { splitChoices } from "../shared/choiceLooks.js";
 import { PREVIOUS_KEY, repeatByIds } from "../shared/repeats.js";
 import { uniqueTogetherByIds } from "../shared/uniqueTogether.js";
+import { isLookup, lookupShows } from "../shared/lookups.js";
 import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { upgradesProblems } from "./dataUpgrades.js";
 import { sampleDayProblems } from "./sampleDays.js";
@@ -54,7 +55,12 @@ export function templateTables(template) {
   const madeFields = (table) => [...table.fields, ...(table.personal ? [whose] : []), ...(table.repeat ? [previous(table)] : [])];
   const made = (table) => (table.personal || table.repeat ? { ...table, fields: madeFields(table) } : table);
   const own = [...sharedTables, ...ownTables.map(made)];
-  return own.map((table) => ({
+  // A lookup (D-334) names its link and the linked table's field by ids, as installing stores them.
+  const lookupOf = (table, field) => {
+    const target = table.fields.find((entry) => entry.key === field.link)?.target;
+    return { link: `f_${table.key}_${field.link}`, field: `f_${target}_${field.field}` };
+  };
+  const tables = own.map((table) => ({
     id: `t_${table.key}`,
     key: table.key,
     label: table.label || table.key,
@@ -72,11 +78,20 @@ export function templateTables(template) {
         ...(field.multiple ? { multiple: true } : {}),
         ...(field.unique ? { unique: true } : {}),
         ...(field.rollup ? { rollup: field.rollup } : {}),
+        // Its moves, default and sequence settings, and a lookup's link and field (D-334), as the field keeps them.
+        ...Object.fromEntries(["moves", "default", "prefix", "start", "pad"].filter((key) => field[key] !== undefined).map((key) => [key, field[key]])),
+        ...(field.type === "lookup" ? lookupOf(table, field) : {}),
         ...(field.options?.owner ? { owner: true } : {})
       },
       obsolete: false
     }))
   }));
+  // Each lookup shows as the field it reads at last, as a home's loaded tables say (tables.js loadTables).
+  for (const table of tables) {
+    const shown = (field) => ({ ...field, options: { ...field.options, shows: lookupShows(tables, table, field) } });
+    table.fields = table.fields.map((field) => (isLookup(field) ? shown(field) : field));
+  }
+  return tables;
 }
 
 /** Where a problem with the whole app, rather than one of its parts, is. */

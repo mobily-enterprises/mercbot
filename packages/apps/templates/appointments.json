@@ -73,11 +73,31 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Requested",
-            "Confirmed",
-            "Done",
-            "Cancelled",
-            "No show"
+            {
+              "value": "Requested",
+              "tone": "warning",
+              "colour": "amber"
+            },
+            {
+              "value": "Confirmed",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Done",
+              "tone": "neutral",
+              "colour": "grey"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger",
+              "colour": "red"
+            },
+            {
+              "value": "No show",
+              "tone": "danger",
+              "colour": "red"
+            }
           ]
         },
         {
@@ -171,12 +191,11 @@
             "title": "=row.name",
             "overline": "=row.service",
             "supporting": "=formatDate(row.starts, \"d MMM\")",
-            "groupBy": "=day_group(row.starts)",
+            "groupBy": "=dateBand(row.starts)",
             "image": "=row.name",
-            "colour": "=status_colour(status_of(row.status))",
+            "colour": "=row.status",
             "chip": {
-              "value": "=status_of(row.status)",
-              "tone": "=status_tone(status_of(row.status))"
+              "value": "=row.status"
             },
             "open": "appointment",
             "preset": {
@@ -211,7 +230,7 @@
                 "name": "appointment",
                 "title": "=row.name",
                 "overline": "=row.service",
-                "supporting": "=day_words(row.starts)",
+                "supporting": "=dateWords(row.starts)",
                 "image": "=row.name",
                 "colour": "amber",
                 "open": "appointment",
@@ -298,21 +317,20 @@
             "title": "=row.name",
             "subtitle": "=row.service",
             "focus": {
-              "value": "=day_words(row.starts)",
+              "value": "=daysBetween(today(), row.starts) < 0 ? formatDate(row.starts, \"d MMM yyyy\") : dateWords(row.starts)",
               "label": "=formatDate(row.starts, \"d MMM yyyy\")",
-              "tone": "=status_of(row.status) == \"Cancelled\" ? \"neutral\" : \"primary\""
+              "tone": "=row.status == \"Cancelled\" ? \"neutral\" : \"primary\""
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=status_tone(status_of(row.status))"
+                "value": "=row.status"
               }
             ],
             "notices": [
               {
                 "tone": "warning",
                 "text": "Waiting for you to confirm.",
-                "showIf": "=status_of(row.status) == \"Requested\""
+                "showIf": "=row.status == \"Requested\""
               }
             ],
             "fields": [
@@ -340,7 +358,7 @@
               {
                 "label": "Confirm",
                 "icon": "done",
-                "showIf": "=status_of(row.status) == \"Requested\"",
+                "showIf": "=row.status == \"Requested\"",
                 "do": [
                   {
                     "update": {
@@ -358,7 +376,7 @@
               {
                 "label": "Mark as done",
                 "icon": "check",
-                "showIf": "=status_of(row.status) == \"Confirmed\"",
+                "showIf": "=row.status == \"Confirmed\"",
                 "do": [
                   {
                     "update": {
@@ -376,7 +394,7 @@
               {
                 "label": "Cancel appointment",
                 "icon": "close",
-                "showIf": "=status_of(row.status) == \"Requested\" || status_of(row.status) == \"Confirmed\"",
+                "showIf": "=row.status == \"Requested\" || row.status == \"Confirmed\"",
                 "do": [
                   {
                     "update": {
@@ -471,7 +489,10 @@
                   {
                     "create": {
                       "table": "appointments",
-                      "values": "=form.values"
+                      "values": "=form.values",
+                      "preset": {
+                        "status": "Requested"
+                      }
                     }
                   },
                   {
@@ -545,7 +566,7 @@
               },
               {
                 "label": "Status",
-                "value": "=status_of(row.status)",
+                "value": "=row.status",
                 "display": "chip"
               }
             ],
@@ -582,36 +603,6 @@
       ]
     },
     "formulas": {
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Requested\" : status"
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Done\" ? \"neutral\" : status == \"Cancelled\" || status == \"No show\" ? \"danger\" : \"warning\""
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Confirmed\" ? \"green\" : status == \"Done\" ? \"grey\" : status == \"Cancelled\" || status == \"No show\" ? \"red\" : \"amber\""
-      },
-      "day_group": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
-      },
-      "day_words": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
-      },
       "service_line": {
         "params": [
           "minutes",
@@ -650,7 +641,8 @@
               "name": "Sam Patel",
               "email": "sam@example.com",
               "service": "Haircut",
-              "starts": "2026-06-09T10:00:00.000Z"
+              "starts": "2026-06-09T10:00:00.000Z",
+              "status": "Requested"
             }
           }
         ],
@@ -661,7 +653,7 @@
                 "Today",
                 "Lena Novak",
                 "Confirmed",
-                "Tomorrow",
+                "This week",
                 "Sam Patel",
                 "Requested",
                 "To confirm"
@@ -689,7 +681,8 @@
               "name": "Sam Patel",
               "email": "sam@example.com",
               "service": "Haircut",
-              "starts": "2026-06-10T10:00:00.000Z"
+              "starts": "2026-06-10T10:00:00.000Z",
+              "status": "Requested"
             }
           }
         ],
@@ -813,7 +806,8 @@
               "name": "Sam Patel",
               "email": "sam@example.com",
               "service": "Haircut",
-              "starts": "2026-06-10T10:00:00.000Z"
+              "starts": "2026-06-10T10:00:00.000Z",
+              "status": "Requested"
             }
           }
         ],
@@ -1013,5 +1007,20 @@
         "status": "Requested"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "requests-named",
+      "note": "A booking saved without a status is a request: each one is marked Requested, so its chip shows it and To confirm lists it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "appointments",
+            "field": "status",
+            "value": "Requested"
+          }
+        }
+      ]
+    }
+  ]
 }

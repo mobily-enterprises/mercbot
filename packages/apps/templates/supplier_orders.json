@@ -40,11 +40,30 @@
           "key": "status",
           "type": "choice",
           "choices": [
-            "Draft",
-            "Ordered",
-            "Part received",
-            "Received",
-            "Cancelled"
+            {
+              "value": "Draft",
+              "colour": "grey"
+            },
+            {
+              "value": "Ordered",
+              "tone": "primary",
+              "colour": "blue"
+            },
+            {
+              "value": "Part received",
+              "tone": "warning",
+              "colour": "amber"
+            },
+            {
+              "value": "Received",
+              "tone": "success",
+              "colour": "green"
+            },
+            {
+              "value": "Cancelled",
+              "tone": "danger",
+              "colour": "red"
+            }
           ]
         },
         {
@@ -135,10 +154,9 @@
             "overline": "=row.supplier",
             "supporting": "=money(row.total)",
             "image": "=row.supplier",
-            "colour": "=status_colour(po_status(row.status))",
+            "colour": "=row.status",
             "chip": {
-              "value": "=po_status(row.status)",
-              "tone": "=status_tone(po_status(row.status))"
+              "value": "=row.status"
             },
             "open": "order",
             "preset": {
@@ -179,7 +197,7 @@
                 "image": "=row.supplier",
                 "colour": "blue",
                 "chip": {
-                  "value": "=due_words(row.expected)",
+                  "value": "=dateWords(row.expected)",
                   "tone": "=due_tone(row.expected)"
                 },
                 "open": "order",
@@ -217,8 +235,7 @@
             },
             "chips": [
               {
-                "value": "=po_status(row.status)",
-                "tone": "=status_tone(po_status(row.status))"
+                "value": "=row.status"
               }
             ],
             "notices": [
@@ -244,7 +261,7 @@
               {
                 "label": "Mark as ordered",
                 "icon": "mail",
-                "showIf": "=po_status(row.status) == \"Draft\"",
+                "showIf": "=row.status == \"\" || row.status == \"Draft\"",
                 "do": [
                   {
                     "update": {
@@ -493,35 +510,11 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Draft\" ? \"grey\" : status == \"Ordered\" ? \"blue\" : status == \"Part received\" ? \"amber\" : status == \"Received\" ? \"green\" : status == \"Cancelled\" ? \"red\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Ordered\" ? \"primary\" : status == \"Part received\" ? \"warning\" : status == \"Received\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
-      },
-      "po_status": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Draft\" : status"
       }
     },
     "tests": [
@@ -792,6 +785,21 @@
             "set": {
               "line_cost": 0
             }
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "status-draft",
+      "note": "An order saved without a status was shown as a draft: its status now says Draft, as each status shows in its own colour.",
+      "steps": [
+        {
+          "fill": {
+            "table": "supplier_orders",
+            "field": "status",
+            "value": "Draft"
           }
         }
       ]

@@ -48,16 +48,46 @@
           "key": "area",
           "type": "choice",
           "choices": [
-            "Kitchen",
-            "Bathroom",
-            "Heating",
-            "Electrics",
-            "Plumbing",
-            "Roof and gutters",
-            "Garden",
-            "Safety",
-            "Appliances",
-            "Other"
+            {
+              "value": "Kitchen",
+              "colour": "orange"
+            },
+            {
+              "value": "Bathroom",
+              "colour": "teal"
+            },
+            {
+              "value": "Heating",
+              "colour": "red"
+            },
+            {
+              "value": "Electrics",
+              "colour": "amber"
+            },
+            {
+              "value": "Plumbing",
+              "colour": "blue"
+            },
+            {
+              "value": "Roof and gutters",
+              "colour": "brown"
+            },
+            {
+              "value": "Garden",
+              "colour": "green"
+            },
+            {
+              "value": "Safety",
+              "colour": "purple"
+            },
+            {
+              "value": "Appliances",
+              "colour": "indigo"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {

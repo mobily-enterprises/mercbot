@@ -410,8 +410,8 @@ const NUMBER_TYPES = new Set(["number", "money", "rating", "duration"]);
 export function formulaValue(field, value) {
   field = fieldAsShown(field);
   if (field.type === "tags") return Array.isArray(value) ? value.map(String) : [];
-  // A field holding several people or records (D-334): the list of their ids.
-  if (isMultiple(field)) return valuesIn(field, value).map(idOfValue);
+  // A field holding several people or records (D-334): the list of their ids; several files, the list of their names.
+  if (isMultiple(field)) return valuesIn(field, value).map((each) => (isFileField(field) ? String(each?.name ?? "") : idOfValue(each)));
   // A file as formulas see it: its name ("" for none); its path is for screens, not formulas.
   if (isFileField(field)) return value?.name ? String(value.name) : "";
   const plain = value && typeof value === "object" ? value.id : value;
@@ -533,7 +533,7 @@ const CEL_TYPES = {
 export function celSchema(table) {
   const schema = { id: "string" };
   // A lookup (D-334) reads as the field it shows, or as whatever it holds when the tables don't say.
-  // A field holding several people or records (D-334) reads as the list of their ids.
+  // A field holding several people or records (D-334) reads as the list of their ids, one holding several files as their names.
   for (const field of table.fields) {
     if (field.obsolete) continue;
     schema[field.key] = field.type === "lookup" ? CEL_TYPES[field.options?.shows] || "dyn" : isMultiple(field) ? "list<string>" : CEL_TYPES[field.type] || "string";

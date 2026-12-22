@@ -44,9 +44,18 @@
           "key": "crew",
           "type": "choice",
           "choices": [
-            "Crew A",
-            "Crew B",
-            "Crew C"
+            {
+              "value": "Crew A",
+              "colour": "blue"
+            },
+            {
+              "value": "Crew B",
+              "colour": "purple"
+            },
+            {
+              "value": "Crew C",
+              "colour": "teal"
+            }
           ]
         },
         {
@@ -54,9 +63,18 @@
           "type": "choice",
           "choices": [
             "Booked",
-            "In progress",
-            "Waiting for parts",
-            "Done",
+            {
+              "value": "In progress",
+              "tone": "primary"
+            },
+            {
+              "value": "Waiting for parts",
+              "tone": "warning"
+            },
+            {
+              "value": "Done",
+              "tone": "success"
+            },
             "Invoiced"
           ]
         },
@@ -167,12 +185,11 @@
                     "title": "=row.title",
                     "overline": "=row.priority == \"Urgent\" ? \"Urgent · \" + row.crew : row.crew",
                     "supporting": "=job_dates(row.starts, row.finishes)",
-                    "groupBy": "=job_group(row.starts, row.finishes)",
+                    "groupBy": "=row.finishes < today() ? \"Overdue\" : row.starts <= today() ? \"Today\" : dateBand(row.starts)",
                     "image": "=row.crew",
-                    "colour": "=crew_colour(row.crew)",
+                    "colour": "=row.crew",
                     "chip": {
-                      "value": "=status_of(row.status)",
-                      "tone": "=status_tone(row.status)"
+                      "value": "=row.status"
                     },
                     "open": "job",
                     "preset": {
@@ -215,8 +232,7 @@
                     "supporting": "=job_dates(row.starts, row.finishes)",
                     "image": "=row.crew",
                     "chip": {
-                      "value": "=status_of(row.status)",
-                      "tone": "=status_tone(row.status)"
+                      "value": "=row.status"
                     },
                     "open": "job",
                     "add": false,
@@ -319,8 +335,7 @@
             },
             "chips": [
               {
-                "value": "=status_of(row.status)",
-                "tone": "=status_tone(row.status)"
+                "value": "=row.status"
               },
               {
                 "value": "Urgent",
@@ -479,31 +494,6 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "crew_colour": {
-        "params": [
-          "crew"
-        ],
-        "formula": "=crew == \"Crew A\" ? \"blue\" : crew == \"Crew B\" ? \"purple\" : crew == \"Crew C\" ? \"teal\" : \"grey\""
-      },
-      "status_of": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Booked\" : status"
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"In progress\" ? \"primary\" : status == \"Waiting for parts\" ? \"warning\" : status == \"Done\" ? \"success\" : \"neutral\""
-      },
-      "job_group": {
-        "params": [
-          "starts",
-          "finishes"
-        ],
-        "formula": "=starts <= today() && finishes >= today() ? \"On now\" : starts < today() ? \"Running late\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
-      },
       "job_dates": {
         "params": [
           "starts",
@@ -543,7 +533,7 @@
           {
             "expect": {
               "shows": [
-                "On now",
+                "Today",
                 "Bathroom refit",
                 "In progress",
                 "This week",
@@ -770,7 +760,7 @@
         ]
       },
       {
-        "name": "An open job past its finish is running late",
+        "name": "An open job past its finish is overdue",
         "today": "2026-06-08",
         "given": [
           {
@@ -788,7 +778,7 @@
           {
             "expect": {
               "shows": [
-                "Running late",
+                "Overdue",
                 "Fence repair"
               ]
             }
@@ -1121,6 +1111,21 @@
             }
           },
           "expect": {}
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "status-booked",
+      "note": "A job saved without a status was shown as Booked: its status now says so, as each status shows in its own colour.",
+      "steps": [
+        {
+          "fill": {
+            "table": "work_orders",
+            "field": "status",
+            "value": "Booked"
+          }
         }
       ]
     }

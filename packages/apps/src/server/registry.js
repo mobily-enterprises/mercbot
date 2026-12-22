@@ -1,25 +1,27 @@
 import { randomBytes } from "node:crypto";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { findDuplicateEntryError } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { CALCULATED_TYPES, ROLLUP_MEASURES, checkCalculated, isCalculated, isRollup, isSequence } from "../shared/calculated.js";
 import { tableFormulaToIds } from "../shared/definitions.js";
-import { isFileField, isFormula } from "../shared/formulas.js";
+import { DAY_MEASURES, dayRollupProblem, isDayRollup } from "../shared/dayRollups.js";
+import { isFileField } from "../shared/formulas.js";
 import { LOOKUP_SHOWS, isLookup, lookupChainProblem } from "../shared/lookups.js";
 import { MULTIPLE_TYPES, isMultiple } from "../shared/multiple.js";
 import { STORAGE_TYPES, fieldStorage, uniqueViolationOf } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { amountInDatabase, fillRollup, rollupWhere } from "./rollups.js";
 import { ACCESS_LEVELS, OWNER_KEY, changeWithinRead, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
-import { CASELESS_TYPES, DEFAULT_TYPES, LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, defaultFormulaProblem, limitProblem, patternProblem } from "../shared/fieldChecks.js";
+import { CASELESS_TYPES, LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
 import { cleanMoves, stampsByIds } from "../shared/choiceMoves.js";
 import { REMIND_MEMBERS, cleanRemind } from "../shared/reminders.js";
 import { cleanValueOf } from "./validate.js";
-import { RATING_STARS } from "../shared/ratings.js";
+import { defaultOfField, ratingMax } from "./fieldDefaults.js";
 import { choiceValue, lookProblem, splitChoices } from "../shared/choiceLooks.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
 import { loadTables, toField } from "./tables.js";
 import { LAYER_LINKS, layerTableOf } from "./tableCatalog.js";
-import { changeTogether, createdOptions, noOverlapChanger, repeatOf, replaceTableChecks } from "./tableOptions.js";
+import { changeTogether, createdOptions, noOverlapChanger, repeatChanger, repeatOf, replaceTableChecks } from "./tableOptions.js";
 
 // Tables and fields of a home (D-35). Ids are permanent; keys (what the Builder writes) and labels
 // (what people see) can change. Nothing is deleted: tables and fields are marked obsolete.
@@ -144,6 +146,9 @@ function slotsFull(error, tableKey) {
   }
   return error;
 }
+
+/** A table's key already a live table's, as createTable refuses it. */
+const keyTaken = (key) => new RegistryError(409, `There is already a table called "${key}".`, { code: "apps_table_key_taken", params: { key } });
 
 export const newId = (prefix) => `${prefix}_${BigInt(`0x${randomBytes(10).toString("hex")}`).toString(36).padStart(16, "0").slice(0, 16)}`;
 
@@ -325,6 +330,7 @@ async function checkLookupIn({ appTables, appFields }, table, fields, record, tx
     : home.find((entry) => entry.id === link.options.target);
   const shown = target?.fields.find((field) => !field.obsolete && field.key === record.options.field);
   if (!shown) fail(`shows a field of ${target?.key ?? "the table it links to"} ("field"), and ${target?.key} has no field "${record.options.field}".`);
+  if (isDayRollup(shown)) fail(`shows a stored field, and ${shown.key} is worked out for today as records are read: show it on ${target.key}.`);
   if (!LOOKUP_SHOWS.includes(shown.type)) {
     const why = `${shown.key} is a ${shown.type} field`;
     fail(`shows a field that reads the same on any record, and ${why}: look up its record's own fields through a lookup on ${target.key}.`);
@@ -411,16 +417,17 @@ function createFieldAdding(parts) {
         if (isLookup(record)) record.options = await checkLookup(table, [...(await fieldsNow(false)), ...before], record, txOptions);
         const fields = record.options.unique ? [...(await fieldsNow(true)), ...before, toField(record)] : [];
         if (record.options.unique) roomForUnique(table.key, fields);
-        // A calculated field or a lookup has no slot: it is worked out whenever a record is read.
-        if (!isCalculated(record) && !isLookup(record)) storage[record.id] = fieldStorage(record, { fields });
+        // A calculated field, a lookup or a day roll-up has no slot: it is worked out whenever a record is read.
+        if (!isCalculated(record) && !isLookup(record) && !isDayRollup(record)) storage[record.id] = fieldStorage(record, { fields });
         made.push({ record, child });
       }
       const records = made.map(({ record }) => record);
       await appFields.createMany(records, { ...txOptions, returning: "none" });
       await auditEvents.createMany(records.map((record) => auditOf(actor, record)), { ...txOptions, returning: "none" });
       if (Object.keys(storage).length) await api.resources[table.id].addKnexFields({ fields: storage });
-      // A roll-up starts worked out for every record there is.
-      for (const { record, child } of made) if (child) await fillRollup(api, [child], { id: table.id }, record, txOptions);
+      // A stored roll-up starts worked out for every record there is.
+      const filled = made.filter(({ record, child }) => child && !isDayRollup(record));
+      for (const { record, child } of filled) await fillRollup(api, [child], { id: table.id }, record, txOptions);
       return records.map(toField);
     }).catch((error) => {
       anyapi.drop(homeId);
@@ -474,7 +481,7 @@ export function fieldChecks(type, input) {
     out.unique = true;
   }
   const fallback = given("default");
-  if (fallback !== undefined && fallback !== null && fallback !== "") out.default = defaultOfField(type, fallback, out, given("choices"), fail);
+  if (fallback !== undefined && fallback !== null && fallback !== "") out.default = defaultOfField(type, fallback, out, given("choices") && splitChoices(given("choices")).values, fail);
   // A reminder (D-334), its person field by the name given until the table's fields are known (withReminder).
   const remind = given("remind");
   if (remind !== undefined && remind !== null && remind !== false) {
@@ -484,37 +491,6 @@ export function fieldChecks(type, input) {
     out.remind = cleaned.remind;
   }
   return out;
-}
-
-/** A rating's `max` (D-334), how many stars it has, cleaned: a whole number from 3 to 10; `fail` refuses anything else. */
-function ratingMax(value, fail) {
-  const stars = Number(value);
-  if (!Number.isInteger(stars) || stars < RATING_STARS.least || stars > RATING_STARS.most) {
-    fail(`has a max (its stars) that is a whole number from ${RATING_STARS.least} to ${RATING_STARS.most}.`);
-  }
-  return stars;
-}
-
-/**
- * A field's `default` (D-334) cleaned, for its checks: a formula reading only today(), now() and me, or a value of the
- * field's type within its own checks `out` and `choices`; `fail` refuses it, naming why.
- */
-function defaultOfField(type, fallback, out, choices, fail) {
-  if (!DEFAULT_TYPES.has(type)) fail("can't have a default: a link, file or picture field has none.");
-  if (isFormula(fallback)) {
-    const problem = defaultFormulaProblem(fallback);
-    if (problem) fail(`default: ${problem}`);
-    return String(fallback);
-  }
-  let value;
-  try {
-    value = cleanValueOf({ type, label: "default", options: { ...out, choices } }, fallback);
-  } catch (error) {
-    fail(error.message);
-  }
-  const broken = limitProblem({ type, options: out }, value);
-  if (broken) fail(`default ${broken}`);
-  return value;
 }
 
 /**
@@ -783,16 +759,18 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
   /**
    * A roll-up's settings by names (D-140), checked against the tables as they are, by ids to store: `from` a live
    * table, whose `link` field points to `table`, the measure, and for a sum, smallest or largest a stored number or
-   * money `field` of the same type as the roll-up; `where` a filter over `from`'s fields the database can run. Answers
-   * the settings and the table it adds up.
+   * money `field` of the same type as the roll-up, or for a streak or today (a day roll-up, D-334) a date `field` and
+   * the measure's type; `where` a filter over `from`'s fields the database can run. Answers the settings and the table it
+   * adds up.
    */
   async function checkRollup(table, type, input, txOptions) {
     const fail = (problem) => {
       throw new RegistryError(400, `A roll-up ${problem}`, { code: "apps_rollup_invalid", params: { problem } });
     };
-    if (!["number", "money"].includes(type)) fail("is a number or money field: it holds a count or a total.");
     const measure = String(input?.measure || "");
-    if (!ROLLUP_MEASURES.includes(measure)) fail(`measure is one of ${ROLLUP_MEASURES.join(", ")}.`);
+    const day = Object.hasOwn(DAY_MEASURES, measure);
+    if (!day && !["number", "money"].includes(type)) fail("is a number or money field: it holds a count or a total.");
+    if (!day && !ROLLUP_MEASURES.includes(measure)) fail(`measure is one of ${[...ROLLUP_MEASURES, ...Object.keys(DAY_MEASURES)].join(", ")}.`);
     const found = input.from && (await liveTable(input.from, txOptions));
     if (!found) fail(`adds up the records of an existing table ("from"), and there's no table "${input.from ?? ""}".`);
     const child = await lockedTable(found.id, txOptions);
@@ -803,7 +781,8 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     }
     if (isMultiple(link)) fail(`follows a link field of ${child.key} that holds one record ("link"), and ${link.key} holds several.`);
     // A stored total is everyone's: it can't add up records that are each person's own onto a table everyone shares (D-145).
-    if (isPersonal(child) && !isPersonal(await lockedTable(table.id, txOptions))) {
+    // A day roll-up is worked out for each reader from the records they reach, so it can.
+    if (!day && isPersonal(child) && !isPersonal(await lockedTable(table.id, txOptions))) {
       throw new RegistryError(400, `A roll-up can't add up ${child.label} onto ${table.label}: its records are each person's own, and a stored total is everyone's. Show each person's total with a totals query instead.`, {
         code: "apps_rollup_personal",
         params: { from: child.label, to: table.label }
@@ -811,7 +790,9 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     }
     const measured = measure === "count" ? null : live(input.field);
     if (measure === "count" && type !== "number") fail("that counts is a number field.");
-    if (measure !== "count") {
+    const dayProblem = day ? dayRollupProblem(type, measure, measured, { childKey: child.key, given: input.field }) : null;
+    if (dayProblem) fail(dayProblem);
+    if (measure !== "count" && !day) {
       if (!["number", "money"].includes(measured?.type)) {
         fail(`${measure} needs a stored number or money field of ${child.key} ("field"), and "${input.field ?? ""}" isn't one.`);
       }
@@ -821,6 +802,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       }
       if (measured.type !== type) fail(`of a ${measured.type} field is a ${measured.type} field too.`);
       if (isRollup(measured) && measured.options.rollup.from === table.id) fail(`can't add up ${measured.key}: it adds up this table's records.`);
+      if (isDayRollup(measured)) fail(`can't add up ${measured.key}: it is worked out for today as records are read.`);
     }
     let where = null;
     if (input.where) {
@@ -867,9 +849,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       );
       const findTable = async (target) =>
         around.find((entry) => String(entry.id) === target) ?? around.find((entry) => entry.key === target) ?? null;
-      if (await findTable(key)) {
-        throw new RegistryError(409, `There is already a table called "${key}".`, { code: "apps_table_key_taken", params: { key } });
-      }
+      if (await findTable(key)) throw keyTaken(key);
       const id = newId("t");
       const fields = [];
       const seen = new Set();
@@ -927,6 +907,8 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       return { ...row, access: null, ...(repeat ? { repeat } : {}), options: tableOptions ?? {}, obsolete: false, fields: made };
     }).catch((error) => {
       anyapi.drop(homeId);
+      // Another call made a table of this key after it was looked for: the same refusal as one found, never the database's.
+      if (findDuplicateEntryError(error)?.constraint === "ux_app_tables_key") throw keyTaken(key);
       throw slotsFull(error, key);
     });
     await changed(options, { inPlace: true });
@@ -1166,6 +1148,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
   }
   const changeUniqueTogether = (...args) => changeTogether({ appTables, anyapi, tablesOf, tableOf, lockedHeld, audit, changed }, ...args);
   const changeNoOverlap = noOverlapChanger({ appTables, tableOf, lockedHeld, audit, changed }); // D-334
+  const changeRepeat = repeatChanger({ appTables, tableOf, lockedHeld, audit, changed, addFields }); // D-334
 
   return Object.freeze({
     loadTables: tablesOf,
@@ -1175,6 +1158,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     changeTableChecks,
     changeUniqueTogether,
     changeNoOverlap,
+    changeRepeat,
     changed,
     createTable,
     addField,

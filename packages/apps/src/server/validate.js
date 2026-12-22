@@ -8,7 +8,7 @@ import { limitProblem } from "../shared/fieldChecks.js";
 import { COLOUR_NAMES } from "../shared/theme/index.js";
 import { ratingStars } from "../shared/ratings.js";
 import { durationMinutes, timeOfDay } from "../shared/durations.js";
-import { MULTIPLE_MAX, idOfValue, isMultiple } from "../shared/multiple.js";
+import { FILES_MAX, MULTIPLE_MAX, idOfValue, isMultiple } from "../shared/multiple.js";
 // People's patterns run on re2 everywhere on the server, from the first module the gate loads.
 import "./patterns.js";
 
@@ -58,6 +58,20 @@ export const TAGS_MAX = 50;
  * one, marked so, since a value someone sends could name any path.
  */
 export const STORED_FILE = Symbol("stored record file");
+/**
+ * A file a change keeps from the list of files its record holds (D-334), named by its place as a form reads it back:
+ * the gate swaps it for the record's own as the change goes in (heldFiles.js), and refuses one the record doesn't hold.
+ * It names no place itself (its only key is this symbol), so nothing stored from one ever reaches a file.
+ */
+export const KEPT_FILE = Symbol("kept record file");
+/** Every file a field's record holds now, kept first on the list: how a file is added onto one (attachFile). */
+export const ALL_HELD = Symbol("every file the record holds");
+/** A file value that isn't one the gate wrote or the record holds, refused as anyone naming a place is. */
+export const fileFromUpload = (field) =>
+  new GateError(400, `${field.label}: add a file by uploading it, or a bot passing one it has.`, {
+    code: "apps_value_file_from_upload",
+    params: { field: field.label }
+  });
 const empty = (value) => value === null || value === undefined || value === "";
 
 function validDate(text) {
@@ -85,6 +99,33 @@ function cleanValuesOf(field, value) {
   return values.length ? values : null;
 }
 
+/**
+ * A list of files (D-334) as a change gives it: each new one the gate wrote (attachFile), and each kept one, named by
+ * the place a read gave it ({ path }), as a kept file (KEPT_FILE) for the gate to swap for the record's own; once each,
+ * at most FILES_MAX; null for none. Anything else names a place, which nobody may.
+ */
+function cleanFilesOf(field, value) {
+  const single = { ...field, options: { ...field.options, multiple: false } };
+  const files = new Map();
+  for (const item of Array.isArray(value) ? value : [value]) {
+    if (empty(item)) continue;
+    let file = item;
+    if (item[STORED_FILE]) {
+      file = cleanValueOf(single, item);
+    } else if (item[KEPT_FILE] === undefined) {
+      if (typeof item !== "object" || typeof item.path !== "string" || !item.path) throw fileFromUpload(field);
+      file = { [KEPT_FILE]: item.path };
+    }
+    files.set(file[KEPT_FILE] ?? file.path, file);
+  }
+  if (files.size > FILES_MAX) throw filesTooMany(field);
+  return files.size ? [...files.values()] : null;
+}
+
+/** A list of files longer than a field holds. */
+export const filesTooMany = (field) =>
+  new GateError(400, `${field.label}: at most ${FILES_MAX} files.`, { code: "apps_value_files_too_many", params: { field: field.label, max: FILES_MAX } });
+
 /** A value as its field's type stores it (null for empty), or throws a GateError naming the field. */
 export function cleanValueOf(field, value) {
   /**
@@ -97,7 +138,7 @@ export function cleanValueOf(field, value) {
     throw new GateError(400, `${field.label}: ${message}`, { code, params: { field: field.label, ...params } });
   };
   if (empty(value)) return null;
-  if (isMultiple(field)) return cleanValuesOf(field, value);
+  if (isMultiple(field)) return field.type === "file" || field.type === "image" ? cleanFilesOf(field, value) : cleanValuesOf(field, value);
   switch (field.type) {
     // A sequence field's number as the gate wrote it ("INV-1001") is text, which a filter compares as given.
     // An address (D-334) is text, its line breaks kept: what a map is asked for is worked out as it shows (addresses.js).
@@ -200,7 +241,7 @@ export function cleanValueOf(field, value) {
     case "file":
     case "image": {
       // Set only by attachFile, which writes the file to Database files first; anything else sent here is refused.
-      if (!value[STORED_FILE]) fail("add a file by uploading it, or a bot passing one it has.", "apps_value_file_from_upload");
+      if (!value[STORED_FILE]) throw fileFromUpload(field);
       const { path, name, size, type } = value;
       return { path: String(path), name: String(name), size: Number(size), type: String(type || "") };
     }
@@ -269,6 +310,8 @@ export function cleanRecord(table, input = {}, { creating = false } = {}) {
     const cleaned = cleanValueOf(field, value);
     const broken = limitProblem(field, cleaned);
     if (broken) throw new GateError(400, `${field.label}: ${broken}`, { code: "apps_value_out_of_range", params: { field: field.label } });
+    // A new record holds no files yet, so it keeps none (D-334): its files go on once it exists.
+    if (creating && Array.isArray(cleaned) && cleaned.some((file) => file?.[KEPT_FILE] !== undefined)) throw fileFromUpload(field);
     if (cleaned === null && field.options?.required) {
       throw new GateError(400, `${field.label} is required.`, { code: "apps_field_required", params: { field: field.label } });
     }

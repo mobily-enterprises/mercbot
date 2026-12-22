@@ -55,7 +55,13 @@ const AppsFeature = defineFeature({
     // Mercbot's own sender posts it to the configured proposals address (proposalSender.js).
     proposals: "mercbot.app-proposals",
     // The account's sealed values, which seal scripts' secret headers for their row (webAccess.js); without them none is kept.
-    account: "mercbot.account"
+    account: "mercbot.account",
+    // The server's sign-in and its people's profiles, which sign a Builder's look in as its person with a one-off session
+    // (draftPictures.js); without them a Builder's look isn't drawn.
+    authService: "auth.service",
+    profiles: "users.profiles",
+    // The cookies a server's pages also ask for, beside a sign-in's (a person's own copy's key, D-81).
+    pictureCookies: "mercbot.picture-cookies"
   },
   // Connected apps for scripts (D-136): the bots' tools for one person, from a feature that itself requires apps.
   late: {
@@ -85,6 +91,9 @@ const AppsFeature = defineFeature({
    *   (D-300), which wins over Mercbot's own sender; none in Mercbot itself
    * @param {import("@local/account/server/types").Account | null} capabilities.account whose sealed values seal scripts'
    *   secret headers
+   * @param {import("@jskit-ai/auth-core/server/types").AuthService | null} capabilities.authService
+   * @param {import("@jskit-ai/users-core/server/types").UsersProfiles | null} capabilities.profiles
+   * @param {{ cookies: () => object[] } | null} capabilities.pictureCookies
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces, events } = capabilities;
@@ -157,7 +166,11 @@ const AppsFeature = defineFeature({
     const tickets = createPictureTickets();
     const pictures = Object.freeze({ ...createScreenPictures({ env }), tickets });
     // drawDraft(ctx, ask) is a draft's screen drawn whole (draftPictures.js), for app_try's look as for the route.
-    const drawDraft = (ctx, ask) => drawDraftScreen({ apps: apps.apps, screenPictures: pictures, server: fastify.server }, ctx, ask);
+    const { authService = null, profiles = null, pictureCookies = null } = capabilities;
+    const pageCookies = pictureCookies ? pictureCookies.cookies : () => [];
+    const signIns = authService && profiles ? { authService, profiles, workspaces, pageCookies } : null;
+    const drawing = Object.freeze({ apps: apps.apps, screenPictures: pictures, server: fastify.server, signIns });
+    const drawDraft = (ctx, ask) => drawDraftScreen(drawing, ctx, ask);
     const screenPictures = Object.freeze({ ...pictures, drawDraft });
     fastify.addHook("onRequest", pictureTicketHook(tickets));
     registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue, screenPictures });
@@ -177,7 +190,8 @@ const AppsFeature = defineFeature({
         practices: apps.practices,
         // Draft screens as pictures (D-334): available(), draw({ url, width }), the one-time tickets their pages sign in
         // with (pictureTickets.js: issue({ cookie, path, draft }) and take) and drawDraft(ctx, { home, slug, screen,
-        // params, width, cookie }), a draft's screen drawn whole (draftPictures.js).
+        // params, width, cookie, person }), a draft's screen drawn whole (draftPictures.js), signed in by a person's own
+        // cookies or, for a Builder's look, as `person` by a one-off session.
         screenPictures,
         // The home's layers (D-255): stateLine(options), the bots' line about linked calendars and address books;
         // calendarChoices(ctx, userId) and linkCalendar(ctx, userId, chosen), a calendar linked from a chat; and

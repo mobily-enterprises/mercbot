@@ -56,7 +56,10 @@ instead of the live ones, so Save works in a preview without touching the live a
   so an app's test never proves a press nobody can make. A text given for a file or picture field the form shows is a
   file of that name chosen (`pickedFiles`), as the browser's form holds one until the record exists: the form's formulas
   see it by its name and it fills the field, the record is made without it, and "attach <name> as its <field>" is listed
-  with what was only reported; it is never saved as a file, which only an upload stores. It follows a `go` to the screen it ends on. Asked for
+  with what was only reported; it is never saved as a file, which only an upload stores. A press in a dialog that a
+  row's steps open after naming the row in a screen value (`{ "set": { "state", "value": "=row.id" } }`, a lines part's
+  Edit too) runs with that value set to the row given, as the row's Edit sets it on the screen, so the dialog's edit
+  form saves that row's record (`rowOpening`, `appsTryEditForms.test.js`). It follows a `go` to the screen it ends on. Asked for
   `phone`, it adds what a 390 px phone shows of the screen, top to bottom (`phoneView.js`, D-283: chips past
   `MOST_CHOICES` drawn as a select, and how strong the backdrop is, measured as the save check measures it). Asked
   for `look` (`app_try`'s `look: true`, D-334, `trialLook.js`), it then has the screen it ended on, with its params,
@@ -64,8 +67,14 @@ instead of the live ones, so Save works in a preview without touching the live a
   for the home as the turn's work) to one fixed question: what shows top to bottom, anything cut off, overlapping,
   crowded, unreadable or too small to tap, empty areas and what stands out first. The description is `look`, beside
   `phone`, fenced as information only; a screen not drawn or a picture not looked at is said in words there, and the
-  rest of the tryout stands. The page signs in with the asking person's own cookies, which a bot's turn hasn't, so a
-  bot's look is refused in words, 503 `apps_picture_signin`, until a page can be signed in for it.
+  rest of the tryout stands. A Builder's turn has no cookies, so its look is drawn signed in as the person whose turn it
+  is (the turn's own `userId`, never one a model gives): a one-off session of the server's sign-in (`auth.service`
+  `oneOffSession`, purpose `screen-picture`, 60 s, for the person's sign-in account, `users.profiles`'
+  `authProviderUserSid`) whose cookies the picture's browser carries for its loopback address, with any the server's
+  pages also need (`mercbot.picture-cookies`: a person's own copy's key, D-81), and which is ended as soon as the
+  picture is drawn or fails. In a chat others can open too, the look isn't drawn (403 `apps_picture_shared_chat`: the
+  picture shows what the person sees, D-112); a server without a one-off sign-in, a person without a sign-in account or
+  a session refused is 503 `apps_picture_signin`, each said in words in the look.
 - A draft screen as a picture (D-334): `POST …/apps/:slug/screen-picture` `{ screen?, params?, width? }` (width
   320–1024, 390 unless given; 20 a minute) answers anyone in the home the draft screen (its home screen unless named)
   as a PNG of the whole page at that width and at least 844 px high, light theme, on the practice copy as the preview

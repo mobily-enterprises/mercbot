@@ -23,14 +23,38 @@
           "key": "kind",
           "type": "choice",
           "choices": [
-            "Run",
-            "Walk",
-            "Cycle",
-            "Swim",
-            "Gym",
-            "Yoga",
-            "Sport",
-            "Other"
+            {
+              "value": "Run",
+              "colour": "orange"
+            },
+            {
+              "value": "Walk",
+              "colour": "green"
+            },
+            {
+              "value": "Cycle",
+              "colour": "blue"
+            },
+            {
+              "value": "Swim",
+              "colour": "teal"
+            },
+            {
+              "value": "Gym",
+              "colour": "indigo"
+            },
+            {
+              "value": "Yoga",
+              "colour": "purple"
+            },
+            {
+              "value": "Sport",
+              "colour": "red"
+            },
+            {
+              "value": "Other",
+              "colour": "grey"
+            }
           ]
         },
         {
@@ -51,10 +75,22 @@
           "key": "effort",
           "type": "choice",
           "choices": [
-            "Easy",
-            "Steady",
-            "Hard",
-            "All out"
+            {
+              "value": "Easy",
+              "colour": "green"
+            },
+            {
+              "value": "Steady",
+              "colour": "blue"
+            },
+            {
+              "value": "Hard",
+              "colour": "orange"
+            },
+            {
+              "value": "All out",
+              "colour": "red"
+            }
           ]
         },
         {
@@ -121,10 +157,9 @@
             "supporting": "=workout_line(row.minutes, row.distance_km)",
             "groupBy": "=\"Week of \" + formatDate(startOfWeek(row.on), \"d MMM\")",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
+            "colour": "=row.kind",
             "chip": {
-              "value": "=row.effort",
-              "tone": "=effort_colour(row.effort)"
+              "value": "=row.effort"
             },
             "open": "workout",
             "preset": {
@@ -259,12 +294,10 @@
             "chips": [
               {
                 "value": "=row.kind",
-                "tone": "=kind_colour(row.kind)",
                 "showIf": "=row.kind != \"\""
               },
               {
                 "value": "=row.effort",
-                "tone": "=effort_colour(row.effort)",
                 "showIf": "=row.effort != \"\""
               }
             ],
@@ -298,24 +331,12 @@
     },
     "brief": "You help with Workouts. Answer how much the person trained, how far, how hard and how it compares with other weeks from their own workouts (on, kind, minutes, distance_km, effort, pace), never from memory.",
     "formulas": {
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Run\" ? \"orange\" : kind == \"Walk\" ? \"green\" : kind == \"Cycle\" ? \"blue\" : kind == \"Swim\" ? \"teal\" : kind == \"Gym\" ? \"indigo\" : kind == \"Yoga\" ? \"purple\" : kind == \"Sport\" ? \"red\" : \"grey\""
-      },
       "workout_line": {
         "params": [
           "minutes",
           "km"
         ],
         "formula": "=string(int(minutes)) + \" minutes\" + (km > 0.0 ? \" · \" + string(km) + \" km\" : \"\")"
-      },
-      "effort_colour": {
-        "params": [
-          "effort"
-        ],
-        "formula": "=effort == \"Easy\" ? \"green\" : effort == \"Steady\" ? \"blue\" : effort == \"Hard\" ? \"orange\" : effort == \"All out\" ? \"red\" : \"neutral\""
       }
     },
     "tests": [

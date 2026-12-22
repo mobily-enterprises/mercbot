@@ -90,7 +90,8 @@ export const fieldInput = z.object({
   target: z.string().max(64).optional().describe("For link fields: the table it points to"),
   multiple: z.boolean().optional().describe(
     "Person and link fields: holds several, e.g. a meeting's attendees or the contacts it is about, picked several at once and shown as chips; " +
-      "a filter finds a record's with `in` (\"=me.id in attendees\"). Chosen as the field is made, for good: no roll-up, lookup or grouping goes through one"
+      "a filter finds a record's with `in` (\"=me.id in attendees\"). File and picture fields: holds up to 20 files, e.g. a job's photos, each added onto " +
+      "the list and shown together (a card's picture is the first; formulas see their names). Chosen as the field is made, for good: no roll-up, lookup or grouping goes through one"
   ),
   link: z.string().max(64).optional().describe(
     "For lookup fields: this table's link field it reads through, e.g. \"client\". A lookup is never stored or typed in: every read shows " +
@@ -116,9 +117,10 @@ export const fieldInput = z.object({
     .object({
       from: z.string().min(1).max(64).describe("The table whose records it adds up"),
       link: z.string().min(1).max(64).describe("That table's link field pointing to this table"),
-      measure: z.enum(["sum", "count", "min", "max"]),
+      measure: z.enum(["sum", "count", "min", "max", "streak", "today"]),
       field: z.string().max(64).optional().describe(
-        "For sum, min and max: the number or money field of that table to add up, stored or calculated with + - * / over its number fields (a line's \"=quantity * price\")"
+        "For sum, min and max: the number or money field of that table to add up, stored or calculated with + - * / over its number fields (a line's \"=quantity * price\"); " +
+          "for streak and today: that table's date field, e.g. a tick's \"day\""
       ),
       where: z.string().max(2000).optional().describe("Only the records this formula over that table's fields keeps, e.g. \"=status != 'done'\"")
     })
@@ -126,7 +128,10 @@ export const fieldInput = z.object({
     .describe(
       "Makes it a roll-up (number or money; field_add only, once the other table links here): the sum, count, smallest or largest of " +
         "the linked records, e.g. an invoice's total of its lines' amounts, or an event's count of sign-ups. Stored and kept up to date " +
-        "by itself, so lists filter and sort by it; nobody types it in. A sum, min or max of money is money."
+        "by itself, so lists filter and sort by it; nobody types it in. A sum, min or max of money is money. " +
+        "streak (a number field) is how many days in a row, up to today or yesterday, a linked record falls on its date field, e.g. a habit's " +
+        "ticks; today (a yesno field) is whether one falls today. Those two depend on the day, so they are worked out as records are read, " +
+        "each person's own on a personal table, and lists can't filter, sort or total by them"
     )
 });
 
@@ -218,7 +223,10 @@ const APP_TRY_INPUT = z.object({
   press: z.string().max(200).optional().describe("A button's label, or its press path from an earlier answer"),
   list: z.string().max(200).optional().describe("The list a press is on (a row's, or a line items part's own), by its heading, tab title or query, when the screen has several"),
   values: z.record(z.string(), z.any()).optional().describe("A form's values by field name, e.g. { name: \"Ada Lovelace\" }"),
-  row: z.string().max(64).optional().describe("The record id a row's button, tap, swipe or checkbox needs; on a script's rows, the row's id or its place (1 for the first)"),
+  // A record as an earlier answer gave it is taken by its id: the id is all a row names.
+  row: z.union([z.string().max(64), z.object({ id: z.string().min(1).max(64) })]).optional().describe(
+    "The record id a row's button, tap, swipe or checkbox needs (or the record, by its id); on a script's rows, the row's id or its place (1 for the first)"
+  ),
   typed: z.string().max(500).optional().describe("What's typed in a quick-add box before its Enter is pressed (its onEnter)"),
   params: z.record(z.string(), z.string()).optional().describe("The screen's parameters, e.g. { id: \"12\" }"),
   state: z.record(z.string(), z.any()).optional().describe("The screen's state values, e.g. a search box's text"),
@@ -244,6 +252,8 @@ const noOverlapInput = z.object({
   end: z.string().min(1).max(64).describe("The field it ends at, of the start's type; a range ending as the next starts doesn't overlap it"),
   within: z.string().min(1).max(64).optional().describe("The field whose value is the group a range is held within, such as a booking's room (a link, choice, text or person); left out, the whole table is one group")
 });
+// What a list of fields unique together that isn't 2 to 4 of them is told (D-334): one field alone is unique by its own check.
+const UNIQUE_TOGETHER = 'One field unique on its own is that field\'s "unique": true; each list here is 2 to 4 fields unique together.';
 const TABLE_CREATE_INPUT = z.object({
   key: z.string().min(1).max(64),
   label: z.string().max(120).optional(),
@@ -261,7 +271,7 @@ const TABLE_CREATE_INPUT = z.object({
     .describe(
       "Repeating records (D-334): a record turning done makes the next one, its date moved on, its other values copied, linked by a previous field the table gets; undoing it takes that one back. date: a date field; every: a whole number or a number field; unit: day, week, month or year, or a choice field; done: a yes/no field, or \"status=Done\". Chosen once; never a script making copies"
     ),
-  unique: z.array(z.array(z.string().min(1).max(64)).min(2).max(4)).max(5).optional().describe(
+  unique: z.array(z.array(z.string().min(1).max(64)).min(2, UNIQUE_TOGETHER).max(4, UNIQUE_TOGETHER)).max(5).optional().describe(
     "Fields unique together (D-334): each list 2 to 4 of its fields no two records may hold the same values in at once, e.g. [[\"habit\", \"day\"]] for one tick a habit a day; saving a second is refused in words. Never a script or rule looking for one first"
   ),
   fields: z.array(fieldInput).min(1).max(60),
@@ -318,6 +328,8 @@ const FIELD_RENAME_INPUT = z.object({
  * @param {(path: string) => boolean} shared.drewPicture whether make_picture drew the picture at this path in this reply
  * @param {Set<string>} shared.skillsRead the skills read in this reply (skillTools.js)
  * @param {import("./types.js").ChatModel} shared.model the turn's model, which looks at a tryout's picture (app_try's look)
+ * @param {string | null} shared.userId the person the Builder works for, from the turn itself, whom a tryout's picture is
+ *   drawn signed in as (app_try's look)
  */
 export function buildBuilderTools({
   apps, call, userId = null, botId = null, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture = () => false,
@@ -338,7 +350,7 @@ export function buildBuilderTools({
     try {
       draft = await runtime.prepared(gateContext, slug, "draft");
     } catch (error) {
-      return [`The draft didn't load: ${error?.message || error}`];
+      return [`The draft didn't load: ${failed(error).error}`];
     }
     for (const [screen, body] of Object.entries(running?.screens || {})) {
       for (const query of Object.keys(body?.data || {})) {
@@ -349,7 +361,7 @@ export function buildBuilderTools({
           counts.set(`${screen}/${query}`, loaded?.total ?? loaded?.totals?.length ?? loaded?.records?.length ?? 0);
           if (loaded?.needsAttention) problems.push(`Screen ${screen}, query ${query}: a table or field it uses doesn't exist.`);
         } catch (error) {
-          problems.push(`Screen ${screen}, query ${query}: ${error?.message || error}`);
+          problems.push(`Screen ${screen}, query ${query}: ${failed(error).error}`);
         }
       }
     }
@@ -527,7 +539,7 @@ export function buildBuilderTools({
         results: outcome.results.map(({ name, ok, why }) => ({ name, ok, ...(ok ? {} : { why }) }))
       };
     } catch (error) {
-      return { line: "Tests: couldn't run", failure: error?.message || String(error) };
+      return { line: "Tests: couldn't run", failure: failed(error).error };
     }
   }
   /**
@@ -592,11 +604,12 @@ export function buildBuilderTools({
   async function appTry({ slug, screen, press, list, values, row, params, state, typed, look = false }) {
     try {
       // With what a 390 px phone shows of it (D-283): the Builder can't see screens, so it reads this one. Asked to look,
-      // the screen is drawn and described as a person would see it (D-334), recorded for the home as the turn's work.
+      // the screen is drawn and described as a person would see it (D-334), recorded for the home as the turn's work. It
+      // is drawn signed in as the person whose turn it is, never anyone the model names.
       const gateContext = await ctx();
-      const draw = (where) => apps.screenPictures.drawDraft(gateContext, where);
+      const draw = (where) => apps.screenPictures.drawDraft(gateContext, { ...where, person: userId });
       const see = (png) => lookAtPicture(model, png, "image/png", SCREEN_QUESTION);
-      const tried = { slug, screen, press, list, values, row, params, state, typed };
+      const tried = { slug, screen, press, list, values, row: typeof row === "object" ? row.id : row, params, state, typed };
       return await trial.tryScreen(gateContext, tried, { phone: true, look: look ? { draw, see } : null });
     } catch (error) {
       return failed(error);
