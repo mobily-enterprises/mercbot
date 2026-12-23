@@ -12,7 +12,7 @@ import { buttonNamed, textOf, wordsIn } from "./ssrRendered.js";
 // A table's "Who can see it" (D-138): owners and admins choose who sees its records and who changes them, and the
 // people when it's "people I choose"; the dialog opens on what the table has, Save sends the choice, and a refusal is
 // said inside the dialog. The tables routes are stand-ins: what they answer is set per test, and what was sent is noted.
-const server = vi.hoisted(() => ({ canManage: true, access: null, sent: [], refusal: null }));
+const server = vi.hoisted(() => ({ canManage: true, access: null, sent: [], refusal: null, asked: [] }));
 vi.mock("vue-router", () => ({ useRoute: () => reactive({ params: { table: "salaries" } }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
@@ -29,7 +29,10 @@ vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   errorText: (await original()).errorText,
   appsApi: {
     tables: async () => ({ tables: [{ id: "t1", ...SALARIES, access: server.access }], people: [{ id: 5, name: "Ana" }, { id: 6, name: "Ben" }], canManage: server.canManage }),
-    records: async () => ({ table: SALARIES, records: [], total: 0 }),
+    records: async (key, query) => {
+      server.asked.push(query);
+      return { table: SALARIES, records: [], total: 0 };
+    },
     setTableAccess: async (key, access) => {
       server.sent.push([key, access]);
       if (server.refusal) throw server.refusal;
@@ -182,5 +185,20 @@ describe("a table's Who can see it", () => {
     serve({ access: { read: "managers", change: "everyone", people: [] } });
     const html = await drawn((setup) => setup.openAccess());
     expect([html.match(/data-select-field="[^"]*"/gu), textOf(html).includes("Anyone not chosen here can't open its records anywhere")]).toEqual([null, true]);
+  });
+});
+
+// Show obsolete changes which records the table has, so it starts again at their first page, as a search does: a later
+// page of the records shown before may be past the end of the others.
+describe("showing obsolete records", () => {
+  it("reads the first page of the records it now shows", async () => {
+    serve();
+    const page = await tablePage();
+    page.setup.options.page = 3;
+    server.asked = [];
+    page.setup.showObsolete = true;
+    await promiseSteps();
+    expect(server.asked.map((query) => [query.page, query.obsolete])).toEqual([[1, "true"]]);
+    page.unmount();
   });
 });

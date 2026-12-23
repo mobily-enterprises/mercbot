@@ -3,6 +3,8 @@ import test from "node:test";
 import { evaluateFormula } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
+import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
+import { choiceLook } from "../../packages/apps/src/shared/choiceLooks.js";
 
 // The words and tones Learn to program's screens show, each branch of its formulas worked out as the screens work them
 // out: a course's state on Learn and its page, a lesson's on its course's page (from the person's own progress), the
@@ -11,6 +13,12 @@ const definition = __testables.TEMPLATES.find((template) => template.key === "le
 const functions = withNamedFormulas(definition.formulas, null);
 /** What `formula` says of each scope, its row and data as maps. */
 const said = (formula, scopes) => scopes.map((scope) => evaluateFormula({ row: "map", data: "map" }, formula, { row: {}, data: {}, ...scope }, functions));
+/** The tone of the chip that says `value`, wherever the screens show it: its words' own state, toned by the part. */
+const toneOf = (value) => {
+  const found = [];
+  JSON.stringify(definition.screens, (key, node) => (node?.value === value && node.tone !== undefined ? (found.push(node.tone), node) : node));
+  return found[0];
+};
 
 test("a course says it's planning, how many lessons are ready while they're written, a problem, or ready", () => {
   const rows = [
@@ -21,7 +29,7 @@ test("a course says it's planning, how many lessons are ready while they're writ
     { status: "", lessons: 0, ready: 0 }
   ].map((row) => ({ row }));
   assert.deepEqual(said("=course_state(row.status, row.lessons, row.ready)", rows), ["Planning", "3 of 10 ready", "Problem", "Ready", "Ready"]);
-  assert.deepEqual(said("=course_tone(row.status)", rows), ["neutral", "warning", "danger", "success", "neutral"]);
+  assert.deepEqual(said(toneOf("=course_state(row.status, row.lessons, row.ready)"), rows), ["neutral", "warning", "danger", "success", "neutral"]);
 });
 
 test("a lesson says it's being written, testing, a problem, done, started or new, from the person's own progress", () => {
@@ -35,7 +43,7 @@ test("a lesson says it's being written, testing, a problem, done, started or new
     { row: { id: "3", status: "New" } }
   ].map((scope) => ({ ...scope, data: { mine } }));
   assert.deepEqual(said("=lesson_state(row.status, data.mine, row.id)", scopes), ["Being written", "Testing", "Problem", "Done", "Started", "New"]);
-  assert.deepEqual(said("=lesson_tone(row.status, data.mine, row.id)", scopes), ["warning", "warning", "danger", "success", "primary", "neutral"]);
+  assert.deepEqual(said(toneOf("=lesson_state(row.status, data.mine, row.id)"), scopes), ["warning", "warning", "danger", "success", "primary", "neutral"]);
 });
 
 test("the quiz says the right answer's letter, its words and why", () => {
@@ -51,9 +59,12 @@ test("the quiz says the right answer's letter, its words and why", () => {
 
 test("an LLM lesson's tone says done, started or to do", () => {
   const rows = [{ done: true, state: "Passed" }, { done: false, state: "Started" }, { done: false, state: "New" }].map((row) => ({ row }));
-  assert.deepEqual(said("=llm_tone(row.done, row.state)", rows), ["success", "primary", "neutral"]);
+  assert.deepEqual(said(toneOf("=row.state"), rows), ["success", "primary", "neutral"]);
 });
 
 test("the chat with their model colours the person's words apart from the model's", () => {
-  assert.deepEqual(said("=who_colour(row.who)", [{ row: { who: "You" } }, { row: { who: "Model" } }]), ["blue", "teal"]);
+  // Each speaker's colour is its choice's look (D-334), which the chat's avatars wear ("=row.who").
+  const who = templateTables(__testables.TEMPLATES.find((template) => template.key === "learn_to_program")).find((table) => table.key === "llm_messages").fields.find((field) => field.key === "who");
+  assert.deepEqual(["You", "Model"].map((value) => choiceLook(who, value)?.colour), ["blue", "teal"]);
+  assert.ok(JSON.stringify(definition.screens).includes('"colour":"=row.who"'));
 });

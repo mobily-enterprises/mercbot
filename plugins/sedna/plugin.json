@@ -6,10 +6,6 @@
   "description": "Work in your teams' shared email in Sedna: read, draft and send, tag, link job references, assign, attachments and contacts.",
   "color": "#0E4C73",
   "icon": "inbox",
-  "recommended": false,
-  "connectors": [
-    "sedna"
-  ],
   "skills": [
     {
       "name": "sedna-mail",
@@ -19,8 +15,7 @@
   "info": {
     "capabilities": "Reads your own Sedna teams' messages; drafts and sends as you, tags, links job references and assigns, asking first where it reaches people",
     "developer": "Sedna",
-    "website": "https://sedna.com",
-    "availability": "An owner or admin enters the home's Sedna API credentials"
+    "website": "https://sedna.com"
   },
   "credentials": {
     "kind": "sedna",

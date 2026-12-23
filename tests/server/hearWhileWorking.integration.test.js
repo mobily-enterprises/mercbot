@@ -11,7 +11,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 
 test("a message sent mid-reply reaches the bot at its next step", async (context) => {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const bot = await testBot(knex, userId, { name: `Hear ${Date.now().toString(36)}` });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();

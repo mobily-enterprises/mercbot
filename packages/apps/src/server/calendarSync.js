@@ -328,13 +328,17 @@ export function createCalendarSync({
     for (const event of events) {
       const link = links.get(String(event.id));
       if (link && link.version === event.etag) continue;
-      changed += 1;
       if (event.cancelled) {
+        // Cancelled here once: its link takes the cancel's version, so a read bringing it again skips it. One nothing
+        // here links to changes nothing.
         if (link) {
           eventChanges.push({ id: link.event, values: { status: "Cancelled" } });
+          linkChanges.push({ id: link.id, values: { version: event.etag } });
           cancelled += 1;
+          changed += 1;
         }
       } else {
+        changed += 1;
         const where = placed(event);
         // A title or notes longer than the home's fields hold (a CalDAV server's description has no limit) come in cut.
         const values = withAllDay({ title: String(event.title || "(no title)").slice(0, TEXT_MAX), starts: where.starts, ends: where.ends, notes: String(event.description || "").slice(0, LONGTEXT_MAX) }, where.allDay);
@@ -461,22 +465,24 @@ export function createCalendarSync({
    * Before a whole read, each linked event of a provider whose whole read covers known days, starting within them, is
    * marked as not read again yet (UNSEEN): the read gives each it brings its version again, so the ones still marked when
    * it ends are gone there. An older one, which the read never brings again, is left as it is (never marked and written
-   * over at every whole read). The events within the days are read first, then their links a hundred at a time.
+   * over at every whole read). The calendar's own live links are read first, then their events within the days a hundred
+   * at a time, so the cost is this calendar's, never the home's other events'.
    */
   async function markUnseen(calendar) {
     const covered = WHOLE_READ[calendar.provider];
     if (!covered) return;
+    const linked = await everyRow(rec, "calendar_events", {
+      where: "=calendar == params.calendar && external_id != params.none", params: { calendar: calendar.id, none: "" }
+    });
     const days = coveredWhere(covered);
-    const within = await everyRow(rec, "events", { where: `=${days.where}`, params: days.params });
-    const ids = within.map((event) => String(event.id));
-    const links = [];
-    for (let start = 0; start < ids.length; start += PAGE) {
-      links.push(...await everyRow(rec, "calendar_events", {
-        where: "=calendar == params.calendar && external_id != params.none && event in params.ids",
-        params: { calendar: calendar.id, none: "", ids: ids.slice(start, start + PAGE) }
-      }));
+    const within = new Set();
+    for (let start = 0; start < linked.length; start += PAGE) {
+      const ids = linked.slice(start, start + PAGE).map((link) => String(link.event));
+      const shown = await rec("list", "events", { where: `=id in params.ids && ${days.where}`, params: { ids, ...days.params }, limit: PAGE });
+      for (const event of shown) within.add(String(event.id));
     }
-    if (links.length) await inChunks("updateMany", "calendar_events", links.map((link) => ({ id: link.id, values: { version: UNSEEN } })));
+    const marked = linked.filter((link) => within.has(String(link.event)));
+    if (marked.length) await inChunks("updateMany", "calendar_events", marked.map((link) => ({ id: link.id, values: { version: UNSEEN } })));
   }
 
   /**
@@ -826,9 +832,13 @@ export function createCalendarSync({
     return sync(calendar.id, budget);
   }
 
-  /** Every linked calendar kept current (each 15 minutes): the ones synced longest ago first, at most `most` a run. */
+  /**
+   * Every linked calendar kept current (each 15 minutes): the ones whose last sync started longest ago first, at most
+   * `most` a run. By when a sync started, which each sets at once, not when one finished: a calendar whose syncs never
+   * finish has no finish to sort by, and would sort last for good.
+   */
   async function catchUp({ most = 3 } = {}) {
-    const linked = await rec("list", "calendars", { ...LINKED_CALENDARS, sort: "synced", limit: most });
+    const linked = await rec("list", "calendars", { ...LINKED_CALENDARS, sort: "sync_started", limit: most });
     for (const calendar of linked) await keepCurrent(calendar.id);
     return { synced: linked.map((calendar) => calendar.id) };
   }

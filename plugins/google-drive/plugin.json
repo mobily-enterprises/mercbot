@@ -6,22 +6,11 @@
   "description": "Find, read and organise the files in your Drive.",
   "color": "#4285F4",
   "icon": "folder",
-  "recommended": true,
-  "connectors": [
-    "google-drive",
-    "google-docs"
-  ],
-  "skills": [
-    {
-      "name": "find-files",
-      "description": "Find documents by what's in them"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Find, read and change files anywhere in your Drive; sharing and comments ask first unless you asked for exactly that",
     "developer": "Google",
-    "website": null,
-    "availability": "Not connected yet: sign-in isn't set up"
+    "website": null
   },
   "oauth": {
     "provider": "google",

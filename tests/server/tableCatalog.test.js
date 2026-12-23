@@ -50,6 +50,17 @@ test("each kind of broken catalog file is named, table by table", () => {
   assert.deepEqual(problems({ ...listed, list: { finished: "note" } }), ['Catalog table "things": its list\'s finished is "note", which isn\'t one of its yes/no fields.']);
   assert.deepEqual(problems({ ...listed, list: { hidden: "gone" } }), ['Catalog table "things": its list names "hidden", which is neither takeOff nor finished.']);
   assert.deepEqual(problems({ ...listed, list: { takeOff: "gone" } }), []);
+  // A choice field's looks and moves (D-334): looks the platform draws, moves between its own values, and a stamp that
+  // names one of the table's date fields, as a home refuses them (fieldDecorations.js).
+  const state = (extra) => ({ ...base, fields: [...base.fields, { key: "due", type: "date" }, { key: "state", type: "choice", choices: ["Lead", "Won"], ...extra }] });
+  assert.deepEqual(problems(state({ choices: ["Lead", { value: "Won", sparkle: true }] })), [
+    'Catalog table "things": field "state": The choice "Won" has "sparkle": a choice has only its value, and a tone, a colour and an icon.'
+  ]);
+  assert.deepEqual(problems(state({ moves: { Lead: ["Wonn"] } })), ['Catalog table "things": field "state"\'s moves: "Wonn" isn\'t one of its choices.']);
+  assert.deepEqual(problems(state({ moves: { Lead: ["Won"], stamp: { Won: "name" } } })), [
+    'Catalog table "things": field "state"\'s moves: the stamp for Won must be a date or date-and-time field of the table, and name isn\'t.'
+  ]);
+  assert.deepEqual(problems(state({ moves: { Lead: ["Won"], stamp: { Won: "due" } } })), []);
 });
 
 // Bug 64: Shopping's list takes a thing off by ticking "removed" and marks it bought with "done"; a simple list's items

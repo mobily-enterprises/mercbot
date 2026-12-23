@@ -1,6 +1,9 @@
 // When an app's job runs, in words, for the Logic tab and the home's recurring tasks (D-132, D-140).
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+/** How often a job on a timetable runs: every 15 minutes, hour, day (on chosen weekdays), week or month. */
+export const JOB_EVERY = Object.freeze(["15min", "hour", "day", "week", "month"]);
+
 /** What a watch, or a job watching a table, runs on, in words: its records "are added", "change", or both. */
 export const changesOn = (on) => ({ create: "are added", update: "change" })[on] || "are added or change";
 

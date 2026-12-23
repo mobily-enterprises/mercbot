@@ -62,8 +62,9 @@ export async function startS3Bucket(context, {
   const objects = new Map();
   const requests = [];
   let failing = 0;
-  // The keys it won't remove (refuseRemoving).
+  // The keys it won't remove (refuseRemoving), and those it won't write (refuseWriting).
   let kept = new Set();
+  let unwritable = new Set();
   // The requests of each method open now, and the most that were at once.
   const open = new Map();
   const most = new Map();
@@ -155,6 +156,7 @@ export async function startS3Bucket(context, {
       if (refuseConditionalWrites && (request.headers["if-none-match"] || request.headers["if-match"])) {
         return xml(501, "NotImplemented", "A header you provided implies functionality that is not implemented");
       }
+      if (unwritable.has(key)) return xml(403, "AccessDenied", "Access Denied");
       if (!ignoreIfNoneMatch && request.headers["if-none-match"] === "*" && objects.has(key)) return xml(412, "PreconditionFailed", "At least one of the preconditions failed.");
       const etag = `"${createHash("md5").update(body).digest("hex")}"`;
       objects.set(key, { body, etag, modified: new Date(), type: String(request.headers["content-type"] || "application/octet-stream") });
@@ -240,6 +242,10 @@ export async function startS3Bucket(context, {
     /** From now on `keys` (the bucket's own, with any prefix) aren't removed, as keys that may not delete them find. */
     refuseRemoving(keys) {
       kept = new Set(keys);
+    },
+    /** From now on `keys` (the bucket's own, with any prefix) aren't written, as keys that may not write them find. */
+    refuseWriting(keys) {
+      unwritable = new Set(keys);
     },
     /** The environment that points Mercbot's files at this bucket. */
     env: {

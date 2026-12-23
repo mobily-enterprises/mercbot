@@ -46,3 +46,17 @@ test("an app larger than 512 KB is a problem with the app", async () => {
   const template = { ...shopping(), description: "x".repeat(512 * 1024) };
   assert.deepEqual(await templateProblems(template, scriptChecks), [{ where: "the app", message: "it's larger than 512 KB" }]);
 });
+
+test("a shared table it uses that isn't one of the shared tables is a problem with the app", async () => {
+  const template = shopping();
+  template.uses = [...template.uses, "no_such_table"];
+  assert.deepEqual(await templateProblems(template, scriptChecks), [
+    { where: "the app", message: 'it uses "no_such_table", which isn\'t one of the shared tables' }
+  ]);
+});
+
+test("shared tables it uses that aren't a list of names are a problem with the app", async () => {
+  assert.deepEqual(await templateProblems({ ...shopping(), uses: "contacts" }, scriptChecks), [
+    { where: "the app", message: "its shared tables (uses) are a list of the shared tables' keys" }
+  ]);
+});

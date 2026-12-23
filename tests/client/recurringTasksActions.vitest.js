@@ -87,9 +87,11 @@ describe("Delete on a recurring task, once its question is answered", () => {
   });
 
   it("deletes a watch through its app's watches, and says so", async () => {
-    const { drawn, told } = await row(WATCH);
+    const { drawn, setup, told } = await row(WATCH);
+    pick(setup, "Delete");
+    expect([server.calls, setup.deleting]).toEqual([[], true]);
     await pressOf(drawn, "MercbotConfirmDialog", undefined, "onConfirm")();
-    expect(server.calls).toEqual([["removeWatch", "3"]]);
+    expect([server.calls, setup.deleting]).toEqual([[["removeWatch", "3"]], false]);
     expect(told).toEqual([["notify", "Deleted “Prices”"]]);
   });
 });

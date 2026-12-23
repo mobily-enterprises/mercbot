@@ -11,6 +11,8 @@ import AppTile from "./AppTile.vue";
 import { TEMPLATE_AUDIENCES, matchesTemplate } from "./templateFilter.js";
 import { useOpenApp } from "./useOpenApps.js";
 import { appsChanged } from "./usePinnedApps.js";
+import { MOST_PINS } from "@local/apps/shared";
+import { PINS_FULL } from "./pinLimit.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import { joinNames } from "../mercbot/chatView.js";
 
@@ -112,7 +114,6 @@ function installCopy() {
 
 // The app just installed, offered to be pinned to everyone's sidebar before it opens (D-293). Pin adds it to the home's
 // pins, read afresh, unless the sidebar's 8 are taken; Not now, Escape or a click outside open it unpinned.
-const MOST_PINS = 8;
 const offered = ref(null);
 async function answerPin(pin) {
   const offer = offered.value;
@@ -124,7 +125,7 @@ async function answerPin(pin) {
       const { pins } = await appsApi.list();
       const id = String(offer.app.id);
       if (pins.length >= MOST_PINS && !pins.includes(id)) {
-        notice = { ...notice, text: `${notice.text} It isn't pinned: the sidebar holds ${MOST_PINS} pinned apps, so unpin one first.` };
+        notice = { ...notice, text: `${notice.text} It isn't pinned: ${PINS_FULL}` };
       } else if (!pins.includes(id)) {
         await appsApi.setPins([...pins, id]);
         appsChanged();

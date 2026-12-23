@@ -68,7 +68,25 @@
               "tone": "success"
             }
           ],
-          "default": "New"
+          "default": "New",
+          "moves": {
+            "": [
+              "New",
+              "Read",
+              "Followed up"
+            ],
+            "New": [
+              "Read",
+              "Followed up"
+            ],
+            "Read": [
+              "Followed up",
+              "New"
+            ],
+            "Followed up": [
+              "Read"
+            ]
+          }
         },
         {
           "key": "received",
@@ -272,44 +290,7 @@
                 "icon": "mail"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as read",
-                "icon": "done",
-                "showIf": "=row.status == \"New\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Read"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked read."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as followed up",
-                "icon": "check",
-                "showIf": "=row.status != \"Followed up\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Followed up"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Followed up."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": false,
             "remove": true
           }
@@ -496,12 +477,12 @@
               "screen": "item",
               "shows": [
                 "New",
-                "Mark as read"
+                "Move to Read"
               ]
             }
           },
           {
-            "press": "Mark as read",
+            "press": "Move to Read",
             "expect": {
               "saved": [
                 {
@@ -512,9 +493,8 @@
                   }
                 }
               ],
-              "notify": "Marked read.",
               "hides": [
-                "Mark as read"
+                "Move to Read"
               ]
             }
           }
@@ -545,15 +525,15 @@
             "expect": {
               "screen": "item",
               "shows": [
-                "Mark as followed up"
+                "Move to Followed up"
               ],
               "hides": [
-                "Mark as read"
+                "Move to Read"
               ]
             }
           },
           {
-            "press": "Mark as followed up",
+            "press": "Move to Followed up",
             "expect": {
               "saved": [
                 {
@@ -563,8 +543,7 @@
                     "status": "Followed up"
                   }
                 }
-              ],
-              "notify": "Followed up."
+              ]
             }
           },
           {

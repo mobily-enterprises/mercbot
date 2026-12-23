@@ -69,7 +69,7 @@ function watchedReach() {
 async function setup(context, { mcp = {} } = {}) {
   const knex = await connectTestDatabase();
   const fake = await startFakeMcp(context);
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const pluginId = `tasks-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6)}`;
   // Its limit as plugin.json declares one (D-96): plenty, so these tests never wait their turns.
   const catalogue = [{ id: pluginId, name: "Tasks", mcp: { url: fake.url, whoami: "whoami", sends: ["add-comment"], ...mcp }, limits: { requests: 6000, seconds: 60 } }];

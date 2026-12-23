@@ -96,7 +96,27 @@
               "value": "Retired",
               "tone": "neutral"
             }
-          ]
+          ],
+          "default": "In use",
+          "moves": {
+            "In use": [
+              "In storage",
+              "Being repaired",
+              "Retired"
+            ],
+            "In storage": [
+              "In use",
+              "Being repaired",
+              "Retired"
+            ],
+            "Being repaired": [
+              "In use",
+              "Retired"
+            ],
+            "Retired": [
+              "In use"
+            ]
+          }
         },
         {
           "key": "bought",
@@ -294,7 +314,7 @@
             "subtitle": "=row.asset_tag",
             "image": "=row.photo",
             "focus": {
-              "value": "=row.status == \"\" ? \"In use\" : row.status",
+              "value": "=row.status",
               "label": "=row.under_warranty ? \"Under warranty\" : \"No warranty\"",
               "tone": "=row.status == \"Being repaired\" ? \"danger\" : \"primary\""
             },
@@ -340,62 +360,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Send for repair",
-                "icon": "alert",
-                "showIf": "=row.status == \"\" || row.status == \"In use\" || row.status == \"In storage\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Being repaired"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Off for repair."
-                  }
-                ]
-              },
-              {
-                "label": "Back in use",
-                "icon": "done",
-                "showIf": "=row.status == \"Being repaired\" || row.status == \"In storage\" || row.status == \"Retired\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "In use"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Back in use."
-                  }
-                ]
-              },
-              {
-                "label": "Retire",
-                "icon": "close",
-                "showIf": "=row.status != \"Retired\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Retired"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Retired: it's under Retired now, and Back in use brings it back."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "name",
               {
@@ -492,7 +457,7 @@
             }
           },
           {
-            "press": "Send for repair",
+            "press": "Move to Being repaired",
             "expect": {
               "saved": [
                 {
@@ -508,7 +473,7 @@
         ]
       },
       {
-        "name": "A retired asset waits under Retired, and Back in use brings it back",
+        "name": "A retired asset waits under Retired, and Move to In use brings it back",
         "today": "2026-06-08",
         "given": [
           {
@@ -539,7 +504,7 @@
             }
           },
           {
-            "press": "Back in use",
+            "press": "Move to In use",
             "expect": {
               "saved": [
                 {
@@ -637,7 +602,7 @@
             }
           },
           {
-            "press": "Retire",
+            "press": "Move to Retired",
             "expect": {
               "saved": [
                 {
@@ -648,12 +613,11 @@
                   }
                 }
               ],
-              "notify": "Retired: it's under Retired now, and Back in use brings it back.",
               "shows": [
-                "Back in use"
+                "Move to In use"
               ],
               "hides": [
-                "Send for repair"
+                "Move to Being repaired"
               ]
             }
           },
@@ -665,6 +629,33 @@
             },
             "expect": {
               "screen": "asset"
+            }
+          }
+        ]
+      },
+      {
+        "name": "An asset added without a status is In use",
+        "given": [
+          {
+            "table": "assets",
+            "values": {
+              "name": "Old monitor"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Old monitor"
+            },
+            "expect": {
+              "shows": [
+                "In use"
+              ],
+              "hides": [
+                "Move to In use"
+              ]
             }
           }
         ]
@@ -703,5 +694,20 @@
         "warranty_until": "2026-12-10"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "status-in-use",
+      "note": "An asset saved without a status was shown as In use: its status now says so.",
+      "steps": [
+        {
+          "fill": {
+            "table": "assets",
+            "field": "status",
+            "value": "In use"
+          }
+        }
+      ]
+    }
+  ]
 }

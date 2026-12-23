@@ -6,25 +6,11 @@
   "description": "See your schedule and find or book free time.",
   "color": "#4285F4",
   "icon": "calendar",
-  "recommended": true,
-  "connectors": [
-    "google-calendar"
-  ],
-  "skills": [
-    {
-      "name": "find-free-time",
-      "description": "Find a time that works for everyone"
-    },
-    {
-      "name": "daily-agenda",
-      "description": "Summarise the day ahead each morning"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Read your calendars and add, move and remove events; inviting people, removing events and answering invitations ask first unless you asked for exactly that",
     "developer": "Google",
-    "website": null,
-    "availability": "Not connected yet: sign-in isn't set up"
+    "website": null
   },
   "oauth": {
     "provider": "google",

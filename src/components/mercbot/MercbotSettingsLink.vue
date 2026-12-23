@@ -36,9 +36,13 @@ async function load() {
 // the hub is still answering the last one is skipped, so two answers never both say it's linked. After 15 minutes it
 // stops and says so. Each check calls the hub, and its route takes ten a minute from one address (OUTSIDE_CALLS,
 // packages/integrations registerRoutes.js): one every CHECK_EVERY ms stays under it, and a check refused for its pace
-// (another tab checking too) waits for the next one.
+// (another tab checking too) waits for the next one. None start once the person has left the section (a link found
+// waiting, or a Link answered, after that): nothing would stop them.
 const CHECK_EVERY = 7000;
+// Set once the person has left the section.
+let left = false;
 function waitForApproval() {
+  if (left) return;
   clearInterval(poll);
   const started = Date.now();
   let checking = false;
@@ -126,11 +130,9 @@ async function unlink() {
   }
 }
 
-// A link found waiting once the person has left the section isn't watched: nothing would stop the checks.
-let left = false;
 onMounted(async () => {
   await load();
-  if (status.value?.pending && !left) waitForApproval();
+  if (status.value?.pending) waitForApproval();
 });
 onBeforeUnmount(() => {
   left = true;

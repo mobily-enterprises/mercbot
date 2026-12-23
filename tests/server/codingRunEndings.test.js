@@ -20,9 +20,10 @@ async function signedIn(context) {
 
 /**
  * Coding runs on a stand-in sandbox: `print(text)` is the tool's output, `end(result)` ends the run as its sandbox would.
- * `log` is the file the run's window follows; `ended` gets what the bot is told as each run ends.
+ * `log` is the file the run's window follows, and `window` the command that shows it; `ended` gets what the bot is
+ * told as each run ends.
  */
-function standInSandbox(log = null) {
+function standInSandbox(log = null, window = () => null) {
   const ended = [];
   let job = null;
   const runs = createCodingRuns({
@@ -34,7 +35,7 @@ function standInSandbox(log = null) {
       job = { print: request.onOutput, end: finish };
       return { done, kill: async () => {} };
     },
-    window: () => null,
+    window,
     shared: (_computerId, name) => (log ? { file: log, inside: `/io/${name}` } : null),
     installed: () => true,
     ended: async (_computerId, run) => {
@@ -121,4 +122,22 @@ test("a run stopped for using too much memory is stopped, and says so after its 
   await sandbox.end(computer, { exitCode: 137, killed: "memory" });
   const [run] = sandbox.ended;
   assert.deepEqual([run.status, run.exitCode, run.output], ["stopped", 137, "Building the project\n\n(Stopped: it used more memory than a coding run may.)"]);
+});
+
+test("a run's window that ends with an error is logged, never left unhandled", async (context) => {
+  const computer = await signedIn(context);
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  context.after(() => process.removeListener("unhandledRejection", onUnhandled));
+  const warned = context.mock.method(console, "warn", () => {});
+  // The window ends as one put away when its computer sleeps does: not well, having written nothing.
+  const sandbox = standInSandbox(path.join(computer.profile, "coding.log"), () => ["/bin/sh", "-c", "exit 3"]);
+  await sandbox.start(computer);
+  const [window] = computer.opened;
+  if (window.exitCode === null) await new Promise((resolve) => window.once("close", resolve));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(unhandled, []);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments[0]), ["An app didn't start on computer 21's desktop (code 3): "]);
+  await sandbox.end(computer, { exitCode: 0, killed: null });
 });

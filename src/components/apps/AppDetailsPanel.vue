@@ -7,6 +7,7 @@ import AppLogic from "./AppLogic.vue";
 import AppsActivity from "./AppsActivity.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { appsChanged } from "./usePinnedApps.js";
+import { notPinnedText } from "./pinLimit.js";
 import { actorName, whenText as when } from "./appRuntime.js";
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
@@ -160,7 +161,9 @@ async function togglePin() {
   try {
     pins.value = (await appsApi.setPins(unpin ? pins.value.filter((pin) => pin !== id) : [...pins.value, id])).pins.map(String);
     appsChanged();
-    emit("said", unpin ? `${app.value.name} is no longer pinned to the sidebar.` : `${app.value.name} is pinned to the sidebar.`);
+    // The server keeps the first MOST_PINS of the pins it's sent: one it dropped isn't said to be pinned.
+    if (!unpin && !pins.value.includes(id)) emit("failed", notPinnedText(app.value.name));
+    else emit("said", unpin ? `${app.value.name} is no longer pinned to the sidebar.` : `${app.value.name} is pinned to the sidebar.`);
   } catch (error) {
     emit("failed", errorText(error, "Pinning didn't work."));
   } finally {

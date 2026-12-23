@@ -1,5 +1,5 @@
 import { fenced } from "@local/account/fenced";
-export { ME, homeDay, homeToday, celSchema, evaluateFormula, isFileField, fieldAsShown, isFormula, isTimeZone, plainValue, formatDate, formatMoney, formulaValue, showValue, formulaRecord, headingOrder, progressPercent, FIELD_REFERENCE, refersToRemovedField, useDaySource, useTimeZoneSource, useCurrencySource, isCurrency, moneyPrefix } from "./formulas.js";
+export { ME, homeDay, homeNow, homeToday, celSchema, evaluateFormula, isFileField, fieldAsShown, isFormula, isTimeZone, plainValue, formatDate, formatMoney, formulaValue, showValue, formulaRecord, headingOrder, progressPercent, FIELD_REFERENCE, refersToRemovedField, useDaySource, useTimeZoneSource, useCurrencySource, isCurrency, moneyPrefix } from "./formulas.js";
 export { ICONS, checkView, viewBody, viewDefinition } from "./check.js";
 export { DATA_REFERENCE, dialogRows, formFieldKey, isFormHeading, openedDialog, someStep } from "./definitions.js";
 export { NeedsAttention, calculatedOrder, compileWhere, idsOnlyMatched, planToIds } from "./where.js";
@@ -7,7 +7,7 @@ export { CALCULATED_TYPES, calculate, calculatedFormulas, calculatedUsing, check
 export { DAY_MEASURES, dayBefore, isDayRollup } from "./dayRollups.js";
 export { LOOKUP_DEPTH, LOOKUP_SHOWS, isLookup, lookupByNames, lookupChain, linkedTables, lookupShows, lookupStep } from "./lookups.js";
 export { withNamedFormulas } from "./namedFormulas.js";
-export { changesOn, jobSchedule } from "./schedules.js";
+export { JOB_EVERY, changesOn, jobSchedule } from "./schedules.js";
 export { expandLines } from "./lines.js";
 export { KINDS, expandApp, runningScreen } from "./library.js";
 export { FIGURE_TYPES, topLevelScreens } from "./screenShape.js";
@@ -51,6 +51,9 @@ export const PAGE_MAX = 200;
  * (`all: true`) or a page of them (`page`), each TOTALS_GROUPS groups one of its record calls.
  */
 export const TOTALS_GROUPS = 100;
+
+/** The most apps a home pins to the sidebar (D-35): the server keeps this many of the pins it's sent and drops the rest. */
+export const MOST_PINS = 8;
 
 /** Two groups' keys as the database orders them: none lowest, numbers by value, anything else by its text. */
 const keyOrder = (first, second) => {

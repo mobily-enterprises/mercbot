@@ -362,3 +362,20 @@ test("a person's own key wins over the home's key, which acts for everyone else;
   });
   assert.deepEqual(alone.used, []);
 });
+
+// "Only the connector sends or changes" (D-319): Sam (person 8) connected Tasks and keeps it; Pat (person 7) is the other
+// member. A change asked on a card before Sam turned the switch on is refused again when it's approved after.
+test("another member's bot changing an app its connector keeps is refused, and an approved card for it is refused too", async () => {
+  const kept = { id: "4", pluginId: "tasks", name: "", label: "sam@example.com", status: "connected", userId: "8", onlyConnectorWrites: true };
+  const { integrations, used } = standIns({ accounts: [kept] });
+  Object.assign(integrations, { appName: (id) => integrations.app(id)?.name || id, namesOf: async () => new Map([["8", "Sam"]]) });
+  const call = { context: { actor: { id: "7" } } };
+  const attempted = [];
+  const tools = buildConnectorTools({ integrations, call, attempt: async (id) => (attempted.push(id), { status: "asked" }), postLead: async () => {} });
+  const KEPT = "Sam keeps Tasks sam@example.com for themselves: only they can send or change things with it. Reading it is fine.";
+  const change = { app: "Tasks", action: "add-task", input: { content: "Buy a card" }, summary: "add Buy a card", personAsked: true };
+  assert.deepEqual(await tools.useConnectedApp.execute(change), { error: KEPT });
+  const approved = CONNECTOR_ACTIONS.connected_app_change.run({ integrations, call, env: { APP_ENV: "production" } }, { ...change, pluginId: "tasks" });
+  await assert.rejects(approved, { message: KEPT });
+  assert.deepEqual([attempted, used], [[], []], "no card, nothing changed in Tasks");
+});

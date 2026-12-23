@@ -103,3 +103,20 @@ test("Contacts' page says a birthday 14 days off, and nothing of one 15 days off
   assert.deepEqual(notices("contacts", "person", { birthday: "1990-06-22" }, { book: [] }), ["Birthday in 14 days"]);
   assert.deepEqual(notices("contacts", "person", { birthday: "1990-06-23" }, { book: [] }), []);
 });
+
+// Members' Renew is offered only while a renewal is due, so a second press (a double tap, or a second person) never
+// moves a date on twice: an Active member with no date or renewing within the month, or a Lapsed one. Each is a Yearly
+// member, as the page's row always names a plan (a Life member's is appsMembershipsRenew's).
+test("Members offers Renew only while a renewal is due", (context) => {
+  onTheDay(context);
+  const record = definitionOf("memberships").screens.member.content.find((part) => part.type === "record");
+  const renew = record.actions.find((action) => action.label === "Renew");
+  const offered = (row) => said("memberships", renew.showIf, { plan: "Yearly", ...row });
+  assert.deepEqual([
+    offered({ status: "Active", renews: "2026-06-12", renews_soon: true }),
+    offered({ status: "Active", renews: "", renews_soon: false }),
+    offered({ status: "Active", renews: "2027-06-12", renews_soon: false }),
+    offered({ status: "Lapsed", renews: "2026-04-01", renews_soon: false }),
+    offered({ status: "Cancelled", renews: "2026-06-12", renews_soon: true })
+  ], [true, true, false, true, false]);
+});

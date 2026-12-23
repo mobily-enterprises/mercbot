@@ -379,14 +379,16 @@ export const keptFrom = (account, writer) =>
  * The one sentence a send or change through an account its connector keeps is refused with, the same for a bot, a
  * person pressing a button and an app: "Sam keeps Gmail sam@example.com for themselves: only they can send or change
  * things with it. Reading it is fine." `kept` marks it for a caller that says it its own way (a draft card's Send).
- * @param {{ integrations: { namesOf?: Function }, call: object }} access
+ * The app is named as the catalogue names it (an app hosting its own connection point too), where integrations can say.
+ * @param {{ integrations: { namesOf?: Function, appName?: Function }, call: object }} access
  * @param {{ pluginId: string, userId?: string | null, label?: string, address?: string, name?: string }} account
  */
 export async function keptByConnector({ integrations, call }, account) {
   const names = integrations.namesOf ? await integrations.namesOf([String(account.userId ?? "")], call) : new Map();
   const who = names.get(String(account.userId ?? "")) || "The person who connected it";
   const address = account.label ?? account.address ?? account.name ?? "";
-  const words = `${who} keeps ${appName(account)}${address ? ` ${address}` : ""} for themselves: only they can send or change things with it. Reading it is fine.`;
+  const app = integrations.appName ? integrations.appName(account.pluginId) : appName(account);
+  const words = `${who} keeps ${app}${address ? ` ${address}` : ""} for themselves: only they can send or change things with it. Reading it is fine.`;
   return Object.assign(new ConnectedAppError(words, { person: words }), { kept: true });
 }
 

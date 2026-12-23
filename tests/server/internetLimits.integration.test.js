@@ -37,7 +37,7 @@ async function setup(context) {
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const homes = await knex("workspaces").insert([
     { slug: `net-a-${stamp}`, name: `Net A ${stamp}`, owner_user_id: userId, is_personal: false },
     { slug: `net-b-${stamp}`, name: `Net B ${stamp}`, owner_user_id: userId, is_personal: false }

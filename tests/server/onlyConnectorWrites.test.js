@@ -43,6 +43,10 @@ const integrationsWith = (account) => ({
   appName: (id) => ({ gmail: "Gmail", "google-calendar": "Google Calendar" })[id] || id,
   toolSwitches: async () => ({ skip: {}, removed: [], turnedOff: [], connected: [account.pluginId] }),
   reachableAccounts: async () => [account],
+  reachableAccount: async (id) => {
+    if (String(id) !== String(account.id)) throw Object.assign(new Error("That account isn't connected any more."), { statusCode: 404 });
+    return account;
+  },
   namesOf: async () => new Map([["8", "Sam"]]),
   connections: { accessToken: async () => accessOf("sam") },
   connectors: { apps: () => [] }

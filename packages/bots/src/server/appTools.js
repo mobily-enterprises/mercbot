@@ -27,6 +27,25 @@ const MAX_RECORDS = 50;
 const DEFAULT_RECORDS = 20;
 // The most records of one shared table a reply changes without asking first (D-311).
 const MANY_RECORDS = 5;
+// The most ids one `id in` of a where takes (the data gate's sqlPlan.js): more are asked for in parts of the same read.
+const IDS_A_PART = 100;
+
+/**
+ * The records with these ids (`among`) or without them, as a part of a where's plan, with the values it names: an `id in`
+ * for each IDS_A_PART of them, its ids given as values rather than written into a formula, whose parse takes a few
+ * hundred at most.
+ */
+function idsPlan(ids, among) {
+  const values = {};
+  const items = [];
+  for (let at = 0; at < ids.length; at += IDS_A_PART) {
+    const name = `ids${at / IDS_A_PART}`;
+    values[name] = ids.slice(at, at + IDS_A_PART);
+    const listed = { kind: "in", field: { name: "id" }, value: `away.${name}` };
+    items.push(among ? listed : { kind: "not", item: listed });
+  }
+  return { plan: items.length === 1 ? items[0] : { kind: among ? "or" : "and", items }, variables: { away: "dyn" }, values: { away: values } };
+}
 // What the tools changing one record say of changing several, so one reply's changes count together (bug 64).
 const SEVERAL = "To change or put away several records, use one data_change_many call: " +
   `more than ${MANY_RECORDS} records of a shared table, or emptying a list others added to, asks the person first.`;
@@ -765,15 +784,30 @@ export function manyRecords({ gate, ctx, actor, after, waitsForOk, userId }) {
   }
   /**
    * The ids of the table's open records when this reply takes off every one of them, else null. A list's open things
-   * are those not put away, nor ticked off or finished (its catalog's fields), as its app lists them, filtered in the query.
+   * are those not put away, nor ticked off or finished (its catalog's fields), as its app lists them, filtered in the query:
+   * first how many open ones this reply leaves, then, with none, which of those it takes off are open, a page at a time
+   * (ticking again a thing already off it empties nothing), however many they are (idsPlan).
    */
   const emptied = (table) => readOnce("empty", table, async () => {
-    const away = awayIn(table);
+    const away = [...awayIn(table)];
+    if (!away.length) return null;
     const ticked = Object.values(listFieldsOf(table)).filter(Boolean).map((field) => `${field.key} != true`);
-    const where = ticked.length ? wherePlan(table, ticked.join(" && ")).plan : null;
-    const open = await gate.read(await ctx(), table.id, { ...(where ? { where } : {}), page: { size: Math.min(away.size + 1, 50) } });
-    const all = open.total > 0 && open.records.length === open.total && open.records.every((record) => away.has(String(record.id)));
-    return all ? open.records.map((record) => String(record.id)) : null;
+    const open = ticked.length ? wherePlan(table, ticked.join(" && ")).plan : null;
+    const where = (among) => {
+      const ids = idsPlan(away, among);
+      return open
+        ? { plan: { kind: "and", items: [open.plan, ids.plan] }, variables: { ...open.variables, ...ids.variables }, values: { ...open.values, ...ids.values } }
+        : ids;
+    };
+    const left = await gate.read(await ctx(), table.id, { where: where(false), page: { size: 1 } });
+    if (left.total > 0) return null;
+    const found = [];
+    for (let number = 1; ; number += 1) {
+      const page = await gate.read(await ctx(), table.id, { where: where(true), page: { size: MAX_RECORDS, number } });
+      found.push(...page.records.map((record) => String(record.id)));
+      if (!page.records.length || found.length >= page.total) break;
+    }
+    return found.length ? found : null;
   });
   const leavesEmpty = async (table) => Boolean(await emptied(table));
   /** Who else added these records, with how many each, most first, in one read: the person the bot works for isn't named. */

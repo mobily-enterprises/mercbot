@@ -64,8 +64,9 @@ const browserCookie = (cookie) => ({
  */
 async function signInFor(signIns, ctx, person) {
   if (!signIns?.authService?.oneOffSession) throw new GateError(503, NO_SIGN_IN, { code: "apps_picture_signin" });
-  const readers = ctx.chatReaders ? await ctx.chatReaders() : null;
-  if (readers?.some((reader) => String(reader.person) !== String(person))) {
+  // Who can open the chat, when it can't be told (null), is never taken as the person alone (D-112).
+  const readers = ctx.chatReaders ? await ctx.chatReaders() : [];
+  if (!Array.isArray(readers) || readers.some((reader) => String(reader.person) !== String(person))) {
     throw new GateError(403, "A screen is drawn as the person you work for sees it, which others in this chat may not see: " +
       "its picture is drawn only in a chat they alone can open.", { code: "apps_picture_shared_chat" });
   }

@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 
 // How long one call to an app may take before the app is stopped.
 const CALL_TIMEOUT_MS = 120000;
+// The most pages of tools one app may list (MCP's tools/list is paged by nextCursor), so one that pages for ever ends.
+const TOOL_PAGES = 50;
 
 /**
  * A Model Context Protocol client over a child's stdin and stdout (newline-delimited JSON-RPC),
@@ -80,9 +82,18 @@ export function startMcp(command, args, { env = {} } = {}) {
     get stopped() {
       return stopped;
     },
+    /** Every tool the app lists, page after page (MCP's nextCursor), in its order. */
     async tools() {
       await ready;
-      return (await request("tools/list", {})).tools || [];
+      const tools = [];
+      let cursor;
+      for (let pages = 0; pages === 0 || cursor; pages += 1) {
+        if (pages >= TOOL_PAGES) throw new Error("The app lists too many tools.");
+        const page = await request("tools/list", cursor ? { cursor } : {});
+        tools.push(...(page?.tools || []));
+        cursor = page?.nextCursor;
+      }
+      return tools;
     },
     async call(name, args) {
       await ready;

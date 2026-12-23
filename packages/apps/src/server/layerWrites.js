@@ -269,6 +269,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     if (!layerOf(ctx, table)) return gate.update(ctx, tableIdOrKey, id, input, options);
     await mayChange(ctx, tableIdOrKey);
+    checkedChange(table, input);
     const [left] = await send(ctx, tables, table, [{ id, input }]);
     return left ? gate.update(ctx, tableIdOrKey, id, left, options) : gate.get(ctx, tableIdOrKey, id);
   }
@@ -277,6 +278,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     if (!layerOf(ctx, table) || !Array.isArray(changes)) return gate.updateMany(ctx, tableIdOrKey, changes, options);
     await mayChange(ctx, tableIdOrKey);
+    for (const change of changes) checkedChange(table, change?.values);
     const left = await send(ctx, tables, table, changes.map((change) => ({ id: change?.id, input: change?.values })));
     const rest = changes.map((change, index) => ({ id: change.id, values: left[index] })).filter((change) => change.values);
     if (rest.length) await gate.updateMany(ctx, tableIdOrKey, rest, options);
@@ -331,6 +333,9 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
    * anything goes to a calendar or book: a moment that isn't one is the gate's 400, never sent there.
    */
   const checkedNew = (table, input) => byKey(table, cleanRecord(table, input, { creating: true }));
+
+  /** A change held to the gate's checks of its values before any of it goes to a calendar or book, as a new record is. */
+  const checkedChange = (table, input) => cleanRecord(table, input);
 
   /**
    * Work on a calendar or book while holding its link's lease (D-15, layerSchedule.js): no sync reads it meanwhile, so

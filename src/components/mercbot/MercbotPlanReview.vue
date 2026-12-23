@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import TemplateContents from "../templates/TemplateContents.vue";
 import { templatesApi } from "../templates/templatesApi.js";
-import { appsApi } from "../apps/appsApi.js";
+import { useBotApps } from "./useBotApps.js";
 import { saidByServer } from "./accountApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
@@ -69,20 +69,10 @@ function saveEdit({ draft }) {
 
 // The apps the library bots work with, when the person may set them up, and those left out; why they couldn't be read,
 // said where a bot's offer to set its app up would be, with Try again ("" otherwise).
-const apps = ref(new Map());
+const { apps, problem: appsProblem, load: loadApps } = useBotApps();
 const withoutApp = ref(new Set());
-const appsProblem = ref("");
 function tickApp(key) {
   withoutApp.value = toggled(withoutApp.value, key);
-}
-async function loadApps() {
-  appsProblem.value = "";
-  try {
-    const { templates = [], canManage } = await appsApi.templates();
-    apps.value = canManage ? new Map(templates.map((app) => [app.key, app])) : new Map();
-  } catch (error) {
-    appsProblem.value = saidByServer(error, "The app it works with couldn't be checked.");
-  }
 }
 onMounted(loadApps);
 

@@ -234,6 +234,65 @@ test("the quick start quotes exactly the questions the first bot's welcome asks,
   assert.deepEqual(asked, questions);
 });
 
+// The first home is asked one question at a time (MercbotFirstHome.vue steps): the person's name, where they are, how
+// they use Mercbot on this device, the home's name and last its web address. Each page that tells the first visit says
+// them in that order.
+test("the first visit is told as the first-home screen asks it, in its order", () => {
+  const ORDER = ["your name", "where you are", "how you want to use Mercbot", "the home's name", "web address"];
+  const told = Object.fromEntries(["quick-start", "homes", "welcome"].map((slug) => {
+    const line = pages.get(slug).split("\n").find((text) => text.includes("The first time you open Mercbot")) || "";
+    return [slug, ORDER.map((words) => line.indexOf(words))];
+  }));
+  const ascending = (places) => places.every((at, index) => at >= 0 && (index === 0 || at > places[index - 1]));
+  assert.deepEqual(Object.entries(told).filter(([, places]) => !ascending(places)).map(([slug]) => slug), []);
+});
+
+// Settings → General → Appearance (MercbotSettingsGeneral.vue) has a row for how the person uses Mercbot, which the
+// account menu's Amazing! mode switches too, kept on this device (shellPreferences `mode`).
+test("Settings' Appearance names how you use Mercbot, its two choices and the account menu's way to it", () => {
+  const settings = pages.get("settings");
+  for (const words of ["**How you use Mercbot:**", "**Amazing!**", "**Classic**", "**Amazing! mode**"]) {
+    assert.ok(settings.includes(words), `settings names ${words}`);
+  }
+  const device = settings.split("\n").find((line) => /^Language, accent, time zone/u.test(line)) || "";
+  assert.match(device, /how you use Mercbot/u);
+});
+
+// The help's example people have the neutral names it uses throughout (Anna, Ben, Priya, Sam, Pat), never a real
+// person's first name it once used, the release notes too.
+const REAL_NAMES = /\b(?:Julian|Tony)\b/u;
+test("help examples use the help's own example names", () => {
+  const found = [];
+  for (const [slug, text] of pages) {
+    const match = REAL_NAMES.exec(text);
+    if (match) found.push(`${slug}: "${match[0]}"`);
+  }
+  assert.deepEqual(found, []);
+});
+
+// Mercbot's code, tests, docs and bot templates name their example people as the help does, never with those names:
+// every text file of its own (hidden folders, such as the toolbox's, are others'), this file (which names them to look
+// for) aside.
+test("Mercbot's own files use the help's example names too", () => {
+  const ROOT = path.join(HELP, "..");
+  const SKIPPED = new Set(["node_modules", "dist", "data", "test-results"]);
+  const TEXT = /\.(?:c?js|mjs|ts|vue|md|json|html|css|sh|txt|ya?ml)$/u;
+  const self = fileURLToPath(import.meta.url);
+  const found = [];
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const at = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED.has(entry.name) && !entry.name.startsWith(".")) walk(at);
+      } else if (TEXT.test(entry.name) && at !== self && REAL_NAMES.test(readFileSync(at, "utf8"))) {
+        found.push(path.relative(ROOT, at));
+      }
+    }
+  };
+  walk(ROOT);
+  assert.deepEqual(found.sort(), []);
+});
+
 test("the help says what a failure's reference is for, and how to copy it from a chat (D-312)", () => {
   const page = read("troubleshooting.md");
   const section = page.slice(page.indexOf(`### "Something went wrong on Mercbot's side"`));

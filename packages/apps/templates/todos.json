@@ -444,12 +444,10 @@
             },
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"To do\" : row.status",
-                "tone": "=status_tone(row.status)"
+                "value": "=row.status"
               },
               {
                 "value": "=row.priority",
-                "tone": "=priority_tone(row.priority)",
                 "showIf": "=row.priority != \"\""
               }
             ],
@@ -479,64 +477,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Start",
-                "icon": "hourglass",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Doing"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Started."
-                  }
-                ],
-                "showIf": "=row.status == \"\" || row.status == \"To do\""
-              },
-              {
-                "label": "Mark as done",
-                "icon": "done",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done",
-                        "done_on": "=now()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as done."
-                  }
-                ],
-                "showIf": "=row.status != \"Done\""
-              },
-              {
-                "label": "Reopen",
-                "icon": "back",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "To do",
-                        "done_on": null
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Reopened."
-                  }
-                ],
-                "showIf": "=row.status == \"Done\""
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               {
@@ -657,18 +598,6 @@
           "due"
         ],
         "formula": "=due == \"\" ? \"neutral\" : (daysBetween(due, today()) > 0 ? \"danger\" : (daysBetween(today(), due) <= 1 ? \"warning\" : (daysBetween(today(), due) <= 7 ? \"primary\" : \"neutral\")))"
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Done\" ? \"success\" : (status == \"Doing\" ? \"primary\" : (status == \"Waiting\" ? \"warning\" : \"neutral\"))"
-      },
-      "priority_tone": {
-        "params": [
-          "priority"
-        ],
-        "formula": "=priority == \"Urgent\" ? \"danger\" : (priority == \"High\" ? \"warning\" : \"neutral\")"
       }
     },
     "tests": [
@@ -858,7 +787,7 @@
             }
           },
           {
-            "press": "Mark as done",
+            "press": "Move to Done",
             "expect": {
               "saved": [
                 {
@@ -1036,5 +965,76 @@
         "done_on": "2026-11-26T15:00:00.000Z"
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "reopened_not_done",
+      "kind": "rule",
+      "summary": "Clears when a to-do was done once it's moved out of Done.",
+      "settings": {
+        "table": "todos",
+        "on": [
+          "update"
+        ]
+      },
+      "code": "// A to-do that isn't done says no moment it was done: moved out of Done (its page's moves, the Data tab, a bot), it loses\n// done_on, as the list's Undo clears it. A save that gives done_on itself keeps what it gives.\nfunction main(input) {\n  const todo = input.record || {};\n  const was = input.previous || {};\n  if (was.status !== \"Done\" || todo.status === \"Done\" || !todo.done_on || todo.done_on !== was.done_on) return {};\n  return { set: { done_on: null } };\n}\n",
+      "tests": [
+        {
+          "name": "a done to-do moved to To do loses when it was done",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Fix the fence",
+              "status": "To do",
+              "done_on": "2026-06-07T10:00:00.000Z"
+            },
+            "previous": {
+              "title": "Fix the fence",
+              "status": "Done",
+              "done_on": "2026-06-07T10:00:00.000Z"
+            }
+          },
+          "expect": {
+            "set": {
+              "done_on": null
+            }
+          }
+        },
+        {
+          "name": "a done to-do saved again keeps when it was done",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Fix the fence",
+              "status": "Done",
+              "done_on": "2026-06-07T10:00:00.000Z"
+            },
+            "previous": {
+              "title": "Fence",
+              "status": "Done",
+              "done_on": "2026-06-07T10:00:00.000Z"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a to-do moved out of Done with a moment of its own keeps it",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Fix the fence",
+              "status": "Waiting",
+              "done_on": "2026-06-08T09:00:00.000Z"
+            },
+            "previous": {
+              "title": "Fix the fence",
+              "status": "Done",
+              "done_on": "2026-06-07T10:00:00.000Z"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ]
 }

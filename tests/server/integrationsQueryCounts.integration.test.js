@@ -40,7 +40,7 @@ function inHome(userId, homeId) {
  */
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, pat);
   const made = [];
   context.after(async () => {

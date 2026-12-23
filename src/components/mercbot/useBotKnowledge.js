@@ -154,15 +154,20 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
     }
   }
 
-  /** Uploads each file to the bot's own Knowledge folder (whichever chat is open), then adds it; the list shows it being read. */
+  /**
+   * Uploads each file to the bot's own Knowledge folder (whichever chat is open), then adds it; the list shows it being
+   * read. Answers how many were added: each one refused is said through onFailure instead.
+   */
   async function addFiles(files) {
     const botId = bot().id;
+    let added = 0;
     for (const file of files) {
       adding.value = file.name;
       let uploaded = null;
       try {
         uploaded = await sendToFolder(botId, file, KNOWLEDGE_FOLDER, null);
         show(botId, await botsApi.addKnowledge(botId, { title: file.name, file: uploaded.path }));
+        added += 1;
       } catch (error) {
         // Refused once it was up (the person may not change the bot): it goes again, never left in the bot's folder. With
         // no answer at all the server may have added it, so it stays.
@@ -171,6 +176,7 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
       }
     }
     adding.value = "";
+    return added;
   }
 
   async function confirmRemove() {

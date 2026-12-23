@@ -145,11 +145,15 @@ describe("Reset your chats' computers asked twice", () => {
 describe("an app's credentials and request pace pressed twice", () => {
   const plugin = { id: "sedna", name: "Sedna", credentials: { help: "", fields: [{ id: "key", label: "Key" }] } };
 
-  it("checks the credentials once", async () => {
+  it("checks the credentials once, and takes the next press once the answer came", async () => {
     const page = bareMount(MercbotCredentialsForm, { plugin, account: { id: "4" }, onSaved: () => {} });
     page.setup.save();
     page.setup.save();
     expect(names()).toEqual(["enterCredentials"]);
+    held.calls[0].reject(Object.assign(new Error("down"), { status: 503 }));
+    await nextTurn();
+    page.setup.save();
+    expect(names()).toEqual(["enterCredentials", "enterCredentials"]);
     page.unmount();
   });
 

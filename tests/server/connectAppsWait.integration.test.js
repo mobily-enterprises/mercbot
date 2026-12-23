@@ -19,7 +19,7 @@ import { separateHome } from "../support/homes.mjs";
 
 test("Connect accounts' list of a busy home sends one statement for each of its 7 reads", async (context) => {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, pat);
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   const people = (await knex("users").insert(Array.from({ length: 20 }, (_, index) => ({

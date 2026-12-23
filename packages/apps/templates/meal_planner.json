@@ -75,6 +75,17 @@
           "target": "meals"
         }
       ]
+    },
+    {
+      "key": "shopping_purchases",
+      "fields": [
+        {
+          "key": "want",
+          "type": "link",
+          "label": "On the list as",
+          "target": "shopping_wants"
+        }
+      ]
     }
   ],
   "scripts": [
@@ -807,7 +818,7 @@
       "kind": "action",
       "summary": "Ticks a thing on the shopping list off as bought today and keeps its purchase.",
       "settings": {},
-      "code": "// Ticked off as bought today: the thing on the list is done, and its purchase kept, so Shopping learns how fast it runs\n// out; where it was bought is Shopping's to say (a shop's way round).\n\n// A want in a unit its item isn't kept in (\"500 g\" of Mince, kept in packs or in nothing) was got once: its purchase\n// counts 1, as how fast a thing runs out is counted in the item's own unit, never as 500 packs.\nasync function amountBought(want) {\n  if (!want.unit) return want.amount || 1;\n  const item = await records.get(\"shopping_items\", String(want.item));\n  const unit = item && item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  return unit && unit.name === want.unit ? want.amount || 1 : 1;\n}\n\nasync function main(input) {\n  const want = await records.get(\"shopping_wants\", String(input && input.id));\n  if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n  if (want.done) return {};\n  const day = today();\n  await records.update(\"shopping_wants\", want.id, { done: true, bought_on: day });\n  await records.create(\"shopping_purchases\", { item: want.item, amount: await amountBought(want), bought_on: day });\n  return { notify: \"Got \" + want.name + \".\" };\n}",
+      "code": "// Ticked off as bought today: the thing on the list is done, and its purchase kept with the list row it was on (as\n// Shopping's tick keeps it), so Shopping learns how fast it runs out; where it was bought is Shopping's to say (a shop's\n// way round).\n\n// A want in a unit its item isn't kept in (\"500 g\" of Mince, kept in packs or in nothing) was got once: its purchase\n// counts 1, as how fast a thing runs out is counted in the item's own unit, never as 500 packs.\nasync function amountBought(want) {\n  if (!want.unit) return want.amount || 1;\n  const item = await records.get(\"shopping_items\", String(want.item));\n  const unit = item && item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  return unit && unit.name === want.unit ? want.amount || 1 : 1;\n}\n\nasync function main(input) {\n  const want = await records.get(\"shopping_wants\", String(input && input.id));\n  if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n  if (want.done) return {};\n  const day = today();\n  await records.update(\"shopping_wants\", want.id, { done: true, bought_on: day });\n  await records.create(\"shopping_purchases\", { item: want.item, amount: await amountBought(want), bought_on: day, want: want.id });\n  return { notify: \"Got \" + want.name + \".\" };\n}",
       "tests": [
         {
           "name": "bought today, its purchase kept",
@@ -1038,7 +1049,7 @@
       "kind": "action",
       "summary": "Puts a thing ticked by mistake back on the shopping list, and that day's purchase of it away.",
       "settings": {},
-      "code": "// Ticked by mistake: back on the list, and that day's purchase of it put away, so it doesn't count.\nasync function main(input) {\n  const given = input || {};\n  const want = await records.get(\"shopping_wants\", String(given.id));\n  if (!want || !want.done) return {};\n  const [bought] = await records.list(\"shopping_purchases\", { where: \"=item == params.item && bought_on == params.day\", params: { item: want.item, day: want.bought_on || \"\" }, limit: 1 });\n  if (bought) await records.markObsolete(\"shopping_purchases\", bought.id);\n  await records.update(\"shopping_wants\", want.id, { done: false, bought_on: null });\n  return { notify: \"Back on the list: \" + want.name + \".\" };\n}",
+      "code": "// Ticked by mistake: back on the list, and the purchase its tick made put away, so it doesn't count (one ticked before\n// purchases kept their list row: that day's purchase of it with no row), never Shopping's of the same thing that day.\nasync function main(input) {\n  const given = input || {};\n  const want = await records.get(\"shopping_wants\", String(given.id));\n  if (!want || !want.done) return {};\n  const [made] = await records.list(\"shopping_purchases\", { where: \"=want == params.want\", params: { want: want.id }, limit: 1 });\n  const [bought] = made ? [made] : await records.list(\"shopping_purchases\", { where: \"=item == params.item && bought_on == params.day && want == \\\"\\\"\", params: { item: want.item, day: want.bought_on || \"\" }, limit: 1 });\n  if (bought) await records.markObsolete(\"shopping_purchases\", bought.id);\n  await records.update(\"shopping_wants\", want.id, { done: false, bought_on: null });\n  return { notify: \"Back on the list: \" + want.name + \".\" };\n}",
       "tests": [
         {
           "name": "back on the list, its purchase put away",

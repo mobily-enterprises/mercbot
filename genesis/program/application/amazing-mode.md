@@ -79,7 +79,8 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
 - **Tapping things is the main way to act** (D-333, `tappables.js`): each place has a few drawn
   things, each meaning one idea everywhere (Mercbot is the menu; a door leaves or goes in; the TV remote or screen is the
   computer; the filing cabinet the files; the clock the recurring tasks; the notice board what's pinned; the lamp mutes;
-  the name sign is the room's card; "+" invites; a person or bot is their card; a bubble is an app), each offered only
+  the name sign is the room's card; "+" invites; a person or bot is their card, named as the room knows them, even
+  someone who has left the home; a bubble is an app), each offered only
   where the person may take it. **Peek first:** the first tap opens a small peek naming the thing with its one or two
   actions; a second tap, or the peek's action, acts. Every thing wears one coded look (`MercbotTappable.vue`: at least
   44 px, an outline on hover, a press-in, a focus ring, a glint on a first visit), and the menu lists everything the
@@ -128,7 +129,8 @@ chose amazing mode on that device. Its specs are `docs/amazing-mode-design.md` a
   (`workLight.js`).
 - **What Mercbot opens for the person:** the server's `go_to` and `show_card` (`genesis/program/bots/bot-tools.md`)
   post a line with an Open chip (`MercbotOpenChip.vue`) and nudge the person's own page, which opens the place or card
-  only while it still shows that chat and the composer is empty and unfocused; a Hire card's Add, a reply's suggested
+  only while it still shows that chat and the composer is empty and unfocused (an app asked for by its slug alone,
+  `GET …/apps/:slug`, saying when it isn't in the home; `useOpenTarget.js`); a Hire card's Add, a reply's suggested
   replies (`MercbotLineChips.vue`) and Undo are the person's own taps.
 - **Setting up a home:** for a home's owners and admins, while it has no bot but its main one (a starter app's bot,
   `starter`, not counting), the setup cards in Mercbot's chat (`MercbotSetupCards.vue`: Pick apps, Pick your crew, then

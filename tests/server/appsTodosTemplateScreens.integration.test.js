@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { asOwner } from "../support/templateTests.mjs";
 
@@ -18,20 +19,20 @@ const updated = (values) => [{ table: "todos", action: "update", values }];
 
 const TESTS = [
   {
-    name: "Starting a to-do from its page marks it Doing",
+    name: "Moving a to-do to Doing from its page marks it Doing",
     given: [todo("Call Ana", { status: "To do" })],
     steps: [
-      { ...openTodo("Call Ana"), expect: { screen: "task", shows: ["Start"] } },
-      { press: "Start", expect: { saved: updated({ status: "Doing" }), notify: "Started.", shows: ["Doing"] } }
+      { ...openTodo("Call Ana"), expect: { screen: "task", shows: ["Move to Doing"] } },
+      { press: "Move to Doing", expect: { saved: updated({ status: "Doing" }), shows: ["Doing"], hides: ["Move to Doing"] } }
     ]
   },
   {
-    name: "Reopening a done to-do puts it back to do",
+    name: "Moving a done to-do back to To do reopens it",
     given: [garden, fence],
     steps: [
       openGarden,
-      openDone("Fix the fence", { shows: ["Finished", "Reopen"] }),
-      { press: "Reopen", expect: { saved: updated({ status: "To do", done_on: null }), notify: "Reopened.", hides: ["Reopen"] } }
+      openDone("Fix the fence", { shows: ["Finished", "Move to To do"] }),
+      { press: "Move to To do", expect: { saved: updated({ status: "To do", done_on: null }), shows: ["Due"], hides: ["Finished", "Move to To do"] } }
     ]
   },
   {
@@ -89,4 +90,15 @@ test("To-dos' buttons, notices and headings, each replayed on a fresh install", 
       assert.deepEqual(outcome.results.map((result) => (result.ok ? "passes" : result.why)), ["passes"]);
     });
   }
+});
+
+// A test's `saved` names what a save changed, so it can't tell a done_on left as it was from one cleared: the record is
+// read back. Reopened anywhere (its page's Move to To do, the list's Undo, the Data tab, a bot), a to-do isn't done.
+test("A to-do moved out of Done no longer says when it was done", async (context) => {
+  const { home, gate, ctx } = await freshTemplateApp(context, "todos", "todos-reopened");
+  const tables = await home.apps.registry.loadTables(home.options);
+  const doneOn = tables.find((table) => table.key === "todos").fields.find((field) => field.key === "done_on").id;
+  const made = await gate.create(ctx, "todos", { title: "Fix the fence", status: "Done", done_on: "2026-06-07T10:00:00.000Z" });
+  const reopened = await gate.update(ctx, "todos", made.id, { status: "To do" });
+  assert.equal(reopened[doneOn], null);
 });

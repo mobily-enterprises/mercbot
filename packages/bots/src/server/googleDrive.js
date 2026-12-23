@@ -217,7 +217,13 @@ async function bytes(key, url, limit = {}) {
     throw unanswered(error, "Google");
   };
   const response = await key.fetch(url, { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) }).catch(noAnswer);
-  if (!response.ok) await call(key, url);
+  if (!response.ok) {
+    // A refusal is said in Google's words by asking once more; its answer is never read as the data, even when the
+    // second answer is fine.
+    await response.body?.cancel().catch(() => {});
+    await call(key, url);
+    throw new ConnectedAppError(`Google answered ${response.status}.`);
+  }
   return (await cappedBody(response, limit).catch(noAnswer)).data;
 }
 

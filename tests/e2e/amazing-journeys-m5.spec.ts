@@ -24,7 +24,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, makeChat, othersHome, seed
 // with a room "Launch party" (Chef; Ben is invited) whose folder holds Suppliers/flour-prices.txt, which Chef shared there; and
 // another home the person belongs to, "Family" (harness.ts othersHome). Both are made once for the file and removed
 // after it; the account's theme is put back as the fixtures left it.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-journeys-m5.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m5.spec.ts
 
 /** J13's (amazing-journeys.md): Dark mode from the pocket, a home switched from its houses. */
 const J13 = { dark: 2, switchHome: 2 };

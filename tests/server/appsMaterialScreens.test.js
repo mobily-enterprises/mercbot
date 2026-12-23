@@ -384,8 +384,7 @@ test("every part the Builder's skill shows for screens that make sense passes th
           state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" }, status: { type: "string", default: "" }, topics: { type: "list", default: [] } },
           // statuses: the values a list is narrowed by, from a totals query (D-191's chips).
           data: { items: { from: "items" }, known: { from: "items" }, low: { from: "items", where: "=qty < 1.0" }, chores: { from: "chores" }, shops: { from: "shops" }, picked_item: { record: "items", id: "=state.picked" }, statuses: { from: "items", groupBy: "aisle" }, topics: { from: "topics" } },
-          // A section title (size "title") names what follows the screen's first part (D-173).
-          content: onRecord ? [{ type: "list", rows: "=data.items", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }], empty: "No items yet." }] : [...(part.type === "text" ? [{ type: "field", label: "Aisle", value: "=data.picked_item.aisle" }] : []), part, ...dialogs]
+          content: onRecord ? [{ type: "list", rows: "=data.items", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }], empty: "No items yet." }] : [part, ...dialogs]
         },
         item: { params: { id: { type: "string" } }, title: "=data.item.name", parent: "items", data: { item: { record: "items", id: "=params.id" } }, content: onRecord ? [part, ...dialogs] : [{ type: "text", value: "=data.item.aisle" }] }
       }

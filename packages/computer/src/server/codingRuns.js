@@ -127,11 +127,14 @@ export function createCodingRuns({ sandbox, window, shared, installed, ended }) 
 
   const running = (computer) => computer.coding?.status === "running";
 
-  /** Shows `argv`, run in the computer's sandbox, in a window on its screen; false when it can't. */
+  /**
+   * Shows `argv`, run in the computer's sandbox, in a window on its screen; false when it can't. The window ends when
+   * its computer sleeps, which openOnScreen logs: its ending is never left unhandled, which would end the server.
+   */
   function showWindow(computer, title, argv) {
     const shown = window(computer.computerId, title, argv);
     if (!shown) return false;
-    openOnScreen(computer, shown);
+    openOnScreen(computer, shown).catch(() => {});
     return true;
   }
 

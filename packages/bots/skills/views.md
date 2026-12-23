@@ -23,13 +23,13 @@ A view has:
 For example, open deals by stage and the ten biggest:
 {
   "data": {
-    "byStage": { "from": "deals", "where": "=status != \"Won\"", "groupBy": "stage", "sum": "value", "grandTotal": true },
-    "biggest": { "from": "deals", "where": "=status != \"Won\"", "sort": "-value", "limit": 10 }
+    "byStage": { "from": "deals", "where": "=stage != \"Won\" && stage != \"Lost\"", "groupBy": "stage", "sum": "amount", "grandTotal": true },
+    "biggest": { "from": "deals", "where": "=stage != \"Won\" && stage != \"Lost\"", "sort": "-amount", "limit": 10 }
   },
   "content": [
     { "type": "chart", "label": "Open deals by stage", "kind": "bar", "rows": "=data.byStage", "measure": "total" },
     { "type": "text", "value": "Ten biggest", "size": "title" },
-    { "type": "table", "rows": "=data.biggest", "columns": [{ "label": "Deal", "value": "=row.name" }, { "label": "Value", "value": "=row.value" }] }
+    { "type": "table", "rows": "=data.biggest", "columns": [{ "label": "Deal", "value": "=row.title" }, { "label": "Value", "value": "=row.amount" }] }
   ]
 }
 

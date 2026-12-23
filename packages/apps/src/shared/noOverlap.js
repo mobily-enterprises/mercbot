@@ -1,4 +1,5 @@
 import { isWorkedOut } from "./calculated.js";
+import { isMultiple } from "./multiple.js";
 
 // A table that refuses overlapping time ranges (D-334): its `noOverlap` option names its range's `start` and `end` fields
 // (both dates, or both dates and times) and, optionally, the field whose value is the group a range is held within
@@ -49,6 +50,8 @@ export function cleanNoOverlap(table, given) {
   if (within && !NO_OVERLAP_GROUP_TYPES.includes(within.type)) {
     return fail(`no overlap's within is a link, choice, text or person field, and ${within.key} is ${typeWords(within)}.`);
   }
+  // A group holding several is a list, which the gate compares whole, never by a shared member.
+  if (within && isMultiple(within)) return fail(`no overlap's within is a field holding one value, and ${within.key} holds several.`);
   return { noOverlap: { start: start.id, end: end.id, ...(within ? { within: within.id } : {}) } };
 }
 

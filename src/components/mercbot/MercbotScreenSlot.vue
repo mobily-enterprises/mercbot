@@ -276,7 +276,7 @@ onBeforeUnmount(() => {
 }
 
 .mb-screen-slot__step {
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.75;
 }
 

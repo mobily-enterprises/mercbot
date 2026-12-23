@@ -121,4 +121,14 @@ test("the registry's refusals", async (context) => {
       message: "Who may read or change a table is one of: everyone, managers, people."
     });
   });
+
+  await context.test("who may see a table, naming more than 100 people", async () => {
+    const people = Array.from({ length: 101 }, (_, index) => String(index + 1));
+    await assert.rejects(registry.chooseAccess(person, "clients", { read: "people", change: "people", people }, options), {
+      statusCode: 400,
+      code: "apps_table_access_people_too_many",
+      message: "Name at most 100 people who may see or change a table."
+    });
+    assert.equal((await registry.loadTables(options)).find((table) => table.key === "clients").access, null, "its access is as it was");
+  });
 });

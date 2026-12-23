@@ -33,12 +33,12 @@ as the admin who made it, seeing only their teams. Mercbot doesn't rely on eithe
 own Sedna user as its sender, and every read is kept to that person's own teams. If the credential sees only its
 maker's teams, other people's bots find less in Sedna, never more.
 
-The client secret is a human step: the person types it into Connect apps themselves. Never ask for it, paste it in a
+The client secret is a human step: the person types it into Connect accounts themselves. Never ask for it, paste it in a
 chat or put it in a file.
 
-## Enter them in Connect apps (owners and admins)
+## Enter them in Connect accounts (owners and admins)
 
-1. Open **Connect apps** (Ctrl+Shift+M, or search for it) and open **Sedna**, then select **Add to this home**. A form
+1. Open **Connect accounts** (Ctrl+Shift+M, or search for it) and open **Sedna**, then select **Add to this home**. A form
    opens on the page; there is no sign-in window.
 2. Type the **Sedna address**: the first part of the address the organisation opens Sedna at (the *acme* of
    `acme.sednanetwork.com`; pasting the whole address works too). The form then links to that Sedna's API Credential
@@ -56,14 +56,14 @@ again.
 
 **Request pace.** Sedna allows 100 requests a second per credential, and the organisation's other programs may use the
 same one. Mercbot uses four tenths of that (**Normal**) unless an owner or admin chooses **Gentle** or **Fast** under
-**Request pace** on Sedna's page in Connect apps: see [Choose how fast Mercbot uses an app](request-pace.md).
+**Request pace** on Sedna's page in Connect accounts: see [Choose how fast Mercbot uses an app](request-pace.md).
 
 ## Who each person is in Sedna
 
 The credentials could read every team's inbox, so a bot reads only what its person's own Sedna user sees.
 
 - Mercbot finds each person by their sign-in email address: the one active Sedna user with it.
-- Someone Sedna doesn't know by that address opens Sedna in Connect apps, finds themselves under **Who you are in
+- Someone Sedna doesn't know by that address opens Sedna in Connect accounts, finds themselves under **Who you are in
   Sedna** (name or email) and selects **This is me**. An owner or admin then selects **Confirm** beside them under
   **People** (or **Refuse**). An owner's or admin's own choice counts at once.
 - Nobody can choose a Sedna user that someone else in the home already is, by address or confirmed. **That's not me**
@@ -82,7 +82,7 @@ who can open the chat can read what the bot says there):
   tag messages, link job references, assign messages, save attachments, and add or change contacts when asked;
 - in a routine, work on new mail as it comes in.
 
-Each of these is a switch under Sedna's **Tools** in Connect apps. Sedna has no search across message text, so bots
+Each of these is a switch under Sedna's **Tools** in Connect accounts. Sedna has no search across message text, so bots
 find messages by tag, by job reference or among the newest. How each write works, what asks first and what each
 refusal means is in [Work with Sedna mail](working-with-sedna-mail.md).
 
@@ -97,7 +97,7 @@ refusal means is in [Work with Sedna mail](working-with-sedna-mail.md).
 - **"Give your Sedna address's first part …"** Only letters, digits and dashes: the address can only ever be a
   `sednanetwork.com` one.
 - **"Only the home's owners and admins can connect Sedna …"** A member asked; an owner or admin connects it.
-- **"Sedna isn't connected: an owner or admin of the home enters its API credentials in Connect apps."** Sedna turned
+- **"Sedna isn't connected: an owner or admin of the home enters its API credentials in Connect accounts."** Sedna turned
   the saved credentials down (deleted or changed in Sedna), so Mercbot signed the account out: enter them again.
 - **"… is someone else in this home at Sedna."** That Sedna user belongs to another person of the home. Pick yourself,
   or ask an owner or admin.
@@ -112,5 +112,5 @@ refusal means is in [Work with Sedna mail](working-with-sedna-mail.md).
 
 ## What Colleague can do
 
-Colleague can explain these steps and open Connect apps on Sedna. It never enters, reads or asks for the client
+Colleague can explain these steps and open Connect accounts on Sedna. It never enters, reads or asks for the client
 secret: the person types it into the form themselves.

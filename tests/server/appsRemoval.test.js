@@ -179,3 +179,12 @@ test("a list whose switch reads the removed field keeps its rows and loses only 
   const { trailing: _switch, ...rest } = list;
   assert.deepEqual({ content: out.screens.list.content, changes }, { content: [rest], changes: [{ screen: "list", kind: "switch", label: "list at content/0" }] });
 });
+
+// A create step presetting the removed field loses only that preset, as a create's values and an update's set lose it:
+// the step stays, so its button still adds what it adds.
+test("removing a field a create step presets keeps the step", () => {
+  const button = { type: "button", label: "Add", do: [{ create: { table: "t_1", values: "=form.values", preset: { f_a: "New", f_b: "x" } } }, { notify: "Added." }] };
+  const definition = { home: "main", screens: { main: { content: [button] } } };
+  const { definition: out } = removeFieldFromApp(definition, "f_a");
+  assert.deepEqual(out.screens.main.content[0].do, [{ create: { table: "t_1", values: "=form.values", preset: { f_b: "x" } } }, { notify: "Added." }]);
+});

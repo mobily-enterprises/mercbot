@@ -155,10 +155,13 @@ describe("Mercbot's own items of the account menu", () => {
   // Amazing mode is always one press away from Classic (D-322; the owner: "it must be always possible to switch").
   it("Amazing! mode switches this device to Amazing mode and closes the menu", async () => {
     shellPreferences.mode = "classic";
-    const { drawn, setup } = await opened();
-    pressOf(drawn, "VListItem", "Amazing! mode")();
-    expect([shellPreferences.mode, setup.menuOpen]).toEqual(["amazing", false]);
-    shellPreferences.mode = "";
+    try {
+      const { drawn, setup } = await opened();
+      pressOf(drawn, "VListItem", "Amazing! mode")();
+      expect([shellPreferences.mode, setup.menuOpen]).toEqual(["amazing", false]);
+    } finally {
+      shellPreferences.mode = "";
+    }
   });
 
   // On a computer the Spending row opens its box beside it under the pointer, and a click on the row itself opens

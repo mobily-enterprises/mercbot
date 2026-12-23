@@ -29,8 +29,8 @@ import { usePhone } from "./usePhone.js";
 // templates (listed first) or one of Mercbot's library (search, an area menu and passed checks' badges); when nothing
 // fits, Describe the bot you need takes the search's words to the Describe box. A template chosen is shown whole before
 // Next. Then its name, cloud and colour, and Create bot: the shell creates it (useNewBot.js) and opens its chat. A template a
-// link opens (?template=) starts on it chosen, and a name typed in New chat on One bot; a bot a person shared keeps its
-// own name and look, so it's added from there. A ready-made set adds a few bots at once (D-105: MercbotTeamScreen.vue);
+// link opens (?template=) starts on it chosen; a bot a person shared keeps its own name and look, so it's added from
+// there. A ready-made set adds a few bots at once (D-105: MercbotTeamScreen.vue);
 // the welcome chat opens there. On a phone it fills the screen. A template chosen shows its shape while it loads; one that
 // didn't load says why in place (a link whose bot is gone, else the server's words or Mercbot's) with Try again, as do the
 // home's own templates on One bot, and the home's apps when a library template works with one, where its offer would be.

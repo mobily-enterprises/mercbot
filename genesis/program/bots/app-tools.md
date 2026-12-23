@@ -38,7 +38,7 @@ chat (D-35).
   these tools asks that counter first (one gateway, D-311): `data_attach_file` counts as a change and past the line isn't attached;
   ticking a catalog list's take-off field (Shopping list's `removed`, `listFieldsOf`) takes the thing off as a put-away
   does, its finished field (`done`) is an ordinary change, and whether a step empties the list of its open things (not
-  put away, ticked off or finished, as the app lists them) is read once, filtered in the query; `data_create` counts nothing towards the line. A command's `mercbot-data` writes count too,
+  put away, ticked off or finished, as the app lists them) is read once for the step, filtered in the query, however many things it takes off: whether any open thing is left beside them, then which of them are open, a page at a time (their ids 100 to an `id in`, as the data gate takes them); `data_create` counts nothing towards the line. A command's `mercbot-data` writes count too,
   and are refused past the count; a table each person has their own rows of, and `app_call`, aren't counted. A bot
   reads a link or person by its label, a file by its path, and tags as
   their list.
@@ -92,14 +92,16 @@ chat (D-35).
   is to try each screen and every saving button or form with realistic values, read the record
   back, fix what fails, then tell the person in a line or two and remind them to press Publish.
 - `app_test_save` and `app_test_run` (D-175, the Builder's alone) keep a tryout that worked as one of the app's tests and replay
-  them (genesis/program/apps/practice.md): `app_test_save` runs the test first and saves it into the draft, by name, only when it
+  them (genesis/program/apps/practice.md): `app_test_save` runs the test first (its presses checked on the screens as they run, a records piece as its
+  parts) and saves it into the draft, by name, only when it
   passes, keeping the draft's summary of its change (a test is no change of the app's); every `app_save_draft` answers the tests ("Tests: 4 of 5 pass" and the first failure), and a definition sent without
   `tests` keeps the draft's own. The skill's Tests section and `BUILDER_RULES` say: one test for each main action, one for each
   data upgrade, what a person does and sees and never how it looks, few.
 - The Builder's scripts (genesis/program/apps/scripts.md): `script_list`, `script_remove`, `script_save` (saved
   only when every test passes) and `script_write`, our own small coding loop (`scriptWriter.js`):
-  the model drafts code and tests, they run in the sandbox, failures go back, at most 5 rounds and
-  90 s (one round when the model call itself fails: a refusal of the work, such as the spending limit, in its own words, a
+  the model drafts code and tests, they run in the sandbox, failures go back (an answer that wasn't usable JSON is
+  said so, and the object alone asked for), at most 5 rounds and
+  10 minutes (D-324; each round may write 128,000 tokens; one round when the model call itself fails: a refusal of the work, such as the spending limit, in its own words, a
   provider's failure as "The AI provider didn't answer just now." and any other as "Something went wrong on Mercbot's
   side.", the error itself only in the log), metered like other model calls, each round kept for the Logic tab; nothing is saved
   unless every test passes, and settings the model can't fix fail before any model call. What

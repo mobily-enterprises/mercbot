@@ -98,7 +98,19 @@
               "tone": "danger",
               "colour": "red"
             }
-          ]
+          ],
+          "default": "Requested",
+          "moves": {
+            "Requested": [
+              "Confirmed",
+              "Cancelled"
+            ],
+            "Confirmed": [
+              "Done",
+              "Cancelled",
+              "No show"
+            ]
+          }
         },
         {
           "key": "notes",
@@ -354,62 +366,7 @@
                 "label": "Anything we should know"
               }
             ],
-            "actions": [
-              {
-                "label": "Confirm",
-                "icon": "done",
-                "showIf": "=row.status == \"Requested\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Confirmed"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Confirmed."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as done",
-                "icon": "check",
-                "showIf": "=row.status == \"Confirmed\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as done."
-                  }
-                ]
-              },
-              {
-                "label": "Cancel appointment",
-                "icon": "close",
-                "showIf": "=row.status == \"Requested\" || row.status == \"Confirmed\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Cancelled"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Appointment cancelled."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               {
                 "field": "name",
@@ -702,7 +659,7 @@
             }
           },
           {
-            "press": "Confirm",
+            "press": "Move to Confirmed",
             "expect": {
               "saved": [
                 {
@@ -713,7 +670,6 @@
                   }
                 }
               ],
-              "notify": "Confirmed.",
               "shows": [
                 "Confirmed"
               ],
@@ -758,13 +714,13 @@
               "screen": "appointment",
               "shows": [
                 "Confirmed",
-                "Mark as done",
-                "Cancel appointment"
+                "Move to Done",
+                "Move to Cancelled"
               ]
             }
           },
           {
-            "press": "Mark as done",
+            "press": "Move to Done",
             "expect": {
               "saved": [
                 {
@@ -775,13 +731,12 @@
                   }
                 }
               ],
-              "notify": "Marked as done.",
               "shows": [
                 "Done"
               ],
               "hides": [
-                "Mark as done",
-                "Cancel appointment"
+                "Move to Done",
+                "Move to Cancelled"
               ]
             }
           }
@@ -821,12 +776,12 @@
               "screen": "appointment",
               "shows": [
                 "Requested",
-                "Cancel appointment"
+                "Move to Cancelled"
               ]
             }
           },
           {
-            "press": "Cancel appointment",
+            "press": "Move to Cancelled",
             "expect": {
               "saved": [
                 {
@@ -837,13 +792,12 @@
                   }
                 }
               ],
-              "notify": "Appointment cancelled.",
               "shows": [
                 "Cancelled"
               ],
               "hides": [
-                "Confirm",
-                "Cancel appointment"
+                "Move to Confirmed",
+                "Move to Cancelled"
               ]
             }
           },

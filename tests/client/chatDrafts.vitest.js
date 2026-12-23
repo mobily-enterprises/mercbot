@@ -57,6 +57,19 @@ describe("a chat's draft", () => {
     scope.stop();
   });
 
+  it("forgets the drafts of gone chats past the first hundred unlisted", async () => {
+    // 150 drafts of chats the list leaves out: the first 100 are archived chats, the other 50 are gone.
+    const ids = Array.from({ length: 150 }, (_, index) => String(1000 + index));
+    stored.set("mercbot.chatDrafts", JSON.stringify(Object.fromEntries(ids.map((id) => [id, `Words for ${id}`]))));
+    const asked = [];
+    const archivedAmong = async (chatIds) => (asked.push(chatIds), chatIds.filter((id) => Number(id) < 1100));
+    const scope = effectScope();
+    const { drafts } = scope.run(() => useDrafts({ currentChatId: () => "1", listed: { chatIds: ["1"], archivedAmong } }));
+    await vi.waitFor(() => expect(Object.keys(drafts.value)).toEqual(ids.slice(0, 100)));
+    expect(asked, "a hundred chats a question, in turn").toEqual([ids.slice(0, 100), ids.slice(100)]);
+    scope.stop();
+  });
+
   it("is kept when the server can't say which chats are archived, and nothing is asked when the list has every chat", async () => {
     stored.set("mercbot.chatDrafts", JSON.stringify({ 7: "Pick up milk", 9: "Maybe archived" }));
     let asked = 0;

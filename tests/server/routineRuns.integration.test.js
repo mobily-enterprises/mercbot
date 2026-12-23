@@ -13,7 +13,7 @@ const PAUSED_NOTICE = "(My home's work is paused, so I didn't do this.)";
 // What a routine's bot says when a run fails (backgroundRuns.js), and when the fifth in a row pauses it (runLease.js).
 const FAILED_RUN = "I couldn't finish my routine \"Morning news\" this time, because something went wrong on my side. I'll try again at the next scheduled time.";
 const PAUSED_ROUTINE = "I've paused my routine \"Morning news\", because its last 5 runs failed in a row. It won't run again until you resume it: " +
-  "switch it back on under Routines in this chat's details (only the person who set it up can), or ask me to resume it. A run that works starts the count again.";
+  "switch it back on under Recurring tasks in this chat's details (only the person who set it up can), or ask me to resume it. A run that works starts the count again.";
 const refusal = () => refuseWork("This home's work is paused.", { code: "work_paused", notice: PAUSED_NOTICE });
 
 // Routines that keep failing pause (docs/usage-tracking-design.md, question 4), and runs whose server
@@ -226,6 +226,24 @@ test("a run that loses its lease stops at its next step: it posts nothing, and i
   const stored = await knex("bot_routines").where({ id: routine.id }).first();
   assert.ok(stored, "a one-off stopped for its lease isn't removed");
   assert.deepEqual([stored.run_id, stored.failures], [theirs, 0], "the other server's run is untouched and nothing counts as failed");
+});
+
+test("a one-off routine whose run fails says it won't run again and is removed", async (context) => {
+  context.mock.method(console, "error", () => {});
+  const { knex, bot, bots } = await setup(context, async () => {
+    throw new Error("The model is down.");
+  });
+  const routine = await routineOf(knex, bot, { once: true });
+  await bots.runRoutine(await claimedRun(knex, routine.id));
+  assert.deepEqual(await botTexts(knex, bot), [
+    "I couldn't do my one-off routine \"Morning news\", because something went wrong on my side, so it won't run again: " +
+      "ask me to set it up again if you still need it."
+  ]);
+  const events = await knex("messages").where({ conversation_id: bot.conversation_id, role: "system", kind: "event" }).orderBy("id");
+  assert.deepEqual(events.map((row) => [row.body.text, row.body.detail]), [
+    ["Routine removed", "The one-off routine \"Morning news\" didn't finish and was removed."]
+  ]);
+  assert.equal(await knex("bot_routines").where({ id: routine.id }).first(), undefined, "the one-off is gone");
 });
 
 test("a routine whose model call fails logs one line with the provider's status, never the request it sent", async (context) => {

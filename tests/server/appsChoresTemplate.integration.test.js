@@ -64,6 +64,23 @@ test("on Chores and points the grown-ups' rule runs on saving, refusing a child'
   assert.equal((await gate.get(ctx, "chores", done.id))[notes], "Bed made too");
 });
 
+// Two grown-ups approving the same chore at the same moment each find no next one made yet: the chores' After and Due
+// are unique together (brought by the update), so one makes it and the other finds it made, and only one comes back.
+test("on Chores and points, two approvals of a chore at the same moment make its next one once", async (context) => {
+  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "chores", slug: "chores-at-once", before: await templateBefore("choresNoRepeatTemplateBefore.json") });
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  const { gate } = home.apps;
+  const daily = await gate.create(ctx, "chores", { task: "Feed the cat", who: "Maya", points: 2, due: day(0), status: "Approved", repeat: "Every day" });
+  // Each approval's own step, run at the same moment: the scripts' workers read and make side by side.
+  const makeNext = () => home.apps.scripts.runNamed("action", app.id, "make_next", { id: String(daily.id) }, { kind: "button" }, null, home.options);
+  const made = await Promise.all([makeNext(), makeNext(), makeNext(), makeNext()]);
+  assert.deepEqual(made.map((answer) => answer.made).sort(), [0, 0, 0, 1]);
+  const table = (await home.apps.registry.loadTables(home.options)).find((entry) => entry.key === "chores");
+  const idOf = (key) => table.fields.find((field) => field.key === key).id;
+  const rows = (await gate.read(ctx, "chores")).records.sort((a, b) => Number(a.id) - Number(b.id)).map((row) => [row[idOf("due")], row[idOf("status")]]);
+  assert.deepEqual(rows, [[day(0), "Approved"], [day(1), "To do"]]);
+});
+
 // The person's answer to the review's question (2026-12-12): a chore that repeats comes back. A grown-up's Approve makes
 // the next one, To do, its due day one day on for Every day and seven for Every week (a chore done once makes none), and
 // taking the approval back (the tick's Undo, or Mark as not done on its page) takes away the next one it made, unless

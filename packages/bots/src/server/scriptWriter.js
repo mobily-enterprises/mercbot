@@ -229,6 +229,8 @@ export async function writeScript({
   const connectedNote = [await connectedNoteFor(scripts, app, kind, call), kind === "job" ? sendingNoteFor(appRow) : ""].filter(Boolean).join("\n");
   let failures = null;
   let last = null;
+  // Why the last round's answer wasn't usable JSON, which the next round is told, as it has no draft to fix.
+  let notJson = "";
   let rounds = 0;
   for (let round = 1; round <= ROUNDS; round += 1) {
     if (now() - started > TOTAL_MS) {
@@ -242,7 +244,8 @@ export async function writeScript({
       examples ? `Examples from the Builder:\n${examples}` : "",
       `Tables of this home (names and types only):\n${describeTables(tables)}`,
       connectedNote,
-      last
+      notJson ? `Your last answer wasn't usable JSON (${notJson}): reply with the JSON object only.` : "",
+      last && !notJson
         ? `Your previous attempt:\n${JSON.stringify(last)}\nIt failed:\n${JSON.stringify(failures)}\nFix the code and reply with ` +
           `the whole script again. Change a test only when its expected result contradicts the job; never weaken a test (fewer ` +
           `records, a different expected value) just to make it pass.`
@@ -267,9 +270,11 @@ export async function writeScript({
           : `the model couldn't answer: ${said} Stopped after this round, as another would fail the same way: try writing it again later.`
       }];
       await scripts.recordRound(appRow.id, key, round, { passed: 0, failed: 1, failures }, call);
+      notJson = unusable ? error.message : "";
       if (unusable) continue;
       break;
     }
+    notJson = "";
     last = { summary: draft?.summary, code: draft?.code, tests: draft?.tests };
     const input = {
       key,

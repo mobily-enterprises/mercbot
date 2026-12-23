@@ -6,16 +6,7 @@
   "description": "Read channels, summarise threads and post messages.",
   "color": "#4A154B",
   "icon": "chat",
-  "recommended": true,
-  "connectors": [
-    "slack"
-  ],
-  "skills": [
-    {
-      "name": "summarise-channel",
-      "description": "Summarise what happened in a channel"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Read channels and threads, and post messages as you",
     "developer": "Slack",

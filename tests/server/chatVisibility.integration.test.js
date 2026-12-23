@@ -195,6 +195,12 @@ test("a person's chat with a bot and a chat between two people are their own peo
     ["Diary", sorted(chats.Family.id, chats.Plans.id, chats.Diary.id)],
     ["Anna's chat with Shopper", sorted(chats.Family.id, withShopper.id)]
   ]);
+  const saidIn = new Map([
+    ["Family", ["said in Family"]],
+    ["Plans", ["said in Family", "said in Plans"]],
+    ["Diary", ["said in Diary", "said in Family", "said in Plans"]],
+    ["Anna's chat with Shopper", ["said in Family"]]
+  ]);
   for (const [name, from] of [["Family", chats.Family], ["Plans", chats.Plans], ["Diary", chats.Diary], ["Anna's chat with Shopper", withShopper]]) {
     const reader = { context: records.readers.forBot({ homeId, botId: shopper, chatId: from.id, askerId: anna }) };
     const readable = await records.chats.readableFrom(from.id, reader);
@@ -204,8 +210,9 @@ test("a person's chat with a bot and a chat between two people are their own peo
       assert.equal((await records.messages.timeline(chat.id, {}, reader)).messages.length, 0);
       assert.deepEqual(await records.roomsMemory.window(chat.id, { before: 10, after: 0 }, reader), []);
     }
-    assert.deepEqual((await records.messages.searchText("said", reader)).filter((row) => /Chef|between/u.test(row.body.text)), []);
-    assert.deepEqual((await records.roomsMemory.recall("said", { limit: 10 }, reader)).filter((line) => /Chef|between/u.test(line.text)), []);
+    // Exactly what its readable chats said (Anna's chat with Shopper holds nothing), so a reach that finds too little fails too.
+    assert.deepEqual((await records.messages.searchText("said", reader)).map((row) => row.body.text).sort(), saidIn.get(name), `search from ${name}`);
+    assert.deepEqual((await records.roomsMemory.recall("said", { limit: 10 }, reader)).map((line) => line.text).sort(), saidIn.get(name), `recall from ${name}`);
   }
   const fromItself = { context: records.readers.forBot({ homeId, botId: chef, chatId: withChef.id, askerId: anna }) };
   assert.deepEqual((await records.chats.readableFrom(withChef.id, fromItself)).sort((a, b) => a - b), sorted(chats.Family.id, withChef.id));

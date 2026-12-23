@@ -42,14 +42,23 @@ export function expandLines(screen) {
   const data = { ...(screen.data || {}) };
   const state = { ...(screen.state || {}) };
   let count = 0;
+  // A part holding no lines part comes back as itself, never a copy: the parts a records piece made are known by
+  // themselves (a record page's bar Undo, its Remove, its moves: screenShape.js), and a copy would lose them.
   const expand = (node) => {
-    if (Array.isArray(node)) return node.map(expand);
+    if (Array.isArray(node)) {
+      const out = node.map(expand);
+      return out.every((entry, index) => entry === node[index]) ? node : out;
+    }
     if (!node || typeof node !== "object") return node;
     if (node.type !== "lines") {
-      const out = { ...node };
-      if (Array.isArray(node.content)) out.content = expand(node.content);
-      if (Array.isArray(node.tabs)) out.tabs = node.tabs.map((tab) => ({ ...tab, content: expand(tab?.content) }));
-      return out;
+      const content = Array.isArray(node.content) ? expand(node.content) : node.content;
+      const tabs = Array.isArray(node.tabs) ? node.tabs.map((tab) => {
+        const inner = expand(tab?.content);
+        return inner === tab?.content ? tab : { ...tab, content: inner };
+      }) : node.tabs;
+      const changed = content !== node.content || (Array.isArray(tabs) && tabs.some((tab, index) => tab !== node.tabs[index]));
+      if (!changed) return node;
+      return { ...node, ...(Array.isArray(node.content) ? { content } : {}), ...(Array.isArray(node.tabs) ? { tabs } : {}) };
     }
     const id = idOf(screen, node);
     if (!id || typeof node.table !== "string" || typeof node.link !== "string") return node;

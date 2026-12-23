@@ -299,14 +299,14 @@
         "data": {
           "spent": {
             "from": "transactions",
-            "where": "=direction != \"In\" && on >= addDays(today(), -365)",
+            "where": "=direction != \"In\" && on >= startOfMonth(addMonths(today(), -11))",
             "groupBy": "on",
             "by": "month",
             "sum": "amount"
           },
           "earned": {
             "from": "transactions",
-            "where": "=direction == \"In\" && on >= addDays(today(), -365)",
+            "where": "=direction == \"In\" && on >= startOfMonth(addMonths(today(), -11))",
             "groupBy": "on",
             "by": "month",
             "sum": "amount"

@@ -5,7 +5,8 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { asOwner } from "../support/templateTests.mjs";
 
 // The ready-made apps' screens that add up (the data gate's grouped queries, on the test database): Asset register's
-// Summary, Budget's By month, This month and category page, Car log's vehicle page and Costs, and Chores' Points, each
+// Summary, Budget's By month, This month and category page, Helpdesk's Resolved each week, Car log's vehicle page and
+// Costs, and Chores' Points, each
 // over records of its own made for it, some of them outside what the screen counts. Each runs on 17 June 2026 (a
 // Wednesday), on a clock that stands still once the app is installed.
 const TODAY = Date.parse("2026-06-17T12:00:00.000Z");
@@ -52,6 +53,28 @@ test("Budget's By month adds up each month's money out and money in over the las
   assert.deepEqual(await groups("trend", "earned", "total"), { groups: [["Jun 2026", 285000]], grandTotal: null });
 });
 
+// By month draws whole months, this one and the eleven before it, as Car log's Costs each month does: a bar for a month a
+// year ago that only counts its last days would sit beside this month's as if it were a whole month.
+test("Budget's By month counts whole months only, the last twelve", async (context) => {
+  const { gate, ctx, groups } = await installed(context, "budget-months", "budget");
+  const food = await gate.create(ctx, "budget_categories", { name: "Food", kind: "Needs", monthly_limit: 40000 });
+  // 20 June 2025 is within 365 days of today, but in June 2025, a month before the last twelve.
+  await gate.create(ctx, "transactions", { on: "2025-06-20", description: "Shop", category: food.id, direction: "Out", amount: 5000 });
+  await gate.create(ctx, "transactions", { on: "2025-07-01", description: "Shop", category: food.id, direction: "Out", amount: 3000 });
+  assert.deepEqual(await groups("trend", "spent", "total"), { groups: [["Jul 2025", 3000]], grandTotal: null });
+});
+
+// Resolved each week draws the last twelve weeks, this one included, so a desk running for years draws twelve points
+// and reads twelve weeks of tickets, never its whole history.
+test("Helpdesk's Resolved each week counts the last twelve weeks", async (context) => {
+  const { gate, ctx, groups } = await installed(context, "helpdesk-weeks", "helpdesk");
+  // 18 March 2026 is 13 weeks before today's week; 16 June 2026 is in it.
+  await gate.create(ctx, "tickets", { title: "Old printer", status: "Resolved", resolved_on: "2026-03-18" });
+  await gate.create(ctx, "tickets", { title: "Wifi", status: "Resolved", resolved_on: "2026-06-16" });
+  const { groups: weeks } = await groups("summary", "byWeek", "count");
+  assert.deepEqual(weeks.map(([, count]) => count), [1]);
+});
+
 // A transaction that says neither In nor Out shows as money out ("−") on its lists, so the screens that add up money out
 // count it too: anything not marked In.
 test("Budget counts a transaction marked neither In nor Out as money out on This month, By month and its category's page", async (context) => {
@@ -89,6 +112,18 @@ test("Car log's vehicle page adds up that vehicle's last year by kind, and Costs
     assert.deepEqual(await groups("costs", "byMonth", "total"), { groups: [["Mar 2026", 18000], ["May 2026", 4000], ["Jun 2026", 9000]], grandTotal: null });
     assert.deepEqual(await groups("costs", "byKind", "total"), { groups: [["Service", 18000], ["Fuel", 13000]], grandTotal: 31000 });
   });
+});
+
+// Costs each month draws whole months, this one and the eleven before it: a bar for a month a year ago that only counts
+// its last days would sit beside this month's as if it were a whole month. By kind keeps the last 365 days.
+test("Car log's Costs each month counts whole months only, the last twelve", async (context) => {
+  const { gate, ctx, groups } = await installed(context, "car-log-months", "car_log");
+  const blue = await gate.create(ctx, "vehicles", { name: "Blue car" });
+  // 20 June 2025 is within 365 days of today, but in June 2025, a month before the last twelve.
+  await gate.create(ctx, "vehicle_events", { vehicle: blue.id, on: "2025-06-20", kind: "Fuel", cost: 5000 });
+  await gate.create(ctx, "vehicle_events", { vehicle: blue.id, on: "2025-07-01", kind: "Service", cost: 12000 });
+  assert.deepEqual(await groups("costs", "byMonth", "total"), { groups: [["Jul 2025", 12000]], grandTotal: null });
+  assert.deepEqual(await groups("costs", "byKind", "total"), { groups: [["Service", 12000], ["Fuel", 5000]], grandTotal: 17000 });
 });
 
 test("Chores' Points adds up each child's approved chores, this week's and all time, never a chore only ticked done", async (context) => {

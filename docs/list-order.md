@@ -91,8 +91,8 @@ overlap; a total is one row. None needs a sort of its own.
 ### Lists that don't come from the database
 
 - **Folder listings.** `fileStore.js` `list` and `listFolder` were the one promised order with ties (changed, above).
-  `folderTree` (Move to…) sorts its folders by path. The walks behind `list` and `folderTree` stop at 5,000 entries in
-  the order the disk hands them over, and say so (`partial`): which 5,000 is left to the disk (cut). The templates, the
+  `listFolder` (Copy to… and Move to…) sorts its sub-folders by name. The walk behind `list` stops at 5,000 entries in
+  the order the disk hands them over, and says so (`partial`): which 5,000 is left to the disk (cut). The templates, the
   shared tables' catalogue, the skills, the integrations' catalogue and a template's result files are read from folders
   and sorted by name, key or rank then name. The other listings sweep (old command outputs, computers' folders, stale
   sandboxes, profile pictures, retention's months) or copy (`fileCopies.js`, `syncedTree.js`), so their order changes

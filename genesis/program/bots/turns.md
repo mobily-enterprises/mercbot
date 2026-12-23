@@ -77,6 +77,9 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/server/records/searchSchemas.js`
 - `migrations/20270127120000_messages_open_choice_index.cjs`
 - `migrations/20270127120100_usage_events_goal_chat_index.cjs`
+- `packages/bots/src/server/building.js`
+- `packages/bots/src/server/goalStalls.js`
+- `migrations/20270221120000_chats_building_until.cjs`
 
 ## Public contract
 
@@ -417,7 +420,8 @@ at each data tool's entry and decided at the write, so a step's changes past the
 made; an earlier step's changes stay, and the card says so) first meets the asker's policy in this home, set in Settings →
 Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule wins, a matching "Allow without asking"
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
-are matched to the action by a model call that reads only the action and the asker's rules. Asking parks the action
+are matched to the action by a model call that reads only the action and the asker's rules; when that call fails or
+its answer can't be read, the action asks if the asker has any Always ask rule. Asking parks the action
 on a "Go ahead" / "Don't do it" card; approving claims the card in a short transaction, then runs exactly the stored
 action outside it and adds its event line, under Connect accounts' per-app switches as they are at the yes: an action an
 owner or admin switched off for the card's app since it was made isn't run there (2026-12-11); one that fails adds
@@ -684,12 +688,17 @@ nothing left to end says so, and a refused one says why (`useChatActions.js` `st
 **For a copy built on Mercbot:** `bots.answerOnce(botId, { question, purpose }, options)` gives one answer the
 person's bot writes in its own voice, knowing its template as in its chats (`botNotes` with `templateOf`), kept nowhere
 (refused work throws the refusal, D-73; any other failure answers
-""); `records.messages.rewriteCards({ botId, kind, slug, homeId }, { merge, drop }, options)` changes the cards of
+"" and logs one line naming the bot, what the answer was for and what broke); `records.messages.rewriteCards({ botId, kind, slug, homeId }, { merge, drop }, options)` changes the cards of
 one kind naming one slug in every chat of a bot in a home, answering only the cards the caller sees, each with its
 chat (`chatId`).
 
 ## Proved by
 
+- `tests/server/buildingMode.test.js` (D-324: a chat makes an app until its mark, and stops once quiet past it; only
+  the Builder's own turn building, or in an app's chat, makes one; its reply reads the whole chat and its steps, and
+  the script writer's rounds, may write 128,000 tokens)
+- `tests/server/goalStalls.test.js` (D-325: a goal round that only thought, after a reply that only thought, stalls its
+  goal; one that ran a tool, or followed a reply that did, goes on)
 - `tests/server/countryInTurns.test.js` (the turn's state note says its person's country, none for a person with none,
   and the instructions say to lean on it)
 - `tests/server/builderOwnChatTools.test.js` (the Builder making apps in its own chat: `build`, with its role's tools alone;

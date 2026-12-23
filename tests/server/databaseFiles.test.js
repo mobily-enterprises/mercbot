@@ -78,7 +78,6 @@ test("nobody moves, renames, deletes, writes or makes folders in Database files,
   const copied = await files.transfer({ from: { place: chat, path: picture }, to: { place: chat, folder: "/files/chat" } });
   assert.equal(copied.path, "/files/chat/ana.png");
   assert.equal(await readFile((await files.existingFile(home, picture)).real, "utf8"), "picture bytes", "the record's own file is still there");
-  assert.equal(Object.keys(await files.folderTree(home)).includes("db"), false, "never offered as a place to move things to");
   assert.ok((await files.list(chat)).db.some((entry) => entry.path === picture), "bots see it in their listing");
 });
 

@@ -73,3 +73,13 @@ test("a recording stopped after 11 minutes lasted its 10 minutes", async (contex
   context.mock.timers.tick(11 * 60 * 1000);
   assert.equal(recorder.stop().seconds, 600);
 });
+
+test("a recording nobody stopped no longer keeps its computer busy a millisecond after its 10 minutes", async (context) => {
+  const { recorder, tab } = await recording(context);
+  tab.go("https://shop.example/cart");
+  context.mock.timers.tick(10 * 60 * 1000);
+  assert.equal(recorder.active, true, "at its 10 minutes");
+  context.mock.timers.tick(1);
+  assert.equal(recorder.active, false, "a millisecond later");
+  assert.deepEqual(recorder.stop(), { seconds: 600, events: [{ at: 0, type: "navigate", url: "https://shop.example/cart" }] });
+});

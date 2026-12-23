@@ -19,7 +19,7 @@ const STEPS = [
 const LIST = { type: "list", rows: "=data.all", title: "=row.name", order: "place", empty: "No steps yet." };
 const CARDS = { type: "cards", rows: "=data.all", title: "=row.name", order: "place", empty: "No steps yet." };
 
-function screenRuntime(rows, { total = rows.length } = {}) {
+function screenRuntime(rows, { total = rows.length, moves = true } = {}) {
   return reactive({
     data: { all: rows },
     loading: new Set(),
@@ -30,7 +30,7 @@ function screenRuntime(rows, { total = rows.length } = {}) {
     screen: { content: [], data: { all: { from: "steps", sort: "place" } } },
     busy: { value: false },
     showsPictures: true,
-    moves: true,
+    moves,
     run: vi.fn(async () => ({ effects: [] })),
     move: vi.fn(async () => true),
     filtering: () => [],
@@ -43,8 +43,8 @@ function screenRuntime(rows, { total = rows.length } = {}) {
     }
   });
 }
-async function draw(component, node, { rows = STEPS, total } = {}) {
-  const runtime = screenRuntime(rows, { total });
+async function draw(component, node, { rows = STEPS, total, moves } = {}) {
+  const runtime = screenRuntime(rows, { total, moves });
   const drawn = await renderedWithPresses(component, { node, path: "content/0" }, { provide: { [APP_SCREEN_KEY]: runtime } });
   return { ...drawn, runtime };
 }
@@ -90,6 +90,11 @@ describe("a list in its own order", () => {
     expect(runtime.move.mock.calls).toEqual([]);
   });
 
+  it("isn't moved on a screen that can't change its records (a version shown read-only)", async () => {
+    const { drawn } = await draw(AppList, LIST, { moves: false });
+    expect([menuItems(drawn), drawn.filter((each) => each.name === "AppSwipeRow").map((each) => each.attrs.draggable)]).toEqual([[], [undefined, undefined, undefined]]);
+  });
+
   it("isn't moved while it shows only some of its records", async () => {
     const { drawn } = await draw(AppList, LIST, { total: 250 });
     expect([menuItems(drawn), drawn.filter((each) => each.name === "AppSwipeRow").map((each) => each.attrs.draggable)]).toEqual([[], [undefined, undefined, undefined]]);
@@ -108,6 +113,11 @@ describe("cards in their own order", () => {
   it("offer Move up and Move down in each card's ⋮ menu", async () => {
     const { drawn } = await draw(AppCards, CARDS);
     expect(menuItems(drawn)).toEqual(["Move down", "Move up", "Move down", "Move up"]);
+  });
+
+  it("aren't moved on a screen that can't change its records", async () => {
+    const { drawn } = await draw(AppCards, CARDS, { moves: false });
+    expect([menuItems(drawn), drawn.filter((each) => each.name === "VCard").map((each) => each.attrs.draggable)]).toEqual([[], [undefined, undefined, undefined]]);
   });
 
   it("move a card up from its menu, and one dragged onto another after it", async () => {

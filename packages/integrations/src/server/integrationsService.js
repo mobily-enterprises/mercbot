@@ -607,9 +607,10 @@ export function createIntegrationsService({
     return app(id)?.name || id;
   }
 
-  /** The app a bot names: by its id or its name, else the first whose name holds the words; or null. */
+  /** The app a bot names: by its id or its name, else the first whose name holds the words; or null (a blank name too). */
   function appNamed(wanted) {
     const name = String(wanted || "").trim().toLowerCase();
+    if (!name) return null;
     return catalogue.find((entry) => entry.name.toLowerCase() === name || entry.id === name) ||
       catalogue.find((entry) => entry.name.toLowerCase().includes(name)) ||
       null;

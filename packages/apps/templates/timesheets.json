@@ -99,7 +99,7 @@
           },
           "byWeek": {
             "from": "time_entries",
-            "where": "=worked_on >= addDays(today(), -84)",
+            "where": "=worked_on >= addDays(startOfWeek(today()), -77)",
             "groupBy": "worked_on",
             "by": "week",
             "sum": "hours"
@@ -191,7 +191,7 @@
                       "rate"
                     ],
                     "search": "Find a task",
-                    "empty": "Nobody has logged time yet: log today's with the button."
+                    "empty": "Nobody has logged time yet: log today's under Everyone."
                   }
                 ]
               },
@@ -215,7 +215,7 @@
                     },
                     "open": "entry",
                     "add": false,
-                    "empty": "Nothing logged by you yet: log today's with the button."
+                    "empty": "Nothing logged by you yet: log today's under Everyone."
                   }
                 ]
               }
@@ -416,6 +416,19 @@
               "screen": "entry",
               "shows": [
                 "Not billable"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Mine says where to log time",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Nothing logged by you yet: log today's under Everyone."
               ]
             }
           }

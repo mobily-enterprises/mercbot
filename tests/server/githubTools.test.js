@@ -443,3 +443,54 @@ test("a repository's discussions say how many there are and give the cursor for 
   assert.equal((await tools.githubDiscussions.execute({ action: "list", repo: "pat/app" })).result.more, undefined);
 });
 
+
+test("a run's log GitHub first refuses is never read as the log, even when asking again is answered", async () => {
+  const answers = [() => new Response("conflict", { status: 409 }), () => Response.json({})];
+  const key = { token: "t", fetch: async () => answers.shift()() };
+  await assert.rejects(githubText(key, "/repos/pat/app/actions/jobs/9/logs"), (error) => {
+    assert.ok(error instanceof ConnectedAppError, "the bot is told, in words");
+    assert.equal(error.message, "GitHub answered 409.");
+    return true;
+  });
+  assert.equal(answers.length, 0);
+});
+
+/** `count` changed files of a commit or a range, as GitHub answers them. */
+const changedFiles = (count) => Array.from({ length: count }, (_, index) => ({ filename: `f${index + 1}.js`, status: "modified", additions: 1, deletions: 0 }));
+
+test("a commit with more than 50 changed files lists its first 50 and says how many it changed; a small one says nothing more", async (context) => {
+  fakeGithub(context, {
+    "/commits/big": [200, { sha: "abc1234def", commit: { message: "Big" }, files: changedFiles(60), html_url: "u" }],
+    "/commits/small": [200, { sha: "abc1234def", commit: { message: "Small" }, files: changedFiles(3), html_url: "u" }]
+  });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const big = await tools.githubCode.execute({ action: "commit", repo: "pat/app", ref: "big" });
+  assert.deepEqual([big.result.files.length, big.result.filesMore], [50, "The commit changed 60 files; these are its first 50."]);
+  const small = await tools.githubCode.execute({ action: "commit", repo: "pat/app", ref: "small" });
+  assert.deepEqual([small.result.files.length, small.result.filesMore], [3, undefined]);
+});
+
+test("compare of a range with more than 50 changed files lists its first 50 and says how many it changed", async (context) => {
+  fakeGithub(context, { "/compare/v1...v2": [200, { status: "ahead", ahead_by: 1, behind_by: 0, total_commits: 1, commits: [], files: changedFiles(60) }] });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const found = await tools.githubCode.execute({ action: "compare", repo: "pat/app", base: "v1", head: "v2" });
+  assert.deepEqual([found.result.files.length, found.result.filesMore], [50, "The range changed 60 files; these are its first 50."]);
+});
+
+test("a discussion with more comments than it reads says how many it has; one with a few says nothing more", async (context) => {
+  const held = { total: 45 };
+  const calls = routeFetch(context, {
+    "https://api.github.com/graphql": () => {
+      const count = Math.min(held.total, 30);
+      const nodes = Array.from({ length: count }, (_, n) => ({ id: `c${n}`, body: `comment ${n}`, author: { login: "kim" }, createdAt: "2026-12-01T09:00:00Z" }));
+      return Response.json({ data: { repository: { discussion: { title: "Ideas", body: "", url: "u", comments: { totalCount: held.total, nodes } } } } });
+    }
+  }, { record: ({ body }) => JSON.parse(body).query });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const long = await tools.githubDiscussions.execute({ action: "read", repo: "pat/app", number: 4 });
+  assert.deepEqual([long.result.comments.length, long.result.more], [30, "The discussion has 45 comments; these are its newest 30."]);
+  held.total = 2;
+  const short = await tools.githubDiscussions.execute({ action: "read", repo: "pat/app", number: 4 });
+  assert.deepEqual([short.result.comments.length, short.result.more], [2, undefined]);
+  assert.match(calls[0], /comments\(last:30\)\{totalCount nodes/u);
+});

@@ -111,79 +111,110 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
   await knex("app_versions").where({ id: draft.id }).update({ definition: JSON.stringify(listedStored(draft.definition, tables)) });
   const after = await live("stays");
   const listedPublic = toNames(after.definition, tables).public;
-  assert.deepEqual([listedPublic.home, listedPublic.signIn], ["mine", "required"]);
-  assert.deepEqual(sorted(listedPublic.tables), {
-    people: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["email", "name", "note", "team"], write: ["name", "note"] },
-    teams: { can: [], rows: "all", read: ["title"], write: [] }
+
+  await context.test("the earlier rules are listed as the server lists them", async () => {
+    assert.deepEqual([listedPublic.home, listedPublic.signIn], ["mine", "required"]);
+    assert.deepEqual(sorted(listedPublic.tables), {
+      people: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["email", "name", "note", "team"], write: ["name", "note"] },
+      teams: { can: [], rows: "all", read: ["title"], write: [] }
+    });
   });
-  assert.deepEqual(after.definition.screens, before.definition.screens, "only the visitor access changes");
-  assert.deepEqual(reach(after.definition), reachBefore, "visitors reach exactly what they reached");
-  assert.deepEqual([...toNames((await draftOf("stays")).definition, tables).public.tables.people.read].sort(), ["email", "name", "note", "team"], "the draft lists what its own screens use");
-  assert.deepEqual(toNames((await live("board")).definition, tables).public.tables, { people: { can: ["list", "get"], rows: '=note == "public"', read: ["name"], write: [] } }, "rows come from the read rule");
+
+  await context.test("listing changes only the visitor access, and visitors reach exactly what they reached", async () => {
+    assert.deepEqual(after.definition.screens, before.definition.screens, "only the visitor access changes");
+    assert.deepEqual(reach(after.definition), reachBefore, "visitors reach exactly what they reached");
+  });
+
+  await context.test("a draft on the earlier rules lists what its own screens use", async () => {
+    assert.deepEqual([...toNames((await draftOf("stays")).definition, tables).public.tables.people.read].sort(), ["email", "name", "note", "team"], "the draft lists what its own screens use");
+  });
+
+  await context.test("an app's listed rows come from its earlier read rule", async () => {
+    assert.deepEqual(toNames((await live("board")).definition, tables).public.tables, { people: { can: ["list", "get"], rows: '=note == "public"', read: ["name"], write: [] } }, "rows come from the read rule");
+  });
+
   // Listing what is listed already, or an app without visitors, changes nothing.
-  for (const app of [stays, directory, internal]) {
-    const { definition } = await live(app.id);
-    assert.deepEqual(listedStored(definition, tables), definition, `${app.name} stays as it is`);
-  }
+  await context.test("listing what is listed already, or an app without visitors, changes nothing", async () => {
+    for (const app of [stays, directory, internal]) {
+      const { definition } = await live(app.id);
+      assert.deepEqual(listedStored(definition, tables), definition, `${app.name} stays as it is`);
+    }
+  });
 
   // A public screen's data script reads what its code says: the Overview asks a person to check.
-  assert.deepEqual((await apps.visitorAccess("board", member)).attention, [{ screen: "board", query: "names", script: "names" }]);
-  const shown = await apps.visitorAccess("stays", member);
-  assert.deepEqual(shown.attention, []);
-  assert.deepEqual(shown.tables.map((table) => [table.key, table.can, table.rows, table.read.map((field) => field.label).sort()]).sort(), [
-    ["people", ["list", "get", "create", "update"], "own", ["Email", "Name", "Note", "Team"]],
-    ["teams", [], "all", ["Title"]]
-  ]);
+  await context.test("a public screen's data script asks a person to check the list", async () => {
+    assert.deepEqual((await apps.visitorAccess("board", member)).attention, [{ screen: "board", query: "names", script: "names" }]);
+    const shown = await apps.visitorAccess("stays", member);
+    assert.deepEqual(shown.attention, []);
+    assert.deepEqual(shown.tables.map((table) => [table.key, table.can, table.rows, table.read.map((field) => field.label).sort()]).sort(), [
+      ["people", ["list", "get", "create", "update"], "own", ["Email", "Name", "Note", "Team"]],
+      ["teams", [], "all", ["Title"]]
+    ]);
+  });
 
-  // Restoring a version from before visitor access brings it back listed, which is no wider.
-  const restored = await apps.restore(person, "stays", stays.liveId, {}, member);
-  const back = await live("stays");
-  assert.deepEqual([back.number, back.kind], [restored.number, "restore"]);
-  assert.ok(isListed(back.definition.public));
-  assert.deepEqual(back.definition.public, after.definition.public);
+  await context.test("restoring a version from before visitor access brings it back listed, which is no wider", async () => {
+    const restored = await apps.restore(person, "stays", stays.liveId, {}, member);
+    const back = await live("stays");
+    assert.deepEqual([back.number, back.kind], [restored.number, "restore"]);
+    assert.ok(isListed(back.definition.public));
+    assert.deepEqual(back.definition.public, after.definition.public);
+  });
 
   // Narrowing: saved at once as a new live version; nothing can be added through it.
-  const narrow = await apps.narrowVisitorAccess(person, "stays", {
-    people: { can: ["list", "get", "create", "delete"], read: ["name", "team", "email", "salary"], write: ["name"] }
-  }, member);
-  assert.equal(narrow.changed, true);
-  const narrowed = await live("stays");
-  assert.deepEqual([narrowed.number, narrowed.kind], [narrow.number, "narrowing"]);
-  assert.deepEqual(sorted(toNames(narrowed.definition, tables).public.tables), {
-    people: { can: ["list", "get", "create"], rows: "own", owner: "email", read: ["email", "name", "team"], write: ["name"] }
+  await context.test("narrowing is saved at once as a new live version, and the draft loses the same", async () => {
+    const narrow = await apps.narrowVisitorAccess(person, "stays", {
+      people: { can: ["list", "get", "create", "delete"], read: ["name", "team", "email", "salary"], write: ["name"] }
+    }, member);
+    assert.equal(narrow.changed, true);
+    const narrowed = await live("stays");
+    assert.deepEqual([narrowed.number, narrowed.kind], [narrow.number, "narrowing"]);
+    assert.deepEqual(sorted(toNames(narrowed.definition, tables).public.tables), {
+      people: { can: ["list", "get", "create"], rows: "own", owner: "email", read: ["email", "name", "team"], write: ["name"] }
+    });
+    const narrowedDraft = toNames((await draftOf("stays")).definition, tables).public.tables;
+    assert.deepEqual(narrowedDraft.people.can, ["list", "get", "create"], "the draft loses the same");
+    assert.deepEqual(narrowedDraft.people.write, ["name"]);
+    assert.equal(narrowedDraft.teams, undefined);
+    assert.equal((await apps.narrowVisitorAccess(person, "stays", { people: { can: ["list", "get", "create"], read: ["name", "team", "email"], write: ["name"] } }, member)).changed, false);
   });
-  const narrowedDraft = toNames((await draftOf("stays")).definition, tables).public.tables;
-  assert.deepEqual(narrowedDraft.people.can, ["list", "get", "create"], "the draft loses the same");
-  assert.deepEqual(narrowedDraft.people.write, ["name"]);
-  assert.equal(narrowedDraft.teams, undefined);
-  assert.equal((await apps.narrowVisitorAccess(person, "stays", { people: { can: ["list", "get", "create"], read: ["name", "team", "email"], write: ["name"] } }, member)).changed, false);
-  await assert.rejects(apps.narrowVisitorAccess(person, "stays", { people: { read: ["wage"] } }, member), { statusCode: 400, code: "apps_visitor_access_unknown", message: 'people has no field "wage". Did you mean "name"?' });
+
+  await context.test("narrowing refuses a field the table doesn't have", async () => {
+    await assert.rejects(apps.narrowVisitorAccess(person, "stays", { people: { read: ["wage"] } }, member), { statusCode: 400, code: "apps_visitor_access_unknown", message: 'people has no field "wage". Did you mean "name"?' });
+  });
 
   // Widening a public app's visitor access: only an owner or admin publishes or restores it.
-  assert.deepEqual((await apps.saveDraft(person, "directory", listedApp, "v2", member)).errors, []);
-  await apps.publish(person, "directory", {}, member);
-  await apps.setPublic(person, "directory", true, member);
+  let widened = null;
   const wider = structuredClone(listedApp);
   wider.public.tables.people.read.push("salary");
-  assert.deepEqual((await apps.saveDraft(person, "directory", wider, "Salaries too", member)).errors, []);
-  await assert.rejects(apps.publish(person, "directory", {}, member), {
-    statusCode: 403,
-    code: "apps_visitor_access_widening",
-    message: "Only the home's owners and admins can let visitors reach more of a public app: People: read Salary."
+  await context.test("only an owner or admin publishes wider visitor access on a public app", async () => {
+    assert.deepEqual((await apps.saveDraft(person, "directory", listedApp, "v2", member)).errors, []);
+    await apps.publish(person, "directory", {}, member);
+    await apps.setPublic(person, "directory", true, member);
+    assert.deepEqual((await apps.saveDraft(person, "directory", wider, "Salaries too", member)).errors, []);
+    await assert.rejects(apps.publish(person, "directory", {}, member), {
+      statusCode: 403,
+      code: "apps_visitor_access_widening",
+      message: "Only the home's owners and admins can let visitors reach more of a public app: People: read Salary."
+    });
+    widened = await apps.publish(person, "directory", { canManage: true }, member);
   });
-  const widened = await apps.publish(person, "directory", { canManage: true }, member);
-  const narrower = structuredClone(listedApp);
-  narrower.public.tables.people.rows = '=name != "Bob"';
-  assert.deepEqual((await apps.saveDraft(person, "directory", narrower, "Not Bob", member)).errors, []);
-  await apps.publish(person, "directory", {}, member);
-  await assert.rejects(apps.restore(person, "directory", widened.versionId, {}, member), { statusCode: 403, code: "apps_visitor_access_widening" });
-  await apps.restore(person, "directory", widened.versionId, { canManage: true }, member);
+
+  await context.test("only an owner or admin restores a version with wider visitor access on a public app", async () => {
+    const narrower = structuredClone(listedApp);
+    narrower.public.tables.people.rows = '=name != "Bob"';
+    assert.deepEqual((await apps.saveDraft(person, "directory", narrower, "Not Bob", member)).errors, []);
+    await apps.publish(person, "directory", {}, member);
+    await assert.rejects(apps.restore(person, "directory", widened.versionId, {}, member), { statusCode: 403, code: "apps_visitor_access_widening" });
+    await apps.restore(person, "directory", widened.versionId, { canManage: true }, member);
+  });
 
   // An app that isn't public: anyone publishes whatever the Builder listed.
-  await apps.setPublic(person, "directory", false, member);
-  const more = structuredClone(wider);
-  more.public.tables.people.read.push("email");
-  assert.deepEqual((await apps.saveDraft(person, "directory", more, "Emails too", member)).errors, []);
-  await apps.publish(person, "directory", {}, member);
-  assert.deepEqual([...toNames((await live("directory")).definition, tables).public.tables.people.read].sort(), ["email", "name", "salary"], "published as listed");
+  await context.test("an app that isn't public publishes whatever the Builder listed", async () => {
+    await apps.setPublic(person, "directory", false, member);
+    const more = structuredClone(wider);
+    more.public.tables.people.read.push("email");
+    assert.deepEqual((await apps.saveDraft(person, "directory", more, "Emails too", member)).errors, []);
+    await apps.publish(person, "directory", {}, member);
+    assert.deepEqual([...toNames((await live("directory")).definition, tables).public.tables.people.read].sort(), ["email", "name", "salary"], "published as listed");
+  });
 });

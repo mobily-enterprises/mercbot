@@ -311,44 +311,6 @@
                 "icon": "document"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as done",
-                "icon": "done",
-                "showIf": "=row.done != true",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "done": true
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Ticked off."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as not done",
-                "icon": "back",
-                "showIf": "=row.done == true",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "done": false
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Back on the list."
-                  }
-                ]
-              }
-            ],
             "edit": [
               "title",
               "child",
@@ -363,7 +325,8 @@
                 "hint": "For a trip or a payment"
               },
               "notes",
-              "attachment"
+              "attachment",
+              "done"
             ],
             "remove": true
           }
@@ -509,7 +472,13 @@
             }
           },
           {
-            "press": "Mark as done",
+            "press": "Edit"
+          },
+          {
+            "press": "Save",
+            "values": {
+              "done": true
+            },
             "expect": {
               "saved": [
                 {
@@ -519,13 +488,14 @@
                     "done": true
                   }
                 }
-              ]
+              ],
+              "notify": "Saved."
             }
           }
         ]
       },
       {
-        "name": "Marking a done item not done puts it back on the list",
+        "name": "A done item saved not done is back on the list",
         "today": "2026-06-08",
         "given": [
           {
@@ -549,12 +519,18 @@
               "screen": "item",
               "shows": [
                 "Ticked off",
-                "Mark as not done"
+                "Edit"
               ]
             }
           },
           {
-            "press": "Mark as not done",
+            "press": "Edit"
+          },
+          {
+            "press": "Save",
+            "values": {
+              "done": false
+            },
             "expect": {
               "saved": [
                 {
@@ -565,7 +541,7 @@
                   }
                 }
               ],
-              "notify": "Back on the list."
+              "notify": "Saved."
             }
           },
           {

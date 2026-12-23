@@ -98,7 +98,7 @@ test("a records piece's Remove and a line's Remove, which say so with Undo, are 
   assert.deepEqual(messages({ home: "a", screens: { a: { params: { id: { type: "string" } }, data: { invoice: { record: "invoices", id: "=params.id" } }, content: [lines] } } }), []);
 });
 
-// Where a tap can't ask first (a table's row, a list's item, a FAB, chips, an input's Enter or save, a row's switch),
+// Where a tap can't ask first (a table's row, a list's item, a board's card, a FAB, chips, an input's Enter or save, a row's switch),
 // putting a record away is refused, saying to use a button or menu item that asks.
 test("a table's row tap that puts a record away is refused", () => {
   assert.deepEqual(messages(screenOf([table({ onRowClick: away })])), [`screens.a.content[0].onRowClick: ${NEVER_ASKS}`]);
@@ -127,4 +127,11 @@ test("a row's switch that puts a record away, flipped or undone, is refused", ()
   const flip = (extra) => list({ switch: { checked: "=row.qty > 0", do: [{ update: { record: "=row", set: { qty: 1 } } }], undo: [{ update: { record: "=row", set: { qty: 0 } } }], ...extra } });
   assert.deepEqual(messages(screenOf([flip({ do: away })])), [`screens.a.content[0].trailing.switch.do: ${NEVER_ASKS}`]);
   assert.deepEqual(messages(screenOf([flip({ undo: away })])), [`screens.a.content[0].trailing.switch.undo: ${NEVER_ASKS}`]);
+});
+
+test("a board card's tap that puts a record away is refused", () => {
+  const tabled = [...tables, { id: "t_jobs", key: "jobs", label: "Jobs", obsolete: false, fields: [field("j_name", "name", "text"), field("j_stage", "stage", "choice", { choices: ["New", "Done"] })] }];
+  const board = { type: "board", rows: "=data.jobs", groupBy: "stage", title: "=row.name", onClick: [...away, { notify: "Removed." }] };
+  const definition = { home: "a", screens: { a: { data: { jobs: { from: "jobs" } }, content: [board] } } };
+  assert.deepEqual(checkApp(definition, tabled).map((error) => `${error.path}: ${error.message}`), [`screens.a.content[0].onClick: ${NEVER_ASKS}`]);
 });

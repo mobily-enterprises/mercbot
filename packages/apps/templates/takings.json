@@ -11,6 +11,12 @@
   "tables": [
     {
       "key": "takings",
+      "unique": [
+        [
+          "till",
+          "day"
+        ]
+      ],
       "fields": [
         {
           "key": "day",
@@ -164,7 +170,7 @@
         "data": {
           "byWeek": {
             "from": "takings",
-            "where": "=day >= addDays(today(), -182)",
+            "where": "=day >= addDays(startOfWeek(today()), -175)",
             "groupBy": "day",
             "by": "week",
             "sum": "total"
@@ -376,7 +382,7 @@
           "update"
         ]
       },
-      "code": "// A till is cashed up once a day: a second cash-up of the same till on the same day is refused, however it's made\n// (a form, the Data tab, a bot), in one read, so a day's takings are never counted twice. The cash-up keeps its till and\n// day as one value (Till and day), which no two cash-ups share: two made at the same moment both pass the read, and the\n// second is refused as it's saved. A cash-up with no till has no such value and isn't checked. A till cashed up twice on\n// a day before the value came (the upgrade till-day-keys left both without it) can still be changed on its own day: it\n// takes the value once it's that day's only cash-up of the till, and stays without it while the other is there.\nasync function main(input) {\n  const record = input.record || {};\n  const till = String(record.till || \"\");\n  const day = String(record.day || \"\");\n  if (!till || !day) return { set: { till_day: null } };\n  const set = { till_day: till + \":\" + day };\n  const previous = input.previous;\n  const sameDay = Boolean(previous) && String(previous.till || \"\") === till && String(previous.day || \"\") === day;\n  if (sameDay && previous.till_day) return { set };\n  const others = await records.list(\"takings\", { where: \"=till == params.till && day == params.day\", params: { till, day }, limit: 2 });\n  if (others.some((other) => String(other.id) !== String(record.id || \"\"))) {\n    if (sameDay) return { set: { till_day: null } };\n    return { refuse: \"This till is already cashed up for that day: open that cash-up to change it.\" };\n  }\n  return { set };\n}\n",
+      "code": "// A till is cashed up once a day: a second cash-up of the same till on the same day is refused, however it's made\n// (a form, the Data tab, a bot), in one read, so a day's takings are never counted twice. The cash-up keeps its till and\n// day as one value (Till and day), which no two cash-ups share: two made at the same moment both pass the read, and the\n// second is refused as it's saved. A cash-up with no till has no such value and isn't checked. A till cashed up twice on\n// a day before the value came (the upgrade till-day-keys left both without it) can still be changed on its own day: it\n// takes the value once it's that day's only cash-up of the till, and stays without it while the other is there.\n// The table's own fields unique together (D-334) hold this now, kept by the gate under a lock, so two saves at once\n// can't both get in. This rule stays for a home whose till was already cashed up twice on a day before the rule came:\n// an update leaves the table's fields unique together out of such a home (D-169's amendment of 2026-12-22), and then\n// only this rule would hold it.\nasync function main(input) {\n  const record = input.record || {};\n  const till = String(record.till || \"\");\n  const day = String(record.day || \"\");\n  if (!till || !day) return { set: { till_day: null } };\n  const set = { till_day: till + \":\" + day };\n  const previous = input.previous;\n  const sameDay = Boolean(previous) && String(previous.till || \"\") === till && String(previous.day || \"\") === day;\n  if (sameDay && previous.till_day) return { set };\n  const others = await records.list(\"takings\", { where: \"=till == params.till && day == params.day\", params: { till, day }, limit: 2 });\n  if (others.some((other) => String(other.id) !== String(record.id || \"\"))) {\n    if (sameDay) return { set: { till_day: null } };\n    return { refuse: \"This till is already cashed up for that day: open that cash-up to change it.\" };\n  }\n  return { set };\n}\n",
       "tests": [
         {
           "name": "a second cash-up of a till on a day it's cashed up is refused",

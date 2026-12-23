@@ -245,7 +245,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   file in its place. No network unless `internet` (then a gateway of its own and its meter, as a command's). Its
   computation is recorded for the bot, home and person through the meter, a block at a time, stopped when a block is
   refused. At most `MERCBOT_APP_RUNS` (4) at once per server, apart from the commands' slots; one more waits up to 30 s,
-  then is refused as busy. Names are letters, digits, `_ . -` and up to 3 folders, never starting with a dot; 40 files
+  then is refused as busy. Names (of `files`, `bring` and `keep`) are letters, digits, `_ . -` and up to 3 folders,
+  never starting with a dot, and one that isn't is refused naming it; 40 files
   and 2,000,000 characters, 160 MB of inputs. Afterwards `bring`'s text files (5, 2 MB) are read back and each of
   `keep`'s handed to its handler (25 MB each), never through a link out of the folder, before the folder goes. A refusal
   is an error with `programRefusal` (`unavailable`, `busy`, `refused`, `invalid`). `drain()` stops the running ones on

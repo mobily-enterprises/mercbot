@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { BrowserContext, Locator } from "@playwright/test";
-import { seenInScene, tapCounter } from "./amazing";
+import { COMPUTER, SIZES, amazingDevice, animatedCount, animatedWhereSince, card, seenInScene, tapCounter } from "./amazing";
 import { type Excuse, expectAxeContrast } from "./axe";
 import { connectTestDb, expect, homeApi, homeWithBen, makeChat, test, type Page } from "./harness";
 import { expectReadable } from "./readable";
@@ -24,7 +24,7 @@ import { expectReadable } from "./readable";
 // room "Launch party" with Chef in it (its leader) and a file in its folder's Suppliers, made once for the file and
 // removed after it. The device is in amazing mode (shellPreferences.js, this device's localStorage) and past its first
 // visits (no glints, no "tap me", no While you were away), but for the reduced motion check's, which is a first visit.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-journeys-m4.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m4.spec.ts
 
 /** The one tap a drawn thing's first use costs over J13's count: its peek (plan item 28). */
 const PEEK = 1;
@@ -34,10 +34,7 @@ const J13 = { files: 1, invite: 1, mute: 1, pin: 2, rename: 2, tasks: 2, botCard
 const J11_BROWSE = 3;
 /** How long a peek shown lets the next tap on its thing act at once (tappables.js PEEK_RECENT_MS), and a moment more. */
 const PEEK_FORGOTTEN_MS = 11_000;
-const PHONE = { width: 360, height: 640 };
-const COMPUTER = { width: 1280, height: 800 };
-/** The plan's four sizes: a small phone, a larger one, a phone on its side and a computer. */
-const SIZES = [PHONE, { width: 390, height: 844 }, { width: 640, height: 360 }, COMPUTER] as const;
+const PHONE = SIZES[0];
 /** The least a tap target takes each way (plan's ground rules). */
 const TARGET_PX = 44;
 const ROOM = "Launch party";
@@ -46,32 +43,15 @@ const FOLDER = "Suppliers";
 const FILE = "flour-prices.txt";
 const FILE_TEXT = "Flour, 25 kg: 18.40";
 
-/** This device in amazing mode (shellPreferences.js), past its first room and Mercbot's "tap me" unless `firstVisit`. */
-async function amazingDevice(target: Page | BrowserContext, { firstVisit = false } = {}) {
-  await target.addInitScript(({ firstVisit: first }) => {
-    const key = "mercbot.shell";
-    const kept = JSON.parse(window.localStorage.getItem(key) || "{}");
-    const seen = first ? { firstLookSeen: false, roomEntries: 0 } : { firstLookSeen: true, roomEntries: 20 };
-    window.localStorage.setItem(key, JSON.stringify({ ...kept, mode: "amazing", mercbotTapHints: 3, lastSeen: Date.now(), ...seen }));
-    // Notifications aren't asked about here (notifyNudge.js): a blocked browser's bar would take a phone's chat.
-    window.localStorage.setItem("mercbot.notify.noReminders", "1");
-    // Each Element.animate's properties, so a test reads how a move went however short it was (morph.js animates so).
-    const animated: string[][] = [];
-    Object.assign(window, { animatedProperties: animated });
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (keyframes, options) {
-      const frames = Array.isArray(keyframes) ? keyframes : keyframes ? [keyframes] : [];
-      const moved = [...new Set(frames.flatMap((frame) => Object.keys(frame || {}).filter((name) => !["offset", "easing", "composite"].includes(name))))];
-      animated.push(moved.map((name) => `${name} ${String((this as Element).getAttribute("class") || (this as Element).tagName).split(" ")[0]}`));
-      return animate.call(this, keyframes, options);
-    };
-  }, { firstVisit });
+/**
+ * This device in amazing mode (amazing.ts), not reminded about notifications (notifyNudge.js): the harness says so only
+ * for pages a test's own fixtures watch, and this file's page is made before any test, where a blocked browser's bar
+ * would take a phone's chat.
+ */
+async function quietAmazingDevice(target: Page | BrowserContext, options: { firstVisit?: boolean } = {}) {
+  await target.addInitScript(() => window.localStorage.setItem("mercbot.notify.noReminders", "1"));
+  await amazingDevice(target, options);
 }
-
-/** How many moves Element.animate started, and those since `from`, each "<property> <its element's first class>". */
-const animatedCount = (page: Page) => page.evaluate(() => (window as unknown as { animatedProperties: string[][] }).animatedProperties.length);
-const animatedSince = (page: Page, from: number) =>
-  page.evaluate((at) => [...new Set((window as unknown as { animatedProperties: string[][] }).animatedProperties.slice(at).flat())].sort(), from);
 
 /** A drawn thing in the room's picture, by its button's name. */
 const thing = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
@@ -90,8 +70,8 @@ const cast = (page: Page) => page.getByRole("list", { name: "Who's in this room"
 const figure = (page: Page, name: string) => cast(page).getByRole("button", { name, exact: true });
 /** A thing's peek, by its title. */
 const peek = (page: Page, title: string) => page.getByRole("dialog", { name: title, exact: true });
-/** A card in the chat (MercbotDialogFrame.vue as a card), or the dialog it is where cards have no place, by its title. */
-const card = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true }).or(page.getByRole("dialog", { name: title, exact: true }));
+/** The properties the files' stage moved, from animatedWhereSince's "element.classes: properties", one each. */
+const stageMoves = (moves: string[]) => [...new Set(moves.filter((move) => /\.mb-stage[.:]/u.test(move)).flatMap((move) => move.split(": ")[1].split(", ")))].sort();
 const filesStage = (page: Page) => page.getByRole("region", { name: "Files", exact: true });
 
 /** Whether the person sees enough of a thing to tap it: at least TARGET_PX each way. */
@@ -163,7 +143,7 @@ test.beforeAll(async ({ browser }) => {
   expect(upload.ok(), await upload.text()).toBe(true);
   // The page's clock is the test's to move past a peek's 10 seconds; it runs as usual otherwise.
   await page.clock.install();
-  await amazingDevice(page);
+  await quietAmazingDevice(page);
   shared = { knex, home, roomId: String(room.id), title: ROOM, page };
   await openRoom(page, ROOM);
 });
@@ -186,7 +166,7 @@ test("finding a room's file: the filing cabinet opens the room's files on the st
   await expect(stage).toBeVisible();
   expect(taps.taps, "the room's files").toBe(J13.files + PEEK);
   // It grows from the cabinet (morph.js: a transform), where reduced motion fades it in (the last test).
-  expect(await animatedSince(page, before), "what the stage's moves change").toContain("transform mb-stage");
+  expect(stageMoves(await animatedWhereSince(page, before)), "what the stage's moves change").toContain("transform");
   const here = stage.getByRole("navigation", { name: /folders$/u }).locator("[aria-current='location']");
   await expect(here).toHaveText("This room");
   await taps.tap(stage.getByRole("button", { name: FOLDER, exact: true }));
@@ -436,7 +416,7 @@ test("from the keyboard alone: Tab reaches the cabinet and the \"+\", Enter peek
 test("with reduced motion: a first visit labels the things instead of glinting them, the picture keeps still, and the files' stage fades in", async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, reducedMotion: "reduce" });
   try {
-    await amazingDevice(context, { firstVisit: true });
+    await quietAmazingDevice(context, { firstVisit: true });
     const page = await context.newPage();
     await openRoom(page, shared.title);
     // The first visit's things show their labels (MercbotRoomScene.vue), and none pulses.
@@ -454,8 +434,7 @@ test("with reduced motion: a first visit labels the things instead of glinting t
     await tapCounter().touch(things.cabinet(page));
     await peek(page, "Files").getByRole("button", { name: "Open files", exact: true }).click();
     await expect(filesStage(page)).toBeVisible();
-    const stageMoves = (await animatedSince(page, before)).filter((move) => move.endsWith(" mb-stage"));
-    expect(stageMoves, "what the stage's moves change").toEqual(["opacity mb-stage"]);
+    expect(stageMoves(await animatedWhereSince(page, before)), "what the stage's moves change").toEqual(["opacity"]);
   } finally {
     await context.close();
   }

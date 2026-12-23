@@ -29,7 +29,6 @@ export const filesApi = {
   // One folder's listing; with `q` (Find), only the entries whose name has those letters, found in the whole folder.
   list: (botId, folder, chat, q = "") =>
     client.request(`${filesBase()}?folder=${encodeURIComponent(folder)}${q ? `&q=${encodeURIComponent(q)}` : ""}${and(botId, chat)}`),
-  folders: (botId, chat) => client.request(`${filesBase()}/folders${first(botId, chat)}`),
   move: (botId, from, to, chat) => client.request(`${filesBase()}/move${first(botId, chat)}`, { method: "POST", body: { from, to } }),
   makeFolder: (botId, path, chat) => client.request(`${filesBase()}/folder${first(botId, chat)}`, { method: "POST", body: { path } }),
   remove: (botId, path, chat) => client.request(`${filesBase()}?${query(path)}${and(botId, chat)}`, { method: "DELETE" }),

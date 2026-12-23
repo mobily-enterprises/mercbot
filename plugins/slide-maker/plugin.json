@@ -6,10 +6,6 @@
   "description": "Turn notes into a simple slide deck.",
   "color": "#A15C00",
   "icon": "slides",
-  "recommended": false,
-  "connectors": [
-    "slide-maker"
-  ],
   "skills": [],
   "info": {
     "capabilities": "Turn your notes into a simple slide deck",

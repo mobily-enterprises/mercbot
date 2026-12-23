@@ -107,7 +107,24 @@
               "tone": "success"
             }
           ],
-          "default": "Reported"
+          "default": "Reported",
+          "moves": {
+            "": [
+              "Reported",
+              "Investigating",
+              "Closed"
+            ],
+            "Reported": [
+              "Investigating",
+              "Closed"
+            ],
+            "Investigating": [
+              "Closed"
+            ],
+            "Closed": [
+              "Investigating"
+            ]
+          }
         }
       ]
     }
@@ -276,44 +293,7 @@
                 "icon": "done"
               }
             ],
-            "actions": [
-              {
-                "label": "Investigate",
-                "icon": "search",
-                "showIf": "=row.status == \"Reported\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Investigating"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Being looked into."
-                  }
-                ]
-              },
-              {
-                "label": "Close",
-                "icon": "done",
-                "showIf": "=row.status != \"Closed\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Closed"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Closed."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "happened",
@@ -401,7 +381,7 @@
             }
           },
           {
-            "press": "Investigate",
+            "press": "Move to Investigating",
             "expect": {
               "saved": [
                 {
@@ -411,8 +391,7 @@
                     "status": "Investigating"
                   }
                 }
-              ],
-              "notify": "Being looked into."
+              ]
             }
           }
         ]
@@ -444,7 +423,7 @@
             }
           },
           {
-            "press": "Close",
+            "press": "Move to Closed",
             "expect": {
               "saved": [
                 {
@@ -454,8 +433,7 @@
                     "status": "Closed"
                   }
                 }
-              ],
-              "notify": "Closed."
+              ]
             }
           },
           {

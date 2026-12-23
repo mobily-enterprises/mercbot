@@ -27,7 +27,7 @@ function inHome(userId, homeId, { manages = false } = {}) {
 
 test("a member renaming someone else's account is refused before the name is checked, and nothing changes", async (context) => {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const [kim] = await knex("users").insert({
     auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim"

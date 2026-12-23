@@ -3,17 +3,20 @@ import { describe, expect, it, vi } from "vitest";
 import { RouterLinkAnchor } from "./routerLinkAnchor.js";
 import { nextTurn } from "./settle.js";
 import { rendered } from "./ssrRendered.js";
+import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // BotApp Center in use (D-35): a change that fails says the page's own sentence when the connection was lost, never the
 // transport's words, and the server's when it refused; the first-use "Create an app" tile and each table of My data are
 // reached from the keyboard. The apps routes are stand-ins; what they answer is set per test.
 const route = vi.hoisted(() => ({ params: { workspaceSlug: "home" }, query: {} }));
-const server = vi.hoisted(() => ({ pins: null, remove: null, tables: [] }));
+const server = vi.hoisted(() => ({ pins: null, remove: null, tables: [], tablesFail: false, reads: { list: 0, tables: 0 } }));
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ replace: () => {}, push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/useAppExit.js", () => ({ useAppExit: () => ({ label: ref("Back"), leave: () => {} }) }));
 vi.mock("../../src/components/apps/useOpenApps.js", () => ({ useOpenApp: () => () => {}, opensInPlace: () => true }));
+// The page's news that the apps changed: there's no window here to send it on.
+vi.mock("../../src/components/apps/usePinnedApps.js", () => ({ appsChanged: () => {} }));
 vi.mock("../../src/components/mercbot/shellPreferences.js", () => ({ shellPreferences: { appsIntroSeen: false } }));
 for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLook", "AppsScripts", "AppsTemplates", "AppTile", "AppUpdateDialog"]) {
   vi.doMock(`../../src/components/apps/${part}.vue`, () => ({ default: { render: () => null } }));
@@ -39,8 +42,12 @@ vi.mock("vuetify/components/VCard", async (importOriginal) => {
 vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   ...(await original()),
   appsApi: {
-    list: async () => ({ apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1", updatedAt: "2026-12-01T10:00:00.000Z" }], pins: [], builder: null, canManage: true }),
-    tables: async () => ({ tables: server.tables }),
+    list: async () => (server.reads.list += 1, { apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1", updatedAt: "2026-12-01T10:00:00.000Z" }], pins: [], builder: null, canManage: true }),
+    tables: async () => {
+      server.reads.tables += 1;
+      if (server.tablesFail) throw new Error("The tables couldn't load.");
+      return { tables: server.tables };
+    },
     retiredViews: async () => ({ views: [], apps: [] }),
     setPins: async () => server.pins(),
     removeApp: async () => server.remove()
@@ -65,6 +72,18 @@ describe("BotApp Center when a change fails", () => {
       said = { ...setup.snackbar };
     });
     expect([said.text, said.color]).toEqual(["Pinning didn't work. Couldn't reach Mercbot. Check your connection and try again.", "error"]);
+  });
+
+  // The server keeps at most 8 pins and drops the rest: a Pin it dropped says so, rather than nothing.
+  it("says an app isn't pinned, and why, when the full sidebar dropped it", async () => {
+    server.pins = async () => ({ pins: ["2", "3", "4", "5", "6", "7", "8", "9"] });
+    let said = null;
+    await page("apps", async (setup) => {
+      await setup.load();
+      await setup.togglePin({ id: "1", slug: "shop", name: "Shop" });
+      said = { ...setup.snackbar };
+    });
+    expect([said.text, said.color]).toEqual(["Shop isn't pinned: the sidebar holds 8 pinned apps, so unpin one first.", "error"]);
   });
 
   it("says the server's own words when it refused to remove an app", async () => {
@@ -123,5 +142,22 @@ describe("BotApp Center from the keyboard", () => {
       await nextTurn();
     });
     expect(html).toMatch(/<a[^>]*href="\/w\/home\/apps\/data\/orders"[^>]*>Orders<\/a>/u);
+  });
+});
+
+// My data's Try again reads again what failed, the tables, never the apps and the Removed list as well.
+describe("BotApp Center's My data when its tables couldn't load", () => {
+  it("Try again reads the tables again, and only them", async () => {
+    server.tablesFail = true;
+    route.query = { tab: "data" };
+    const { drawn } = await renderedWithPresses(AppsHome, {}, { components: { RouterLink: RouterLinkAnchor }, drive: async (setup) => {
+      await setup.load();
+      await nextTurn();
+    } });
+    server.tablesFail = false;
+    const before = { ...server.reads };
+    await pressOf(drawn, "VBtn", "Try again")();
+    await nextTurn();
+    expect([server.reads.tables - before.tables, server.reads.list - before.list]).toEqual([1, 0]);
   });
 });

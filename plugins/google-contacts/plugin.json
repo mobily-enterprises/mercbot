@@ -6,21 +6,11 @@
   "description": "Look people up by name for their email address or phone number.",
   "color": "#1E5BD8",
   "icon": "contacts",
-  "recommended": false,
-  "connectors": [
-    "google-contacts"
-  ],
-  "skills": [
-    {
-      "name": "find-people",
-      "description": "Find someone's email or number before writing to them"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Read your contacts, and change one when you or your home's apps ask",
     "developer": "Google",
-    "website": null,
-    "availability": "Not connected yet"
+    "website": null
   },
   "oauth": {
     "provider": "google",

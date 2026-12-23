@@ -19,7 +19,7 @@ import { separateHome } from "../support/homes.mjs";
 /** The test database's first person, Pat, owning a home of the test's own with Gmail on it and a taught skill. */
 async function patsHome(context) {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, pat);
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();

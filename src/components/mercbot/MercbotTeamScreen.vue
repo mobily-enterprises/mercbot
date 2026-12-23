@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { templatesApi } from "../templates/templatesApi.js";
-import { appsApi } from "../apps/appsApi.js";
+import { useBotApps } from "./useBotApps.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
@@ -15,7 +15,8 @@ import { toggled } from "./useBotPlan.js";
 // life and For work, each a situation with its line, its bots' faces and how many, and "Want one made to fit?", which
 // goes to Describe what you need; then the team chosen, its bots each
 // with its name, look, tag and line, all ticked. A bot the home already has on the same template says "Already in this
-// home" and isn't added. Someone who may set up apps also gets the app a bot works with, as One bot offers it. Add N
+// home" and isn't added. Someone who may set up apps also gets the app a bot works with, as One bot offers it, and
+// is told beside the bot, with Try again, when the home's apps couldn't be read. Add N
 // bots asks the dialog to add the ones ticked to the team (useNewBot.js addTeam); while it runs it is pending (v-pending),
 // keeping the keyboard's place, and takes no second press.
 const props = defineProps({
@@ -32,8 +33,9 @@ const listFailed = ref("");
 const team = ref(null);
 const teamFailed = ref("");
 const unticked = ref(new Set());
-// The apps a team's bots work with, by key, when the person may set them up, and those left out.
-const apps = ref(new Map());
+// The apps a team's bots work with, by key, when the person may set them up, why they couldn't be checked, as Suggested
+// bots says it ("" while nothing failed), and those left out.
+const { apps, problem: appsProblem, load: loadApps } = useBotApps();
 const withoutApp = ref(new Set());
 
 const groups = computed(() => teamGroups(gallery.value?.teams || []));
@@ -64,9 +66,7 @@ async function loadTeam(id) {
     if (teamId.value === id) teamFailed.value = saidByServer(error, "That set couldn't be loaded.");
     return;
   }
-  if (!team.value.bots.some((bot) => bot.appTemplate)) return;
-  const { templates = [], canManage } = await appsApi.templates().catch(() => ({}));
-  apps.value = canManage ? new Map(templates.map((app) => [app.key, app])) : new Map();
+  if (team.value.bots.some((bot) => bot.appTemplate)) await loadApps();
 }
 
 watch(teamId, (id) => {
@@ -173,6 +173,10 @@ defineExpose({ back, add });
               <v-checkbox-btn :model-value="!withoutApp.has(bot.slug)" :disabled="busy" color="secondary" density="compact" class="mb-pick__box" @update:model-value="tickApp(bot.slug)" />
               <span>Also set up its {{ appOf(apps, bot).name }} app, ready to use</span>
             </label>
+            <v-alert v-else-if="appsProblem && bot.appTemplate && !bot.inHome && !unticked.has(bot.slug)" type="error" variant="tonal" density="compact">
+              {{ appsProblem }}
+              <template #append><v-btn variant="text" size="small" @click="loadApps">Try again</v-btn></template>
+            </v-alert>
           </li>
         </ul>
         <p class="mb-ctemp__note">

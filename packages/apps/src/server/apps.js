@@ -10,6 +10,7 @@ import { DEFAULT_THEME, HEX_COLOUR, checkTheme, appLook, effectiveTheme } from "
 import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
 import { removeFieldFromApp, screenNames } from "../shared/removal.js";
 import { listedStored } from "../shared/visitorAccess.js";
+import { MOST_PINS } from "../shared/index.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
 import { createAppChecks } from "./appChecks.js";
 import { homeIdOf } from "./callOptions.js";
@@ -181,14 +182,14 @@ const versionsAdder = ({ appRows, appVersions, auditEvents }) => async function 
 
 /**
  * The home's pinned apps (D-35, 2026-12-07: the home's, the same for everyone in it; who may change them is the route's),
- * the home's live ones of the first 8 asked for (the list the sidebar sends: its pins and the one added), in the order
+ * the home's live ones of the first MOST_PINS asked for (the list the sidebar sends: its pins and the one added), in the order
  * asked; its pins of removed apps stay after them, to come back with those apps (D-149). The home is held first
  * (holdHome): the old pins are locked to go before the new ones name the home. Everyone with a page open in the home
  * hears of it (tellAppsChanged).
  */
 const pinsSetter = (appRows, homeAppPins, holdHome) => async function setPins(appIds = [], options) {
-  // The 8 kept at most, cut before the read: a long list from the client never reaches the query.
-  const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string").slice(0, 8);
+  // The MOST_PINS kept at most, cut before the read: a long list from the client never reaches the query.
+  const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string").slice(0, MOST_PINS);
   // Of the apps asked for, the home's live ones.
   const known = new Set(asked.length
     ? (await appRows.queryAll({ filters: { id: asked, retired: false }, fields: ["slug"] }, passedOn(options))).map((app) => app.id)

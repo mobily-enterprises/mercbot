@@ -67,7 +67,7 @@ export function checkNavigationShape(definition, { report, screens = {}, icons =
       report(`navigation.items[${index}]`, 'is a destination of the navigation: { "screen": "<a screen>", "label": "<its name>", "icon": "<an icon>" }.');
       return;
     }
-    if (!screens[item.screen]) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
+    if (!(Object.hasOwn(screens, item.screen) && isObject(screens[item.screen]))) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
     if (screens[item.screen]?.copiedFrom) report(`navigation.items[${index}].screen`, "a copy of a view shows inside a screen, not on its own.");
     if (typeof item.label !== "string" || !item.label.trim()) report(`navigation.items[${index}].label`, "needs a label.");
     if (item.icon !== undefined && !icons.includes(item.icon)) report(`navigation.items[${index}].icon`, ICON_REFUSAL);
@@ -317,13 +317,26 @@ export const UNDONE_REMOVES = new WeakSet();
 export const BAR_UNDOES = new WeakSet();
 
 /**
+ * The bar buttons a record page piece makes from its choice field's moves (D-334, library.js), each to its group: the
+ * moves of one field, of which a record shows at most `most` at once, those its value allows. The bar counts the group
+ * as that many.
+ */
+export const BAR_MOVES = new WeakMap();
+
+/** How many actions a bar's buttons are at most at once: each group of moves (BAR_MOVES) as many as it shows at once. */
+function barCount(buttons) {
+  const groups = new Set(buttons.map((button) => BAR_MOVES.get(button)).filter(Boolean));
+  return buttons.filter((button) => !BAR_MOVES.has(button)).length + [...groups].reduce((sum, group) => sum + group.most, 0);
+}
+
+/**
  * The save check of a screen's `actions` part's buttons: icon buttons named by their labels, a destructive one asking
  * first (or a piece's own Remove, or a record page's action with its own Undo, offering Undo). `placeOf` names a button
  * a records piece made at what the piece wrote for it.
  */
 function checkBarButtons(path, buttons, { report, icons, placeOf }) {
   if (!Array.isArray(buttons) || !buttons.length) return report(`${path}.content`, 'is the bar\'s buttons, e.g. [{ "type": "button", "label": "Edit", "icon": "edit", "do": [{ "openDialog": "edit" }] }].');
-  if (buttons.length > MOST_BAR_ACTIONS) report(`${path}.content`, `a top app bar holds at most ${MOST_BAR_ACTIONS} actions: two show as icons, the rest in its overflow menu.`);
+  if (barCount(buttons) > MOST_BAR_ACTIONS) report(`${path}.content`, `a top app bar holds at most ${MOST_BAR_ACTIONS} actions: two show as icons, the rest in its overflow menu.`);
   buttons.forEach((button, index) => {
     const at = placeOf(button, `${path}.content[${index}]`);
     if (button?.type !== "button") return report(at, "the bar's actions are buttons only.");
@@ -476,9 +489,9 @@ const SAYS_SO = 'a "notify" step that runs whenever it does (in the same steps, 
  * Every action in a list of parts that may put a record away, with its place and what it takes to be safe: a button
  * (a table's row actions too) and a list row's menu item ask first (`confirm`); a list row's trailing button offers its
  * own Undo (`undo`), and a card's button either (`either`, D-334); a swipe, whose own snackbar says what it did, offers only its own Undo
- * (`swipe`); and a tap that can't ask first (a table's row, a list's item, a FAB, chips, an input's Enter or save, a
- * row's switch flipped or undone) never puts one away (`never`), each found as its steps' place. The bar's actions have
- * their own rule (checkBarButtons).
+ * (`swipe`); and a tap that can't ask first (a table's row, a list's item, a board's, calendar's or timeline's card, a FAB,
+ * chips, an input's Enter or save, a row's switch flipped or undone) never puts one away (`never`), each found as its
+ * steps' place. The bar's actions have their own rule (checkBarButtons).
  */
 function actionsIn(nodes, path, found = []) {
   const take = (action, at, takes) => {
@@ -490,7 +503,7 @@ function actionsIn(nodes, path, found = []) {
     const at = `${path}[${index}]`;
     if (node.type === "button") take(node, at, "confirm");
     if (node.type === "fab" || node.type === "chips") tap(node.do, `${at}.do`);
-    for (const key of ["onRowClick", "onOpen", "onEnter", "onSave"]) tap(node[key], `${at}.${key}`);
+    for (const key of ["onRowClick", "onOpen", "onClick", "onEnter", "onSave"]) tap(node[key], `${at}.${key}`);
     take(node.swipe, `${at}.swipe`, "swipe");
     const trailing = isObject(node.trailing) ? node.trailing : {};
     take(trailing.button, `${at}.trailing.button`, "undo");

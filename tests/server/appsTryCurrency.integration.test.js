@@ -36,8 +36,9 @@ async function pricesHome(context, slug) {
 test("a tryout shows a money field in the home's currency", async (context) => {
   const { home, ctx } = await pricesHome(context, "try-currency");
   const tried = await home.apps.trial.tryScreen(ctx, { slug: "prices", screen: "list" });
-  const parts = JSON.stringify(tried.shown.parts);
-  assert.deepEqual([/"€12\.50"/u.test(parts), /Delivery €5\.00/u.test(parts)], [true, true], parts);
+  const [list, delivery] = tried.shown.parts;
+  assert.deepEqual(list.items.map((item) => item.title), ["€12.50"], "the item's price");
+  assert.deepEqual(delivery, { text: "Delivery €5.00" }, "the delivery's price");
 });
 
 test("a saved test sees a money field in the home's currency", async (context) => {

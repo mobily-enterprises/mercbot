@@ -92,7 +92,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 - **Apps from a repository (D-216, D-221):** with `appsCatalogue: { repository, ref }` in the configuration (a GitHub
   address only), `appCatalogue.js` reads an app's `templates/<key>.json` (raw, 512 KB at most) when an app made from it
-  is opened or the apps list is read, and the repository's list when the gallery is. An app whose version differs and
+  is opened or the apps list is read, and the repository's list when the gallery is (its first 200 apps, a longer list
+  logged with how many were listed and read). An app whose version differs and
   passes every check the bundled apps pass, its bots in this server's library among them (`knowsBot`, as a proposal's),
   takes that one app's place (`useTemplate`, in place); a failing or
   unreachable file changes nothing and is logged. Has updates (`templateUpdate`) is offered only once this server's read
@@ -158,15 +159,18 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   optional, in apps installed before through the upgrade `unit-price-optional`, D-234's and D-169's amendments). Pocket
   money's children carry two roll-ups of their money moves, `money_in` (all but Spent) and `money_spent` (Spent), so its
   Children list is the children's own records, a page at a time, each balance `money_in - money_spent`, with no script
-  paging through them (D-334). Members and renewals, New starter onboarding, Customer orders, Purchase requests,
+  paging through them (D-334); a child's page offers Pay this week's allowance only while no Allowance move of theirs is
+  dated this week (from Monday), so it never pays twice. Members and renewals, New starter onboarding, Customer orders, Purchase requests,
   Pet care, Policies and reviews, Projects, School and activities, Family recipes and Staff rota give their statuses' and categories' tones and colours
   as their choices' looks, their due dates in words and bands with `dateWords` and `dateBand`, with no formula of their
-  own for either; Staff rota's and Room bookings' day headings say Today and Tomorrow with `dateWords` (D-334); Customer orders and Purchase requests start a status at New and Requested (`default`), and
-  their upgrades `orders-new`, `requests-requested` and onboarding's `starters-preparing` mark the records saved without a
-  status so. An accepted quote's
+  own for either; Staff rota's and Room bookings' day headings say Today and Tomorrow with `dateWords` (D-334); Customer orders, Purchase requests, New starter onboarding, Projects and Asset register
+  start a status at New, Requested, Preparing, Planned and In use (`default`), and their upgrades `orders-new`,
+  `requests-requested`, `starters-preparing`, `status-planned` and `status-in-use` mark the records saved without a
+  status so; Appointments, Expense claims, Suppliers and orders and Jobs and work orders start theirs at Requested,
+  Draft, Draft and Booked, so a record without one is offered its default's moves. An accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
   lines (D-162's amendment), links the quote to it (`invoice`, a one-to-one link) and says what it made ("Made INV-1042
-  from this quote, as a draft: check it, then mark it as sent."): the button shows while that's empty, and a quote
+  from this quote, as a draft: check it, then move it to Sent."): the button shows while that's empty, and a quote
   already invoiced is refused, naming its invoice ("This quote is already invoiced, as INV-1042.").
   Apps made before take the link empty. A button's run makes at most 50 record calls, so a quote with more than 45
   lines is refused before anything is made ("This quote has more than 45 lines, too many to make its invoice at once.
@@ -202,13 +206,17 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     and work orders counts a part with no quantity as one, and its `dates_in_order` refuses a job that finishes before
     it starts ("A job finishes on the day it starts or after it: check its start and finish dates."); Stock's Running low lists what's run out (0 or no quantity) whatever its reorder
     level; Training records' `expiry_from_course` fills an empty expiry from the course's Valid for (the month's last
-    day where it's shorter), and the watching job `mark_renewed` marks a person's earlier records of a course Renewed
+    day where it's shorter), and moves the expiry it worked out when the record's day or course is corrected (one typed
+    in stays), clearing it when the course is corrected to one valid for no set time, and the watching job `mark_renewed` marks a person's earlier records of a course Renewed
     (`renewed`) when a later one is added, which leaves them off Expiring or expired; it takes each changed record's
     person and course as its watch passed them, so a later record changed and put away before it runs gives the course
     back to the earlier one. A watch passes no earlier values and isn't set off by a put-away alone, so a later record
     only put away, or moved to another person or course, leaves the earlier one Renewed until one of that person's
-    records of the course is next saved. Records made before keep what
-    they had: an old cash-up or part, or a certificate renewed before, changes when it's next saved.
+    records of the course is next saved. Family health's watching job `mark_followed_up` does the same for a person's
+    earlier health events of a kind (`followed_up`), which leaves them off Coming up and Due. A watching job told of more
+    changes than the 100 a run gets (`input.more`) says its run is unfinished, naming what that leaves undone. Records
+    made before keep what they had: an old cash-up or part, a certificate renewed or a visit followed up before,
+    changes when it's next saved.
   - A rule keeps what there's one of, in one read a save, however the record is written: Habit tracker's
     `one_tick_a_day` refuses a second tick of a habit on a day it's ticked ("This habit is already ticked for
     that day: each habit is ticked once a day."), and Room bookings' `no_double_booking` a booking of a room at a time it's
@@ -221,17 +229,19 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     there, as Daily takings' cash-ups do). Its `check_in`, finding the tick a second tap at the same moment made, says
     it's done rather than failing, and a habit put away (read live) says "That habit is no longer there." and takes no
     tick; `today_habits` lists every active habit, a page (100) at a time (`appsHabitsTicks.test.js`, 2026-12-16).
-    Room bookings' overlap has no such key yet.
+    Room bookings' overlap is held by its table's `noOverlap` (D-334, below), so two saves at once never both get in.
   - Rules keep a record's own dates right however it's written (reviewed 11 Dec, `appsTemplateRules.integration.test.js`):
     Leave requests' `dates_in_order` refuses a request that ends before it starts ("A request ends on its first day or
     after it: check its from and to dates."); Plant care's `next_water_follows` sets a plant's next watering from its
     last one (at its learned pace, else Water every) as it's added with its last watering, and when that or Water every
     is changed by hand, keeping the next watering a save sets itself (`watered`, `not_watered`); a plant never watered,
-    or whose last watering is cleared by hand, needs water now. Undo watering (`not_watered`) takes back only the
+    or whose last watering is cleared by hand, needs water now. Mark as watered's Undo (`not_watered`) takes back only the
     watering that made the plant's last watering: one set by hand leaves the older watering alone and says so ("Fern's
     last watering was set by hand: change it with Edit."). Members and renewals' Renew moves a renewal on a plan's period
-    from its date, or from today when that is still past, and Renewing soon lists every active member due within a
-    month, those late however late, as nothing makes a member Lapsed by itself; New starter onboarding's starter page says "7 days ago" and "Started …" once they've started,
+    from its date, or from today when that is still past, offered only while one is due (a Lapsed member, or an Active
+    one renewing within the month or, but for Life, with no date), so a second press never moves it on twice, and
+    Renewing soon lists every active member but Life ones due within a month, those late however late, as nothing makes
+    a member Lapsed by itself; New starter onboarding's starter page says "7 days ago" and "Started …" once they've started,
     never "late"; Job applications' Next steps leaves out closed (Rejected, Withdrawn) applications; Pet care lists
     every overdue reminder (Due soon, Care, a pet's Coming up) until it's ticked; Goals and key results shows a key
     result with no current value yet at 0% (its screens' chips too, as an update keeps an app's own `progress` formula).
@@ -313,8 +323,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     waiting sent to be written again (one still being written may be written twice), as its notice and confirmation say
     (`appsTemplates.test.js`).
   - Event sign-ups' public page and sign-ups take only the events it opened for sign-ups (`events.signups_open`, its own
-    field on the shared table; visitor rows `status == "Confirmed" && signups_open == true`): Confirm opens them,
-    Cancel event, Close sign-ups and Open sign-ups set it, and the page says when visitors don't see the event. A
+    field on the shared table; visitor rows `status == "Confirmed" && signups_open == true`): Confirm opens them
+    (offered on a planned event, or one with no status: the shared events' moves take a cancelled or done one no
+    further than Planned or Cancelled), Cancel event, Close sign-ups and Open sign-ups set it, and the page says when visitors don't see the event. A
     linked calendar's sync brings every event in Confirmed, so Confirmed alone published the home's real calendar; the
     upgrade `signups-open` opens the confirmed events no linked calendar keeps (a fill's `unlinkedBy`:
     `calendar_events.event`, `dataUpgrades.js`), leaving synced ones closed (2026-12-11,
@@ -325,15 +336,21 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     only when it has one, never a stray dot.
   - Contracts and renewals keeps each contract's notice date, its end less its notice in whole days, as it's saved
     (`notice_on`, the rule `notice_date`; its `notice-dates` upgrade fills it in on the contracts made before, a fill's
-    `daysBefore`), and with it the day to act by (`act_on`, Act by: the notice date for one that renews by itself, its
-    end for the rest; its `act-dates` upgrade fills it in alike). Ending soon lists only what's still to act on: an
+    `daysBefore`), and with it the day to act by (`act_on`, Act by: the notice date for an active one that renews by
+    itself, its end for the rest, one marked Ending too, whose notice is given; its `act-dates` upgrade fills it in
+    alike, and one marked Ending before takes its end when it's next saved). Ending soon lists only what's still to act on: an
     active contract not yet ended whose Act by is today or in the next 120 days (its end, or for one that renews by
-    itself its notice date), sorted by Act by, the date its chip shows (2026-12-12, D-169), so one with long notice is
+    itself its notice date), and one marked Ending whose end is, sorted by Act by, the date its chip shows (an Ending
+    one's chip its end; 2026-12-12, D-169), so one with long notice is
     there before notice is due, and one that ends isn't put ahead by a notice date that asks nothing of anyone. One that
     renews by itself and whose notice date has passed moves to Renewing by itself when it renews in the next 120 days,
     sorted by its end date, its chip the day it renews ("Renews 31 Jul") rather than a "Notice by" already gone; one that
     renews later is in neither. Chores and points' Approve makes a chore that repeats come back: the next
-    one, To do, a day (Every day) or a week (Every week) after it was due, made in the approval's own steps; taking the
+    one, To do, a day (Every day) or a week (Every week) after it was due, made by the
+    action script `make_next`, which reads the chore live and makes it only while the chore is approved, repeats and has
+    no live chore after it yet, so pressing Approve again on a page still showing it done makes none, and two grown-ups
+    approving it at the same moment make it once: a chore's After and Due are unique together (the update adds them
+    where no two chores share them yet), so the second's make is refused and it finds the first's; taking the
     approval back (the tick's Undo, Mark as not done) takes it away through `drop_next`, unless it was done already. A
     chore's Edit form has no status field, so approving always goes through Approve (or Waiting for an OK's tick), which
     makes the next one (2026-12-12, D-66).
@@ -352,7 +369,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     Resolved and Customer feedback's Followed up, each in its screen's pane, now below the list on a phone, the latest
     first; Bills and subscriptions' Paid one-offs beside Renewing soon (a one-off bill paid, early or late), whose page
     says Paid and the day, never "N days late". IT helpdesk's Resolved each week counts only resolved tickets (the open
-    ones made a "(none)" point of their own). Trip planner's `dates_in_order` refuses a trip that ends before it
+    ones made a "(none)" point of their own), over the last twelve weeks. A chart by week opens on a Monday (Workouts,
+    Habit tracker, Timesheets, Content calendar and IT helpdesk twelve weeks back, Daily takings 26), and Budget's and
+    Car log's charts by month start on the first of the month eleven months back, so the oldest point is never part of
+    a week or month (`appsTemplatesWorkedOut.test.js` refuses a week chart counted back from today). Trip planner's `dates_in_order` refuses a trip that ends before it
     starts ("A trip ends on the day it starts or after it: check its start and end dates."), as Projects' rule does.
   - Appointments tells a client their request is in and "shows as confirmed here once we've confirmed the time" (the
     request's email says it will be confirmed soon; confirming marks it Confirmed on their appointments and sends no
@@ -366,10 +386,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   - The ready-made apps on the parts D-334 gave them (2026-12-22): Appointments', Asset register's, Budget's, Car log's,
     Chores and points', Contact form's, Contracts and renewals', Expense claims', Event sign-ups' and Publishing desk's
     own choice fields carry their values' looks (a status's tone, a kind's colour), which their chips and avatars take,
-    with no tone or colour formula; their lists group by `dateBand` (Overdue, Today, This week, Later) and say a date
-    with `dateWords`, a past event's or appointment's page its date; a status saved empty is filled in by the update
-    (Appointments' Requested, Contact form's New, Chores' To do, Expense claims' Draft: `fill` upgrades), so its chip
-    shows it. Contacts' People chooses Everyone or Only mine with a segmented part.
+    with no tone or colour formula; their lists group by `dateBand` (Overdue, Today, This week, Later; Calendar's
+    Upcoming heads tomorrow's events Tomorrow, before This week) and say a date with `dateWords`, a past event's or
+    appointment's page its date; a status saved empty is filled in by the update (Appointments' Requested, Contact
+    form's New, Chores' To do, Expense claims' Draft, Event sign-ups' events Planned, but those a linked calendar keeps:
+    `fill` upgrades), so its chip shows it, and a new event with none is Planned (the shared events' default). A chip
+    whose words are empty isn't drawn. Contacts' People chooses Everyone or Only mine with a segmented part.
   - Totals count what the lists show (2026-12-16, each template's own tests): Gift ideas' Spending leaves out ideas,
     one with no status too, as its lists show one with none as an Idea (a filter's `!=` finds empty fields, D-205);
     Event sign-ups marks a sign-up saved with no status Going (the rule `signup_going`, its upgrade `signups-going`
@@ -382,7 +404,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   maintenance's tick of a one-off job clears its date, so it's never overdue, and lists it as Done under No date;
   Content calendar's samples are Drafts, never due at install; Orders and Suppliers and orders are titled and searched
   by order number. Learn to program says a plan or explanation Coach couldn't make, with Plan again, and shows a lesson
-  Coach couldn't write, or that fails its own tests, as Problem with why and Write problem lessons again, never waiting for ever.
+  Coach couldn't write or fix, or that fails its own tests, as Problem with why and Write problem lessons again, never waiting for ever.
   A batch Coach never answers (it failed after it was queued) leaves a course planning or writing: Plan again shows on
   every course not Ready, each notice saying to press it when it seems stuck, and `build_course` sends the lessons it
   keeps that are still waiting for Coach to be written again (one still being written may be written twice); a model's
@@ -396,12 +418,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   done counted for each page's courses, every group (`all: true`), as a where's list of ids holds at most 100 (D-166;
   2026-12-12).
 - **The ready-made apps' open questions, answered (the user experience pass, D-234):** Customer orders marks a shipped
-  order as delivered from its page; Assets lists the retired ones under Retired, with Back in use; Leave requests lists
-  declined requests still to come under Declined, where Approve takes one back, and counts working days (Monday to
+  order as delivered from its page; Assets lists the retired ones under Retired, where Move to In use brings one back; Leave
+  requests lists declined requests still to come under Declined, where Move to Approved takes one back, and counts working days (Monday to
   Friday); Job applications shows Closed under its list on a phone; Contacts calls someone due a catch-up at 60 days
   everywhere; Suppliers and orders adds a supplier on Suppliers; Contact form's message is long text (for new
   installs); Family health keeps family members under Family; the Publishing desk's Queue says when there are no
-  channels yet; Hiring's Mark as rejected names the stage it sets; Meetings' actions open with their status, so one can
+  channels yet; Hiring moves a candidate to Rejected from any open stage; Meetings' actions open with their status, so one can
   be Dropped; New starter onboarding moves a starter into the first month; Trip planner's money is what the plan costs
   ("planned"); Quotes and invoices titles invoices by number. Each is in `tests/server/appsTemplatesAnswers.test.js`.
 - On the platform's own parts (D-334): Staff records, Bills and subscriptions, Suppliers and orders, Daily takings,
@@ -414,6 +436,39 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   its words); Staff records' directory searches name, job and email and narrows by department; Stock's item counts
   with a box's − and +; Study's lesson text is Markdown and its question a callout, with no CSS of its own
   (`tests/server/appsTemplatesOwnParts.test.js`).
+- **Moves and table rules (D-334, D-169's amendment of 2026-12-22):** the ready-made apps step a status or a stage
+  through its choice field's moves, which a record's page offers ("Move to Paid"), never buttons each setting it:
+  Appointments, Asset register, Contact form, Contracts and renewals, CRM (leads and deals, the shared tables' own
+  moves), Event sign-ups' sign-ups, Expense claims, Family calendar (the shared events' own, which refuse no move the
+  calendars' layer makes), Customer feedback, Gift ideas, IT helpdesk, Hiring pipeline, Health and safety incidents, Job applications, Leave requests, Members
+  and renewals, Goals and key results, New starter onboarding, Customer orders, Projects, Purchase requests, Quotes and
+  invoices, Reading list, Staff rota, Suppliers and orders, To-dos (the shared table's, any status to any), Trip planner,
+  Films and shows and Jobs and work orders. A move stamps the day it was made where a button dated it (an invoice's
+  Paid on, an application's Applied on, a book's Started and Finished, an order's Ordered on, a claim's Submitted, a
+  ticket's Resolved on, a to-do's Done on, the moment for a date and time); a rule does what a move can't: whoever
+  approves a claim or a purchase request is its approver, a ticket moved to In progress with nobody on it is the
+  mover's, IT helpdesk's rule clears the resolved day of a ticket reopened, Quotes and invoices' (`invoices_paid_on`) an invoice's
+  paid day once it moves back from Paid, and To-dos' (`reopened_not_done`) a to-do's done day once it leaves Done; only an
+  owner or admin names or clears a claim's approver, or changes an approved or paid claim's claimant
+  (`claims_decided_by_approver`), and Expense claims' moves to Approved, Rejected and Paid are kept to owners and admins
+  (`by`), so a member's claim page offers none of them. A rejected claim's Submitted is theirs too, by the rule, but a
+  move is kept to roles by the value it goes to alone and a draft's Submitted is the member's, so a member is still
+  offered it there and the rule says why it's refused. Customer orders cancel from New, Paid or Packed, Job applications withdraw from any
+  open stage, and a sent quote moves to Expired (and back to Sent). Chores and points' status has moves too
+  (approved only by a grown-up), while its buttons stay, as Approve makes a repeating chore's next one. Content calendar's posts keep Approve and Mark as posted: Typed in and Failed are the publishing bot's results
+  and its rule sends a changed approved post back to Draft, steps a record's bar would offer people as moves; Study's
+  lessons keep Rewrite it and Put this lesson away, as a lesson's status is its writer jobs'. Room bookings
+  holds a room to one booking at a time (`noOverlap` within the room) and a booking to ending after it starts; Staff
+  rota, Projects, Trip planner, Jobs and work orders and Leave requests hold their dates in order (`checks`); Daily
+  takings holds a till to one cash-up a day and Habit tracker a habit to one tick a day (`unique` together). Each rule
+  script they had stays, for a home whose records broke its rule before the rule came, where an update leaves the
+  table's own rule out (`rulesLeftOut`). The shared tables' choices carry their looks and moves in the catalog
+  (`catalog/*.json`), brought to a home's shared table made before them (`tableCatalog.js` `ensureFields`, D-130).
+  `tests/server/appsTemplatesNoBodges.test.js` finds none of the bodges D-334 named in any of them, but those it names
+  as allowed, each with its reason (`tests/server/appsTemplateFieldLooks.integration.test.js`); `appsTemplates.test.js`
+  runs every template's screens through the save check as a Builder's own (so none holds a pair of record actions shown
+  by opposite conditions: a yes/no is set on its Edit form, its forward action keeping Undo), and `appsTemplatesMovesReach.test.js` holds
+  every choice of a field with moves to one a move reaches or a start value.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
   `study_progress` and `study_answers`), brings 24 scripts (jobs reading a book in parts, planning a course, building
@@ -422,7 +477,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   and the buttons `answer`, `draw_picture`, `finish`, `next`, `retake`, `move`, `remove_unit` and `carry_on`) and its
   own `style`, and needs AI. Its course page counts lessons as they're written with a rough time left (`time_left`).
   A course's lessons go by their unit's place, then their own (`next`, `up_next`, `carry_on` and the course page's next
-  lesson), so `move` swaps two units' places without renumbering their lessons, and a lesson added comes after its
+  lesson, each reading the whole course a page at a time), so `move` swaps two units' places without renumbering their lessons, and a lesson added comes after its
   unit's last (`last_lesson`, a roll-up), and a unit added after the course's last (`last_unit`, a roll-up, so one put
   away never leaves two units in one place); a unit added has its lessons planned by the app's bot: Add a unit makes it
   Planning (`study_units.status`, with its `note` and `plan`), `plan_unit` asks the bot for that unit's lessons alone
@@ -467,9 +522,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - **Shopping (D-166)** keeps the template key `shopping_list` (apps from the old list take it through Has updates,
   D-162) on six shared tables: `shopping_shops`, `shopping_units`, `shopping_items`, `shopping_item_shops` (an item at
   a shop: preference, note, aisle or area, metres to the tills), `shopping_wants` (the list: name, item, amount, unit,
-  section, added, done, bought on, removed) and `shopping_purchases` (item, shop, amount, bought on), and `list_items`
+  section, added, done, bought on, removed) and `shopping_purchases` (item, shop, amount, bought on, and `want`, the list row a tick bought), and `list_items`
   for the old list. Its tools are scripts its screens run too: `to_buy` (the list, then what `every` over purchases says
-  runs out within two days, all of it; things taken as stopped, long overdue and so among the soonest due, are left out of the next read,
+  runs out within two days, all of it, what's on the list left out in the query itself, as `shop_run`, `shop_route` and
+  `add_running_low` read it; things taken as stopped, long overdue and so among the soonest due, are left out of the next read,
   at most 5 reads, each list of them at most 100, so they never hide what runs out behind them (2026-12-11); past the
   last read's 100 soonest due, with the 100th still due, a last row says more is running low, and the list a line),
   `shop_run({ shops })` (each thing at its first choice of the shops, then what
@@ -485,7 +541,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   headings (`list_rows`, each row with its item's shops ranked "①Coles · ②Corner shop", or "Any shop"), a leading
   checkbox ticking (`bought`, at the shop picked with the List's chips, else asking Which shop?, D-308; a want in a
   unit its item isn't kept in, 500 g of Mince kept in packs, is kept as one purchase) and its undo
-  putting back (`put_back`), a tap opening How many (a dialog over `state.picked`, never a purchase) and a swipe
+  putting back (`put_back`: the purchase that tick made, by its `want`, else for a tick from before that day's purchase
+  of the thing with no row), a tap opening How many (a dialog over `state.picked`, never a purchase) and a swipe
   (`take_off` by the row's id, its Undo `keep_on_list`); Running low from `to_buy`, each ticked onto the list (`add`,
   unticked `take_off`), leaving out what's overdue by more than twice its usual gap between purchases (how long what was last bought
   lasts, not one unit of it; taken as stopped); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
@@ -530,11 +587,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   up or binned), each added empty by the update (no upgrade: empty reads as not sold anywhere and, for what left the
   kitchen before, nothing to say); `bought` keeps a purchase at the shop given (an id or a name), else the item's usual
   shop (its place with the lowest preference, among equals the earliest in the home's order), else none, and
-  `where_went` says which in the Which shop? dialog; `due_first` (a source and Pantry's tool) says in one line what is
+  `where_went` says which in the Which shop? dialog (reading only the shops the thing's places name); `due_first` (a source and Pantry's tool) says in one line what is
   past its day, on its last day or one day from it, read as the Kitchen reads it (the 100 longest there and, past them,
   the 100 opened and bought most lately), shown at the top of the List as a warning `notice`; the jobs
   `due_first_daily` (every day at 07:30) and `running_low_weekly` (Mondays at 07:30, reading only the list's wants still
-  to get, and what runs out as `to_buy` reckons it, past things stopped) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), its notices switched
+  to get, the whole list, and what runs out as `to_buy` reckons it, the list's things left out of its read, past things stopped and things whose item is gone,
+  saying "and maybe more: see the List" when more may be running low than its read works out) notify the home's owners and admins, at the home's time (`timeZone: "home"`, scripts.md), its notices switched
   on as an owner or admin installs it (D-309; else by one in its Logic tab, as its `needs` says); `unset` lists, on the To set up screen (Settings), items with no shop, with no keeping days,
   places with no aisle and items with no section; an item's and a shop's places come off with Remove and Undo (D-232).
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` (a weight or volume before a name, "500g
@@ -543,7 +601,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   2026-12-19) and ticks off with its own `bought` (a want in a unit its item isn't kept in, 500 g of Mince kept in
   packs or in nothing, is kept as one purchase, as how fast a thing runs out counts the item's own unit): its
   meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
-  today, unticking to its own `put_back`.
+  today, unticking to its own `put_back`, which puts away the purchase its tick made (its `want`).
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
   every template whose work a library bot naturally does names it (D-148 lists the pairs and those left without; with
   D-162's merges, 26 templates name a bot, among them Bills and subscriptions, Billfold's app, and Quotes and invoices,
@@ -723,8 +781,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   back to a key, a copy's `<key>_copy_N` tables named back (`templateCopies.js` `copyNamedBack`), live scripts with their
   tests (`scripts.js` `liveScripts`), library bots only; never `sample` or `sampleDay`. An improvement keeps its
   template's key; a new app takes a free one from its name.
-- `appCatalogue.js` `templateProblems` runs, for one file, every check a BotApps repository commit runs (and, when given,
-  that each bot is a library bot); `catalogueProblems` uses it, with the library when a server reads the repository.
+- `appCatalogue.js` `templateProblems` runs, for one file, every check a BotApps repository commit runs, an app's `uses`
+  a list of catalog table keys among them (and, when given, that each bot is a library bot); `catalogueProblems` uses
+  it, with the library when a server reads the repository.
 - `appProposals.js` `proposeApp`: owners and admins only (403 first), a description of 20–4000 characters, never a view
   (409 `apps_view_refused`, the preview too), the copy's
   provider (501 only when the copy turns proposing off), the file's problems (422 `apps_propose_problems`), then the

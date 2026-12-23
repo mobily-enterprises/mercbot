@@ -8,7 +8,7 @@ has to wait.
 
 ## Choose the pace
 
-1. Open **Connect apps** (Ctrl+Shift+M, or search for it) and open the app.
+1. Open **Connect accounts** (Ctrl+Shift+M, or search for it) and open the app.
 2. Under **Request pace**, each connected account has three choices: **Gentle**, **Normal** and **Fast**. Select one;
    it applies at once, to every bot and routine using that account.
 
@@ -69,5 +69,5 @@ reads the same new mail again on its next run, so nothing is skipped.
 
 ## What Colleague can do
 
-Colleague can explain the paces and both messages and open Connect apps on the app. The person selects the pace
+Colleague can explain the paces and both messages and open Connect accounts on the app. The person selects the pace
 themselves.

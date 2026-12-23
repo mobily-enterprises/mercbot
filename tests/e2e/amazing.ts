@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-// What amazing mode's journey walks share (amazing-journeys-m2, -m5 and -m6.spec.ts; plan items 21, 41, 45): the device
+// What amazing mode's journey walks share (amazing-journeys-m2, -m4, -m5 and -m6.spec.ts; plan items 21, 32, 41, 45): the device
 // put in amazing mode, taps counted as amazing-journeys.md counts them, the plan's four sizes, and where a thing stands on
 // the screen.
 

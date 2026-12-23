@@ -12,8 +12,8 @@ import { connectTestDb, expect, homeApi, homeWithBen, makeChat, seedMessage, she
 // Each journey runs once, counting the taps (clicks) it takes; the checks that depend on the screen then run again at
 // the plan's four sizes, once from the keyboard alone (a tile's More, the arrows, Enter) and once with reduced motion.
 //
-// Topping up when credit runs low (J9) is money, which this copy has none of: its low-credit card, presets and Top up
-// tile belong to a copy built on Mercbot that takes payments, and are walked in that copy's own browser suite.
+// Topping up when credit runs low (J9) is money, which Mercbot doesn't handle (it records what work uses and never
+// charges), so this suite doesn't walk it.
 //
 // Mercbot's propose_bots is his own: the person asks him in his chat ("Hire a bot for …"), and his turn on the test
 // target's stand-in model (tools/standInModel.mjs, no AI) calls manage's propose_bots as a model would, with Mercbot's
@@ -24,7 +24,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, makeChat, seedMessage, she
 // One home of the file's own (harness.ts homeWithBen: Ben Rossi a member, the owner's bot Chef, Mercbot its main bot),
 // with rooms "Launch party" (Ben and Chef; Ben wrote there) and "Accounts" (Chef), made once for the file and removed
 // after it. The page's clock is the test's to move (a hold, a drag settling back), running as usual otherwise.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-journeys-m6.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m6.spec.ts
 
 // Chromium's own stand-in camera (a moving test picture) plays the phone's camera, as vault.spec.ts has it.
 test.use({ permissions: ["camera"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -199,7 +199,7 @@ test("a phone-only day: the apps' bubbles in reach and folding while she types, 
   await shell.composer(page).blur();
 
   // A drawn thing's peek docks to the bottom edge on a phone. (Opened from the keyboard: at this width a figure of the
-  // cast stands over the cabinet's middle, which a finger can't reach; see the report.)
+  // cast stands over the cabinet's middle, which a finger can't reach.)
   await openRoom(page, "launch");
   await settled(page.locator(".mb-amazing"));
   await page.getByRole("button", { name: "Filing cabinet: this room's files", exact: true }).focus();

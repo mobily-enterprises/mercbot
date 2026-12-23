@@ -77,10 +77,10 @@ test("every other bot that changed hands event changes to Planner with message_b
   }
 });
 
-test("no other bot in the gallery adds, moves or removes events itself when asked", () => {
+test("no other bot in the gallery, nor Kitbag, adds, moves or removes events itself when asked", () => {
   // The old way, a bot adding or changing events itself when asked.
   const ownChanges = /\b(?:add|create|move|delete|remove|cancel)\w*\b[^.]{0,80}\b(?:event|invitation|reminder)s?\b[^.]{0,80}\bonly (?:when|if)\b/iu;
-  for (const template of GALLERY.filter((entry) => entry.slug !== "planner")) {
+  for (const template of [...GALLERY, LIBRARY.get("kids-activities-planner")].filter((entry) => entry.slug !== "planner")) {
     const sentences = words(template).split(/(?<=[.!?])\s+/u).filter((sentence) => !sentence.includes("Planner"));
     for (const sentence of sentences) assert.doesNotMatch(sentence, ownChanges, template.name);
   }

@@ -8,11 +8,7 @@
   "description": "Work in your CompAS: your bots do there whatever you can, as you.",
   "color": "#1B4F72",
   "icon": "data",
-  "recommended": false,
   "personal": true,
-  "connectors": [
-    "compas"
-  ],
   "skills": [
     {
       "name": "compas-work",
@@ -22,8 +18,7 @@
   "info": {
     "capabilities": "Everything you can do in CompAS, as you; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "CompAS",
-    "website": null,
-    "availability": "Each person enters their own CompAS key, or an owner or admin enters the home's key"
+    "website": null
   },
   "mcp": {
     "address": {

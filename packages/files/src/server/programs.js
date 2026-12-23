@@ -99,12 +99,16 @@ function executeProgram({ env, work, readOnly, command, maxSeconds, limits, inte
 /** A refusal of an app's program (D-146), with what kind it is: unavailable, busy, refused (the meter) or invalid. */
 const programRefusal = (kind, message) => Object.assign(new Error(message), { programRefusal: kind });
 
+/** The refusal of `name`, which a program's file can't have, with an `example` of one it can. */
+const notAProgramFile = (name, example) =>
+  `"${name}" isn't a file name a program can have: letters, digits, _ . - and up to 3 folders, like "${example}"`;
+
 /** A program's files checked: [[name, text]] of { name: text }, within the limits; `what` names them in a refusal. */
 function checkedFiles(given, what) {
   const entries = Object.entries(given && typeof given === "object" && !Array.isArray(given) ? given : {});
   for (const [name, text] of entries) {
     if (!programFileName(name)) {
-      throw programRefusal("invalid", `"${name}" isn't a file name a program can have: letters, digits, _ . - and up to 3 folders, like "tests/check.py"`);
+      throw programRefusal("invalid", notAProgramFile(name, "tests/check.py"));
     }
     if (typeof text !== "string") throw programRefusal("invalid", `${what} ${name} isn't text`);
     if (text.length > LIMITS.fileChars) throw programRefusal("invalid", `${what} ${name} is over ${LIMITS.fileChars} characters`);
@@ -129,8 +133,12 @@ async function checkedRequest({ command, files, readOnlyFiles, inputs, bring, ke
   if (sizes.reduce((sum, size) => sum + size, 0) > LIMITS.inputBytes) throw programRefusal("invalid", `the records' files are over ${LIMITS.inputBytes / 1024 / 1024} MB in all`);
   const wanted = [...new Set((Array.isArray(bring) ? bring : []).map(String))];
   const keeping = Object.entries(keep);
-  if (wanted.length > LIMITS.bring || !wanted.every(programFileName)) throw programRefusal("invalid", `bring names at most ${LIMITS.bring} files the program writes, like "out.json"`);
-  if (keeping.length > LIMITS.keep || !keeping.every(([name]) => programFileName(name))) throw programRefusal("invalid", `keep names at most ${LIMITS.keep} files the program writes`);
+  if (wanted.length > LIMITS.bring) throw programRefusal("invalid", `bring names at most ${LIMITS.bring} files the program writes, like "out.json"`);
+  const badBring = wanted.find((name) => !programFileName(name));
+  if (badBring !== undefined) throw programRefusal("invalid", notAProgramFile(badBring, "out.json"));
+  if (keeping.length > LIMITS.keep) throw programRefusal("invalid", `keep names at most ${LIMITS.keep} files the program writes`);
+  const badKeep = keeping.find(([name]) => !programFileName(name));
+  if (badKeep) throw programRefusal("invalid", notAProgramFile(badKeep[0], "chart.png"));
   return { script, own, app, wanted, keeping, maxSeconds: Math.min(Math.max(Number(seconds) || 10, 1), LIMITS.maxSeconds) };
 }
 

@@ -11,7 +11,8 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // members' or records' ids, each checked as a single one is and read back with its name or title; a filter finds the
 // records whose list holds a value; formulas see the list of ids; a sheet names them by name, comma-separated; a
 // record made before the field reads it as empty, and a field without `multiple` (every field saved before it) keeps
-// its one value. Only a person or link field holds several, and no roll-up, lookup or one-to-one link goes through one.
+// its one value. Only a person, link, file or image field holds several, and no roll-up, lookup or one-to-one link goes
+// through one.
 
 /** A home with Kim and Lee, contacts, and meetings with a single organiser, on parts whose tables stay cached. */
 async function meetings(context, slug, cleanup) {
@@ -139,7 +140,7 @@ test("person and link fields that hold several", async (context) => {
     assert.deepEqual([imported.attendees.map((entry) => entry.label), imported.about.map((entry) => entry.label)], [["Lee", "Kim"], ["Acme", "Beta"]]);
   });
 
-  await context.test("only a person or link field holds several, and nothing that needs one record goes through it", async () => {
+  await context.test("only a person, link, file or image field holds several, and nothing that needs one record goes through it", async () => {
     const refused = async (work) => {
       const { code, message } = await work().catch((error) => error);
       return { code, message };

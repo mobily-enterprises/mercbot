@@ -24,7 +24,8 @@ async function orderMove(gate, actx, { table, node, read, rowId, to, dryRun }) {
     throw new GateError(409, `${table.label} no longer has the number field this list is kept in order by: ask the Builder to give it another.`, { code: "apps_order_field_removed" });
   }
   const { records = [], total = null } = await read();
-  if (Number.isInteger(total) && total > records.length) {
+  // A read that doesn't say how many the list holds may have more past its first page: it isn't renumbered either.
+  if (!Number.isInteger(total) || total > records.length) {
     throw new GateError(400, `This list holds more than ${records.length} records, too many to put in order by moving them: ask the Builder to narrow it down.`, {
       code: "apps_order_too_many",
       params: { max: records.length }

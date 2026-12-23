@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { STORAGE_TYPES } from "./anyapi.js";
 import { RegistryError } from "./registry.js";
+import { decorations } from "./fieldDecorations.js";
+import { choiceValue, lookProblem, splitChoices } from "../shared/choiceLooks.js";
+import { cleanMoves, stampsByIds } from "../shared/choiceMoves.js";
 
 // The shared tables every home builds on (D-130): one JSON file per table next to the package, with its fields (as a
 // template's), the other names people use for it (aliases), and, for a one-to-one extension, the table it extends. A
@@ -40,8 +43,9 @@ const extensionLink = (entry) => entry.fields.find((field) => field.type === "li
 
 /**
  * The problems of a catalog, each a sentence naming its table: keys, field types, links that point at no catalog table,
- * an extension without its one-to-one link, tables that need each other round in a circle, names used twice, and seed
- * rows naming fields the table lacks. Empty when it's sound.
+ * a choice's look the platform can't draw or moves a home would refuse (D-334: values it lacks, a stamp on no date
+ * field), an extension without its one-to-one link, tables that need each other round in a circle, names used twice,
+ * and seed rows naming fields the table lacks. Empty when it's sound.
  * @param {object[]} entries the catalog's tables
  */
 export function catalogProblems(entries) {
@@ -58,6 +62,7 @@ export function catalogProblems(entries) {
       fieldKeys.add(field.key);
       if (!knownType(field.type)) problems.push(`${at}: field "${field.key}" has an unknown type "${field.type}".`);
       if (field.type === "link" && !keys.has(field.target)) problems.push(`${at}: field "${field.key}" links to "${field.target}", which isn't in the catalog.`);
+      if (field.type === "choice") problems.push(...choiceProblems(at, field, entry.fields));
     }
     if (!(entry.fields || []).some((field) => field.type === "text" || field.type === "link")) problems.push(`${at}: it needs a text or link field.`);
     if (entry.extends !== undefined && (!keys.has(entry.extends) || !extensionLink(entry))) {
@@ -99,6 +104,20 @@ export function catalogProblems(entries) {
     state.set(key, "done");
   };
   for (const key of keys.keys()) visit(key, []);
+  return problems;
+}
+
+/**
+ * A catalog choice field's problems (D-334), as a home would refuse them when it makes the table (fieldDecorations.js):
+ * each look one the platform draws, and its moves between its own values, each stamp on one of the table's date fields.
+ */
+function choiceProblems(at, field, fields) {
+  const { values, looks } = splitChoices(field.choices || []);
+  const problems = Object.entries(looks).map(([value, look]) => lookProblem(value, look)).filter(Boolean).map((problem) => `${at}: field "${field.key}": ${problem}`);
+  if (field.moves === undefined || field.moves === null) return problems;
+  const { moves, problem } = cleanMoves(field.moves, values);
+  const stamped = problem ? { problem } : stampsByIds(moves, fields.map((each) => ({ ...each, id: each.key })));
+  if (stamped.problem) problems.push(`${at}: field "${field.key}"'s moves: ${stamped.problem}`);
   return problems;
 }
 
@@ -238,13 +257,23 @@ export function createTableCatalog({ registry, gate }) {
     // A choice the catalog has that a field made before it lacks (a layer's new provider) is added; none is taken away.
     for (const wanted of entry.fields.filter((field) => field.type === "choice" && field.choices?.length)) {
       const have = existing.fields.find((field) => !field.obsolete && field.key === wanted.key && field.type === "choice");
-      const missing = have && wanted.choices.some((choice) => !(have.options?.choices || []).includes(choice));
+      const missing = have && wanted.choices.some((choice) => !(have.options?.choices || []).includes(choiceValue(choice)));
       if (missing) {
         stale = true;
-        await registry.addChoices(actor, have.id, wanted.choices, options);
+        await registry.addChoices(actor, have.id, wanted.choices.map(choiceValue), options);
       }
     }
-    return { made, table: stale ? await liveByKey(entry.key, options) : existing };
+    if (stale) existing = await liveByKey(entry.key, options);
+    // The fields made before the catalog gave them looks or moves take them, where they have none of their own (D-334,
+    // D-169's amendment of 2026-12-22), together in one change.
+    const decorated = made ? [] : entry.fields.flatMap((wanted) => {
+      const have = existing.fields.find((field) => !field.obsolete && field.key === wanted.key);
+      const given = have && decorations(wanted, have, existing.fields);
+      return given ? [{ fieldId: have.id, input: given, ofCatalog: true }] : [];
+    });
+    if (!decorated.length) return { made, table: existing };
+    await registry.changeManyChecks(actor, decorated, options);
+    return { made, table: await liveByKey(entry.key, options) };
   }
 
   /**

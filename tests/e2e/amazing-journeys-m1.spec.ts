@@ -32,7 +32,7 @@ import { connectTestDb, directChat, expect, homeApi, homeWithBen, makeChat, newH
 // phone shows) and "Accounts" (Chef), made once for the file and removed after it; the first visit's new home and the invitation's home are each
 // made by their own test and removed after it. The device is in amazing mode and past its first visits
 // (amazing.ts amazingDevice), but for the first visit's own.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-journeys-m1.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m1.spec.ts
 
 /** The one tap a drawn thing's first use costs over the journeys' counts: its peek (plan item 28). */
 const PEEK = 1;

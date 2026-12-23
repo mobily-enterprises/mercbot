@@ -3,6 +3,8 @@ import test from "node:test";
 import { evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
+import { moveButtons } from "../../packages/apps/src/shared/pieceMoves.js";
+import { choiceValue } from "../../packages/apps/src/shared/choiceLooks.js";
 
 // What the ready-made apps say in the states a person meets past a demonstration's good data (the quality pass, 3 Dec
 // 2026): a list emptied by finishing everything in it, a setting left empty, an action already done today, a number
@@ -10,6 +12,7 @@ import { __testables } from "../../packages/apps/src/server/templates.js";
 const { TEMPLATES } = __testables;
 const definitionOf = (key) => TEMPLATES.find((template) => template.key === key).definition;
 const partsIn = (nodes) => (nodes || []).flatMap((node) => [node, ...partsIn(node.content), ...(node.tabs || []).flatMap((tab) => partsIn(tab.content))]);
+const templateOf = (key) => TEMPLATES.find((template) => template.key === key);
 const partOf = (key, screen, found) => partsIn(definitionOf(key).screens[screen].content).find(found);
 const said = (key, formula, scope) => evaluateFormula(Object.fromEntries(Object.keys(scope).map((name) => [name, "map"])), formula, scope, withNamedFormulas(definitionOf(key).formulas, null));
 
@@ -46,16 +49,20 @@ test("Home maintenance's Done today isn't offered again on a job done today, so 
   assert.deepEqual([offered("2026-06-08"), offered("2026-06-01"), offered("")], [false, true, true]);
 });
 
-// Its update marks a sign-up saved without a status Going (the signups-going upgrade), so its chip is the status itself,
-// in its look (D-334).
-test("Event sign-ups doesn't offer Mark as going on a sign-up with no status, and its chip is the status", () => {
+// Its update marks a sign-up saved without a status Going (the signups-going upgrade, and its rule a new one), so its
+// chip is the status itself, in its look (D-334), and its page offers its status's moves from there.
+// A sign-up with no status may take any, as the data gate lets it (its moves list no "" and it has no default).
+test("Event sign-ups offers a sign-up with no status each status, and its chip is the status", () => {
   const signup = partOf("event_signups", "signup", (part) => part.type === "record");
   const statuses = ["", "Going", "Waiting list", "Cancelled"];
   const each = (formula) => Object.fromEntries(statuses.map((status) => [status, said("event_signups", formula, { row: { status } })]));
   assert.deepEqual(signup.chips[0], { value: "=row.status" });
-  const offered = (label) => each(signup.actions.find((action) => action.label === label).showIf);
-  assert.deepEqual(offered("Mark as going"), { "": false, Going: false, "Waiting list": true, Cancelled: true });
-  assert.deepEqual(offered("Move to the waiting list"), { "": true, Going: true, "Waiting list": false, Cancelled: true });
+  assert.equal(signup.moves, "status");
+  const field = templateOf("event_signups").tables.find((table) => table.key === "signups").fields.find((entry) => entry.key === "status");
+  const moves = moveButtons({ key: "status", options: { moves: field.moves, choices: field.choices.map(choiceValue) } });
+  const offered = (label) => each(moves.find((action) => action.label === label).showIf);
+  assert.deepEqual(offered("Move to Going"), { "": true, Going: false, "Waiting list": true, Cancelled: true });
+  assert.deepEqual(offered("Move to Waiting list"), { "": true, Going: true, "Waiting list": false, Cancelled: true });
 });
 
 test("Workouts shows minutes a km to one decimal place, never a long fraction", () => {

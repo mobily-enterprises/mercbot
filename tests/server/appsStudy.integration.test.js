@@ -354,19 +354,15 @@ describe("Study, as a person uses it once it's published with AI allowed", () =>
       assert.match(prompts.at(-1).item, /Change this time: Shorter, please/u);
       assert.deepEqual(await mineOf(course.id), [0, 0]);
     });
-    test("a course is archived from its page and brought back from Archived courses or its page", async () => {
+    test("a course is archived from its page and brought back from Archived courses", async () => {
       // ---- A course archived from its page (its card only opens it, D-167): off Learn, kept in Archived courses, back with
-      // Unarchive there or on its page ----
+      // Unarchive there ----
       const pressRow = async (screen, at, row) => (await runtime.action(ctx, { slug: app.slug, screen, path: at, row, params: {}, values: {} })).effects;
       assert.deepEqual(await press("course", "content/8/content/1/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
       assert.deepEqual(await rows("learn", "study_courses_shown"), []);
       assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
       assert.deepEqual(await pressRow("archived", "content/0/trailing/button/do", course.id), [{ notify: "Back in your courses." }]);
       assert.deepEqual((await rows("learn", "study_courses_shown")).map((row) => row.id), [course.id]);
-      assert.deepEqual(await rows("archived", "courses"), []);
-      assert.deepEqual(await press("course", "content/8/content/1/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
-      assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
-      assert.deepEqual(await press("course", "content/8/content/2/do", { params: { id: course.id } }), [{ notify: "Back in your courses." }]);
       assert.deepEqual(await rows("archived", "courses"), []);
     });
 

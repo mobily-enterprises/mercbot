@@ -32,7 +32,7 @@ const freshTag = (letter = "g") => `${letter}${Math.random().toString(36).slice(
 
 async function setup(context, { answers = null } = {}) {
   const knex = await connectTestDatabase();
-  const pat = (await knex("users").first()).id;
+  const pat = (await knex("users").orderBy("id").first()).id;
   const homeId = await testHome(knex, pat);
   const made = [];
   const templates = [];

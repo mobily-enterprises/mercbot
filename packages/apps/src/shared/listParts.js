@@ -356,7 +356,8 @@ export function checkboxUndo(checkbox) {
   const field = /^=row\.([A-Za-z_]\w*)(?:\s*==\s*true)?$/u.exec(String(checkbox.checked ?? "").trim())?.[1];
   const changes = (Array.isArray(checkbox.do) ? checkbox.do : []).filter((step) => !(isObject(step) && Object.keys(step).length === 1 && "notify" in step));
   const update = changes.length === 1 && isObject(changes[0]) && Object.keys(changes[0]).length === 1 ? changes[0].update : null;
-  if (!field || !isObject(update) || update.record !== "=row" || !isObject(update.set)) return null;
+  // Only a tick that sets the box's field alone: setting it back would leave anything else it set (the day it was done).
+  if (!field || !isObject(update) || update.record !== "=row" || !isObject(update.set) || Object.keys(update.set).length !== 1) return null;
   const value = update.set[field];
   return value === true || value === "=true" ? [{ update: { record: "=row", set: { [field]: false } } }] : null;
 }

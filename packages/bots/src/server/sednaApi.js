@@ -1,4 +1,4 @@
-import { ConnectedAppError, appBusy, troubleAt } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, htmlWords, troubleAt } from "./connectedApps.js";
 
 // Bots using the home's Sedna (D-93), the shipping teams' shared email, with the hourly key integrations makes from
 // the organisation's API credentials. That key reaches every team's inbox, so everything here is kept to the asking
@@ -147,20 +147,19 @@ export const visible = (resource, person) => {
 };
 export const named = (resource) => String(resource?.attributes?.name || resource?.attributes?.label || "");
 
-/** A message's text: its plain text, else its HTML without the markup. */
+/**
+ * A message's text: its plain text, else its HTML's words, its line breaks kept. The HTML is a stranger's, so its markup
+ * comes out in one pass (htmlWords) and every pattern here stays linear in its length.
+ */
 export function messageText(attributes) {
   const plain = String(attributes.bodyText || "").trim();
-  const text = plain || String(attributes.bodyHtml || "")
-    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/giu, " ")
-    .replace(/<br\s*\/?>|<\/p>|<\/div>/giu, "\n")
-    .replace(/<[^>]+>/gu, " ")
-    .replace(/&nbsp;/gu, " ")
+  const text = plain || htmlWords(String(attributes.bodyHtml || "").replace(/<br\s*\/?>|<\/p>|<\/div>/giu, "\n"))
     .replace(/&amp;/gu, "&")
     .replace(/&lt;/gu, "<")
     .replace(/&gt;/gu, ">")
     .replace(/[ \t]+/gu, " ")
     .replace(/ *\n */gu, "\n")
-    .replace(/\n\s*\n\s*\n+/gu, "\n\n")
+    .replace(/\n(?:[ \t]*\n){2,}/gu, "\n\n")
     .trim();
   return text.slice(0, TEXT_MAX);
 }

@@ -57,7 +57,8 @@ Mercbot may provide.
   (`page_publications`, reserved before the upload; a page never published forgets it when the upload fails). Anything
   at that place without this publication's marker is left and the publish refused (409 `websites_place_taken`). A
   folder copy is written beside the old one and swapped in by two renames; an S3 copy is uploaded marker first,
-  `index.html` last, then the keys it no longer has are deleted. Afterwards Mercbot reads the address back
+  `index.html` last, then the keys it no longer has are deleted. A first publish that fails partway takes what it put
+  up back off before its reservation goes, so its marker never refuses the page's next publish. Afterwards Mercbot reads the address back
   (`checkAnswer`, 10 seconds) and answers `check`: ok, or why not (`websites_check_unreachable`,
   `websites_check_status`, `websites_check_other_page`).
 - **Unpublishing** (`unpublish`) takes the copy away when it still holds this publication's marker, then the row;
@@ -80,7 +81,8 @@ Mercbot may provide.
   a deleted page's copy is taken off the website and its row goes (a copy that can't be taken off now stays there,
   with a warning in the server's log). The pages have moved or gone by then, so a failure of the following itself (the
   database out of reach) is logged and never answers the move as failed; their publications stay as they were.
-- **Errors** from the folder (`websites_folder_missing`, `_not_writable`, `_failed`) or the storage
+- **Errors** from the folder (`websites_folder_missing`, `_not_writable`, `_failed`; a page naming a file outside its
+  own folder is refused naming that file, 409 `websites_file_outside`) or the storage
   (`websites_storage_unreachable`, `_keys_rejected`, `_bucket_missing`, `_region_wrong`, `_access_denied`, `_failed`)
   name the folder, bucket or service and never the keys, and say what to do: a folder write that failed to check the
   folder in Settings → Website and that its disk has room, a storage that refused to try again in a few minutes, then

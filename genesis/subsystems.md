@@ -89,7 +89,7 @@ bot's Message opens, the home's everyone chat and an app's chat with its Builder
 route and every bot turn reads through (the row policies and `readable_from`). In each chat each bot has a seat
 (`chat_bots`) that its reply runs, goal, to-dos, routines, requests and follow-ups hang off, and that the files,
 commands, watches and app jobs of other subsystems key to; each chat has one leader bot (`conversations.lead_chat_bot_id`,
-D-197) that alone uses the chat's computer and runs its routines. It owns who speaks and the turns (DeepSeek replies,
+D-197) that alone uses the chat's computer and runs its routines. It owns who speaks and the turns (replies from the home's premium and economy AI, D-72,
 run on the agent loop of the installed JSKIT agent packages, whose tables it owns through them), the bots' tools,
 hand-offs between bots, each carrying the asked bot's earlier hand-offs from the same chat and a bot brought into that
 chat reading from its first one (D-291), the sidebar's People and Bots and each member's card, Library and archive, bot templates and teams (D-98, D-105), what a bot knows (D-107), what
@@ -454,9 +454,10 @@ JSKIT's local accounts for a copy built on Mercbot while Mercbot's one person ne
 JSKIT's packages create and keep outside resources and no Mercbot feature reads: database-runtime's `http_rate_limits`
 (the routes' rate-limit counts, shared by every server) and realtime's `realtime_deliveries` (each realtime event on its
 way to the other servers, D-15). Its directory also holds the developers' scripts, among them the agent evaluations
-(`scripts/agent-evals-ours.mjs`), which make and clear a disposable home, bot and chat with direct queries, on a
-database copy of their own (`scripts/agentEvalDatabase.mjs`), each case's setup given only PATH, HOME and LANG
-(`scripts/agentEvalCase.mjs`).
+(`scripts/agent-evals-ours.mjs`), which make and clear a disposable home, bot and chat with direct queries, and read
+its chats and whether its bots are still at work, on a database copy of their own (`scripts/agentEvalDatabase.mjs`),
+each case's setup given only PATH, HOME and LANG (`scripts/agentEvalCase.mjs`), with the app's own server for a
+Builder's look, whose people sign up with their country already given (`scripts/agentEvalServer.mjs`).
 
 ### Source
 
@@ -483,10 +484,12 @@ database copy of their own (`scripts/agentEvalDatabase.mjs`), each case's setup 
 - Table `database` `default` `workspace_memberships`
 - Table `database` `default` `workspace_settings`
 - Table `database` `default` `bots`
+- Table `database` `default` `conversations`
 - Table `database` `default` `chat_bots`
 - Table `database` `default` `messages`
 - Table `database` `default` `agent_runs`
 - Table `database` `default` `agent_goals`
+- Table `database` `default` `person_countries`
 
 ## `homes` Homes
 
@@ -593,6 +596,8 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `any_relationship_configs`
 - Table `database` `default` `any_unique_keys`
 - Table `database` `default` `any_moved_slots`
+- Table `database` `default` `app_sequences`
+- Table `database` `default` `app_reminders`
 
 ### Data used
 

@@ -595,7 +595,7 @@
     {
       "key": "expiry_from_course",
       "kind": "rule",
-      "summary": "Fills a certificate's expiry from its course's Valid for when it's left empty.",
+      "summary": "Fills a certificate's expiry from its course's Valid for when it's left empty, and moves one it worked out when the day or course is corrected.",
       "settings": {
         "table": "training_records",
         "on": [
@@ -603,7 +603,7 @@
           "update"
         ]
       },
-      "code": "// A certificate's expiry, when it's left empty, comes from its course's Valid for (months): the day it was completed,\n// that many months on, the month's last day where that month is shorter (31 January and a month is 28 February). One\n// typed in stays as it is, and a course valid for no set time leaves it empty (\"Doesn't expire\"). One read: the course.\nasync function main(input) {\n  const record = input.record || {};\n  if (record.expires_on || !record.completed_on || !record.course) return {};\n  const course = await records.get(\"courses\", String(record.course));\n  const months = Math.trunc(Number((course && course.valid_months) || 0));\n  if (months <= 0) return {};\n  const [year, month, day] = String(record.completed_on).split(\"-\").map(Number);\n  const counted = month - 1 + months;\n  const y = year + Math.floor(counted / 12);\n  const m = counted % 12;\n  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();\n  const two = (n) => String(n).padStart(2, \"0\");\n  return { set: { expires_on: y + \"-\" + two(m + 1) + \"-\" + two(Math.min(day, last)) } };\n}\n",
+      "code": "// A certificate's expiry, when it's left empty, comes from its course's Valid for (months): the day it was completed,\n// that many months on, the month's last day where that month is shorter (31 January and a month is 28 February). One\n// typed in stays as it is, and a course valid for no set time leaves it empty (\"Doesn't expire\"). An edit that corrects\n// the completed day or the course works the expiry out again when the edit left it as it was and it is what the course\n// gave for the day before: one this rule worked out, never one typed; corrected to a course valid for no set time, it\n// goes (\"Doesn't expire\"). Reads: the course, and the earlier course then.\nconst expiryOf = (completedOn, months) => {\n  const [year, month, day] = String(completedOn).split(\"-\").map(Number);\n  const counted = month - 1 + months;\n  const y = year + Math.floor(counted / 12);\n  const m = counted % 12;\n  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();\n  const two = (n) => String(n).padStart(2, \"0\");\n  return y + \"-\" + two(m + 1) + \"-\" + two(Math.min(day, last));\n};\nconst monthsOf = async (courseId) => {\n  const course = await records.get(\"courses\", String(courseId));\n  return Math.trunc(Number((course && course.valid_months) || 0));\n};\n\nasync function main(input) {\n  const record = input.record || {};\n  const previous = input.previous || null;\n  if (!record.completed_on || !record.course) return {};\n  if (record.expires_on) {\n    const corrected = input.action === \"update\" && previous && record.expires_on === previous.expires_on\n      && (record.completed_on !== previous.completed_on || String(record.course) !== String(previous.course));\n    if (!corrected || !previous.completed_on || !previous.course) return {};\n    const before = await monthsOf(previous.course);\n    if (before <= 0 || expiryOf(previous.completed_on, before) !== record.expires_on) return {};\n  }\n  const months = await monthsOf(record.course);\n  if (months <= 0) return record.expires_on ? { set: { expires_on: null } } : {};\n  const expires = expiryOf(record.completed_on, months);\n  return expires === record.expires_on ? {} : { set: { expires_on: expires } };\n}\n",
       "tests": [
         {
           "name": "three years from the day it was completed",
@@ -700,6 +700,99 @@
             ]
           },
           "expect": {}
+        },
+        {
+          "name": "a corrected completed day moves a worked-out expiry",
+          "input": {
+            "action": "update",
+            "record": {
+              "who": "Ana",
+              "course": "1",
+              "completed_on": "2026-01-10",
+              "expires_on": "2029-06-08"
+            },
+            "previous": {
+              "who": "Ana",
+              "course": "1",
+              "completed_on": "2026-06-08",
+              "expires_on": "2029-06-08"
+            }
+          },
+          "records": {
+            "courses": [
+              {
+                "name": "First aid",
+                "valid_months": 36
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "expires_on": "2029-01-10"
+            }
+          }
+        },
+        {
+          "name": "a typed expiry stays through a corrected day",
+          "input": {
+            "action": "update",
+            "record": {
+              "who": "Ana",
+              "course": "1",
+              "completed_on": "2026-01-10",
+              "expires_on": "2027-01-01"
+            },
+            "previous": {
+              "who": "Ana",
+              "course": "1",
+              "completed_on": "2026-06-08",
+              "expires_on": "2027-01-01"
+            }
+          },
+          "records": {
+            "courses": [
+              {
+                "name": "First aid",
+                "valid_months": 36
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a course corrected to one that doesn't expire clears a worked-out expiry",
+          "input": {
+            "action": "update",
+            "record": {
+              "who": "Ana",
+              "course": "2",
+              "completed_on": "2026-06-08",
+              "expires_on": "2029-06-08"
+            },
+            "previous": {
+              "who": "Ana",
+              "course": "1",
+              "completed_on": "2026-06-08",
+              "expires_on": "2029-06-08"
+            }
+          },
+          "records": {
+            "courses": [
+              {
+                "name": "First aid",
+                "valid_months": 36
+              },
+              {
+                "name": "Induction",
+                "valid_months": 0
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "expires_on": null
+            }
+          }
         }
       ]
     },
@@ -713,7 +806,7 @@
           "on": "any"
         }
       },
-      "code": "// A certificate renewed is a new record of the same person and course, and the latest completed is the one that counts:\n// when a record is added or changed, its person's earlier records of that course are marked Renewed, which leaves them\n// off \"Expiring or expired\" (and one marked that is the latest again, as an earlier one was added after it, unmarked).\n// The changed records are read in one call, their people's records of those courses a hundred a call, and the marks\n// saved a hundred a call, within a run's 200 record calls (each record saved counts as one). The person and course of\n// each record as the watch passed it count too, as the read leaves out records put away: a later record changed and put\n// away before this runs gives its course back to the earlier one.\nconst CALLS = 200;\nlet calls = 0;\n\nasync function main(input) {\n  const ids = [];\n  const passed = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n    if (change.record) passed.push(change.record);\n  }\n  if (!ids.length) return { marked: 0 };\n  calls += 1;\n  const changed = passed.concat(await records.list(\"training_records\", { where: \"=id in params.ids\", params: { ids: ids.slice(0, 100) }, limit: 100 }));\n  const pairOf = (row) => String(row.who || \"\") + \"\\n\" + String(row.course || \"\");\n  const pairs = new Set(changed.filter((row) => row.who && row.course).map(pairOf));\n  const whos = [...new Set(changed.map((row) => String(row.who || \"\")).filter(Boolean))];\n  const courses = [...new Set(changed.map((row) => String(row.course || \"\")).filter(Boolean))];\n  if (!pairs.size) return { marked: 0 };\n  const latest = new Map();\n  const theirs = [];\n  for (let page = 1; calls < CALLS; page += 1) {\n    calls += 1;\n    const rows = await records.list(\"training_records\", { where: \"=who in params.whos && course in params.courses\", params: { whos, courses }, sort: \"id\", limit: 100, page });\n    for (const row of rows) {\n      const pair = pairOf(row);\n      if (!pairs.has(pair)) continue;\n      theirs.push(row);\n      const best = latest.get(pair);\n      const later = !best || String(row.completed_on || \"\") > String(best.completed_on || \"\") || (String(row.completed_on || \"\") === String(best.completed_on || \"\") && Number(row.id) > Number(best.id));\n      if (later) latest.set(pair, row);\n    }\n    if (rows.length < 100) break;\n  }\n  const marks = [];\n  for (const row of theirs) {\n    const renewed = latest.get(pairOf(row)) !== row;\n    if (Boolean(row.renewed) !== renewed) marks.push({ id: String(row.id), values: { renewed } });\n  }\n  const room = Math.max(0, CALLS - calls);\n  for (let start = 0; start < Math.min(marks.length, room); start += 100) {\n    await records.updateMany(\"training_records\", marks.slice(start, Math.min(start + 100, room)));\n  }\n  return { marked: Math.min(marks.length, room) };\n}\n",
+      "code": "// A certificate renewed is a new record of the same person and course, and the latest completed is the one that counts:\n// when a record is added or changed, its person's earlier records of that course are marked Renewed, which leaves them\n// off \"Expiring or expired\" (and one marked that is the latest again, as an earlier one was added after it, unmarked).\n// The changed records are read in one call, their people's records of those courses a hundred a call, and the marks\n// saved a hundred a call, within a run's 200 record calls (each record saved counts as one). The person and course of\n// each record as the watch passed it count too, as the read leaves out records put away: a later record changed and put\n// away before this runs gives its course back to the earlier one.\n// A run told of more changes than the 100 it gets says it's unfinished, and what that leaves undone (main).\nconst CALLS = 200;\nlet calls = 0;\n\nasync function told(input) {\n  const ids = [];\n  const passed = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n    if (change.record) passed.push(change.record);\n  }\n  if (!ids.length) return { marked: 0 };\n  calls += 1;\n  const changed = passed.concat(await records.list(\"training_records\", { where: \"=id in params.ids\", params: { ids: ids.slice(0, 100) }, limit: 100 }));\n  const pairOf = (row) => String(row.who || \"\") + \"\\n\" + String(row.course || \"\");\n  const pairs = new Set(changed.filter((row) => row.who && row.course).map(pairOf));\n  const whos = [...new Set(changed.map((row) => String(row.who || \"\")).filter(Boolean))];\n  const courses = [...new Set(changed.map((row) => String(row.course || \"\")).filter(Boolean))];\n  if (!pairs.size) return { marked: 0 };\n  const latest = new Map();\n  const theirs = [];\n  for (let page = 1; calls < CALLS; page += 1) {\n    calls += 1;\n    const rows = await records.list(\"training_records\", { where: \"=who in params.whos && course in params.courses\", params: { whos, courses }, sort: \"id\", limit: 100, page });\n    for (const row of rows) {\n      const pair = pairOf(row);\n      if (!pairs.has(pair)) continue;\n      theirs.push(row);\n      const best = latest.get(pair);\n      const later = !best || String(row.completed_on || \"\") > String(best.completed_on || \"\") || (String(row.completed_on || \"\") === String(best.completed_on || \"\") && Number(row.id) > Number(best.id));\n      if (later) latest.set(pair, row);\n    }\n    if (rows.length < 100) break;\n  }\n  const marks = [];\n  for (const row of theirs) {\n    const renewed = latest.get(pairOf(row)) !== row;\n    if (Boolean(row.renewed) !== renewed) marks.push({ id: String(row.id), values: { renewed } });\n  }\n  const room = Math.max(0, CALLS - calls);\n  for (let start = 0; start < Math.min(marks.length, room); start += 100) {\n    await records.updateMany(\"training_records\", marks.slice(start, Math.min(start + 100, room)));\n  }\n  return { marked: Math.min(marks.length, room) };\n}\n\n// A run is told of at most 100 changes; input.more counts the ones past them, which no later run is told of: a run with\n// more says so, unfinished, with what that leaves undone.\nasync function main(input) {\n  const result = await told(input);\n  const more = Number(input && input.more) || 0;\n  if (more <= 0) return result;\n  const note = \"Told of 100 changes, this run wasn't told of \" + more + \" more: the records they added or changed didn't mark earlier ones Renewed.\";\n  console.log(note);\n  return { ...result, unfinished: true, note: result.note ? result.note + \" \" + note : note };\n}\n",
       "tests": [
         {
           "name": "a later record of the same person and course renews the earlier one",
@@ -788,6 +881,53 @@
           },
           "expect": {
             "marked": 0
+          }
+        },
+        {
+          "name": "told of more than 100 changes at once, says the run is unfinished",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "record": {
+                  "id": "3"
+                }
+              }
+            ],
+            "more": 3
+          },
+          "records": {
+            "courses": [
+              {
+                "name": "First aid",
+                "valid_months": 36
+              }
+            ],
+            "training_records": [
+              {
+                "who": "Ana",
+                "course": "1",
+                "completed_on": "2023-06-01",
+                "expires_on": "2026-06-01"
+              },
+              {
+                "who": "Bo",
+                "course": "1",
+                "completed_on": "2024-01-01",
+                "expires_on": "2027-01-01"
+              },
+              {
+                "who": "Ana",
+                "course": "1",
+                "completed_on": "2026-06-01",
+                "expires_on": "2029-06-01"
+              }
+            ]
+          },
+          "expect": {
+            "marked": 1,
+            "unfinished": true,
+            "note": "Told of 100 changes, this run wasn't told of 3 more: the records they added or changed didn't mark earlier ones Renewed."
           }
         }
       ]

@@ -271,7 +271,10 @@ describe("keyboard focus (section 10)", () => {
     ["MercbotVoiceMemo.vue", ".mb-memo__play:focus-visible"],
     ["MercbotGithubRepoPick.vue", ".mb-github-pick__choice:focus-visible"],
     ["MercbotSettingsPermissions.vue", ".mb-perm__remove:focus-visible"],
-    ["MercbotPlanReview.vue", ".mb-plan__link:focus-visible"]
+    ["MercbotPlanReview.vue", ".mb-plan__link:focus-visible"],
+    ["MercbotRoomCall.vue", ".mb-room-call__go:focus-visible"],
+    ["MercbotRoomCall.vue", ".mb-room-call__close:focus-visible"],
+    ["MercbotRoomCall.vue", ".mb-room-call__pill:focus-visible"]
   ];
   for (const [file, selector] of RINGED) {
     it(`shows the secondary ring, 2px off: ${selector}`, () => {

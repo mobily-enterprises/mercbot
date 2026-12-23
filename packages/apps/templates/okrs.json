@@ -54,7 +54,33 @@
             "At risk",
             "Off track",
             "Done"
-          ]
+          ],
+          "moves": {
+            "": [
+              "On track",
+              "At risk",
+              "Off track",
+              "Done"
+            ],
+            "On track": [
+              "At risk",
+              "Off track",
+              "Done"
+            ],
+            "At risk": [
+              "On track",
+              "Off track",
+              "Done"
+            ],
+            "Off track": [
+              "On track",
+              "At risk",
+              "Done"
+            ],
+            "Done": [
+              "On track"
+            ]
+          }
         },
         {
           "key": "why",
@@ -237,62 +263,7 @@
                 "label": "Why it matters"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as on track",
-                "icon": "done",
-                "showIf": "=row.status != \"On track\" && row.status != \"Done\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "On track"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as on track."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as at risk",
-                "icon": "alert",
-                "showIf": "=row.status == \"\" || row.status == \"On track\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "At risk"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as at risk."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as done",
-                "icon": "check",
-                "showIf": "=row.status != \"Done\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Done!"
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "owner",
@@ -632,7 +603,7 @@
             }
           },
           {
-            "press": "Mark as on track",
+            "press": "Move to On track",
             "expect": {
               "saved": [
                 {
@@ -642,8 +613,7 @@
                     "status": "On track"
                   }
                 }
-              ],
-              "notify": "Marked as on track."
+              ]
             }
           }
         ]
@@ -673,7 +643,7 @@
             }
           },
           {
-            "press": "Mark as at risk",
+            "press": "Move to At risk",
             "expect": {
               "saved": [
                 {
@@ -683,8 +653,7 @@
                     "status": "At risk"
                   }
                 }
-              ],
-              "notify": "Marked as at risk."
+              ]
             }
           }
         ]
@@ -714,7 +683,7 @@
             }
           },
           {
-            "press": "Mark as done",
+            "press": "Move to Done",
             "expect": {
               "saved": [
                 {
@@ -724,8 +693,7 @@
                     "status": "Done"
                   }
                 }
-              ],
-              "notify": "Done!"
+              ]
             }
           }
         ]

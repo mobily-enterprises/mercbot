@@ -17,7 +17,7 @@ import { connectTestDb, expect, homeWithBen, makeChat, seedMessages, shell, test
 // One home of the file's own (harness.ts homeWithBen: Ben Rossi a member, the owner's bot Chef, Mercbot its main bot) with
 // a room, "Launch party" (Ben and Chef) with 50 messages said, made once for the file and removed after it. The device is in amazing mode,
 // past its first visits (amazing.ts amazingDevice).
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-resting-motion.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-resting-motion.spec.ts
 
 /** Mercbot falls asleep after this long with no input (MercbotAmazingHeader.vue SLEEPS_AFTER_MS), and a moment more. */
 const ASLEEP_AFTER_MS = 31_000;

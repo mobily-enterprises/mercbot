@@ -127,8 +127,9 @@ export function createRecorder() {
     attach,
     start,
     stop,
+    // A recording nobody stopped keeps its computer busy for its 10 minutes at most, as it keeps nothing after them.
     get active() {
-      return Boolean(recording);
+      return Boolean(recording) && Date.now() - recording.startedAt <= MAX_RECORDING_MS;
     }
   });
 }

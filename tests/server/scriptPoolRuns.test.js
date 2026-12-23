@@ -61,6 +61,22 @@ test("a run started while another run's host call is answered skips the queue, s
   assert.equal(outer.value, 42);
 });
 
+// A worker that never says it's ready (its thread starved on a machine out of memory) once held its run's place for ever:
+// the pool waited on it with no limit, so every place it had filled with them and no script of the server ran again,
+// nothing saying why. Its start is bounded by the run's wall time: the worker is stopped, the run refused in words, and
+// its place goes to the next run.
+test("a worker that doesn't start within its run's wall time is stopped, the run refused, and the next run gets the place", async (context) => {
+  const clock = moduleClock(context, POOL);
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const run = () => pool.run({ code: "function main() { return 1 }", input: null, ...LIMITS, wallMs: 2000, host: {}, call: async () => null });
+  const first = run().catch((error) => error);
+  // The worker starts in real time, which the moved clock outruns: its start is past its 2 s before it's ready.
+  await clock.passTimeout(2000);
+  assert.equal((await first).message, "the sandbox didn't start within 2 seconds");
+  assert.equal((await run()).value, 1);
+});
+
 // A run that fails other than as a script fails (here an input JSON can't carry, which only the server could hand it) is
 // said as the sandbox failing, and its worker is retired: the next run still answers.
 test("a run the sandbox itself fails is said as the sandbox failing, and the next run still answers", async (context) => {

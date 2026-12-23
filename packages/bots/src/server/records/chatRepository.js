@@ -809,6 +809,12 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return asRow((await chatPeople.patchWhere({ id: String(mine.id) }, fields, { ...passedOn(options), returning: "records" }))[0], options);
   }
 
+  /** The ids of the chats the person keeps in one of their sections, archived ones too, in id order. */
+  async function chatsInSection(sectionId, options) {
+    const records = await chatPeople.queryAll({ filters: { sectionId: String(sectionId), userId: personOf(options) }, sort: ["conversationId"], fields: ["conversationId"] }, passedOn(options));
+    return records.map((record) => String(record.conversationId));
+  }
+
   /** The next pin position among the person's chats: after the last one. */
   async function nextPinPosition(options) {
     const [totals] = await chatPeople.aggregate({ measures: { last: { max: "pinPosition" } }, filters: { userId: personOf(options) } }, passedOn(options));
@@ -982,6 +988,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     moveOnboarding: onboardingMover(conversations),
     ...messageMarks(chatPeople, homeWide, systemContext),
     nextPinPosition,
+    chatsInSection,
     reorderPins,
     chatBotOf,
     chatBot,

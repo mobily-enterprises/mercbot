@@ -97,7 +97,9 @@ and the files routes call it.
   else follows pages (`follow`, the home's website D-84 among them) is told once per move, with
   `{ homeId, botId, toBotId, moves: [{ from, to }] }`.
 - **Standalone copy** (`standalone`, keep_page_copy and the viewer's download): the page with its shell
-  and helper and every file of its folder inlined as data, under a meta policy that loads nothing.
+  and helper and the files of its own folder it names inlined as data, under a meta policy that loads nothing: each
+  up to a page file's 10 MB (a larger one is left out), and past the 40 MB a page carries in all the copy is refused
+  (413 `files_page_too_big`, saying so).
 
 Routes, for people in the home, under the bot whose folder holds the page
 (`/api/w/:workspaceSlug/bots/:botId/pages`; a page is an `.html` file in a `Pages` folder of `/files/bot` or

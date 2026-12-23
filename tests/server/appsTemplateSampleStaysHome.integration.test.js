@@ -19,8 +19,8 @@ function googleCalendar() {
     guide: async () => "",
     runConfirmed: async () => "Done.",
     appBot: async () => null,
-// Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
-mayChange: async () => {},
+    // Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
+    mayChange: async () => {},
     async run(_call, request, _mode, outcome) {
       const { app, action, input } = request;
       if (action.startsWith("calendar_info.")) {

@@ -5,6 +5,8 @@ import { cleanupAfterEach, connectTestDb, expect, homeWithBen, openShell, seedCh
 // accountTools.js), and at 390, 768 and 1280 px the words end in an ellipsis on the line's one row while Stop keeps its
 // place beside them, inside the chat. The run is its server's record as a running reply keeps it (agent_runs).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/status-line-long.spec.ts
+// Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
+test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 
 const LONG = `Reading every message in the shared Google Drive folder and the team's calendar to find the dates that suit everyone before writing the plan up${"."}`.padEnd(160, ".");

@@ -151,12 +151,21 @@ function notesOf(text) {
   return { texts, cut, short };
 }
 
-/** Every chat, with its home's storage: one read. */
-function chatsWithStorage(knex) {
-  return knex("conversations as c")
-    .leftJoin("file_storage as s", "s.workspace_id", "c.workspace_id")
-    .select({ chatId: "c.id", homeId: "c.workspace_id", kind: "c.kind", storage: "s.kind", moveStatus: "s.move_status" })
-    .orderBy([{ column: "c.workspace_id" }, { column: "c.id" }]);
+/**
+ * Every chat, with its home's storage as the files package answers it (`storageOf`, one call for every home, which reads
+ * a thousand homes at a time): a read of the chats, and one for each thousand homes.
+ * @param {import("knex").Knex} knex
+ * @param {(homeIds: string[]) => Promise<Map<string, { kind: string, moveStatus: string | null }>>} storageOf
+ */
+async function chatsWithStorage(knex, storageOf) {
+  const chats = await knex("conversations")
+    .select({ chatId: "id", homeId: "workspace_id", kind: "kind" })
+    .orderBy([{ column: "workspace_id" }, { column: "id" }]);
+  const storage = await storageOf([...new Set(chats.map((chat) => String(chat.homeId)))]);
+  return chats.map((chat) => {
+    const kept = storage.get(String(chat.homeId));
+    return { ...chat, storage: kept?.kind ?? null, moveStatus: kept?.moveStatus ?? null };
+  });
 }
 
 /** The bots in some chats, with their library template and their home template's tag: one read. */
@@ -251,13 +260,15 @@ function plannedFor(file, texts, notes) {
  * @param {import("./types.js").BotRecords["notes"]} options.notes bot_notes' repository (standaloneNotes)
  * @param {(reason: string) => { forWorkspace: (homeId: string) => object }} options.systemContext its system context
  * @param {object} options.store the file store, every home's files on Mercbot's own storage
+ * @param {(homeIds: string[]) => Promise<Map<string, { kind: string, moveStatus: string | null }>>} options.storageOf
+ *   where homes keep their files, the files package's answer (standaloneFiles' storageOf)
  * @param {object} options.apps the office apps, which read a .docx
  * @param {boolean} [options.write] do it; else a dry run
  * @param {(line: string) => void} options.print
  */
-export async function moveNotes({ knex, notes, systemContext, store, apps, write = false, print }) {
+export async function moveNotes({ knex, notes, systemContext, store, storageOf, apps, write = false, print }) {
   let problems = 0;
-  const chats = await chatsWithStorage(knex);
+  const chats = await chatsWithStorage(knex, storageOf);
   const skipped = new Set();
   const found = [];
   for (const chat of chats) {
@@ -358,7 +369,7 @@ export async function moveNotes({ knex, notes, systemContext, store, apps, write
  * working copy that isn't an empty folder of its own. Answers its exit code: moveNotes', or 2 when it can't start.
  * @param {{ argv: string[], env: Record<string, string | undefined>, print: (line: string) => void,
  *   warn: (line: string) => void, openFiles: (options: { env: object, knex: object }) => Promise<{ store: object,
- *   apps: object, stop: () => Promise<void> }> }} options
+ *   apps: object, storageOf: (homeIds: string[]) => Promise<Map<string, object>>, stop: () => Promise<void> }> }} options
  */
 export async function runNotesMove({ argv, env, print, warn, openFiles }) {
   const write = argv.includes("--write");
@@ -377,7 +388,7 @@ export async function runNotesMove({ argv, env, print, warn, openFiles }) {
       return 2;
     }
     const { notes, systemContext } = await standaloneNotes(knex);
-    return await moveNotes({ knex, notes, systemContext, store: files.store, apps: files.apps, write, print });
+    return await moveNotes({ knex, notes, systemContext, store: files.store, storageOf: files.storageOf, apps: files.apps, write, print });
   } catch (error) {
     warn(`The move stopped: ${error?.message ?? error}`);
     return 1;

@@ -68,7 +68,20 @@
               "value": "Done",
               "tone": "success"
             }
-          ]
+          ],
+          "default": "Preparing",
+          "moves": {
+            "Preparing": [
+              "First week"
+            ],
+            "First week": [
+              "First month",
+              "Done"
+            ],
+            "First month": [
+              "Done"
+            ]
+          }
         },
         {
           "key": "notes",
@@ -306,62 +319,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as started",
-                "icon": "open",
-                "showIf": "=row.status == \"\" || row.status == \"Preparing\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "First week"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.name + \" has started: welcome aboard!\""
-                  }
-                ]
-              },
-              {
-                "label": "Move to first month",
-                "icon": "hourglass",
-                "showIf": "=row.status == \"First week\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "First month"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.name + \" is into the first month.\""
-                  }
-                ]
-              },
-              {
-                "label": "Mark as settled in",
-                "icon": "done",
-                "showIf": "=row.status == \"First week\" || row.status == \"First month\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Onboarding done."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "name",
               "role",
@@ -606,7 +564,7 @@
             }
           },
           {
-            "press": "Move to first month",
+            "press": "Move to First month",
             "expect": {
               "saved": [
                 {
@@ -616,8 +574,7 @@
                     "status": "First month"
                   }
                 }
-              ],
-              "notify": "Sam is into the first month."
+              ]
             }
           }
         ]
@@ -680,7 +637,7 @@
             }
           },
           {
-            "press": "Mark as started",
+            "press": "Move to First week",
             "expect": {
               "saved": [
                 {
@@ -690,8 +647,7 @@
                     "status": "First week"
                   }
                 }
-              ],
-              "notify": "Priya has started: welcome aboard!"
+              ]
             }
           }
         ]
@@ -721,7 +677,7 @@
             }
           },
           {
-            "press": "Mark as settled in",
+            "press": "Move to Done",
             "expect": {
               "saved": [
                 {
@@ -731,8 +687,7 @@
                     "status": "Done"
                   }
                 }
-              ],
-              "notify": "Onboarding done."
+              ]
             }
           }
         ]
@@ -833,6 +788,35 @@
                     "done": false
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A starter added with no status is preparing",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-15"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Priya"
+            },
+            "expect": {
+              "screen": "starter",
+              "shows": [
+                "Preparing",
+                "Move to First week"
               ]
             }
           }

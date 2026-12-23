@@ -839,7 +839,11 @@ export function createComputerManager({
    */
   async function removed(computerId) {
     const key = String(computerId);
-    await startStopped(entry(key), new Error("Its chat was deleted."));
+    const computer = entry(key);
+    const wasStarting = Boolean(computer.starting && computer.run);
+    await startStopped(computer, new Error("Its chat was deleted."));
+    // What a stopped start's step opened is put away once that step has ended, as a server stopping does.
+    if (wasStarting) await teardown(computer);
     await putToSleep(key);
     await Promise.all(["chat", "desktop"].map((kind) => rm(path.join(dataDir, "computers", `${kind}-${key}`), { recursive: true, force: true })));
     if (computers.get(key)?.state === "asleep") computers.delete(key);

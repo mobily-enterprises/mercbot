@@ -6,14 +6,19 @@ import { rendered } from "./ssrRendered.js";
 // warning instead of closing, and opens the Builder's chat for the app, where the Builder has already taken it over.
 // A fork's Explore the differences sends its complete request to the Builder in the app's chat, which comes to the front.
 // The apps routes, the router and asking the Builder are stand-ins.
-const api = vi.hoisted(() => ({ answer: null, pushed: [], asked: [] }));
+const api = vi.hoisted(() => ({ answer: null, pushed: [], asked: [], updates: 0 }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async (to) => api.pushed.push(to) }) }));
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async (_router, where) => { api.asked.push(where); } }));
 vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, requestInHome: async () => ({}) }));
 vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   ...(await original()),
-  appsApi: { takeTemplateUpdate: async () => (api.answer instanceof Error ? Promise.reject(api.answer) : api.answer) }
+  appsApi: {
+    takeTemplateUpdate: async () => {
+      api.updates += 1;
+      return api.answer instanceof Error ? Promise.reject(api.answer) : api.answer;
+    }
+  }
 }));
 const { default: AppUpdateDialog } = await import("../../src/components/apps/AppUpdateDialog.vue");
 
@@ -65,6 +70,21 @@ describe("an update that failed", () => {
   it("an update that goes through still says so and closes", async () => {
     api.answer = { updated: true, forked: false };
     expect(await dialog((setup) => setup.update())).toEqual([["updated", "Orders is on its new version."]]);
+  });
+});
+
+describe("Update pressed twice while it updates", () => {
+  it("takes the update once", async () => {
+    let answer = null;
+    api.answer = new Promise((resolve) => { answer = resolve; });
+    api.updates = 0;
+    const emitted = await dialog(async (setup) => {
+      const first = setup.update();
+      setup.update();
+      answer({ updated: true, forked: false });
+      await first;
+    });
+    expect([api.updates, emitted]).toEqual([1, [["updated", "Orders is on its new version."]]]);
   });
 });
 

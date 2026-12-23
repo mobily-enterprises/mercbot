@@ -16,20 +16,22 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // feature as the server starts it.
 
 const { TEMPLATES } = __testables;
+const LAB_DESCRIPTION = "A template of the upgrades' tests.";
 
 /**
- * A ready-made template of the test's own, `key`, in the templates the server reads (this file's process only): old
+ * A ready-made template of the test's own, `key`, in the templates the server reads (this file's process only) until
+ * the test's `cleanup` takes it off again, so no later test sees it: old
  * tables (groups and items, as an earlier version kept them), the new ones its upgrades move them to, and codes, unique.
  * Its `upgrades` change as the test "releases" a new version.
  */
-function labTemplate(key) {
+function labTemplate(key, cleanup) {
   const template = {
     key,
     name: `Lab ${key}`,
     glyph: "science",
     color: "#1E86FC",
     audiences: ["personal"],
-    description: "A template of the upgrades' tests.",
+    description: LAB_DESCRIPTION,
     tables: [
       { key: "lab_old_groups", fields: [{ key: "name", type: "text", required: true }, { key: "moved", type: "yesno" }] },
       { key: "lab_old_items", fields: [{ key: "title", type: "text", required: true }, { key: "group", type: "link", target: "lab_old_groups" }] },
@@ -41,6 +43,7 @@ function labTemplate(key) {
     upgrades: []
   };
   TEMPLATES.push(template);
+  cleanup.after(() => TEMPLATES.splice(TEMPLATES.indexOf(template), 1));
   return template;
 }
 
@@ -104,7 +107,7 @@ async function labHome(context, slug, { key, records, extras, alone = false } = 
   }
   const { workspaceId, userId, options, apps: capability } = home;
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const template = labTemplate(key ?? slug);
+  const template = labTemplate(key ?? slug, cleanup);
   const ctx = home.ctx({ type: "person", id: String(userId), name: "Pat" });
   const { app } = await capability.installTemplate(ctx, template.key);
   await capability.apps.publish(ctx.actor, app.slug, { canManage: true }, options);
@@ -144,7 +147,7 @@ const builderTools = (lab, call) => buildAppTools({ apps: lab.capability, direct
 test("an install marks every upgrade its template has as done", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "upg-install", shared: withoutBots });
-  const template = labTemplate("upg-install");
+  const template = labTemplate("upg-install", cleanup);
   template.upgrades = [MOVE_OLD, PLACES];
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
   const { app } = await home.apps.installTemplate(ctx, template.key);
@@ -667,8 +670,10 @@ test("a member's template_install through the Builder is refused, before anythin
 test("a member's template_install through the Builder of a new app goes through", async (context) => {
   const lab = await labHome(context, "upg-member-install", { records: "real" });
   const { options: asKim } = await memberKim(lab);
-  const fresh = labTemplate("upg-member-install-new");
+  const fresh = labTemplate("upg-member-install-new", lab.cleanup);
   fresh.tables = [{ key: "lab_fresh_things", personal: true, fields: [{ key: "name", type: "text", required: true }] }];
   const answer = await builderTools(lab, asKim).templateInstall.execute({ key: fresh.key }, {});
   assert.equal(answer.status, "draft saved", JSON.stringify(answer));
+  // Each test's lab templates leave the catalogue with its cleanup: only this test's own are in it.
+  assert.deepEqual(TEMPLATES.filter((entry) => entry.description === LAB_DESCRIPTION).map((entry) => entry.key), ["upg-member-install", "upg-member-install-new"]);
 });

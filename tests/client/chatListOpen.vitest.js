@@ -3,9 +3,10 @@ import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
 
 // What a home's page asks the chat routes as it opens (src/pages/w/[workspaceSlug]/index.vue), counted for a person in
-// 5 chats and in 300, 200 of them archived: the chats in use a page at a time (100 to a page, as the server answers),
-// archived ones left out and counted, so the shell shows after the same one request. The route is a stand-in that pages
-// the person's chats as the server does, and records each request; the shell is a stand-in that keeps what it's given.
+// 5 chats, in 300 with 200 of them archived, and in 250 in use with 200 archived: archived chats are counted and never
+// read, however many there are; the chats in use are read a page of 100 at a time (as the server answers), so the
+// requests before the shell follow the chats in use alone. The route is a stand-in that pages the person's chats as
+// the server does, and records each request; the shell is a stand-in that keeps what it's given.
 const world = vi.hoisted(() => ({ requests: [], live: [], archived: [], shell: null }));
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
@@ -55,11 +56,19 @@ async function opened(live, archived) {
 }
 
 describe("a home's page as it opens", () => {
-  it("asks for the chats in use once, archived ones counted and left out, for 5 chats as for 300 with 200 archived", async () => {
+  it("counts archived chats and never reads them, for 5 chats as for 300 with 200 archived", async () => {
     const few = await opened(3, 2);
     const many = await opened(100, 200);
     expect(few).toEqual({ requests: ["/api/w/rossi/chats?hidden=1"], chats: 3, archivedCount: 2 });
     expect(many).toEqual({ requests: ["/api/w/rossi/chats?hidden=1"], chats: 100, archivedCount: 200 });
+  });
+
+  it("reads the chats in use a page of 100 at a time, the archived ones still never read", async () => {
+    expect(await opened(250, 200)).toEqual({
+      requests: ["/api/w/rossi/chats?hidden=1", "/api/w/rossi/chats?hidden=1&after=901", "/api/w/rossi/chats?hidden=1&after=801"],
+      chats: 250,
+      archivedCount: 200
+    });
   });
 });
 

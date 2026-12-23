@@ -1,5 +1,6 @@
 import { isWorkedOut } from "./calculated.js";
 import { CASELESS_TYPES } from "./fieldChecks.js";
+import { isMultiple } from "./multiple.js";
 
 // Fields unique together (D-334): a table's `unique` lists, each two or more of its fields that no two live records may
 // hold the same values in at once, such as a habit and a day (one tick a habit a day), where each field alone repeats.
@@ -34,6 +35,8 @@ function listProblem(given, live) {
     if (isWorkedOut(field) || !UNIQUE_TOGETHER_TYPES.has(field.type)) {
       return { problem: `${key} is a ${isWorkedOut(field) ? "worked-out" : field.type} field: only fields people fill with one value (text, email, phone, web address, choice, link, person, number, amount, date, date and time) can be unique together.` };
     }
+    // A field holding several keeps a list, which the gate never compares member by member.
+    if (isMultiple(field)) return { problem: `${key} holds several values: only fields holding one value can be unique together.` };
     fields.push(field);
   }
   return { fields };

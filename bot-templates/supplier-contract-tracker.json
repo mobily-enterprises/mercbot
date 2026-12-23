@@ -145,7 +145,22 @@
               "value": "Ended",
               "tone": "neutral"
             }
-          ]
+          ],
+          "moves": {
+            "Draft": [
+              "Active"
+            ],
+            "Active": [
+              "Ending"
+            ],
+            "Ending": [
+              "Ended",
+              "Active"
+            ],
+            "Ended": [
+              "Active"
+            ]
+          }
         },
         {
           "key": "document",
@@ -159,6 +174,10 @@
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-22",
+      "text": "Its tables' statuses move as its app's do, so it keeps the same rules whoever made the tables."
+    },
     {
       "date": "2026-12-14",
       "text": "Keeps what it learns in its own notes, shown on its card, instead of a notes file in the chat."

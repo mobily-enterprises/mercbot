@@ -5,6 +5,7 @@ import { actorName, whenText as when } from "./appRuntime.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { askInChat } from "./askInChat.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useOpenApp } from "./useOpenApps.js";
 import { appsChanged } from "./usePinnedApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
@@ -65,6 +66,7 @@ const askRestore = (version) => {
   confirmRestore.value = version;
 };
 async function restore() {
+  if (restoring.value) return;
   restoring.value = true;
   try {
     const result = await appsApi.restore(app.value.slug, confirmRestore.value.id);

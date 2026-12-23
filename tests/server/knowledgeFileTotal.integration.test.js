@@ -16,7 +16,7 @@ import { fileReads } from "../support/fileReads.mjs";
 
 test("Knowledge: a file whose text would take a bot past what it may know in all fails with what to do; one that fits is read", async (context) => {
   const knex = await connectTestDatabase();
-  const pat = (await knex("users").first()).id;
+  const pat = (await knex("users").orderBy("id").first()).id;
   const bot = await testBot(knex, pat, { name: `Archivist ${Date.now()}` });
   const dir = await tempFolder(context, "mercbot-knowledge-total-");
   context.after(async () => {

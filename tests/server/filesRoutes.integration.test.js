@@ -99,15 +99,17 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
   await fs.mkdir(path.dirname(secret), { recursive: true });
   await fs.writeFile(secret, "Rome in May");
 
-  const folders = (userId, query) => call("GET", "/folders", { homeId, userId, query });
-  // What each may open shows its own folders.
+  const listing = (userId, query, folder = "/files/shared") => call("GET", "", { homeId, userId, query: { ...query, folder } });
+  // What each may open lists its own folders, and no other: the chat's, the bot's and the home's, by the listing of each.
+  const reaches = async (userId, query) => {
+    const answers = await Promise.all(["/files/chat", "/files/bot", "/files/shared"].map((folder) => listing(userId, query, folder)));
+    return ["chat", "bot", "shared"].filter((_, index) => answers[index].status === 200);
+  };
   const opened = await Promise.all([
-    folders(anna, { chat: plans.id, bot: tripbot }), folders(anna, { chat: plans.id }), folders(ben, { chat: family.id, bot: chef }),
-    folders(ben, { bot: tripbot }), folders(ben, {})
+    reaches(anna, { chat: plans.id, bot: tripbot }), reaches(anna, { chat: plans.id }), reaches(ben, { chat: family.id, bot: chef }),
+    reaches(ben, { bot: tripbot }), reaches(ben, {})
   ]);
-  assert.deepEqual(opened.map((answer) => [answer.status, Object.keys(answer.body).sort()]), [
-    [200, ["bot", "chat", "shared"]], [200, ["chat", "shared"]], [200, ["bot", "chat", "shared"]], [200, ["bot", "shared"]], [200, ["shared"]]
-  ]);
+  assert.deepEqual(opened, [["chat", "bot", "shared"], ["chat", "shared"], ["chat", "bot", "shared"], ["bot", "shared"], ["shared"]]);
   const content = await call("GET", "/content", { homeId, userId: anna, query: { chat: plans.id, path: "/files/chat/plan.txt" } });
   assert.deepEqual([content.status, await text(content.body)], [200, "Rome in May"]);
 
@@ -122,7 +124,7 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
     [anna, { chat: "x" }, "a chat id that isn't one"],
     [anna, { chat: plans.id, bot: "1e3" }, "a bot id that isn't one"]
   ];
-  const answers = await Promise.all(refused.map(([userId, query]) => folders(userId, query)));
+  const answers = await Promise.all(refused.map(([userId, query]) => listing(userId, query)));
   const said = (answer) => ({ error: answer.body?.error, code: answer.body?.code });
   assert.deepEqual(answers.map((answer, index) => [refused[index][2], answer.status, said(answer)]), refused.map(([, , why]) => [why, 404, NOT_HERE]));
   // Nor does a file of the chat show, or move, for someone who can't open it.
@@ -137,8 +139,8 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
   assert.deepEqual([shared.status, shared.body], [200, { path: "/files/bot/Trips/plan.txt" }]);
   assert.deepEqual(moved, [{ homeId, botId: tripbot, toBotId: tripbot, from: "/files/chat/plan.txt", to: "/files/bot/Trips/plan.txt" }]);
   assert.equal((await call("POST", "/folder", { homeId, userId: anna, query: { chat: plans.id }, body: { path: "/files/shared/Trips" } })).status, 200);
-  const listed = await call("GET", "/folders", { homeId, userId: ben, query: { chat: family.id, bot: tripbot } });
-  assert.deepEqual([listed.body.bot, listed.body.shared], [["/files/bot/Trips"], ["/files/shared/Trips"]], "and everyone in the home sees it there");
+  const foldersIn = async (folder) => (await listing(ben, { chat: family.id, bot: tripbot }, folder)).body.entries.filter((entry) => entry.folder).map((entry) => entry.path);
+  assert.deepEqual([await foldersIn("/files/bot"), await foldersIn("/files/shared")], [["/files/bot/Trips"], ["/files/shared/Trips"]], "and everyone in the home sees it there");
 });
 
 test("an archived chat's files can still be read and downloaded, and nothing is written to them", async (context) => {
@@ -158,7 +160,7 @@ test("an archived chat's files can still be read and downloaded, and nothing is 
   const read = await Promise.all([
     asked("GET", "/content", { ...chat, path: "/files/chat/plan.md" }),
     asked("GET", "/content", { ...chat, path: "/files/chat/plan.md", download: "1" }),
-    asked("GET", "/folders", withBot)
+    asked("GET", "", { ...withBot, folder: "/files/bot" })
   ]);
   assert.deepEqual(read.map((answer) => answer.status), [200, 200, 200]);
   assert.equal(await text(read[1].body), "- [ ] Rome in May");

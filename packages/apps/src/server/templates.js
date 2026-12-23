@@ -7,13 +7,12 @@ import { CATALOG } from "./tableCatalog.js";
 import { humanize } from "./registry.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { LOOKUP_DEPTH } from "../shared/lookups.js";
-import { splitChoices } from "../shared/choiceLooks.js";
-import { cleanMoves, stampsByIds } from "../shared/choiceMoves.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
 import { isRefusal } from "./validate.js";
 import { daysBetween, movedSample } from "./sampleDays.js";
 import { bringTableRules } from "./templateRules.js";
+import { decorations } from "./fieldDecorations.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
 // (by names, as the Builder writes it) and optional sample records. Read once; they're data.
@@ -169,28 +168,6 @@ export const noticesOnInstall = (template) =>
 export const templateDescription = (key) => templateNamed(key)?.description ?? "";
 
 /**
- * What an update gives a home's field from its template (D-334, D-169's amendment of 2026-12-22): its choices' looks, a
- * default, a date-and-time field's reminder and a choice field's moves, each only where the field has none of its own,
- * a choice's only for the choices it has and moves only when they name its choices and their stamps the table's date
- * fields (`fields`, the table's as they are now). Null when it gives nothing. A table's rules come with bringTableRules.
- */
-function decorations(wanted, field, fields) {
-  if (wanted.type !== field.type) return null;
-  const have = field.options?.choices || [];
-  const given = {};
-  if (field.type === "choice" && !field.options?.looks) {
-    const looks = Object.entries(splitChoices(wanted.choices || []).looks).filter(([value]) => have.includes(value));
-    if (looks.length) given.looks = Object.fromEntries(looks);
-  }
-  const fits = (value) => field.type !== "choice" || have.includes(value);
-  if (wanted.default !== undefined && field.options?.default === undefined && fits(wanted.default)) given.default = wanted.default;
-  if (wanted.remind !== undefined && field.options?.remind === undefined) given.remind = wanted.remind;
-  const { moves } = field.type === "choice" && wanted.moves && !field.options?.moves ? cleanMoves(wanted.moves, have) : {};
-  if (moves && !stampsByIds(moves, fields).problem) given.moves = wanted.moves;
-  return Object.keys(given).length ? given : null;
-}
-
-/**
  * The tables a template needs, made or completed with the fields they lack, and the table rules the home's records keep
  * (bringTableRules): nothing removed or renamed. Answers the words of each table rule left out of the home.
  */
@@ -214,6 +191,7 @@ async function prepareTables({ registry, catalog, anyapi }, ctx, template) {
   const addFields = async (key, fields) => {
     if (fields.length) known.get(key).fields.push(...(await registry.addFields(actor, key, fields, options)));
   };
+  const decorated = [];
   for (const table of template.tables) {
     const { existing, lacking } = missing(table);
     if (!existing) {
@@ -239,10 +217,12 @@ async function prepareTables({ registry, catalog, anyapi }, ctx, template) {
       for (const wanted of table.fields) {
         const field = existing.fields.find((entry) => !entry.obsolete && entry.key === wanted.key);
         const given = field && decorations(wanted, field, known.get(table.key).fields);
-        if (given) await registry.changeChecks(actor, field.id, given, options);
+        if (given) decorated.push({ fieldId: field.id, input: given });
       }
     }
   }
+  // Every table's in one change, however many fields: the home's tables are read and the change told once.
+  await registry.changeManyChecks(actor, decorated, options);
   // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143): the
   // roll-ups of other fields first, then those of roll-ups, each a table's lacking ones together, in one change.
   const rollups = template.tables.flatMap((table) => table.fields.filter((field) => field.rollup).map((field) => ({ table, field })));

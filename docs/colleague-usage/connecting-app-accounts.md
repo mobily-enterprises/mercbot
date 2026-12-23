@@ -1,15 +1,15 @@
 # Connect an app account for the home, or remove it
 
-Every account connected in **Connect apps** belongs to the home it was connected in: everyone in the home, and every
+Every account connected in **Connect accounts** belongs to the home it was connected in: everyone in the home, and every
 bot there, can use it, in any chat. Every app people sign in to (Gmail, Google Calendar, Google Contacts, Google Drive,
 Outlook, OneDrive, GitHub, Notion, Todoist and Calendly) adds, signs in and removes its accounts the same way, in
-Connect apps and from a bot's connect card. Only one button signs in, and it says so: **Sign in with Google** (or
+Connect accounts and from a bot's connect card. Only one button signs in, and it says so: **Sign in with Google** (or
 Microsoft, GitHub, or the app's name). Sedna connects with API credentials instead: see
 [Connect Sedna](connecting-sedna.md).
 
 ## Add an account
 
-1. Open **Connect apps** (Ctrl+Shift+M, or search for it). Select **Add** beside the app, or open the app and select
+1. Open **Connect accounts** (Ctrl+Shift+M, or search for it). Select **Add** beside the app, or open the app and select
    **Add to this home**. The app is added to the home and the **Add account** step opens. For an app already added,
    select **+ Add account** on its page.
 2. **Label for the new account (optional)**, such as "Work". Without one, the account shows its address once signed in.
@@ -19,7 +19,7 @@ Microsoft, GitHub, or the app's name). Sedna connects with API credentials inste
 4. Select **Sign in with Google** (or the app's own). On a computer a small window opens on the app's sign-in page,
    with an account chooser; on a phone the sign-in takes the page. Pick the account, sign in and allow.
 5. The window closes by itself and the account's line shows **Connected**, with a note "*App* is connected as
-   *address*." On a phone the page comes back to Connect apps on the app.
+   *address*." On a phone the page comes back to Connect accounts on the app.
 
 A bot's connect card works the same way: its **Connect** says what connecting means, then shows the same Add account
 step. Once signed in, the bot finishes the job it was waiting to do.
@@ -81,7 +81,7 @@ commands clone the person's private repositories, push branches and open pull re
    before it uses one." with **Install on GitHub** beside **Close**. On GitHub they choose the account and its
    repositories (all, or only some). GitHub then shows **Mercbot's GitHub App is installed on GitHub** (or **The repositories Mercbot's GitHub App
    reaches are changed**), which they close.
-2. **The account's line** in Connect apps then says where it's installed, "Mercbot's GitHub App is on ann, acme.", with **Choose
+2. **The account's line** in Connect accounts then says where it's installed, "Mercbot's GitHub App is on ann, acme.", with **Choose
    repositories** (or "Mercbot's GitHub App isn't installed on GitHub yet." with **Install on GitHub**). Both open GitHub's own page
    for it.
 3. **The card.** The first time a bot's command needs a repository, the bot posts **Let *bot* use *owner/name*?**, with
@@ -113,21 +113,21 @@ Mercbot's GitHub App and lets bots push.
   see them. …"** What a bot is told; it says so rather than looking for the code another way. Ask the person who
   connected the mailbox.
 - **"The Google Drive account this home's files are kept in was removed. An owner or admin can choose again in Settings
-  → Files."** The person who connected it left or was removed, or someone removed the account.
-- **"This sign-in was started in another browser, so nothing was connected. …"** Start again from Connect apps in the
+  → File storage."** The person who connected it left or was removed, or someone removed the account.
+- **"This sign-in was started in another browser, so nothing was connected. …"** Start again from Connect accounts in the
   browser used to sign in.
 - **"Mercbot's GitHub App doesn't reach *owner/name* with your GitHub."** Chosen on a GitHub card: it isn't one of their
   repositories, or the App isn't installed on it. Choose its repositories on GitHub (the account's **Choose
   repositories**), then choose again.
 - **What a bot says when its command can't use GitHub:** "Your own GitHub isn't connected in this home: connect it in
-  Connect apps, then try again.", "Your GitHub was connected before bots could push to it: sign in to GitHub again in
-  Connect apps, then try again.", or "*owner/name* isn't a repository Mercbot's GitHub App reaches with their GitHub…", with where to choose its
+  Connect accounts, then try again.", "Your GitHub was connected before bots could push to it: sign in to GitHub again in
+  Connect accounts, then try again.", or "*owner/name* isn't a repository Mercbot's GitHub App reaches with their GitHub…", with where to choose its
   repositories. "Commands can't sign in to GitHub here." means the copy has no GitHub app, or the work was asked for by
   another bot.
 
 ## What Colleague can do
 
-Colleague can explain these steps and open Connect apps on the app. The person signs in and removes accounts or apps
+Colleague can explain these steps and open Connect accounts on the app. The person signs in and removes accounts or apps
 themselves: each changes what everyone in the home and their bots can use. The same goes for GitHub: Colleague explains
 the card and where a bot's repositories are listed, but the person answers the card, installs Mercbot's GitHub App and removes a
 repository themselves.

@@ -480,7 +480,7 @@ function credentialsSaved({ credentials, plugins: list }) {
   max-width: 100%;
   overflow: hidden;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

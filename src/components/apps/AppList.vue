@@ -14,13 +14,13 @@ import { useSelectMany } from "./useSelectMany.js";
 import { useAsking } from "./useAsking.js";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, cappedText, dayText, isDay, showValue } from "./appRuntime.js";
 import { useRecordPart } from "./appRecordParts.js";
 import { useRecordOrder } from "./appRecordOrder.js";
 import { APP_PANE_KEY, NO_APP_PANE, destructive } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { EVERY_GROUPS, checkboxUndo, firstFile, headingOrder, referencedLook, rowControlName, valueHref } from "@local/apps/shared";
+import { checkboxUndo, firstFile, headingOrder, referencedLook, rowControlName, valueHref } from "@local/apps/shared";
 import { linkTarget } from "./appOpenCopyShare.js";
 
 // A Material 3 list (D-167): one, two or three lines an item, under headings, with a leading icon, avatar or checkbox and
@@ -484,13 +484,13 @@ function undoLast() {
         </template>
       </TransitionGroup>
     </v-list>
-    <!-- More than one read holds: Show more reads the next page into the list. How often's soonest groups only (D-164):
-         said, never silent. -->
+    <!-- More than one read holds: Show more reads the next page into the list. A grouped query's first groups only
+         (D-164, cappedText): said, never silent. -->
     <div v-if="hasMore" class="app-list__more-row">
       <p class="app-list__count mb-text-12 text-on-surface-variant" role="status" aria-live="polite">{{ rows.length }} of {{ list.total }}</p>
       <v-btn variant="text" prepend-icon="$expand" class="app-list__more" v-pending="list.extending" @click="!list.extending && runtime.showMore(queryName)">Show more</v-btn>
     </div>
-    <p v-else-if="!loading && list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
+    <p v-else-if="!loading && list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ cappedText(runtime.screen.data?.[queryName]) }}</p>
     <AppConfirm
       v-if="trailing.menu?.some((item) => item.confirm)"
       v-model="confirming"

@@ -168,7 +168,7 @@ test("plan_course plans the first 30 courses of a batch of 100 and puts the othe
   const problems = records.filter(([, name, [, , values]]) => name === "update" && values.status === "Problem");
   assert.deepEqual(problems.map(([, , [, id]]) => id), range(31, 100));
   assert.deepEqual(problems[0][2][2], { status: "Problem", note: "I planned the other courses asked for with it first: press Plan again to plan this one." });
-  assert.ok(records.length <= JOB_CALLS, `${records.length} record calls`);
+  assert.equal(records.length, 161, "the record calls plan_course makes for a batch of 100");
 });
 
 test("build_course builds the courses of a batch its 200 record calls fit, and puts the next to Problem to plan again", async (context) => {

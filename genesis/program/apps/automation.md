@@ -14,6 +14,8 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - `migrations/20261122120000_chats_core.cjs`
 - `migrations/20261223120000_app_watches_pause_reason.cjs`
 - `migrations/20270126120000_app_watches_read_failures.cjs`
+- `migrations/20270227120000_app_watches_pause_reason_check.cjs`
+- `migrations/20270227120100_app_watches_pause_reason_validated.cjs`
 - `packages/bots/src/server/backgroundRuns.js`
 - `packages/apps/src/server/registerRoutes.js`
 - `packages/apps/src/server/appJobs.js`
@@ -48,7 +50,9 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - A watch Mercbot pauses by itself keeps why (`pause_reason`, D-220): its table was removed, someone in its chat may not
   read its table, its maker left the home, or its bot or chat was archived. Lists show it as `pausedWhy`, in a
   sentence starting "Mercbot paused it:", under the watch's name in a bot's Details and in recurring tasks, until a
-  person pauses or resumes it, which clears it. A limit's or a person's pause has no reason of its own.
+  person pauses or resumes it, which clears it. A limit's or a person's pause has no reason of its own. The database holds
+  `pause_reason` to null or one of those reasons (`table_removed`, `table_private`, `maker_left`, `bot_archived`,
+  `chat_archived`, `read_failed`; `ck_app_watches_pause_reason`, `watches.js` `PAUSED_BECAUSE`).
   A bot's Details lists its watches with its routines under Recurring tasks (D-323), each the shared row of Settings →
   Recurring tasks (`useBotRecurringTasks.js` `watchTask`, `MercbotRecurringTaskRow.vue`): anyone pauses or deletes one,
   only its maker resumes it, and Delete asks the one question "Delete “<name>”?"; a read of them that failed says so

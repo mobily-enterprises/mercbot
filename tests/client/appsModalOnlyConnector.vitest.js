@@ -41,12 +41,15 @@ async function lines({ kim = false, pat = false } = {}) {
     managesHome: true
   };
   const { html } = await renderedWithPresses(MercbotAppsModal, { modelValue: true, appId: "gmail" }, {
-    gmail: async (setup) => {
+    drive: async (setup) => {
       await vi.waitFor(() => expect(setup.current?.id).toBe("gmail"));
     }
   });
   const parts = html.split('data-testid="account-line"').slice(1);
-  return { kim: parts.find((part) => part.includes(`Rename ${KIM}`)) ?? "", pat: parts.find((part) => part.includes(`Rename ${PAT}`)) ?? "" };
+  const kimLine = parts.find((part) => part.includes(`Rename ${KIM}`));
+  const patLine = parts.find((part) => part.includes(`Rename ${PAT}`));
+  expect([Boolean(kimLine), Boolean(patLine)], "Kim's and Pat's lines are drawn").toEqual([true, true]);
+  return { kim: kimLine, pat: patLine };
 }
 
 /** The attributes of each switch in `part`. */

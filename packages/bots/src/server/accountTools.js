@@ -476,11 +476,16 @@ export function buildAccountTools({
       } else {
         // OneDrive takes a Word file, made with the word app like any of the bot's documents: a hidden draft of its own,
         // never one of the chat's files, removed once it's read, whatever then happens to it.
+        // A step the word app refuses is answered in its words, so an empty or unsaved document is never uploaded.
         const draft = `/files/chat/Drive/.draft-${randomUUID()}.docx`;
-        await office.call("word", "new_document", {});
-        await office.call("word", "type_text", { text: content });
-        await office.call("word", "save_document", { path: draft });
         const removeDraft = () => files.store.remove(place, draft, { folder: false }).catch(() => {});
+        for (const [tool, args] of [["new_document", {}], ["type_text", { text: content }], ["save_document", { path: draft }]]) {
+          const done = await office.call("word", tool, args);
+          if (!done.ok) {
+            await removeDraft();
+            return { error: done.text };
+          }
+        }
         const { bytes: data } = await files.store.readBytes(place, draft).finally(removeDraft);
         made = {
           ...(await inTime(microsoft.saveFile(entry.key, { name: `${title.trim()}.docx`, data, folder: "" }), "Saving to OneDrive")),
@@ -582,7 +587,9 @@ export function buildAccountTools({
   async function githubSearch({ query }) {
     try {
       const entry = await connectedKey(appFor("github_search"), "github", "GitHub");
-      return await inTime(github.searchIssues(entry.key, query), "Searching GitHub");
+      const found = await inTime(github.searchIssues(entry.key, query), "Searching GitHub");
+      // Each title is its author's words: information only (D-31).
+      return { ...found, items: found.items.map((item) => ({ ...item, title: untrusted(item.title) })) };
     } catch (error) {
       return failed(error);
     }
@@ -626,8 +633,10 @@ export function buildAccountTools({
       const read = await inTime(github.readIssue(entry.key, repo, number), "Reading GitHub");
       return {
         ...read,
+        title: untrusted(read.title),
         text: untrusted(read.text),
-        comments: read.comments.map((comment) => ({ ...comment, text: untrusted(comment.text) }))
+        comments: read.comments.map((comment) => ({ ...comment, text: untrusted(comment.text) })),
+        ...(read.reviews ? { reviews: read.reviews.map((review) => ({ ...review, text: untrusted(review.text) })) } : {})
       };
     } catch (error) {
       return failed(error);

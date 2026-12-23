@@ -29,5 +29,6 @@ test("an Email account refuses a line break in a draft's or an email's recipient
   const key = { token: JSON.stringify(settings), connecting: { Client: mailbox.Client, createTransport: mailbox.createTransport, resolve: mailbox.resolve } };
   await assert.rejects(email.createDraft(key, { to: [INJECTED], subject: "Hi", text: "Hello" }), { message: "An email's to can't have a line break in it." });
   await assert.rejects(email.sendEmail(key, { to: ["kim@example.com"], cc: [INJECTED], subject: "Hi", text: "Hello" }), { message: "An email's cc can't have a line break in it." });
+  assert.deepEqual(mailbox.folder("Drafts").messages, [], "no draft was saved");
   assert.deepEqual(mailbox.sent, [], "nothing was sent");
 });

@@ -610,13 +610,8 @@
                   {
                     "notify": "=row.name + \" is cancelled.\""
                   }
-                ]
-              },
-              {
-                "label": "Mark as active again",
-                "icon": "open",
-                "showIf": "=row.active != true",
-                "do": [
+                ],
+                "undo": [
                   {
                     "update": {
                       "record": "=row",
@@ -624,9 +619,6 @@
                         "active": true
                       }
                     }
-                  },
-                  {
-                    "notify": "=row.name + \" is back on.\""
                   }
                 ]
               }
@@ -648,7 +640,11 @@
                 "label": "Where to cancel",
                 "hint": "The page where you cancel it"
               },
-              "notes"
+              "notes",
+              {
+                "field": "active",
+                "label": "Still active"
+              }
             ],
             "remove": true
           }
@@ -1131,12 +1127,18 @@
               "screen": "subscription",
               "shows": [
                 "Cancelled",
-                "Mark as active again"
+                "Edit"
               ]
             }
           },
           {
-            "press": "Mark as active again",
+            "press": "Edit"
+          },
+          {
+            "press": "Save",
+            "values": {
+              "active": true
+            },
             "expect": {
               "saved": [
                 {
@@ -1147,7 +1149,7 @@
                   }
                 }
               ],
-              "notify": "Gym is back on."
+              "notify": "Saved."
             }
           }
         ]

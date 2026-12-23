@@ -55,7 +55,40 @@
               "tone": "success",
               "colour": "green"
             }
-          ]
+          ],
+          "default": "Draft",
+          "moves": {
+            "Draft": [
+              "Submitted"
+            ],
+            "Submitted": [
+              "Approved",
+              "Rejected"
+            ],
+            "Rejected": [
+              "Submitted"
+            ],
+            "Approved": [
+              "Paid"
+            ],
+            "by": {
+              "Approved": [
+                "owner",
+                "admin"
+              ],
+              "Rejected": [
+                "owner",
+                "admin"
+              ],
+              "Paid": [
+                "owner",
+                "admin"
+              ]
+            },
+            "stamp": {
+              "Submitted": "submitted"
+            }
+          }
         },
         {
           "key": "approver",
@@ -136,7 +169,7 @@
           "markObsolete"
         ]
       },
-      "code": "// An approver decides a claim: approved, rejected or paid. Only the home's owners and admins decide one or take a\n// decision back, their own claims too (a home's only owner is often its only claimant); a claimant drafts and submits it.\n// A bot or a job never decides.\nconst DECIDED = [\"Approved\", \"Rejected\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const status = (input.record && input.record.status) || \"\";\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  const approver = actor.type === \"person\" && APPROVERS.includes(actor.role);\n  // Putting an approved or paid claim away would take the money owed or paid with it (D-301): that's an approver's too.\n  if (input.action === \"markObsolete\") {\n    return [\"Approved\", \"Paid\"].includes(was) && !approver ? { refuse: \"Only an owner or admin of this home puts away a claim that's approved or paid.\" } : {};\n  }\n  if (status === was || (!DECIDED.includes(status) && !DECIDED.includes(was))) return {};\n  if (!approver) return { refuse: \"Only an owner or admin of this home approves, rejects or pays a claim.\" };\n  return {};\n}",
+      "code": "// An approver decides a claim: approved, rejected or paid. Only the home's owners and admins decide one or take a\n// decision back, their own claims too (a home's only owner is often its only claimant); a claimant drafts and submits it.\n// A bot or a job never decides.\nconst DECIDED = [\"Approved\", \"Rejected\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const status = (input.record && input.record.status) || \"\";\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  const approver = actor.type === \"person\" && APPROVERS.includes(actor.role);\n  // Putting an approved or paid claim away would take the money owed or paid with it (D-301): that's an approver's too.\n  if (input.action === \"markObsolete\") {\n    return [\"Approved\", \"Paid\"].includes(was) && !approver ? { refuse: \"Only an owner or admin of this home puts away a claim that's approved or paid.\" } : {};\n  }\n  // Its approver is whoever approved it, and once it's approved or paid what is owed stays its claimant's (D-66): only an\n  // approver names either.\n  if (!approver) {\n    const named = (record, key) => String((record && record[key]) || \"\");\n    if (named(input.record, \"approver\") !== named(input.previous, \"approver\")) {\n      return { refuse: \"Only an owner or admin of this home names a claim's approver.\" };\n    }\n    if (input.action === \"update\" && [\"Approved\", \"Paid\"].includes(was) && named(input.record, \"claimant\") !== named(input.previous, \"claimant\")) {\n      return { refuse: `${input.record.title} is ${was}: only an owner or admin of this home changes who claims it.` };\n    }\n  }\n  if (status === was || (!DECIDED.includes(status) && !DECIDED.includes(was))) return {};\n  if (!approver) return { refuse: \"Only an owner or admin of this home approves, rejects or pays a claim.\" };\n  // Whoever approves it is its approver (its status's moves offer Approved).\n  return status === \"Approved\" ? { set: { approver: actor.id } } : {};\n}",
       "tests": [
         {
           "name": "a claimant doesn't approve their claim",
@@ -234,7 +267,7 @@
           }
         },
         {
-          "name": "an owner approves their own claim",
+          "name": "an owner approves their own claim, named its approver",
           "input": {
             "action": "update",
             "record": {
@@ -254,10 +287,14 @@
               "role": "owner"
             }
           },
-          "expect": {}
+          "expect": {
+            "set": {
+              "approver": "1"
+            }
+          }
         },
         {
-          "name": "an admin approves someone else's claim",
+          "name": "an admin approves someone else's claim, named its approver",
           "input": {
             "action": "update",
             "record": {
@@ -277,7 +314,11 @@
               "role": "admin"
             }
           },
-          "expect": {}
+          "expect": {
+            "set": {
+              "approver": "1"
+            }
+          }
         },
         {
           "name": "a claimant doesn't take a decision back",
@@ -371,6 +412,85 @@
               "id": "2",
               "name": "Sam",
               "role": "member"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a claimant doesn't name an approver",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted",
+              "approver": "1"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted",
+              "approver": ""
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home names a claim's approver."
+          }
+        },
+        {
+          "name": "a claimant doesn't take over an approved claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "3",
+              "status": "Approved",
+              "approver": "1"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Approved",
+              "approver": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "3",
+              "name": "Kim",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Lyon is Approved: only an owner or admin of this home changes who claims it."
+          }
+        },
+        {
+          "name": "an admin changes an approved claim's claimant",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "3",
+              "status": "Approved",
+              "approver": "1"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Approved",
+              "approver": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "admin"
             }
           },
           "expect": {}
@@ -895,64 +1015,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Submit for approval",
-                "icon": "mail",
-                "showIf": "=claim_status(row.status) == \"Draft\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Submitted",
-                        "submitted": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Submitted for approval."
-                  }
-                ]
-              },
-              {
-                "label": "Approve",
-                "icon": "done",
-                "showIf": "=row.status == \"Submitted\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Approved",
-                        "approver": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Approved."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as paid",
-                "icon": "check",
-                "showIf": "=row.status == \"Approved\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Paid"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked paid."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "claimant",
@@ -961,32 +1024,6 @@
               "approver"
             ],
             "remove": true
-          },
-          {
-            "type": "row",
-            "showIf": "=data.item.status == \"Submitted\"",
-            "content": [
-              {
-                "type": "button",
-                "label": "Reject",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Reject this claim?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Rejected"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Rejected."
-                  }
-                ]
-              }
-            ]
           },
           {
             "type": "lines",
@@ -1083,12 +1120,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "claim_status": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Draft\" : status"
       }
     },
     "tests": [
@@ -1158,7 +1189,7 @@
             }
           },
           {
-            "press": "Submit for approval",
+            "press": "Move to Submitted",
             "expect": {
               "saved": [
                 {
@@ -1196,16 +1227,16 @@
             "expect": {
               "screen": "claim",
               "shows": [
-                "Approve",
-                "Reject"
+                "Move to Approved",
+                "Move to Rejected"
               ],
               "hides": [
-                "Mark as paid"
+                "Move to Paid"
               ]
             }
           },
           {
-            "press": "Approve",
+            "press": "Move to Approved",
             "expect": {
               "saved": [
                 {
@@ -1216,12 +1247,11 @@
                   }
                 }
               ],
-              "notify": "Approved.",
               "shows": [
-                "Mark as paid"
+                "Move to Paid"
               ],
               "hides": [
-                "Reject"
+                "Move to Rejected"
               ]
             }
           }
@@ -1251,7 +1281,7 @@
             }
           },
           {
-            "press": "Reject",
+            "press": "Move to Rejected",
             "expect": {
               "saved": [
                 {
@@ -1262,12 +1292,11 @@
                   }
                 }
               ],
-              "notify": "Rejected.",
               "shows": [
                 "Rejected"
               ],
               "hides": [
-                "Mark as paid"
+                "Move to Paid"
               ]
             }
           }
@@ -1295,15 +1324,15 @@
             "expect": {
               "screen": "claim",
               "shows": [
-                "Mark as paid"
+                "Move to Paid"
               ],
               "hides": [
-                "Reject"
+                "Move to Rejected"
               ]
             }
           },
           {
-            "press": "Mark as paid",
+            "press": "Move to Paid",
             "expect": {
               "saved": [
                 {
@@ -1314,9 +1343,8 @@
                   }
                 }
               ],
-              "notify": "Marked paid.",
               "hides": [
-                "Mark as paid"
+                "Move to Paid"
               ]
             }
           }

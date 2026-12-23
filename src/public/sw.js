@@ -17,12 +17,14 @@ importScripts("/jskit-sw.js");
 const RELEASE = "development";
 const OFFLINE_CACHE = "mercbot-offline-v1";
 const ASSETS_CACHE = `mercbot-assets-${RELEASE}`;
-// The page reads shares from the same cache (src/components/mercbot/sharedIn.js): the two names stay alike.
+// The page reads shares from the same cache (src/components/mercbot/sharedIn.js): the two names stay alike
+// (serviceWorkerShares.test.js holds them to it).
 const SHARED_CACHE = "mercbot-shared";
 const OFFLINE_PAGE = "/offline.html";
 // The offline page and what it shows, kept when the worker installs.
 const OFFLINE_FILES = [OFFLINE_PAGE, "/offline.js", "/app-icons/icon-192.png"];
-// Shared files wait this long for a chat to be chosen.
+// Shared files wait this long for a chat to be chosen; the page reads none older (src/components/mercbot/sharedIn.js's
+// SHARED_FOR_MS): the two stay alike (serviceWorkerShares.test.js holds them to it).
 const SHARED_FOR_MS = 60 * 60 * 1000;
 // What one share may hold (the person, 2026-12-06): any site can send the person here, as the system's share sheet
 // does, so one share can't fill Mercbot's storage. The page says these in its own words (MercbotAppDevice.vue): the

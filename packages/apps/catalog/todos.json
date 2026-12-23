@@ -33,21 +33,80 @@
       "type": "choice",
       "label": "Status",
       "choices": [
-        "To do",
-        "Doing",
-        "Waiting",
-        "Done"
-      ]
+        {
+          "value": "To do",
+          "tone": "neutral"
+        },
+        {
+          "value": "Doing",
+          "tone": "primary"
+        },
+        {
+          "value": "Waiting",
+          "tone": "warning"
+        },
+        {
+          "value": "Done",
+          "tone": "success"
+        }
+      ],
+      "moves": {
+        "": [
+          "To do",
+          "Doing",
+          "Waiting",
+          "Done"
+        ],
+        "To do": [
+          "Doing",
+          "Waiting",
+          "Done",
+          ""
+        ],
+        "Doing": [
+          "To do",
+          "Waiting",
+          "Done",
+          ""
+        ],
+        "Waiting": [
+          "To do",
+          "Doing",
+          "Done",
+          ""
+        ],
+        "Done": [
+          "To do",
+          "Doing",
+          "Waiting",
+          ""
+        ],
+        "stamp": {
+          "Done": "done_on"
+        }
+      }
     },
     {
       "key": "priority",
       "type": "choice",
       "label": "Priority",
       "choices": [
-        "Low",
-        "Normal",
-        "High",
-        "Urgent"
+        {
+          "value": "Low",
+          "tone": "neutral"
+        },
+        {
+          "value": "Normal",
+          "tone": "neutral"
+        },
+        {
+          "value": "High",
+          "tone": "warning"
+        },
+        {
+          "value": "Urgent",
+          "tone": "danger"
+        }
       ]
     },
     {

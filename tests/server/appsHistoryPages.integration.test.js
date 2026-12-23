@@ -114,3 +114,20 @@ test("the Activity's people list says when it holds only its first 1,000, never 
   assert.equal(answer.status, 200, JSON.stringify(answer.body));
   assert.deepEqual([answer.body.actors.length, answer.body.actorsMore], [1000, true]);
 });
+
+test("the Activity says whether older changes follow a page, so exactly 50 changes offer no more", async (context) => {
+  const h = await home(context, "apps-activity-more");
+  await h.knex("audit_events").where({ workspace_id: h.workspaceId }).delete();
+  const changes = (from, count) => h.knex.batchInsert("audit_events", Array.from({ length: count }, (_, index) => ({
+    workspace_id: h.workspaceId, actor: { type: "bot", id: "b-1", name: "Bot" }, via: {}, table_id: "t-1", record_id: String(from + index), action: "update", changes: {}
+  })), 500);
+  const page = async () => {
+    const answer = await h.call("GET", `/api/w/${h.workspace.slug}/app-activity`);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return [answer.body.events.length, answer.body.more];
+  };
+  await changes(0, 50);
+  const fifty = await page();
+  await changes(50, 1);
+  assert.deepEqual([fifty, await page()], [[50, false], [50, true]]);
+});

@@ -252,7 +252,7 @@ watch(order, () => {
   height: 20px;
   color: rgb(var(--v-theme-on-primary));
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   content: "@";
 }
 

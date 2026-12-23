@@ -233,11 +233,11 @@ describe("a credentials form's fields and its Save", () => {
   };
 
   it("shows a calendar feed's link as a web address, saved with Save link", async () => {
-    expect(await formOf(FEED())).toEqual({ inputs: ["url"], buttons: ["How to set it up", "Save link", "Cancel"] });
+    expect(await formOf(FEED())).toEqual({ inputs: ["url"], buttons: ["How to set it up", "Cancel", "Save link"] });
   });
 
   it("hides a secret field, saved with Save credentials", async () => {
     expect(await formOf({ id: "email", name: "Email", credentials: { help: "", fields: [{ id: "password", label: "App password", secret: true }] } }))
-      .toEqual({ inputs: ["password"], buttons: ["Save credentials", "Cancel"] });
+      .toEqual({ inputs: ["password"], buttons: ["Cancel", "Save credentials"] });
   });
 });

@@ -650,7 +650,7 @@ const back = computed(() => ({
             </div>
           </section>
 
-          <!-- What the app teaches the bots, in words; its connectors' and skills' code names are its source's (View source). -->
+          <!-- What the app's guide (skill.md) teaches the bots, in words; the skills' code names are its source's (View source). -->
           <section v-if="current.skills.length" class="mb-detail__group">
             <h3>What your bots learn</h3>
             <div class="mb-detail__box">

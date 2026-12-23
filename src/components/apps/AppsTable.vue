@@ -191,7 +191,11 @@ watch(search, () => {
     load();
   }, 300);
 });
-watch(showObsolete, load);
+// Showing obsolete records or not changes which records there are: from their first page, as a search does.
+watch(showObsolete, () => {
+  options.page = 1;
+  load();
+});
 // What the table says with no rows: nothing yet, or nothing matching the search, which it offers to clear; nothing while
 // its read failed, which the alert above says.
 const noData = computed(() => (problem.value ? "" : search.value ? "Nothing matches that search." : "No records yet."));
@@ -305,7 +309,8 @@ const usedColumns = computed(() => [...new Set((importing.match?.columns || []).
 
 const fieldById = (id) => table.value?.fields.find((field) => field.id === id);
 const what = { create: "added it", update: "changed it", obsolete: "marked it obsolete", restore: "restored it" };
-const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?? `#${record.id}`) : "");
+// A record's name: its title, else (none, or blank) its number, as its dialog names it (RecordDialog.vue).
+const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?? "").trim() || `#${record.id}` : "");
 </script>
 
 <template>
@@ -388,7 +393,14 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
               <v-chip v-if="item.obsolete" size="x-small" variant="tonal">Obsolete</v-chip>
               <MercbotMenu>
                 <template #activator="{ props: menuProps }">
-                  <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" aria-label="Record menu" @click.stop />
+                  <v-btn
+                    v-bind="menuProps"
+                    icon="$moreVert"
+                    variant="text"
+                    size="small"
+                    :aria-label="`More actions for ${titleOf(item)}`"
+                    @click.stop
+                  />
                 </template>
                 <template #default="{ menu }">
                   <v-list v-bind="menu" density="compact">

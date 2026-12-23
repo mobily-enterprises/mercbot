@@ -87,7 +87,7 @@ export function removeFieldFromApp(definition, fieldId) {
       .map((step) => {
         const [kind] = Object.keys(step);
         const body = step[kind];
-        for (const key of ["values", "set"]) {
+        for (const key of ["values", "set", "preset"]) {
           if (body && typeof body[key] === "object" && body[key] && fieldId in body[key]) delete body[key][fieldId];
         }
         return JSON.stringify(step).includes(fieldId) ? null : step;

@@ -93,7 +93,7 @@ async function oneDriveDocument(context) {
     call: async (app, action, input) => {
       typed.push([app, action, input]);
       if (action === "save_document") await writeFile(path.join(folder, path.basename(input.path)), typed.find(([, done]) => done === "type_text")[2].text);
-      return {};
+      return { ok: true, text: "Done." };
     }
   };
   const real = (wanted) => path.join(folder, path.basename(wanted));
@@ -127,6 +127,22 @@ test("create_drive_document for OneDrive makes a Word file with the bot's office
 test("create_drive_document for OneDrive leaves no copy of the document in the bot's files", async (context) => {
   const { left } = await oneDriveDocument(context);
   assert.deepEqual(left, []);
+});
+
+test("create_drive_document for OneDrive answers the word app's refusal and uploads nothing when its text wasn't typed", async (context) => {
+  const asked = [];
+  const office = {
+    call: async (_app, action) => {
+      asked.push(action);
+      return action === "type_text" ? { ok: false, text: "The text couldn't be typed into the document." } : { ok: true, text: "Done." };
+    }
+  };
+  const files = { store: { readBytes: async () => assert.fail("nothing is read"), remove: async () => {} } };
+  const calls = standIn(context, {});
+  const { tools } = toolsFor([onedriveAccount], { files, office });
+  const answer = await tools.createDriveDocument.execute({ title: "Plan", content: "# Plan" }, {});
+  assert.deepEqual(answer, { error: "The text couldn't be typed into the document." });
+  assert.deepEqual([asked, calls], [["new_document", "type_text"], []], "never saved, and nothing sent to OneDrive");
 });
 
 test("bin_drive_file moves the file to the bin, notes it in the chat, and answers how long it can be restored", async (context) => {

@@ -41,15 +41,29 @@ export function checkPieceMoves(at, node, table, refuse) {
 }
 
 /**
+ * Whether a piece offers a record the move from one value to another: where the data gate lets it go
+ * (server/choiceMoves.js), from any value only where its moves go. An empty field may go anywhere unless its moves say
+ * ("" or "*"); then, when the field has a default, it's offered what its default is (that and the moves from it), as
+ * it reads as its default, else every value.
+ */
+function mayMove(field, from, to) {
+  const { moves, choices, default: start } = field.options;
+  const allowed = movesFrom(moves, from);
+  if (from !== "" || allowed) return Boolean(allowed?.includes(to));
+  const known = typeof start === "string" && (Array.isArray(choices) ? choices : []).map(String).includes(start);
+  return !known || to === start || mayMove(field, start, to);
+}
+
+/**
  * A field's moves as a row's buttons, in its choices' order: each sets the field to one value, shown (`showIf`, a
  * formula of the row) on the rows whose value may move there, and only to the roles a move there is kept to. A value
- * nothing moves to has none.
+ * nothing moves to has none. A move to a value with no moves out of it asks first (`confirm`): nothing moves it back.
  */
 export function moveButtons(field) {
   const { moves } = field.options;
   const choices = (Array.isArray(field.options.choices) ? field.options.choices : []).map(String);
   return choices.flatMap((to) => {
-    const from = ["", ...choices].filter((value) => value !== to && movesFrom(moves, value)?.includes(to));
+    const from = ["", ...choices].filter((value) => value !== to && mayMove(field, value, to));
     if (!from.length) return [];
     const roles = Array.isArray(moves.by?.[to]) ? moves.by[to] : null;
     const label = `Move to ${to}`.length <= MOST_LABEL ? `Move to ${to}` : to.slice(0, MOST_LABEL);
@@ -57,9 +71,20 @@ export function moveButtons(field) {
       label,
       icon: MOVE_ICON,
       do: [{ update: { record: "=row", set: { [field.key]: to } } }],
+      ...(movesFrom(moves, to) ? {} : { confirm: `Move this to ${to}? It can't be moved back.` }),
       showIf: `=row.${field.key} in ${JSON.stringify(from)}${roles ? ` && me.role in ${JSON.stringify(roles)}` : ""}`
     }];
   });
+}
+
+/**
+ * The most moves one record of the field offers at once: those from the one value (or an empty field) offered the
+ * most. A row shows only the moves its value allows, so this, not every move, is what a bar holds.
+ */
+export function mostMovesAtOnce(field) {
+  const { moves } = field.options;
+  const choices = (Array.isArray(field.options.choices) ? field.options.choices : []).map(String);
+  return Math.max(0, ...["", ...choices].map((from) => choices.filter((to) => to !== from && mayMove(field, from, to)).length));
 }
 
 /** The words of a list of values: "Doing and Done". */

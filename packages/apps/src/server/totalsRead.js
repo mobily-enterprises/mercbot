@@ -1,5 +1,6 @@
 import { TOTALS_GROUPS, isCalculated, isLookup, isMultiple, largestFirst } from "../shared/index.js";
 import { refuseDayRollups } from "./dayRollups.js";
+import { refuseLookups } from "./lookupReads.js";
 import { everyPeriod, newestPeriods } from "./periodTotals.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError } from "./validate.js";
@@ -54,6 +55,9 @@ export function createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
     await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), groupBy, measure === "count" ? null : field]);
     refuseDayRollups(tables, table, [...planFields(where?.plan), groupBy, field]);
+    // A lookup is filled in as records are read; a filter runs in the database, where it isn't (its grouping and total
+    // are refused below, in their own words).
+    refuseLookups(table, planFields(where?.plan));
     where = bothWhere(fencedWhere(ctx, table, where, [groupBy, measure === "count" ? null : field]), await guard.mineWhere(ctx, table));
     const api = await apiFor(ctx, tables, table);
     const grouping = table.fields.find((entry) => entry.id === groupBy);

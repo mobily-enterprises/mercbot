@@ -233,9 +233,6 @@ test("the Builder is told to keep tryouts as a few light tests, with the tools t
   assert.ok(!TOOLS.appTestSave.inputSchema.safeParse({ slug: "pantry", name: "None", steps: [] }).success, "at least one step");
 });
 
-// Totals stop at the 100 largest groups (D-164, amended 2026-12-12): a script's records.totals reads every group with
-// all: true or a page with page, and a call saying neither isn't saved, as the script guide says; a screen's totals part
-// says it itself, as the skill tells the Builder. No model is called.
 test("app_save_draft's summary is the whole draft's change, which its card and version show, never one step or a test", () => {
   assert.equal(toolSchema(TOOLS.appSaveDraft.inputSchema).properties.summary.description,
     "What the whole draft changes, in a line people read on its card and in the app's versions: for a new app what it does, " +
@@ -243,6 +240,9 @@ test("app_save_draft's summary is the whole draft's change, which its card and v
     "constraints: minimum length 1, maximum length 300");
 });
 
+// Totals stop at the 100 largest groups (D-164, amended 2026-12-12): a script's records.totals reads every group with
+// all: true or a page with page, and a call saying neither isn't saved, as the script guide says; a screen's totals part
+// says it itself, as the skill tells the Builder. No model is called.
 test("the Builder is told that records.totals and a screen's totals answer at most the 100 largest groups", () => {
   assert.ok(SCRIPT_GUIDE.includes("params, all: true | page: 1 }) → with all: true every group, [{ key, count, total? }], the largest first (the most records when it counts; ties by the group), a record call for each 100 groups; with page, that page's 100 as { totals, capped, next } (capped: more groups follow; next: the page with them, else null). Each call says all or page, or the script isn't saved"), "script guide: records.totals");
   assert.ok(SKILL.includes("a script reads every group with records.totals' all: true, or a page at a time with page"), "skill: a script's totals");
@@ -260,4 +260,35 @@ test("the Builder is told amounts are money fields and never to save a view to t
   for (const [where, text] of [["view_save", shown(viewSave)], ["Views skill", VIEWS]]) {
     assert.ok(text.includes("Never save a view to try a query: use data_query. Every save is a version people see."), where);
   }
+});
+
+// A public form's fixed presets (a status, "=today()") are the app's to write, never a visitor's (D-66 as amended
+// 2026-12-02): the server writes them past the form's write list, so a visitor can't file theirs as "Answered". The
+// Builder's skill says so, and its example contact form lists only the visitor's own fields.
+test("the Builder's guide keeps a public form's fixed presets out of write", () => {
+  assert.ok(!SKILL.includes("its presets alike"));
+  assert.ok(SKILL.includes("a fixed preset (\"status\": \"New\", \"=today()\") is the app's to write"));
+  const example = SKILL.slice(SKILL.indexOf("- Example contact form:"));
+  const leads = example.slice(example.indexOf('"leads": {'), example.indexOf("}", example.indexOf('"leads": {')) + 1);
+  assert.deepEqual(JSON.parse(`{${leads}}`).leads.write, ["name", "email", "message"]);
+});
+
+// The Views skill's worked example is what a bot copies for "open deals by stage": it names only the shared deals
+// table's own fields (packages/apps/catalog/deals.json), so a view made from it saves.
+test("the Views skill's example names only the deals table's own fields", async () => {
+  const VIEWS = await readFile(new URL("../../packages/bots/skills/views.md", import.meta.url), "utf8");
+  const after = VIEWS.slice(VIEWS.indexOf("For example"));
+  const example = JSON.parse(after.slice(after.indexOf("\n{\n") + 1, after.indexOf("\n}\n") + 2));
+  const deals = JSON.parse(await readFile(new URL("../../packages/apps/catalog/deals.json", import.meta.url), "utf8"));
+  const fields = new Set(deals.fields.map((entry) => entry.key));
+  const named = new Set();
+  for (const query of Object.values(example.data)) {
+    assert.equal(query.from, "deals");
+    for (const key of ["groupBy", "sum"]) if (query[key]) named.add(query[key]);
+    if (query.sort) named.add(query.sort.replace(/^-/u, ""));
+    // The where's names: what isn't a quoted string, an operator or a literal.
+    for (const word of (query.where || "").replace(/"[^"]*"/gu, "").match(/[a-z_]+/gu) || []) named.add(word);
+  }
+  for (const [, field] of JSON.stringify(example.content).matchAll(/row\.([a-z_]+)/gu)) named.add(field);
+  assert.deepEqual([...named].filter((name) => !fields.has(name)), []);
 });

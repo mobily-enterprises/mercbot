@@ -38,7 +38,7 @@ async function filesIn(t) {
   await writeFile(path.join(dir, ".mercbot-files"), "shared\n");
   const files = await openStandaloneFiles({ env: testServerEnv({ MERCBOT_FILES_DIR: dir }), knex });
   t.after(() => files.stop());
-  return { dir, store: files.store };
+  return { dir, store: files.store, storageOf: files.storageOf };
 }
 
 /** Writes a file in a chat's folder (`name` may be in a sub-folder); its real path. */
@@ -57,7 +57,7 @@ const exists = (real) => access(real).then(() => true, () => false);
  * can tell. Beside them, a file not named as notes and a notes file in a sub-folder, which are never touched.
  */
 async function rossiHome(t) {
-  const { dir, store } = await filesIn(t);
+  const { dir, store, storageOf } = await filesIn(t);
   const { homeId, people: [anna, ben] } = await homeOfPeople({ knex, cleanup: t }, ["Anna", "Ben"]);
   const [template] = await knex("home_templates").insert({ workspace_id: homeId, tag: "recipes", description: "Recipes", instructions: "Cook." }).returning("id");
   const bot = async (name, fields = {}) => String((await knex("bots").insert({ workspace_id: homeId, made_by: anna, name, color: "#1E86FC", ...fields }).returning("id"))[0].id);
@@ -86,13 +86,13 @@ async function rossiHome(t) {
     mystery: await chatFile(dir, homeId, garden, "Mystery notes.md", "- Nobody knows\n"),
     meeting: await chatFile(dir, homeId, room, "Meeting notes.md", "- Agreed the budget\n")
   };
-  return { homeId, store, real, bots: { coach, pip, alpha, beta }, chats: { room, kitchen, garden } };
+  return { homeId, store, storageOf, real, bots: { coach, pip, alpha, beta }, chats: { room, kitchen, garden } };
 }
 
-/** The move on the home's store, its report lines (this home's) and exit code. */
-async function run(home, write) {
+/** The move on the home's store, its report lines (this home's) and exit code; `storageOf` the files package's answer. */
+async function run(home, write, storageOf = home.storageOf) {
   const lines = [];
-  const code = await moveNotes({ knex, notes, systemContext, store: home.store, apps: unreadable, write, print: (line) => lines.push(line) });
+  const code = await moveNotes({ knex, notes, systemContext, store: home.store, storageOf, apps: unreadable, write, print: (line) => lines.push(line) });
   return { code, lines: lines.filter((line) => line.startsWith(`home ${home.homeId}`)) };
 }
 
@@ -166,14 +166,38 @@ test("a home whose files are in its own storage, or being moved, is left as it i
   assert.deepEqual(Object.values(await stillThere(home)), [true, true, true, true, true, true, true, true]);
 });
 
+test("a home's storage is the files package's answer, not a read of its table", async (t) => {
+  const home = await rossiHome(t);
+  const asked = [];
+  const storageOf = async (homeIds) => {
+    asked.push(homeIds.filter((homeId) => homeId === String(home.homeId)));
+    return new Map([[String(home.homeId), { kind: "webdav", moveStatus: null }]]);
+  };
+  const { lines } = await run(home, true, storageOf);
+  assert.deepEqual(lines, [`home ${home.homeId}: left, it keeps its files in its own storage (webdav)`]);
+  assert.deepEqual(asked, [[String(home.homeId)]], "asked once, for every chat's home together");
+  assert.deepEqual(await notesOf(home.homeId), []);
+  assert.deepEqual(Object.values(await stillThere(home)), [true, true, true, true, true, true, true, true]);
+});
+
+// PostgreSQL takes at most 65,535 values in one statement: the homes are asked about in reads of their own, so a copy with
+// more homes than that is answered for every one of them.
+test("where homes keep their files is answered for more homes than one statement holds", async (t) => {
+  const home = await rossiHome(t);
+  await knex("file_storage").insert({ workspace_id: home.homeId, kind: "webdav", settings: JSON.stringify({}), move_status: null });
+  const others = Array.from({ length: 70_000 }, (_, index) => String(1_000_000_000 + index));
+  const storage = await home.storageOf([...others, String(home.homeId)]);
+  assert.deepEqual([...storage], [[String(home.homeId), { kind: "webdav", moveStatus: null }]]);
+});
+
 test("the move's statements grow only by each file's own write, at 3 files and at 30", async (t) => {
-  const { dir, store } = await filesIn(t);
+  const { dir, store, storageOf } = await filesIn(t);
   const countAt = async (fileCount) => {
     const { homeId, people: [anna] } = await homeOfPeople({ knex, cleanup: t }, ["Anna"]);
     const [coach] = (await knex("bots").insert({ workspace_id: homeId, made_by: anna, name: "Coach", color: "#1E86FC", library_template: "coach" }).returning("id")).map((row) => String(row.id));
     const chats = await seedChats(knex, homeId, Array.from({ length: fileCount }, (_, at) => ({ kind: at % 2 ? "public" : "private", title: `Chat ${at}`, people: [anna], bots: [coach] })));
     for (const chatId of chats) await chatFile(dir, homeId, chatId, "Coding notes.md", `- Fact of chat ${chatId}\n`);
-    const writing = await queriesDuring(knex, () => moveNotes({ knex, notes, systemContext, store, apps: unreadable, write: true, print: () => {} }));
+    const writing = await queriesDuring(knex, () => moveNotes({ knex, notes, systemContext, store, storageOf, apps: unreadable, write: true, print: () => {} }));
     // One file's own write, alone: its notes added under the bot's lock.
     const [chatId] = await seedChats(knex, homeId, [{ kind: "private", title: "One more", people: [anna], bots: [coach] }]);
     const one = await queriesDuring(knex, () => notes.addMany({ botId: coach, chatId, texts: ["One more fact"] }, 100, { context: systemContext("count").forWorkspace(homeId) }));

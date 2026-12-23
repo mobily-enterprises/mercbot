@@ -17,7 +17,7 @@ import { answered, connectTestDb, expect, HOME, othersHome, pastIntro, removeHom
 //   check on it and on the start page's step, in light and dark.
 // The fixtures give every person a country (fixtures.mjs: AU); each test takes the copy's one person's away for itself
 // and puts it back, with their currency, after. The homes the tests make are deleted.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/country-first.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/country-first.spec.ts
 
 test.use({ apiGuard: true });
 

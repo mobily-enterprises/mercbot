@@ -426,7 +426,7 @@ export async function logAiFailure({ kind, provider, status, message }) {
 
 /**
  * fetch that keeps each failed answer (status 400 or more) and each request that never got one, unless the caller
- * stopped it (a request that ran out of its own time is kept), through the meter's `recordError`: what kind of AI,
+ * stopped it (a request that ran out of its own time is kept) or its recorder refused it (refusalOf), through the meter's `recordError`: what kind of AI,
  * which provider, the status and the provider's words. It wraps the provider's own fetch, so a Flex call DeepInfra
  * refused and then answered at Standard is no failure.
  * @param {typeof fetch} send
@@ -440,7 +440,8 @@ export function keepingErrors(send, { kind, provider, secret }) {
       response = await send(input, init);
     } catch (error) {
       const stopped = init?.signal?.aborted && init.signal.reason?.name !== "TimeoutError";
-      if (!stopped) keepFailure({ kind, provider, status: null, message: String(error?.message || error) }, secret);
+      // Work its recorder refused (before it went out, or when its limit cut the reply) is no provider's failure.
+      if (!stopped && !refusalOf(error)) keepFailure({ kind, provider, status: null, message: String(error?.message || error) }, secret);
       throw error;
     }
     if (!response.ok) {

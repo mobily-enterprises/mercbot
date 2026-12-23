@@ -225,12 +225,25 @@ test("a gallery whose list can't be read changes nothing, and the log says why",
   assert.deepEqual(TEMPLATES, BUNDLED_TEMPLATES);
 });
 
-test("the gallery reads at most 200 of the apps the repository lists", async () => {
+// What the log says of the list itself, not of each app's read (these apps' files aren't there).
+const aboutTheList = (warned) => warned.filter(([message]) => !message.startsWith("The ready-made app "));
+
+test("the gallery reads at most 200 of the apps the repository lists, and the log says it cut the list", async () => {
   restore();
   const list = Array.from({ length: 201 }, (_, index) => `app_${String(index).padStart(3, "0")}`);
-  const { catalogue, reads } = catalogueOf({ list, files: {} });
+  const { catalogue, reads, warned } = catalogueOf({ list, files: {} });
   await catalogue.freshenGallery();
   assert.deepEqual(reads.filter((url) => url.startsWith("https://raw.")), list.slice(0, 200).map(RAW));
+  assert.deepEqual(aboutTheList(warned), [["The ready-made apps' list has more apps than Mercbot reads", { listed: 201, read: 200 }]]);
+});
+
+test("a list of exactly 200 apps is read whole, and the log says nothing of it", async () => {
+  restore();
+  const list = Array.from({ length: 200 }, (_, index) => `app_${String(index).padStart(3, "0")}`);
+  const { catalogue, reads, warned } = catalogueOf({ list, files: {} });
+  await catalogue.freshenGallery();
+  assert.equal(reads.filter((url) => url.startsWith("https://raw.")).length, 200);
+  assert.deepEqual(aboutTheList(warned), []);
 });
 
 // Whether this server can tell an app is behind (registerRoutes' Has updates): once its read from the repository has

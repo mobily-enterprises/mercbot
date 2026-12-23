@@ -134,19 +134,19 @@ test("a Preview empties every outside service's credential, and keeps the copy's
 });
 
 // A payment provider's test-mode key can't move money, so a Preview keeps it and a copy built on Mercbot that takes
-// payments can try them there (D-116): Stripe's secret and restricted test keys, whatever the setting's name.
+// payments can try them there (D-116): its secret and restricted test keys (sk_test_, rk_test_), whatever the setting's name.
 test("a Preview keeps a payment provider's test-mode key, sk_test_ and rk_test_", () => {
-  const env = { STRIPE_SECRET_KEY: "sk_test_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_test_51Example", SHOP_API_KEY: " sk_test_padded " };
+  const env = { PAYMENTS_SECRET_KEY: "sk_test_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_test_51Example", SHOP_API_KEY: " sk_test_padded " };
   withoutCredentials(env);
-  assert.deepEqual(env, { STRIPE_SECRET_KEY: "sk_test_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_test_51Example", SHOP_API_KEY: " sk_test_padded " });
+  assert.deepEqual(env, { PAYMENTS_SECRET_KEY: "sk_test_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_test_51Example", SHOP_API_KEY: " sk_test_padded " });
 });
 
 // Every other credential is emptied as before: a live payment key, which would take real money, and the AI keys, which
 // a Preview reads first (aiKeysOf, D-118) and a Test Preview never keeps, so its AI is the stand-in model (D-83).
 test("a Preview empties a live payment key (sk_live_, rk_live_) and an AI key", () => {
-  const env = { STRIPE_SECRET_KEY: "sk_live_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_live_51Example", AI_PREMIUM_API_KEY: "ai-key", AI_IMAGES_API_KEY: "sk-images" };
+  const env = { PAYMENTS_SECRET_KEY: "sk_live_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_live_51Example", AI_PREMIUM_API_KEY: "ai-key", AI_IMAGES_API_KEY: "sk-images" };
   withoutCredentials(env);
-  assert.deepEqual(env, { STRIPE_SECRET_KEY: "", PAYMENTS_RESTRICTED_SECRET_KEY: "", AI_PREMIUM_API_KEY: "", AI_IMAGES_API_KEY: "" });
+  assert.deepEqual(env, { PAYMENTS_SECRET_KEY: "", PAYMENTS_RESTRICTED_SECRET_KEY: "", AI_PREMIUM_API_KEY: "", AI_IMAGES_API_KEY: "" });
 });
 
 // A live payment key is emptied whatever its setting is called: a key kept under a name that doesn't look like a
@@ -161,24 +161,24 @@ test("a Preview empties a live payment key under any name", () => {
 // a prefix or names test mode some other way is emptied, and a setting that isn't credential-shaped is left alone.
 test("a Preview empties an empty or unrelated credential as before", () => {
   const env = {
-    STRIPE_SECRET_KEY: "",
+    PAYMENTS_SECRET_KEY: "",
     WEATHER_API_KEY: "w",
     GITHUB_TOKEN: "ghp_test_token",
     SHOP_SECRET_KEY: "xsk_test_51Example",
     OTHER_SECRET_KEY: "pk_test_51Example",
     MISSING_API_KEY: undefined,
-    STRIPE_WEBHOOK_SECRET: "whsec_kept",
+    PAYMENTS_WEBHOOK_SECRET: "whsec_kept",
     APP_PUBLIC_URL: "http://localhost:3001"
   };
   withoutCredentials(env);
   assert.deepEqual(env, {
-    STRIPE_SECRET_KEY: "",
+    PAYMENTS_SECRET_KEY: "",
     WEATHER_API_KEY: "",
     GITHUB_TOKEN: "",
     SHOP_SECRET_KEY: "",
     OTHER_SECRET_KEY: "",
     MISSING_API_KEY: "",
-    STRIPE_WEBHOOK_SECRET: "whsec_kept",
+    PAYMENTS_WEBHOOK_SECRET: "whsec_kept",
     APP_PUBLIC_URL: "http://localhost:3001"
   });
 });

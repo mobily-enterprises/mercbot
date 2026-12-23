@@ -5,10 +5,10 @@ import { expandLines } from "./lines.js";
 import { EMPTY_WORDS, fromScript } from "./listParts.js";
 import { checkPieceFilter, checkPiecePeriod, filterChips, periodParts } from "./pieceFilters.js";
 import { SEARCHED_WORDS, checkPieceSearchIn, checkPieceSorts, searchedFields, sortParts } from "./pieceSearch.js";
-import { checkPieceMoves, moveButtons, movesField, refuseMovePairs } from "./pieceMoves.js";
+import { checkPieceMoves, moveButtons, mostMovesAtOnce, movesField, refuseMovePairs } from "./pieceMoves.js";
 import { checkPieceOrder } from "./pieceOrder.js";
 import { refuseScreenBodges } from "./bodges.js";
-import { BAR_UNDOES, UNDONE_REMOVES } from "./screenShape.js";
+import { BAR_MOVES, BAR_UNDOES, UNDONE_REMOVES } from "./screenShape.js";
 
 // The library of ready-made pieces (D-177): an app's screens are composed freely of parts, and a ready-made piece does a
 // whole job from a few settings, drawn the same way in every app. The first piece shows a table's records in one of
@@ -481,11 +481,13 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
   if (node.actions !== undefined && !(Array.isArray(node.actions) && node.actions.length <= RECORD_ACTIONS && node.actions.every(action))) {
     refuse(`${at}.actions`, `is the record's own actions in the top bar, at most ${RECORD_ACTIONS}, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…", "confirm"?: "Mark it watered?", "undo"?: [steps] }: what a person does to this record (Edit and Remove come by themselves).`);
   }
-  // Its choice field's moves (D-334) are actions of its own in the bar, so they count among them.
+  // Its choice field's moves (D-334) are actions of its own in the bar, so they count among them: as many as its record
+  // offers at once, since it shows only the moves its value allows.
   checkPieceMoves(at, node, table, refuse);
   const moved = movesField(table, node.moves);
-  const own = (Array.isArray(node.actions) ? node.actions.length : 0) + (moved ? moveButtons(moved).length : 0);
-  if (moved && own > RECORD_ACTIONS) refuse(`${at}.moves`, `are ${moveButtons(moved).length} actions in the top bar, and the record's own actions are at most ${RECORD_ACTIONS} with them: leave some actions out, or show the moves in a list's ⋮ menu.`);
+  const atOnce = moved ? mostMovesAtOnce(moved) : 0;
+  const own = (Array.isArray(node.actions) ? node.actions.length : 0) + atOnce;
+  if (moved && own > RECORD_ACTIONS) refuse(`${at}.moves`, `offer up to ${atOnce} actions at once in the top bar, and the record's own actions are at most ${RECORD_ACTIONS} with them: leave some actions out, or show the moves in a list's ⋮ menu.`);
   const formEntry = (item) => typeof item === "string" || (isObject(item) && typeof item.field === "string");
   if (node.edit !== undefined && typeof node.edit !== "boolean" && !(Array.isArray(node.edit) && node.edit.length && node.edit.every(formEntry))) {
     refuse(`${at}.edit`, 'is false for no Edit, or the fields its Edit form asks for, each a name or { "field", "label"?, "hint"?, "suffix"? } (by default the table fields the page shows).');
@@ -547,7 +549,15 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
   const buttons = listed(node.actions).flatMap((item, index) => (!isObject(item) ? [] : [button(item, `${at}.actions[${index}]`)]));
   // Then the moves its value allows (D-334), each shown while the record may make it.
   const moved = movesField(table, node.moves);
-  if (moved) buttons.push(...moveButtons(moved).map((item) => button(item, `${at}.moves`)));
+  // The bar counts them as many as one record offers at once (BAR_MOVES).
+  if (moved) {
+    const group = { most: mostMovesAtOnce(moved) };
+    buttons.push(...moveButtons(moved).map((item) => {
+      const made = button(item, `${at}.moves`);
+      BAR_MOVES.set(made, group);
+      return made;
+    }));
+  }
   if (node.edit !== false && editable.length) {
     const dialog = free(`edit_${node.from}_record`);
     buttons.push({ type: "button", label: "Edit", icon: "edit", do: [{ openDialog: dialog }] });

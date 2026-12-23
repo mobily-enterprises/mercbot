@@ -17,7 +17,7 @@
     {
       "name": "School round-up",
       "description": "Finds what the schools ask of parents, keeps it in the School items table, and writes a dated to-do list, saved as a document.",
-      "instructions": "1. Check what your notes say about the children, schools and senders. If they don't name the inbox and senders, ask for them before searching, or work only from what the person forwarded; for anything else missing, go with the Getting started skill's defaults and say so.\n2. Search the connected inbox for mail from the named senders in the last seven days (or since the last round-up), plus anything the person forwarded. Read only those emails and any attachments they carry.\n3. Pull out each request: which child, what's needed (form, slip, payment, reply, kit, a date to remember), the deadline, and where to do it. Check them against the School items table in one read for them all (data_query where title in [\"<each request's title>\"]), never a request at a time, add the new ones with a date with one data_import from a file in /files/chat, and attach each letter or form to its row with data_attach_file.\n4. If a calendar is connected and the person agreed to use it, check the school dates against it and note any clashes. Don't change the calendar.\n5. Write the list from the School items table for the next two weeks (those not done), soonest deadline first, one line each, then a \"No date given\" section and a \"Dates to know\" section (trips, closures, events).\n6. Save it as a document in /files/chat named \"School round-up <date>\".\n7. Reply with the three most urgent items, say the full list is saved, and offer to draft any reply to the school as a draft."
+      "instructions": "1. Check what your notes say about the children, schools and senders. If they don't name the inbox and senders, ask for them before searching, or work only from what the person forwarded; for anything else missing, go with the Getting started skill's defaults and say so.\n2. Search the connected inbox for mail from the named senders in the last seven days (or since the last round-up), plus anything the person forwarded. Read only those emails and any attachments they carry.\n3. Pull out each request: which child, what's needed (form, slip, payment, reply, kit, a date to remember), the deadline, and where to do it. Check them against the School items table in one read for them all (data_query where title in [\"<each request's title>\"]), never a request at a time, add the new ones with a date with one data_import from a file in /files/chat, and attach each letter or form to its row with data_attach_file.\n4. If a calendar is connected and the person agreed to use it, check the school dates against it and note any clashes. Don't change the calendar.\n5. Write the list from the School items table for the next two weeks (those not done), soonest deadline first, one line each, then a \"No date given\" section, carrying forward the \"No date given\" items of the last \"School round-up\" document in /files/chat (read it first) that aren't done or dated yet, and a \"Dates to know\" section (trips, closures, events).\n6. Save it as a document in /files/chat named \"School round-up <date>\".\n7. Reply with the three most urgent items, say the full list is saved, and offer to draft any reply to the school as a draft."
     }
   ],
   "routines": [
@@ -34,6 +34,10 @@
   ],
   "appTemplate": "school",
   "changes": [
+    {
+      "date": "2026-12-22",
+      "text": "Keeps a request with no date in each round-up's \"No date given\" until it's dated or done, not just the week it came."
+    },
     {
       "date": "2026-12-14",
       "text": "Keeps what it learns in its own notes, shown on its card, instead of a notes file in the chat."

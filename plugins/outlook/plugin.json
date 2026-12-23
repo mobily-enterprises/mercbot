@@ -3,25 +3,14 @@
   "name": "Outlook",
   "category": "Communication",
   "kind": "add",
-  "description": "Work with Outlook mail and calendar.",
+  "description": "Work with Outlook mail, calendar and contacts.",
   "color": "#0F6CBD",
   "icon": "email",
-  "recommended": false,
-  "connectors": [
-    "outlook-mail",
-    "outlook-calendar"
-  ],
-  "skills": [
-    {
-      "name": "triage-inbox",
-      "description": "Sort new mail into what needs you and what doesn't"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Read, sort, draft and send mail, and change your calendar and contacts; sending, inviting, and removing events or contacts ask first unless you asked for exactly that",
     "developer": "Microsoft",
-    "website": null,
-    "availability": "Not connected yet: sign-in isn't set up"
+    "website": null
   },
   "oauth": {
     "provider": "microsoft",

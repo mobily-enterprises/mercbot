@@ -1,5 +1,8 @@
 import { expect, keepShot, makeChat, openShell, shell, test, type Page } from "./harness";
 
+// Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
+test.use({ apiGuard: true });
+
 // What the User experience pass's AFTER walks found cut or covered at their widths, as a browser draws it (D-242): the
 // sidebar's Connect accounts keeps its whole name at the default width; Settings → Vault's New item stays clear of Close on
 // a 390 px phone; and over an open chat the invitation to install is one short bar, the chat keeping the screen.

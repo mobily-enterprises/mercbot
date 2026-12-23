@@ -4,6 +4,8 @@ import { DRAFTS_KEY, forgetWithSignOut } from "./signOutForgets.js";
 
 /** Typing in the message box saves the drafts once it pauses this long, not with every key (Speed pass). */
 const SAVE_PAUSE_MS = 400;
+/** The chats `archivedAmong` is asked about at once: the archived chats' page (chatsApi.archived). */
+const ARCHIVED_PAGE = 100;
 
 function readDrafts() {
   try {
@@ -40,7 +42,8 @@ export function startDraft(chatId, line) {
  * reads and writes. `listed` forgets the drafts of chats the person no longer has, so the drafts kept never outgrow
  * their chats: `chatIds` are their chats in use as the page loaded them (hidden ones too), and since the list leaves
  * archived chats out, the chats of the other drafts go to `archivedAmong`, which answers those that are the person's
- * archived chats (one request, chatsApi.archived); only the rest are forgotten, and when it fails every draft stays.
+ * archived chats (a request for each 100 of them, in turn, chatsApi.archived); only the rest are forgotten, and when
+ * any request fails every draft stays.
  * @param {{ currentChatId: () => string,
  *   listed?: { chatIds: Iterable<string>, archivedAmong: (chatIds: string[]) => Promise<string[]> } | null }} options
  */
@@ -48,12 +51,14 @@ export function useDrafts({ currentChatId, listed = null }) {
   const drafts = ref(readDrafts());
   if (listed) forgetGone(new Set([...listed.chatIds].map(String)), listed.archivedAmong);
   async function forgetGone(inList, archivedAmong) {
-    // At most a page of them each time the list loads (the archived chats' page, 100).
-    const unlisted = Object.keys(drafts.value).filter((chatId) => !inList.has(chatId)).slice(0, 100);
+    // Every unlisted draft's chat, a page at a time (the archived chats' page, 100), in turn.
+    const unlisted = Object.keys(drafts.value).filter((chatId) => !inList.has(chatId));
     if (!unlisted.length) return;
-    let kept = [];
+    const kept = [];
     try {
-      kept = await archivedAmong(unlisted);
+      for (let start = 0; start < unlisted.length; start += ARCHIVED_PAGE) {
+        kept.push(...await archivedAmong(unlisted.slice(start, start + ARCHIVED_PAGE)));
+      }
     } catch {
       return;
     }

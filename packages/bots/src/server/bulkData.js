@@ -61,7 +61,7 @@ export class BulkError extends Error {
 
 /**
  * What data_tables says of a table the person a bot works for may not open (D-138): whom it's kept for, and that the
- * home's owner gives access ("The bills are private to the home's owners and admins. Ask Tony.").
+ * home's owner gives access ("The bills are private to the home's owners and admins. Ask Ben.").
  */
 const closedNote = (table) => {
   const { read, people } = accessOf(table);

@@ -1,5 +1,6 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { REMIND_MEMBERS, remindLead, remindingFields } from "../shared/reminders.js";
+import { valuesIn } from "../shared/multiple.js";
 import { OBSOLETE } from "./anyapi.js";
 
 // Reminders on date-and-time fields (D-334, shared/reminders.js): a field's `remind` option reminds someone a lead
@@ -126,7 +127,9 @@ export function createReminderSends({ appReminders, systemContext, registry, any
     const record = await api.resources[table.id].get({ id: String(row.recordId) }, { includeObsolete: true }).catch(() => null);
     if (!record || record[OBSOLETE] || timeOf(record[field.id]) !== timeOf(row.at)) return;
     const { who, text } = field.options.remind;
-    const to = who === REMIND_MEMBERS ? REMIND_MEMBERS : [record[who]].filter(Boolean).map(String);
+    // A person field holding several people reminds each of them (D-334).
+    const personField = table.fields.find((entry) => entry.id === who);
+    const to = who === REMIND_MEMBERS ? REMIND_MEMBERS : valuesIn(personField, record[who]).filter(Boolean).map(String);
     const moment = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: await homeZone.zoneOf(options) });
     const title = table.titleFieldId && record[table.titleFieldId] ? String(record[table.titleFieldId]) : "";
     const detail = [title, `${field.label} ${moment.format(new Date(row.at))}`].filter(Boolean).join(", ");

@@ -3,7 +3,7 @@ import { h } from "vue";
 import { rendered, textOf } from "./ssrRendered.js";
 
 // The words the shell's own screens say for what a person does (User experience pass, 3 Dec 2026): the search palette
-// calls Connect apps by the name the sidebar and its window give it, signing an app in from a chat is "Connect", a
+// calls Connect accounts by the name the sidebar and its window give it, signing an app in from a chat is "Connect", a
 // proposed room says Public with the globe every Public room has, and removing the home's website says what stops it.
 // The parts with screens of their own render nothing; dialogs render in place, as they do once open in a browser.
 vi.mock("vuetify/components/VDialog", async () => {

@@ -3,20 +3,14 @@
   "name": "OneDrive",
   "category": "Productivity",
   "kind": "add",
-  "description": "Find and organise files across OneDrive and SharePoint.",
+  "description": "Find, read and organise the files in your OneDrive.",
   "color": "#0364B8",
   "icon": "folder",
-  "recommended": false,
-  "connectors": [
-    "onedrive",
-    "sharepoint"
-  ],
   "skills": [],
   "info": {
     "capabilities": "Find, read and change files anywhere in your OneDrive; sharing asks first unless you asked for exactly that",
     "developer": "Microsoft",
-    "website": null,
-    "availability": "Not connected yet: sign-in isn't set up"
+    "website": null
   },
   "oauth": {
     "provider": "microsoft",

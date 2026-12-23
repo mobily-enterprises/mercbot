@@ -6,10 +6,6 @@
   "description": "Catch up on chats and post updates in Teams.",
   "color": "#5B5FC7",
   "icon": "chat",
-  "recommended": false,
-  "connectors": [
-    "teams"
-  ],
   "skills": [],
   "info": {
     "capabilities": "Catch up on chats and post updates as you",

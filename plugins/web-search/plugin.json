@@ -6,16 +6,7 @@
   "description": "Search the web and read pages for answers.",
   "color": "#0B6DD3",
   "icon": "search",
-  "recommended": true,
-  "connectors": [
-    "web-search"
-  ],
-  "skills": [
-    {
-      "name": "research-topic",
-      "description": "Research a topic and cite the sources"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Search the web and read pages; only reads, never changes anything",
     "developer": "Mercbot",

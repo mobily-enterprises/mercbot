@@ -105,7 +105,24 @@
               "colour": "red"
             }
           ],
-          "default": "New"
+          "default": "New",
+          "moves": {
+            "New": [
+              "Paid",
+              "Cancelled"
+            ],
+            "Paid": [
+              "Packed",
+              "Cancelled"
+            ],
+            "Packed": [
+              "Shipped",
+              "Cancelled"
+            ],
+            "Shipped": [
+              "Delivered"
+            ]
+          }
         },
         {
           "key": "ship_to",
@@ -288,80 +305,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as paid",
-                "icon": "money",
-                "showIf": "=row.status == \"\" || row.status == \"New\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Paid"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as paid."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as packed",
-                "icon": "check",
-                "showIf": "=row.status == \"Paid\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Packed"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as packed."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as shipped",
-                "icon": "open",
-                "showIf": "=row.status == \"Packed\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Shipped"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as shipped."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as delivered",
-                "icon": "done",
-                "showIf": "=row.status == \"Shipped\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Delivered"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as delivered."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "number",
               "customer",
@@ -589,7 +533,7 @@
             }
           },
           {
-            "press": "Mark as packed",
+            "press": "Move to Packed",
             "expect": {
               "saved": [
                 {
@@ -651,7 +595,7 @@
             }
           },
           {
-            "press": "Mark as delivered",
+            "press": "Move to Delivered",
             "expect": {
               "saved": [
                 {
@@ -661,8 +605,7 @@
                     "status": "Delivered"
                   }
                 }
-              ],
-              "notify": "Marked as delivered."
+              ]
             }
           }
         ]
@@ -698,7 +641,7 @@
             }
           },
           {
-            "press": "Mark as paid",
+            "press": "Move to Paid",
             "expect": {
               "saved": [
                 {
@@ -708,8 +651,7 @@
                     "status": "Paid"
                   }
                 }
-              ],
-              "notify": "Marked as paid."
+              ]
             }
           }
         ]
@@ -745,7 +687,7 @@
             }
           },
           {
-            "press": "Mark as shipped",
+            "press": "Move to Shipped",
             "expect": {
               "saved": [
                 {
@@ -755,8 +697,7 @@
                     "status": "Shipped"
                   }
                 }
-              ],
-              "notify": "Marked as shipped."
+              ]
             }
           }
         ]
@@ -808,6 +749,102 @@
               ],
               "hides": [
                 "Not on sale"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A paid order is cancelled",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "Paid"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "Order 1001",
+                "Move to Cancelled"
+              ]
+            }
+          },
+          {
+            "press": "Move to Cancelled",
+            "expect": {
+              "saved": [
+                {
+                  "table": "orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Cancelled"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "orders",
+            "expect": {
+              "shows": [
+                "Nothing to pack: every paid order is on its way."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A delivered order isn't cancelled",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "Delivered"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "Order 1001"
+              ],
+              "hides": [
+                "Move to Cancelled"
               ]
             }
           }

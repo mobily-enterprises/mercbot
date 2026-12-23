@@ -384,6 +384,33 @@ test("a tryout finds the row a test names past the query's first 100 rows, and s
   });
 });
 
+// A row is named by its values, by field: one named by a value its rows don't have (a "name" on rows titled by their
+// number) is told which values they have, from one of them, never only that its "name" is null (the invoicing eval's
+// Builder tried a dozen titles before seeing it).
+test("a row named by a value its rows don't have is told the values they have", async (context) => {
+  const { capability, ctx, options } = await pantryHome(context, "tests-row-key", []);
+  const { table } = await capability.gate.tableFor("items", options);
+  const field = (key) => table.fields.find((entry) => entry.key === key).id;
+  assert.deepEqual(await capability.gate.importRecords(ctx, "items", [{ [field("name")]: "Milk", [field("got")]: "no" }]), { imported: 1, errors: [] });
+
+  const missing = await capability.trial.tryScreen(ctx, { slug: "pantry", press: "(tick)", row: { title: "Milk" } });
+  assert.deepEqual(missing.pressed, {
+    button: "(tick)",
+    ok: false,
+    error: 'No row with {"title":"Milk"} in all\'s rows (1, such as {"title":null}). Its rows have no value "title": name a row by values they have, such as {"name":"Milk","got":false}.'
+  });
+});
+
+// One button whose words are a formula says a state once: a tryout presses it by the words it shows, as a test names it.
+test("a tryout presses a button whose label is a formula by the words it shows", async (context) => {
+  const { capability, ctx, save } = await pantryHome(context, "tests-formula-label", []);
+  const toggle = { type: "button", label: '=state.done ? "Mark as not done" : "Mark as done"', do: [{ set: { state: "done", value: "=!state.done" } }, { notify: "Changed" }] };
+  await save({ ...PANTRY, screens: { ...PANTRY.screens, done: { ...PANTRY.screens.done, state: { done: { type: "bool", default: false } }, content: [toggle] } } });
+
+  const pressed = await capability.trial.tryScreen(ctx, { slug: "pantry", screen: "done", press: "Mark as done" });
+  assert.deepEqual([pressed.pressed.ok, pressed.pressed.error], [true, undefined]);
+});
+
 // A test presses what a person can press (D-175): a button the screen keeps turned off (its `disabled`, its form not
 // valid yet) is refused as the screen refuses it, so no test proves a path nobody can take.
 test("a button the screen keeps turned off isn't pressed: its form not valid yet, or its own formula", async (context) => {

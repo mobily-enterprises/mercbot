@@ -130,7 +130,8 @@ function ask() {
       <MercbotIconButton icon="$close" :label="`Put ${named} away`" @click="putAway" />
       <h2 class="mb-stage__title">{{ named }}</h2>
       <button ref="corner" type="button" class="mb-stage__mercbot" :aria-label="asking.label" @click="ask">
-        <MercbotAvatar :bot="mercbot" :size="32" />
+        <!-- Still while it's away: out of sight, his eyes don't glance (a page at rest moves nothing it doesn't show). -->
+        <MercbotAvatar :bot="mercbot" :size="32" :still="!shown" />
       </button>
     </header>
     <div class="mb-stage__body"><slot /></div>

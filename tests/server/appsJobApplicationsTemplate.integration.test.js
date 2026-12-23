@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { asMember, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { asMember, asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Job applications, remade on the ready-made pieces: an app made from the old template takes the new version with Has
 // updates and keeps every record exactly as it was, each in its place on the new screens. Each application becomes its
@@ -29,4 +31,17 @@ test("an app on the old Job applications takes the new template, keeps every rec
   assert.deepEqual(await shown("applications", "job_applications_shown", "role"), ["Designer"]);
   assert.deepEqual(await shown("applications", "job_applications_shown_3", "role"), ["Old"]);
   assert.deepEqual(await shown("applications", "job_applications_shown_2", "role"), ["Designer"]);
+});
+
+// By stage groups the applications by their stage, in the stages' own order, the first (Saved) first: the stages sorted as
+// words would put Saved last.
+test("By stage lists Saved first, then Applied, Interview and Offer", async (context) => {
+  const home = await appsHome(cleanupStack(context), { slug: "job-applications-stages" });
+  const ctx = await asOwner(home);
+  const { app, errors } = await home.apps.installTemplate(ctx, "job_applications");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  for (const status of ["Offer", "Applied", "Saved", "Interview"]) await home.apps.gate.create(ctx, "job_applications", { role: `${status} role`, status });
+  const rows = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "applications", query: "job_applications_shown" })).records;
+  assert.deepEqual(rows.map((row) => row.status), ["Saved", "Applied", "Interview", "Offer"]);
 });

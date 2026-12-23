@@ -68,6 +68,7 @@ test("two tests with the same name are refused, whatever their case", () => {
 test("a screen or a button that doesn't exist is refused, with the ones that do", () => {
   const press = (step) => problems([{ name: "Try", steps: [{ ...step, expect: { notify: "x" } }] }]);
   assert.deepEqual(press({ screen: "nowhere" }), [["tests[0].steps[0].screen", '"nowhere" isn\'t a screen of this app. Screens: list, items.']]);
+  assert.deepEqual(press({ screen: "constructor" }), [["tests[0].steps[0].screen", '"constructor" isn\'t a screen of this app. Screens: list, items.']]);
   assert.deepEqual(press({ press: "Add (enter)" }), []);
   assert.deepEqual(press({ press: "Remove" }), [["tests[0].steps[0].press", 'no button "Remove" on the screen list. Buttons: "Add (Enter)", "(tick)". If a button was renamed, change the test\'s press to match.']]);
   assert.deepEqual(press({ screen: "items", press: "Add item" }), []);
@@ -163,4 +164,14 @@ test("a saved test presses a box's − typed with a keyboard's hyphen", () => {
   const box = { type: "input", label: "Left", inputType: "number", step: 10, value: "=40", onSave: [{ notify: "=string(input.value)" }] };
   const steps = (press) => checkApp({ home: "box", screens: { box: { content: [box] } }, tests: [{ name: "Less", steps: [{ press, expect: { notify: "30" } }] }] }, tables).map((error) => [error.path, error.message]);
   assert.deepEqual([steps("Left −"), steps("Left -")], [[], []]);
+});
+
+// One button whose words are a formula says a state once (bodges.js): a test presses it by the words it shows, either of
+// them, as a person reads it (the course eval's Builder was told its only name was the formula).
+test("a saved test presses a button whose label is a formula by any of the words it shows", () => {
+  const toggle = { type: "button", label: '=state.done ? "Mark as not done" : "Mark as done"', do: [{ set: { state: "done", value: "=!state.done" } }, { notify: "Changed" }] };
+  const screen = { state: { done: { type: "bool", default: false } }, content: [toggle] };
+  const steps = (press) => checkApp({ home: "lesson", screens: { lesson: screen }, tests: [{ name: "Done", steps: [{ press, expect: { notify: "Changed" } }] }] }, tables).map((error) => [error.path, error.message]);
+  assert.deepEqual([steps("Mark as done"), steps("mark as NOT done")], [[], []]);
+  assert.equal(steps("Done")[0]?.[0], "tests[0].steps[0].press", "words it never shows are no name of it");
 });

@@ -64,7 +64,7 @@ const CLAIMS_DRIVE = new RegExp(
   "iu"
 );
 const DRIVE_CHECK =
-  "(Check from Mercbot: your reply talks about the person's Google Drive or OneDrive files, but you didn't call list_drive_files, create_drive_document or bin_drive_file in this reply, so nothing was read, made or moved there. Do it now with the right tool, or answer again without claiming it.)";
+  "(Check from Mercbot: your reply talks about the person's Google Drive or OneDrive files, but you didn't call any drive tool (list_drive_files, drive_find, drive_read, drive_comments, drive_change, save_to_drive, create_drive_document or bin_drive_file) in this reply, so nothing was read, made or moved there. Do it now with the right tool, or answer again without claiming it.)";
 const CLAIMS_CALENDAR = new RegExp(
   String.raw`\b(?:I've|I have|I|it's|it is|it's been|has been|is now)\s+(?:now\s+)?(?:added|` +
     String.raw`booked|put|scheduled|moved|changed|updated|removed|deleted|cancelled|accepted|` +

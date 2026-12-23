@@ -139,7 +139,7 @@ function standInHub(owner) {
 
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const runners = new Set([String(userId)]);
   const who = { email: "pat@example.com" };

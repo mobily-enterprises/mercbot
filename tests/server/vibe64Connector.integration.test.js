@@ -59,7 +59,7 @@ async function setup(context) {
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   const fake = await startFakeVibe64(context);
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, userId);
   const keys = new Set();
   cleanup.after(async () => {

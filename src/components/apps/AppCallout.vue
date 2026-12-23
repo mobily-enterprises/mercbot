@@ -1,13 +1,14 @@
 <script setup>
 import { computed, inject } from "vue";
 import AppNode from "./AppNode.vue";
-import { ICON_PATHS } from "./appRuntime.js";
+import { ICON_PATHS, partTone } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A `callout` part (D-334): a tinted box around a few words, or around parts (a text, a button), so an app sets
 // something apart without CSS of its own. Its container is the tone's Material 3 container role (neutral a surface
 // container, primary for a note, success, warning, danger as error), with a leading 24px icon, the tone's own unless
-// it names one, and its words in body-medium, which wrap fully. `value` is words or a formula; `content` its parts.
+// it names one, and its words in body-medium, which wrap fully. `tone` and `value` are words or formulas (any other
+// tone is primary); `content` its parts.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true },
@@ -17,7 +18,7 @@ const props = defineProps({
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
 const ICONS = { neutral: "notes", primary: "idea", success: "check", warning: "alert", danger: "alert" };
-const tone = computed(() => (Object.hasOwn(ICONS, props.node.tone) ? props.node.tone : "primary"));
+const tone = computed(() => partTone(runtime, props.node, props.scope, Object.keys(ICONS)));
 const icon = computed(() => ICON_PATHS[props.node.icon] || ICON_PATHS[ICONS[tone.value]]);
 const words = computed(() => {
   const result = runtime.evaluate(props.node.value, props.scope);

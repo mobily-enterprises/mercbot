@@ -7,7 +7,7 @@ import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 test("Approve on a submitted claim makes whoever pressed it its approver", async (context) => {
   const { gate, ctx, press, query } = await freshTemplateApp(context, "expenses", "expenses-approve");
   const lyon = await gate.create(ctx, "expense_claims", { title: "Lyon", submitted: "2026-06-05", status: "Submitted" });
-  await press("claim", "content/4/content/1/do", { id: String(lyon.id) });
+  await press("claim", "content/4/content/2/do", { id: String(lyon.id) });
   const { record } = await query("claim", "item", { id: String(lyon.id) });
   assert.deepEqual([record.status, record.approver?.id], ["Approved", ctx.actor.id]);
 });

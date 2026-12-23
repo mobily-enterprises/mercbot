@@ -36,6 +36,24 @@ test("on Expense claims only an owner or admin decides a claim", async (context)
   await assert.rejects(gate.update(sam, "expense_claims", sams.id, { status: "Approved" }), refused("Only an owner or admin of this home approves, rejects or pays a claim."));
   await gate.update(ctx, "expense_claims", sams.id, { status: "Approved", approver: ctx.actor.id });
   await gate.update(sam, "expense_claims", sams.id, { notes: "Receipts attached" });
+  const claims = (await home.apps.registry.loadTables(home.options)).find((table) => !table.obsolete && table.key === "expense_claims");
+  const field = (key) => claims.fields.find((one) => !one.obsolete && one.key === key).id;
+  const saved = await gate.get(ctx, "expense_claims", sams.id);
+  assert.deepEqual([saved[field("status")], saved[field("notes")]], ["Approved", "Receipts attached"], "the owner's decision and Sam's notes");
+});
+
+// What is owed on an approved claim stays its claimant's (D-66): a member can't make it theirs, as the rule's own tests
+// prove for each field; here, that the gate runs it on a member's save of the claim.
+test("on Expense claims a member doesn't take over an approved claim", async (context) => {
+  const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-claimant", before: BEFORE });
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  const { gate } = home.apps;
+  const sam = await asMember(home, cleanup, "Sam");
+  const kim = await asMember(home, cleanup, "Kim");
+  const sams = await gate.create(sam, "expense_claims", { title: "Lyon", claimant: sam.actor.id, status: "Submitted" });
+  await gate.update(ctx, "expense_claims", sams.id, { status: "Approved", approver: ctx.actor.id });
+  await assert.rejects(gate.update(kim, "expense_claims", sams.id, { claimant: kim.actor.id }),
+    refused("Lyon is Approved: only an owner or admin of this home changes who claims it."));
 });
 
 // On a person's own copy (D-81) its one person is the home's only owner and its only claimant: refusing an owner their

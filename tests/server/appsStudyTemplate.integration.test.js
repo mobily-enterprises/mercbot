@@ -14,7 +14,11 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 const BEFORE = await templateBefore("studyTemplateBefore.json");
 
 // The old app, installed, published and given its records in the suite's hook; the test is the update and what shows.
-describe("an app on the old Study", () => {
+// Time limit: 25 s, the suite's own: the run's 10 s for each test bounds a suite too, its hook and its test together, so
+// the test's own 20 s never applied, and a busy whole run stopped the suite at 10 s with its update half done (its
+// after hooks tearing the home down under it). The hook's install and publish took 1.1 to 1.4 s alone, the suite 3.4 to
+// 5.2 s alone and 6.6 s beside five of the slowest files (f38-load1.log), 22 Dec 2026: the test's 20 s and the hook's.
+describe("an app on the old Study", { timeout: 25_000 }, () => {
   const cleanup = cleanupStack({ after });
   let home, ctx, app, takeUpdate, book, course, unit, water, light, question;
   before(async () => {
@@ -91,4 +95,35 @@ test("Study's brief points Learner at the course's lesson total, which counts a 
   const fields = (await registry.loadTables(home.options)).find((table) => table.key === "study_courses").fields;
   const valueOf = async (key) => (await gate.get(ctx, "study_courses", course.id))[fields.find((field) => field.key === key)?.id];
   assert.deepEqual([total, await valueOf(total), await valueOf("to_write")], ["course_lessons", 19, 15]);
+});
+
+// Carry on (`next`) read a course's lessons, the person's done progress and its units 100 at a time and took that page as
+// the whole course, so past 100 lessons it said every lesson was done with lessons left. It reads every page.
+test("Carry on in a course past 100 lessons opens the 101st once the first 100 are done", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-next");
+  // Pat is one of the home, so their progress is their own (its Whose).
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const { gate, apps, scripts, registry } = home.apps;
+  const actor = { type: "person", id: home.userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
+  assert.deepEqual(errors, []);
+  const course = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants", status: "Ready" });
+  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
+  // A hundred records at most a call (createMany), so the 101st lesson comes in a second.
+  const made = Array.from({ length: 101 }, (_, index) => ({ course: course.id, unit: unit.id, position: 101 + index, title: `Lesson ${index + 1}`, status: "New" }));
+  for (const some of [made.slice(0, 100), made.slice(100)]) await gate.createMany(ctx, "study_lessons", some);
+  const title = (await registry.loadTables(home.options)).find((table) => table.key === "study_lessons").fields.find((field) => field.key === "title").id;
+  const { records: lessons } = await gate.read(ctx, "study_lessons", { page: { size: 200 }, sort: [] });
+  const byTitle = new Map(lessons.map((lesson) => [lesson[title], String(lesson.id)]));
+  const ids = Array.from({ length: 101 }, (_, index) => byTitle.get(`Lesson ${index + 1}`));
+  await gate.createMany(ctx, "study_progress", ids.slice(0, 100).map((lesson) => ({ course: course.id, lesson, done: true, finished: "2026-12-01" })));
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, home.options);
+
+  const answer = await scripts.runNamed("action", app.id, "next", { course: String(course.id) }, { kind: "button" }, null, home.options);
+  assert.deepEqual(answer, { go: { screen: "lesson", params: { id: ids[100] } } });
 });

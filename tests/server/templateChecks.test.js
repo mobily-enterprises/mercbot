@@ -313,7 +313,7 @@ test("Satchel's round-up puts the soonest deadline first, in its job as in its r
   assert.doesNotMatch(wordsOf(template), /\bnewest deadlines? first\b/iu);
 });
 
-// All 50 library templates were rewritten to introduce themselves, each with a changes line saying so (D-203).
+// Every library template was rewritten to introduce itself, each with a changes line saying so (D-203).
 test("every template has a changes line from its rewrite to introduce itself (D-203)", () => {
   for (const { file, template } of written) {
     assert.ok(Array.isArray(template.changes) && template.changes.some((change) => change.date >= "2026-12-02"), `${file}: says what changed on 2 Dec`);
@@ -328,7 +328,7 @@ test("a template with no routines never mentions a routine's runs, nor says it o
   }
 });
 
-// "The <Name> app" in a template is one of Apps → Templates or one of Connect apps, by the name people see there.
+// "The <Name> app" in a template is one of Apps → Templates or one of Connect accounts, by the name people see there.
 test("every app a template names is one people can find by that name", async () => {
   const names = new Set([...templateSummaries().map((app) => app.name), ...(await loadCatalogue()).map((app) => app.name)]);
   for (const { file, template } of written) {
@@ -375,15 +375,21 @@ const KEPT_IN = {
   "family-chores-rota": { apps: ["chores"], tables: ["chores"] },
   "habit-tracker": { apps: ["habits"], tables: ["habits", "habit_checks"] },
   "home-maintenance-log": { apps: ["home_maintenance"], tables: ["contacts", "home_jobs"] },
+  "job-search-helper": { apps: ["job_applications"], tables: ["organisations", "contacts", "job_applications"] },
   "meeting-recap-writer": { apps: ["meetings"], tables: ["meetings", "meeting_actions"] },
   // Savings goals: Budget keeps categories and what came in and went out, not what's being saved towards.
   "money-check-in": { apps: ["budget"], tables: ["budget_categories", "transactions", "savings_goals"] },
+  "new-starter-onboarding": { apps: ["onboarding"], tables: ["departments", "starters", "onboarding_steps"] },
+  // Price list: Quotes and invoices keeps the quotes and invoices, not the business's prices.
+  "quote-writer": { apps: ["invoices"], tables: ["contacts", "organisations", "price_list", "invoices", "quotes", "quote_lines"] },
   // Receipts: Quotes and invoices keeps what the business invoices, not the bills and receipts it's given.
   "receipts-and-invoices": { apps: ["invoices"], tables: ["organisations", "contacts", "invoices", "invoice_lines", "receipts"] },
   // Job openings: Hiring keeps the candidates, each with the role they're for, not the roles' requirements.
   "recruiting-coordinator": { apps: ["hiring"], tables: ["job_openings", "candidates"] },
   "school-admin-helper": { apps: ["school"], tables: ["school_items"] },
   "supplier-contract-tracker": { apps: ["contracts"], tables: ["organisations", "contracts"] },
+  // Leave balances: Leave keeps the requests, not how many days each person has.
+  "time-off-tracker": { apps: ["leave"], tables: ["leave_requests", "leave_balances"] },
   "weekly-meal-planner": { apps: ["meal_planner", "recipes"], tables: ["meals", "recipes", "shopping_wants"] }
 };
 const tableName = (key) => key.replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
@@ -401,6 +407,36 @@ test("a bot template's own table that its app keeps each person's own is each pe
     }
   }
   assert.deepEqual(named.sort(), ["habit-tracker.json: habit_checks", "habit-tracker.json: habits", "job-search-helper.json: job_applications"]);
+});
+
+// A one-person template's own table is that person's alone, or in a home of two learners each would see the other's.
+const ONE_PERSON = ["language-practice-partner.json: word_list"];
+
+test("a one-person template's own table is each person's own", () => {
+  for (const entry of ONE_PERSON) {
+    const [file, key] = entry.split(": ");
+    const own = written.find((found) => found.file === file).template.tables.find((table) => table.key === key);
+    assert.equal(own.personal, true, entry);
+  }
+});
+
+/** A table a template names, as its words have it: one of its own, or one of the shared tables (packages/apps/catalog). */
+const catalogTable = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
+
+// A row of a table whose link is required can't be added without the record it links to (Pantry's Shopping list rows
+// need their Shopping items): the words name that table, so the bot finds or adds the record first.
+test("a template that writes to a table names the tables its required links need", () => {
+  for (const { file, template } of written) {
+    const own = new Map((template.tables || []).filter((table) => typeof table === "object").map((table) => [table.key, table]));
+    const words = wordsOf(template);
+    for (const entry of template.tables || []) {
+      const table = typeof entry === "object" ? entry : catalogTable(entry);
+      for (const field of table.fields.filter((found) => found.type === "link" && found.required)) {
+        const target = own.get(field.target) || catalogTable(field.target);
+        assert.ok(words.includes(field.target) || words.includes(target.label || field.target), `${file}: ${table.key}.${field.key} needs ${field.target}`);
+      }
+    }
+  }
 });
 
 test("a bot that comes with an app keeps its records in the app's tables, as the app has them, naming each", () => {
@@ -605,7 +641,7 @@ test("the real check refuses without the AI keys, and writes nothing", async (co
 });
 
 // A bot that can't go on without an app names the place the person finds it by its name on screen: apps are connected
-// in Connect apps, for the whole home (help/computer-and-apps.md), never "the bot's apps", which no screen shows, nor
+// in Connect accounts, for the whole home (help/computer-and-apps.md), never "the bot's apps", which no screen shows, nor
 // "Apps", BotApp Center's built apps; a ready-made app is installed by the home's owners and admins from BotApp Center's
 // Get BotApps (help/apps-templates.md).
 test("a template sends the person to Connect accounts to connect an app, and to BotApp Center for a ready-made one", () => {

@@ -75,3 +75,21 @@ test("a refusal of the work (the spending limit) keeps its own words, which are 
   assert.deepEqual([written.failures, rounds], [failures, [[1, { passed: 0, failed: 1, failures }]]]);
   assert.deepEqual(warned.mock.calls, [], "a refusal is no failure to log");
 });
+
+test("after an answer that isn't usable JSON, the next round tells the model so, rather than asking the same again", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { base } = writing();
+  const prompts = [];
+  const model = async (prompt) => {
+    prompts.push(prompt);
+    if (prompts.length === 1) throw new SyntaxError("Unexpected token 'H', \"Here's the\"... is not valid JSON");
+    throw new Error("stop here");
+  };
+  await writeScript({ ...base, model });
+  assert.equal(prompts.length, 2);
+  assert.ok(
+    prompts[1].endsWith("Your last answer wasn't usable JSON (Unexpected token 'H', \"Here's the\"... is not valid JSON): reply with the JSON object only."),
+    prompts[1]
+  );
+  assert.ok(!prompts[0].includes("usable JSON"), "the first round asks plainly");
+});

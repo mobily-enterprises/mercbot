@@ -124,8 +124,8 @@ function preferencesRuntime(busy = "") {
 }
 
 /**
- * Save's state, as profileControls reads a button, and each of the six fields' (available or unavailable): the field a
- * person uses, which its label names by its id, not the value a select keeps beside it.
+ * Save's state, as profileControls reads a button, and each of the seven fields' (the country among them; available or
+ * unavailable): the field a person uses, which its label names by its id, not the value a select keeps beside it.
  */
 function preferencesControls(html, words) {
   const save = buttonNamed(html, words);

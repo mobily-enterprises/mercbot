@@ -49,7 +49,7 @@ test("a new draft from a connected mailbox whose to holds no email address is re
 });
 
 /**
- * A home's Gmail Tony (person 8) connected and Pat's own, the turn Pat's (person 7); no request reaches Gmail in these
+ * A home's Gmail Ben (person 8) connected and Pat's own, the turn Pat's (person 7); no request reaches Gmail in these
  * tests.
  */
 function tonysMailbox(context) {
@@ -61,7 +61,7 @@ function tonysMailbox(context) {
   return {
     integrations: {
       reachableAccounts: async () => rows,
-      namesOf: async (userIds) => new Map(userIds.filter((id) => id === "8").map((id) => [id, "Tony"])),
+      namesOf: async (userIds) => new Map(userIds.filter((id) => id === "8").map((id) => [id, "Ben"])),
       connections: { accessToken: async () => accessOf("key-2") }
     },
     call: { context: { actor: { id: "7" } } },
@@ -73,19 +73,19 @@ function tonysMailbox(context) {
 test("a new draft from a mailbox someone else connected says whose it is on its card", async (context) => {
   const { tools, after } = draftTools({ app: tonysMailbox(context) });
   await tools.showDraft.execute({ to: "kim@example.com", from: "office@example.org", subject: "Friday", text: "Hi Kim,\n\nFriday?\n\nPat" });
-  assert.deepEqual(after.map(({ body }) => body.mailbox), [{ app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Tony" }]);
+  assert.deepEqual(after.map(({ body }) => body.mailbox), [{ app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Ben" }]);
 });
 
 // The owner, 20 Dec 2026: the card names a mailbox in words, and says what tells it apart only when the person who
 // connected it connected another of that app.
-test("a new draft from one of two mailboxes Tony connected says what tells it apart on its card", async (context) => {
+test("a new draft from one of two mailboxes Ben connected says what tells it apart on its card", async (context) => {
   const app = tonysMailbox(context);
   const rows = await app.integrations.reachableAccounts();
   app.integrations.reachableAccounts = async () => [...rows, { id: "4", pluginId: "gmail", name: "", label: "tony@example.org", status: "connected", userId: "8" }];
   const { tools, after } = draftTools({ app });
   await tools.showDraft.execute({ to: "kim@example.com", from: "office@example.org", subject: "Friday", text: "Hi Kim,\n\nFriday?\n\nPat" });
   assert.deepEqual(after.map(({ body }) => body.mailbox), [
-    { app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Tony", tellApart: "office" }
+    { app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Ben", tellApart: "office" }
   ]);
 });
 

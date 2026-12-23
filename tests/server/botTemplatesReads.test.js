@@ -195,6 +195,32 @@ test("Pantry checks the Shopping list in one read and adds the week with data_im
   compiles("weekly-meal-planner", "shopping_wants", 'name in ["Rice", "Leeks"]');
 });
 
+// Every Shopping list row names its item (shopping_wants.item, required): a thing new to the home is added to its Shopping
+// items first, all of them in one read and one import, or the whole import of the list's rows is refused.
+test("Pantry finds or adds the week's Shopping items before it adds their Shopping list rows", () => {
+  const words = wordsOf("weekly-meal-planner");
+  assert.ok(words.includes('(data_query on shopping_items where name in ["<each thing>"]) and add the missing ones there with one data_import'));
+  assert.ok(words.includes("each row naming its item, with its name, amount, unit, added (today), done no, removed no and the meal it's for"));
+  compiles("weekly-meal-planner", "shopping_items", 'name in ["Rice", "Leeks"]');
+});
+
+// A bill's next due date is required: one told without it is asked for, never guessed, as the bot's words say of every figure.
+test("Billfold asks for a bill's next due date before adding it, never guessing it", () => {
+  assert.ok(wordsOf("household-bills-tracker").includes("When it's next due is a must-know before a bill is added: when the person didn't say, ask for it in one question, and never guess it."));
+});
+
+// A request with no date isn't kept in the School items table (its due is required): each round-up carries the last
+// one's undated requests forward, so one is listed until it's dated or done.
+test("Satchel's round-up carries the last round-up's undated requests forward", () => {
+  assert.ok(wordsOf("school-admin-helper").includes('carrying forward the "No date given" items of the last "School round-up" document in /files/chat (read it first) that aren\'t done or dated yet'));
+});
+
+test("Doorstep asks only for what the person hasn't said about a starter, in one question", () => {
+  const words = wordsOf("new-starter-onboarding");
+  assert.equal(words.includes("2. Ask for the starter's first name, role, start date, manager"), false);
+  assert.ok(words.includes("2. Ask for whichever of the starter's first name, role, start date, manager, working pattern and any adjustments they've asked for (the practical need only, not the reason) the person hasn't said, in one question."));
+});
+
 test("Keel finds several contacts' last mail in one search, never a search per deal", () => {
   const words = wordsOf("deal-follow-ups");
   assert.equal(words.includes("For each deal, if mail is connected, find the last exchange"), false);
@@ -218,8 +244,8 @@ test("Sweep reads last week's rows by their due dates, not the newest page of ch
 test("Chorus reads the posts planned from four weeks ago, not every post ever planned", () => {
   const words = wordsOf("social-post-calendar");
   assert.equal(words.includes("read the posts already planned so you don't repeat them"), false);
-  assert.ok(words.includes('(data_query on publishing_posts where ideal_at >= "<the day four weeks ago>", with data_export past a page)'));
-  compiles("social-post-calendar", "publishing_posts", 'ideal_at >= "2026-11-02"', appTable("content_calendar", "publishing_posts"));
+  assert.ok(words.includes('(data_query on publishing_posts where ideal_at >= "<the day four weeks ago>" && ideal_at <= "<the end of next week>", with data_export past a page)'));
+  compiles("social-post-calendar", "publishing_posts", 'ideal_at >= "2026-11-02" && ideal_at <= "2026-12-06"', appTable("content_calendar", "publishing_posts"));
 });
 
 test("Herald reads the approved posts that are due in one read, and their channels in one more", () => {

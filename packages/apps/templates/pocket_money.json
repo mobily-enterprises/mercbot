@@ -174,6 +174,11 @@
             "where": "=kid == params.id",
             "groupBy": "kid",
             "sum": "change"
+          },
+          "paidThisWeek": {
+            "from": "money_moves",
+            "where": "=kid == params.id && kind == \"Allowance\" && on >= startOfWeek(today())",
+            "groupBy": "kid"
           }
         },
         "content": [
@@ -205,7 +210,7 @@
               {
                 "label": "Pay this week's allowance",
                 "icon": "add",
-                "showIf": "=row.weekly > 0",
+                "showIf": "=row.weekly > 0 && size(data.paidThisWeek) == 0",
                 "do": [
                   {
                     "create": {
@@ -406,6 +411,9 @@
                     "on": "2026-06-08"
                   }
                 }
+              ],
+              "hides": [
+                "Pay this week's allowance"
               ]
             }
           }
@@ -488,6 +496,84 @@
                 "Ada"
               ],
               "hides": [
+                "Pay this week's allowance"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "This week's allowance, once paid, isn't offered again",
+        "today": "2026-06-10",
+        "given": [
+          {
+            "table": "kids",
+            "values": {
+              "name": "Theo",
+              "weekly": 300
+            }
+          },
+          {
+            "table": "money_moves",
+            "values": {
+              "kid": "Theo",
+              "on": "2026-06-08",
+              "kind": "Allowance",
+              "amount": 300,
+              "note": "Weekly allowance"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Theo"
+            },
+            "expect": {
+              "screen": "kid",
+              "shows": [
+                "Theo"
+              ],
+              "hides": [
+                "Pay this week's allowance"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Last week's allowance leaves this week's to pay",
+        "today": "2026-06-10",
+        "given": [
+          {
+            "table": "kids",
+            "values": {
+              "name": "Theo",
+              "weekly": 300
+            }
+          },
+          {
+            "table": "money_moves",
+            "values": {
+              "kid": "Theo",
+              "on": "2026-06-07",
+              "kind": "Allowance",
+              "amount": 300,
+              "note": "Weekly allowance"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Theo"
+            },
+            "expect": {
+              "screen": "kid",
+              "shows": [
+                "Theo",
                 "Pay this week's allowance"
               ]
             }

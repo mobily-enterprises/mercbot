@@ -115,7 +115,7 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
   frames only. A copy that shows another service, such as a human check, adds its https origins in
   `config/extensions.js` (`contentPolicy: { scriptAndFrameSources: ["https://challenges.cloudflare.com"] }`, `[]` in
   Mercbot): each goes into `script-src` and, beside `'self'`, into `frame-src`; an API its pages' scripts call goes in
-  `connectSources` (`["https://api.stripe.com"]`, `[]` in Mercbot), into `connect-src` beside `'self'` (D-266, amended
+  `connectSources` (`["https://api.example.com"]`, `[]` in Mercbot), into `connect-src` beside `'self'` (D-266, amended
   2026-12-07; `server/lib/contentPolicy.js` `withContentSources`), and nothing else changes. A source that isn't an
   https origin and nothing more (http, a wildcard, a path, a keyword such as `'unsafe-inline'`), or sources that aren't
   a list, stop the start, saying how to write one. Every answer carries a `Permissions-Policy` that leaves the camera

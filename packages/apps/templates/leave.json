@@ -13,6 +13,12 @@
   "tables": [
     {
       "key": "leave_requests",
+      "checks": [
+        {
+          "when": "=from != \"\" && to != \"\" && to < from",
+          "message": "A request ends on its first day or after it: check its from and to dates."
+        }
+      ],
       "fields": [
         {
           "key": "person",
@@ -65,7 +71,19 @@
               "tone": "danger"
             }
           ],
-          "default": "Pending"
+          "default": "Pending",
+          "moves": {
+            "Pending": [
+              "Approved",
+              "Declined"
+            ],
+            "Declined": [
+              "Approved"
+            ],
+            "Approved": [
+              "Declined"
+            ]
+          }
         },
         {
           "key": "note",
@@ -234,44 +252,7 @@
                 "label": "Note"
               }
             ],
-            "actions": [
-              {
-                "label": "Approve",
-                "icon": "done",
-                "showIf": "=row.status == \"Pending\" || row.status == \"Declined\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Approved"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Approved."
-                  }
-                ]
-              },
-              {
-                "label": "Decline",
-                "icon": "close",
-                "showIf": "=row.status == \"Pending\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Declined"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Declined."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "person",
               "from",
@@ -383,7 +364,7 @@
             }
           },
           {
-            "press": "Approve",
+            "press": "Move to Approved",
             "expect": {
               "saved": [
                 {
@@ -462,7 +443,7 @@
             }
           },
           {
-            "press": "Approve",
+            "press": "Move to Approved",
             "expect": {
               "saved": [
                 {
@@ -503,7 +484,7 @@
             }
           },
           {
-            "press": "Decline",
+            "press": "Move to Declined",
             "expect": {
               "saved": [
                 {
@@ -513,8 +494,7 @@
                     "status": "Declined"
                   }
                 }
-              ],
-              "notify": "Declined."
+              ]
             }
           }
         ]
@@ -553,7 +533,7 @@
           "update"
         ]
       },
-      "code": "// A request's last day is its first or later, so its working days are never fewer than none.\nfunction main(input) {\n  const request = input.record || {};\n  if (request.from && request.to && request.to < request.from) return { refuse: \"A request ends on its first day or after it: check its from and to dates.\" };\n  return {};\n}",
+      "code": "// A request's last day is its first or later, so its working days are never fewer than none.\n// The table's own check (D-334) holds this now, kept by the gate. This rule stays for a home whose requests already\n// ended before their first day before the rule came: an update leaves the table's check out of such a home (D-169's\n// amendment of 2026-12-22), and then only this rule would hold it.\nfunction main(input) {\n  const request = input.record || {};\n  if (request.from && request.to && request.to < request.from) return { refuse: \"A request ends on its first day or after it: check its from and to dates.\" };\n  return {};\n}",
       "tests": [
         {
           "name": "a day off",

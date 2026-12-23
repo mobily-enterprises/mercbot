@@ -67,7 +67,30 @@
               "tone": "neutral"
             }
           ],
-          "default": "Saved"
+          "default": "Saved",
+          "moves": {
+            "Saved": [
+              "Applied",
+              "Withdrawn"
+            ],
+            "Applied": [
+              "Interview",
+              "Rejected",
+              "Withdrawn"
+            ],
+            "Interview": [
+              "Offer",
+              "Rejected",
+              "Withdrawn"
+            ],
+            "Offer": [
+              "Rejected",
+              "Withdrawn"
+            ],
+            "stamp": {
+              "Applied": "applied_on"
+            }
+          }
         },
         {
           "key": "applied_on",
@@ -272,63 +295,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as applied",
-                "icon": "mail",
-                "showIf": "=row.status == \"\" || row.status == \"Saved\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Applied",
-                        "applied_on": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Applied: good luck!"
-                  }
-                ]
-              },
-              {
-                "label": "Move to interview",
-                "icon": "person",
-                "showIf": "=row.status == \"Applied\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Interview"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Interview!"
-                  }
-                ]
-              },
-              {
-                "label": "Move to offer",
-                "icon": "star",
-                "showIf": "=row.status == \"Interview\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Offer"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "An offer!"
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "role",
               "company",
@@ -491,7 +458,7 @@
             }
           },
           {
-            "press": "Mark as applied",
+            "press": "Move to Applied",
             "expect": {
               "saved": [
                 {
@@ -502,8 +469,7 @@
                     "applied_on": "2026-06-08"
                   }
                 }
-              ],
-              "notify": "Applied: good luck!"
+              ]
             }
           }
         ]
@@ -531,7 +497,7 @@
             }
           },
           {
-            "press": "Move to interview",
+            "press": "Move to Interview",
             "expect": {
               "saved": [
                 {
@@ -541,8 +507,7 @@
                     "status": "Interview"
                   }
                 }
-              ],
-              "notify": "Interview!"
+              ]
             }
           }
         ]
@@ -570,7 +535,7 @@
             }
           },
           {
-            "press": "Move to offer",
+            "press": "Move to Offer",
             "expect": {
               "saved": [
                 {
@@ -580,8 +545,7 @@
                     "status": "Offer"
                   }
                 }
-              ],
-              "notify": "An offer!"
+              ]
             }
           }
         ]

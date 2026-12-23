@@ -48,6 +48,32 @@ describe("a spending report moved to another period", () => {
   });
 });
 
+// Review: two reads of the same period can overlap (the home's news during a read, or Try again): only the latest
+// read's answer counts, and the report stays busy until it comes.
+describe("a spending report read twice for the same period", () => {
+  it("shows the latest read's figures when the older read answers last", async () => {
+    const { html } = await rendered(MercbotSpendingReport, {}, async (setup) => {
+      await vi.waitFor(() => expect(api.answers.length).toBe(1));
+      setup.load();
+      api.answers[1](REPORT);
+      await vi.waitFor(() => expect(setup.report).not.toBe(null));
+      await api.answers[0]({ ...REPORT, totalNano: 9_000_000_000 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(total(html)).toBe("$4.00");
+  });
+
+  it("stays busy until the latest read answers", async () => {
+    const { html } = await rendered(MercbotSpendingReport, {}, async (setup) => {
+      await vi.waitFor(() => expect(api.answers.length).toBe(1));
+      setup.load();
+      api.answers[0](REPORT);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(/data-testid="spending"[^>]*aria-busy="([^"]*)"/u.exec(html)?.[1]).toBe("true");
+  });
+});
+
 describe("a spending report's bots and people", () => {
   it("say a cost that's unknown beside what's known, never $0 (D-272)", async () => {
     const report = {

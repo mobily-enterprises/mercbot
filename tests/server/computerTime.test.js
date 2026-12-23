@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { startRecorded } from "../../packages/computer/src/server/computerStarts.js";
 import { TIME_REFUSED, createComputerTime } from "../../packages/computer/src/server/computerTime.js";
 import { refuseWork } from "../../packages/account/src/server/meter.js";
 
@@ -101,4 +102,26 @@ test("a computer that couldn't start has its first block let go, uncounted, and 
 
   kept.refuseStart = refuseWork("This home's work is paused.", { code: "work_paused" });
   await assert.rejects(kept.time.withTime("2", async () => assert.fail("it doesn't start")), (error) => error.code === "work_paused");
+});
+
+test("a start stopped while its step runs lets its block go and records no time when the step still finishes", async (context) => {
+  const kept = keptTime(context);
+  const computer = { computerId: "5" };
+  let stepEnds = null;
+  const starting = startRecorded(computer, {
+    starts: { begin: async () => ({ phase: async () => {}, end: async () => {} }) },
+    cold: false,
+    withTime: kept.time.withTime,
+    // Its step under way finishes after the start was stopped, as one past its last phase check does.
+    start: () => new Promise((resolve) => (stepEnds = resolve)),
+    teardown: async () => {},
+    setState: (_computer, state) => kept.time.changed("5", state)
+  }).catch((error) => error);
+  await new Promise((resolve) => setImmediate(resolve));
+  computer.run.stop(Object.assign(new Error("Its chat was deleted."), { abandoned: true }));
+  assert.equal((await starting).message, "Its chat was deleted.");
+  stepEnds();
+  await computer.launching;
+  await kept.pass(BLOCK_SECONDS * 2);
+  assert.deepEqual(kept.events, ["5 opened", "5 let go"], "its block let go, never renewed or recorded");
 });

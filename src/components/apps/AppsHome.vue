@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, inject, onMounted, reactive, ref, watch
 import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "@/components/mercbot/MercbotDialogFrame.vue";
 import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
@@ -21,6 +22,7 @@ import { APP_COLOURS } from "@/theme/palettes.js";
 import { useAppExit } from "./useAppExit.js";
 import { opensInPlace, useOpenApp } from "./useOpenApps.js";
 import { appsChanged } from "./usePinnedApps.js";
+import { notPinnedText } from "./pinLimit.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
@@ -287,6 +289,8 @@ async function togglePin(app) {
   try {
     state.pins = (await appsApi.setPins(next)).pins;
     appsChanged();
+    // The server keeps the first MOST_PINS of the pins it's sent: a Pin it dropped says so.
+    if (next.includes(app.id) && !state.pins.includes(app.id)) notify(notPinnedText(app.name), "error");
   } catch (error) {
     notify(errorText(error, "Pinning didn't work."), "error");
   }
@@ -433,7 +437,7 @@ async function newApp() {
                 <td>{{ table.usedBy.map((app) => app.name).join(", ") || "—" }}</td>
               </tr>
               <tr v-if="state.tablesProblem">
-                <td colspan="4" class="text-error">{{ state.tablesProblem }} <v-btn variant="text" size="small" @click="load">Try again</v-btn></td>
+                <td colspan="4" class="text-error">{{ state.tablesProblem }} <v-btn variant="text" size="small" @click="loadTables">Try again</v-btn></td>
               </tr>
               <tr v-else-if="!liveTables.length"><td colspan="4" class="text-on-surface-variant">No tables yet. The Builder makes them when it makes an app.</td></tr>
             </tbody>

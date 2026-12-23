@@ -36,3 +36,10 @@ test("app_try takes a row given as its record, by the record's id", async () => 
   await trying.appTry.execute(trying.appTry.inputSchema.parse({ ...input, row: "r_8" }));
   assert.deepEqual(tried, ["r_7", "r_8"]);
 });
+
+// script_write names every timetable a job runs on, the engine's own (scriptChecks.js): every 15 minutes, hour, day (on
+// chosen weekdays), week or month (on a day of it), so a Builder reading only the tool still offers each.
+test("script_write names every timetable a job runs on, with a day job's weekdays and a month job's day", () => {
+  const { description } = tools.scriptWrite;
+  assert.deepEqual([/every: 15min\|hour\|day\|week\|month,/u.test(description), /days\?: \[0-6\]/u.test(description), /dayOfMonth\?: 1-28\|"last"/u.test(description)], [true, true, true]);
+});

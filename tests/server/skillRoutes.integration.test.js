@@ -16,7 +16,7 @@ const DELETE = "DELETE /api/w/:workspaceSlug/skills/:skillId";
 
 test("a private skill is saved and deleted through its home's routes, and another home's skill isn't reached", async (context) => {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const homes = [await separateHome(knex, pat), await separateHome(knex, pat)];
   context.after(async () => {
     await knex("workspaces").whereIn("id", homes).del();
@@ -53,7 +53,7 @@ test("a private skill is saved and deleted through its home's routes, and anothe
 
 test("a skill deleted meanwhile, saved or deleted again from a page still showing it, says it's gone", async (context) => {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, pat);
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();
@@ -72,7 +72,7 @@ test("a skill deleted meanwhile, saved or deleted again from a page still showin
 
 test("a skill renamed to nothing is refused in words, and keeps its name", async (context) => {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, pat);
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();

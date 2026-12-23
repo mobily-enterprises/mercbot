@@ -60,9 +60,10 @@ const appSlug = computed(() => (kind.value === "app" && props.screen?.key?.start
 </script>
 
 <template>
-  <!-- An app brings its own header (its close puts the stage away, the app still open): no stage bar over it. -->
+  <!-- An app brings its own header (its close puts the stage away, the app still open): no stage bar over it; nor while
+       nothing has been on it yet, with nothing to name. -->
   <MercbotStage
-    :open="open" :screen="kind" :title="screen?.title || ''" :from="from" :entry="entry" :bar="kind !== 'app'" drawn-away
+    :open="open" :screen="kind" :title="screen?.title || ''" :from="from" :entry="entry" :bar="Boolean(kind) && kind !== 'app'" drawn-away
     @close="emit('close')" @ask="emit('ask', $event)"
   >
     <slot />

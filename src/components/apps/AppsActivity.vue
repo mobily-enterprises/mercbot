@@ -48,7 +48,7 @@ async function load(before = null) {
   problem.value = "";
   const askActors = !props.compact && !before && !actorsAsked;
   try {
-    const { events: page, actors: people, actorsMore, currency } = await appsApi.activity({
+    const { events: page, more: older, actors: people, actorsMore, currency } = await appsApi.activity({
       table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value, before, actors: askActors ? "1" : undefined
     });
     if (askActors) actorsAsked = true;
@@ -59,7 +59,8 @@ async function load(before = null) {
     // The changes' money shows in the home's currency, which the read says (bare while the home has none).
     useCurrencySource(() => currency || null);
     events.value = before ? [...events.value, ...page] : page;
-    more.value = page.length === 50;
+    // The server reads one past its page, so it says whether older changes follow.
+    more.value = Boolean(older);
   } catch (error) {
     // A refusal says why in the server's words (D-220).
     if (turn === reads) problem.value = errorText(error, "The changes couldn't load. Try again.");
@@ -152,7 +153,7 @@ function changes(event) {
     const [before, after] = Array.isArray(pair) ? pair : [undefined, pair];
     const label = field ? `${field.label}${field.obsolete ? " (removed)" : ""}` : "A field";
     const show = (value) => (field?.type === "link" ? (value ? `#${value}` : "—") : showValue(field, value));
-    return { label, before: show(before), after: show(after) };
+    return { id: fieldId, label, before: show(before), after: show(after) };
   });
 }
 
@@ -261,7 +262,7 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
         </div>
         <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
         <div v-if="showChanges(event)" class="mt-1">
-          <div v-for="change in changes(event)" :key="change.label">
+          <div v-for="change in changes(event)" :key="change.id">
             {{ change.label }}: <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ change.before }} → </span>{{ change.after }}
           </div>
         </div>

@@ -54,7 +54,13 @@ export function createAppIcon({ resources, apps, files }) {
     const app = await apps.find(slugOrId, options);
     const written = await writer.write(homeIdOf(options), { table: "app-pictures", record: app.id, field: "tile" }, upload.source, upload.name);
     const to = { icon: app.icon, color: upload.color ?? app.color, picture: written.path };
-    await save(actor, app, to, options);
+    try {
+      await save(actor, app, to, options);
+    } catch (error) {
+      // No record holds the picture just written (D-130): it goes too.
+      await writer.remove(homeIdOf(options), written.path).catch((removal) => console.warn(`An app's unsaved picture stays in Database files: ${removal?.message}`));
+      throw error;
+    }
     return to;
   }
 

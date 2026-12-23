@@ -430,7 +430,10 @@ export async function addCalendarEvent(key, { calendarId, title, start, end, tim
 }
 
 /** A change to a whole event, written back only if no one changed it there meanwhile (If-Match). */
-export async function changeCalendarEvent(key, { eventId, title, start, end, timeZone, location, description }) {
+export async function changeCalendarEvent(key, { eventId, title, start, end, timeZone, location, description, attendees = [] }) {
+  if (attendees.length) {
+    throw new ConnectedAppError("Invitations aren't sent from a CalDAV calendar here: change the event, then invite people from the calendar app.");
+  }
   if (isOccurrence(eventId)) throw new ConnectedAppError("That's one date of a repeating event: change it in the calendar app, where its repeats are.");
   const object = await objectOf(key, eventId);
   if (!object) throw new ConnectedAppError("That event isn't in the calendar any more.");

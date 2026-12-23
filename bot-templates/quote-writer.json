@@ -126,7 +126,23 @@
               "colour": "red"
             }
           ],
-          "default": "Draft"
+          "default": "Draft",
+          "moves": {
+            "Draft": [
+              "Sent",
+              "Cancelled"
+            ],
+            "Sent": [
+              "Paid",
+              "Cancelled"
+            ],
+            "Paid": [
+              "Sent"
+            ],
+            "stamp": {
+              "Paid": "paid_on"
+            }
+          }
         },
         {
           "key": "paid_on",
@@ -208,7 +224,23 @@
               "tone": "neutral"
             }
           ],
-          "default": "Draft"
+          "default": "Draft",
+          "moves": {
+            "Draft": [
+              "Sent"
+            ],
+            "Sent": [
+              "Accepted",
+              "Declined",
+              "Expired"
+            ],
+            "Declined": [
+              "Sent"
+            ],
+            "Expired": [
+              "Sent"
+            ]
+          }
         },
         {
           "key": "invoice",
@@ -262,6 +294,10 @@
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-22",
+      "text": "Its tables' statuses move as its app's do, so it keeps the same rules whoever made the tables."
+    },
     {
       "date": "2026-12-16",
       "text": "Numbers a new quote after the highest number among the newest quotes, compared as a number, so Q-10000 follows Q-9999."

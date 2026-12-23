@@ -117,6 +117,24 @@ test("bots and pictures for apps' scripts", async (context) => {
     await press("judge", { id: mail.id });
   });
 
+  await context.test("a batch is counted and queued under the app's lock, so runs at once on any server queue one after another", async () => {
+    // Another server's run holds the app's lock: this one's count waits for it rather than read a number about to change.
+    // (No key update: a new job's own reference to the app doesn't wait for it, only the count's lock does.)
+    const other = await knex.transaction();
+    await other("apps").where({ id: appId }).forNoKeyUpdate().first("id");
+    let finished = false;
+    const pressing = press("judge", { id: mail.id }).finally(() => (finished = true));
+    try {
+      const waiting = async () => Number((await knex.raw("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].n);
+      while (!finished && (await waiting()) === 0) await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(finished, false, "the run waits for the app's lock before it counts");
+    } finally {
+      await other.rollback();
+      await pressing;
+    }
+    await knex("app_jobs").where({ app_id: appId }).update({ status: "done" });
+  });
+
   await context.test("a picture is queued into a picture field", async () => {
     await save("draw", "action", `async function main(input) { return await ai.picture({ prompt: "A yellow canary", into: { table: "emails", id: input.id, field: "drawing" } }) }`, {}, {});
     const drawn = await press("draw", { id: mail.id });
@@ -159,12 +177,12 @@ test("bots and pictures for apps' scripts", async (context) => {
   });
 
   await context.test("the Logic tab lists the app's work, done of total and why it failed", async () => {
-    await knex("app_jobs").where({ id: batch.id }).update({ status: "failed", error: "This home's credit has run out." });
+    await knex("app_jobs").where({ id: batch.id }).update({ status: "failed", error: "The AI provider refused the request." });
     const listed = await scripts.list("canary", {}, options);
     const { created_at: queuedAt } = await knex("app_jobs").where({ id: batch.id }).first("created_at");
     assert.deepEqual(listed.aiWork.find((entry) => entry.id === String(batch.id)), {
       id: String(batch.id), kind: "ai_batch", title: "Canary: Is it urgent?", status: "failed", done: 0, total: 1,
-      error: "This home's credit has run out.", createdAt: queuedAt.toISOString(), finishedAt: null
+      error: "The AI provider refused the request.", createdAt: queuedAt.toISOString(), finishedAt: null
     });
   });
 
@@ -177,7 +195,7 @@ test("bots and pictures for apps' scripts", async (context) => {
     let listed = null;
     const sent = await rowsFrom(knex, "app_jobs", async () => (listed = await scripts.list("canary", {}, options)));
     assert.deepEqual(listed.aiWork.map((entry) => entry.id), newest, "the app's newest 20, newest first");
-    // Those 20 and the one row past them JSKIT's page reads to know there are more (queryAll's take), of the app's 46.
+    // Those 20 and the one row past them JSKIT's page reads to know there are more (queryAll's take), of the app's 47.
     assert.equal(sent, 21, "the database sends a page of 20, never the app's every job");
   });
 });

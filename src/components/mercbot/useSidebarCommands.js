@@ -148,13 +148,15 @@ export function useSidebarCommands({
       }
     },
     moveSection: ({ sectionId, direction }) => chatsApi.moveSection(sectionId, direction).then(takeSections),
-    // A deleted section's chats go back to the list's main part, as the server puts them; Undo makes it again.
+    // A deleted section's chats go back to the list's main part, as the server puts them; Undo makes it again with
+    // every chat the server says it held, archived ones the page hasn't read too.
     deleteSection: async ({ sectionId }) => {
       const index = sections.value.findIndex((section) => section.id === sectionId);
       const { name = "", collapsed = false } = sections.value[index] || {};
-      const chatIds = store.chatsNow().filter((entry) => entry.sectionId === sectionId).map((chat) => chat.id);
-      takeSections(await chatsApi.removeSection(sectionId));
-      for (const chatId of chatIds) store.updateChat({ id: chatId, sectionId: null });
+      const result = await chatsApi.removeSection(sectionId);
+      takeSections(result);
+      const chatIds = result.chatIds || [];
+      for (const chatId of chatIds) if (store.knowsChat(chatId)) store.updateChat({ id: chatId, sectionId: null });
       withUndo(`Deleted the section “${name}”. Its chats stay in your list.`, () => restoreSection({ name, collapsed, index, chatIds }));
     },
     toggleHidden: () => {

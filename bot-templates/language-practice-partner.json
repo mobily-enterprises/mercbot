@@ -32,6 +32,7 @@
     {
       "key": "word_list",
       "label": "Word list",
+      "personal": true,
       "fields": [
         {
           "key": "word",
@@ -73,6 +74,10 @@
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-22",
+      "text": "Each learner's Word list is their own, so two learners in a home never see each other's words."
+    },
     {
       "date": "2026-12-14",
       "text": "Keeps what it learns in its own notes, shown on its card, instead of a notes file in the chat."

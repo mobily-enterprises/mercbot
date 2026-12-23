@@ -576,7 +576,9 @@ test("a connect card pressed twice at once keeps one waiting row, and the second
   ]);
   const waiting = () => knex.raw("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
   for (let looks = 0; looks < 500 && (await waiting()).rows[0].n < 2; looks += 1) await new Promise(setImmediate);
+  const met = (await waiting()).rows[0].n;
   await holding.commit();
+  assert.equal(met, 2, "both presses wait on the card's row, so they meet there");
   const presses = await pressing;
   const refused = presses.filter((press) => press.status === "rejected").map((press) => [press.reason.statusCode, press.reason.code, press.reason.message]);
   assert.deepEqual(refused, [[409, "bots_connect_card_closed", "That card isn't waiting for its app any more."]]);

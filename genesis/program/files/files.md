@@ -114,7 +114,10 @@ files are kept.
   folder. When an account is deleted (JSKIT's `account.deleting`, once every package agreed), the homes the person
   owns, which go with it, are emptied from Mercbot's own storage; a home kept in the person's own Google Drive or
   WebDAV keeps its files there (`accountFiles.js`, two reads whatever the number of homes), and the servers' working
-  copies of it go at their next sweep, its row gone with it (below, D-317). **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
+  copies of it go at their next sweep, its row gone with it (below, D-317). While Mercbot's own storage can't be reached
+  and such a home exists, the deletion is refused (503 `files_unavailable`: "Your homes' files can't be removed right
+  now, so your account wasn't deleted. Try again in a few minutes."), at JSKIT's `account.deletion-check`, before any
+  package removes anything, and again at `account.deleting`: nothing could find those files once the homes' rows go. **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
   people, bots' file tools and office apps (403 `files_db_protected`: "Database files belong to their table's records:
   copy one out instead of moving it."), and mounted read-only for bots' commands and computers; it is never a Move-to
   destination. Copying out works everywhere: Copy to… (`POST …/files/transfer`) takes a path under `/files/db` from any
@@ -189,8 +192,7 @@ files are kept.
   sub-folder out of Copy to… and Move to…, and `partial` says it has more of either; a folder
   that isn't there is empty; with `{q}` (Find) only the entries whose name has it, in any case, are kept, chosen from
   the whole folder before the 5,000 and newest-300 cuts, so only the matches are looked at and `left` counts the
-  matches left out), `folderTree(place)` (`{chat?, bot?, shared}`: sub-folders' paths, in name order, the first
-  5,000 found in each folder with nothing saying more were left out; no page asks it any more, see the route), `move`
+  matches left out), `move`
   (files and folders, between any of the folders, never over a file or a folder into itself),
   `remove` (a file or an empty folder: 409 `files_folder_not_empty`, "That folder isn't empty. Move or delete what's in
   it first.") and `makeFolder` only reach the place's folders, a name already there refused with 409
@@ -214,8 +216,8 @@ files are kept.
   place's folders (`noexec`) and the shell's limits. Without gVisor, the toolbox or the apps, `apps.available()` is false and nothing
   runs.
 - `apps.session(place)` starts each app (`word`, `sheet`, `slides`, `pdf`) on first use, as
-  `<app>-cli mcp` in its own sandbox, and keeps its open documents until `close()`, which also
-  removes the sandbox.
+  `<app>-cli mcp` in its own sandbox, reads its tools page after page (`tools/list`'s `nextCursor`, at most 50 pages),
+  and keeps its open documents until `close()`, which also removes the sandbox.
 - `apps.pagesOf` turns a file into PNGs of its first 20 pages in one sandbox run, and `apps.textOf`
   reads a document's text; both see the folders read-only and write only to a scratch `/out`. The records' plug-in
   (`apps.useRecordFiles`) carries `textOf` as `text`, how an app's script reads a record's file (D-143).
@@ -257,7 +259,7 @@ files are kept.
   one; a sweep that can't read the database keeps the copies in use until the next. A Drive that only needs signing
   in again keeps its copy, with the saves waiting there (D-80), for 24 hours from when its account started needing it;
   the first sweep after that removes the copy and those saves with it, as D-80's "saves lost with their machine"
-  accepts (Settings → Files and help/files.md say so). A use of a home whose mount is stopping waits for the
+  accepts (Settings → File storage and help/files.md say so). A use of a home whose mount is stopping waits for the
   stop and starts a fresh copy; a removal under way holds the home's next start.
   Any address may be chosen, private and local ones too (a home's NAS). A copy built on Mercbot that serves many people
   keeps it on the public internet (D-208, amended): `webdavStorage: { privateAddresses: false }` in
@@ -369,9 +371,8 @@ chat's wider folders take it (the place is widened, D13). The page names the cha
 through `chatPlace.js` `placeQuery`), and `path` is a bot path (`/files/chat/…`, `/files/bot/…`, `/files/shared/…`):
 
 - `GET …/files?folder=[&q=]` lists one of the place's folders (`listFolder`; `q`, Find's words, at most 200
-  characters, searches the whole folder on the server), and
-  `GET …/files/folders` the place's sub-folders (`folderTree`), which no page asks any more: Copy to… and Move to…
-  read one folder at a time, as the browser does (`GET …/files?folder=`, `MercbotPlacePicker.vue`); `POST …/files/move
+  characters, searches the whole folder on the server), which Copy to… and Move to… read one folder at a time too, as
+  the browser does (`MercbotPlacePicker.vue`); `POST …/files/move
   {from, to}` (moving and renaming inside one place), `POST …/files/folder {path}` and `DELETE …/files?path=` change
   them. An archived chat's files are read and downloaded, never written: an upload, move, new folder, delete or
   checklist tick naming it answers 409 `bots_chat_archived` ("This chat is archived. Unarchive it to continue.").
@@ -438,7 +439,7 @@ widened, the person's own doing):
   null for a Drive without a limit), `nearlyFull` under 1 GB free
   (`NEARLY_FULL_BYTES`); with `?fresh=1` (Settings → File storage) Mercbot looks at the
   Drive now, otherwise (the Files page) it tells what it last saw. Settings →
-  Files shows the space beside the folder and, through `storageNotices.js`, says
+  File storage shows the space beside the folder and, through `storageNotices.js`, says
   when the folder is in the bin (what the bots save goes there with it; Google
   empties the bin after 30 days) or deleted, with Choose again for owners and
   admins (the same account saved again: a new folder, the files moved into it, or none for a deleted folder), and when
@@ -463,8 +464,8 @@ widened, the person's own doing):
   the files. `DELETE …/files/storage/move` (owners and admins, else 403) cancels the running move (409
   `files_storage_move_none` when there's none).
 - `GET …/files/preview?path=` answers `{kind: "pages", pages,
-  more}`, `{kind: "image"}` or `{kind: "text", text, more}`, or 415 when there's no
-  preview.
+  more}`, `{kind: "image"}` (a picture, shown from `/content`), `{kind: "sound"}` (a sound, played from
+  `/content`) or `{kind: "text", text, more}`, or 415 when there's no preview.
 
 The file browser (D-47): one `FileBrowser` everywhere. On the left it lists every place the person can open, read
 once as it opens (`GET …/files/places`, ordered by `filePlaces.js` `orderPlaces`): the chat it was opened from first
@@ -476,7 +477,7 @@ or renamed sends nothing more), reading each folder as it is opened
 files the rest of the place has. Where it is narrower than 600px (a phone, or the details panel) the places are a
 picker at the top instead. Each place is reached by the per-place routes as before: the home's naming neither chat nor
 bot, a bot's naming the bot, a chat's naming the chat (through the bot whose card it's on, or the chat's first bot, for
-the chat it was opened from, so the viewer offers Edit on computer there). The sidebar's Home files row, under App Center
+the chat it was opened from, so the viewer offers Edit on computer there). The sidebar's Home files row, under BotApp Center
 (D-158), opens `/w/<home>/files`, the browser at Home files; chat details' Files tab opens it at the chat; a
 bot's card's Files tab at the bot's own files (`?bot=<id>&files=1` still opens that card on Files). The places and a
 folder load as three rows in a row's shape; a read that fails says the server's refusal, else "The files couldn't

@@ -6,10 +6,6 @@
   "description": "Read and answer support tickets.",
   "color": "#7E3FB2",
   "icon": "support",
-  "recommended": false,
-  "connectors": [
-    "help-desk"
-  ],
   "skills": [],
   "info": {
     "capabilities": "Read support tickets and answer them",

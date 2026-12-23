@@ -495,7 +495,7 @@ test("a refused renewal asks to sign in again; the home's choice and its files s
   assert.ok(drive.named("Mercbot – Drive test"), "the folder and its files are untouched");
   await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat)), { code: "files_storage_sign_in_again" });
 
-  // Removed from Connect apps: the files say so, and an owner or admin chooses again.
+  // Removed from Connect accounts: the files say so, and an owner or admin chooses again.
   await knex("plugin_accounts").where({ id: patDrive.id }).del();
   await assert.rejects(storage.folder(homeId), { code: "files_storage_drive_gone" });
   const gone = await storage.describe(as(pat));

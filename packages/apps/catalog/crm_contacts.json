@@ -21,11 +21,46 @@
       "type": "choice",
       "label": "Stage",
       "choices": [
-        "Lead",
-        "Qualified",
-        "Customer",
-        "Lost"
-      ]
+        {
+          "value": "Lead",
+          "tone": "neutral",
+          "colour": "grey"
+        },
+        {
+          "value": "Qualified",
+          "tone": "primary",
+          "colour": "blue"
+        },
+        {
+          "value": "Customer",
+          "tone": "success",
+          "colour": "green"
+        },
+        {
+          "value": "Lost",
+          "tone": "danger",
+          "colour": "red"
+        }
+      ],
+      "moves": {
+        "": [
+          "Lead",
+          "Qualified",
+          "Customer",
+          "Lost"
+        ],
+        "Lead": [
+          "Qualified",
+          "Lost"
+        ],
+        "Qualified": [
+          "Customer",
+          "Lost"
+        ],
+        "Lost": [
+          "Lead"
+        ]
+      }
     },
     {
       "key": "source",

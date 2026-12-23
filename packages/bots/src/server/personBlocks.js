@@ -44,18 +44,16 @@ export function createPersonBlocks({ records }) {
   /**
    * The people the caller blocked in the home with their names, and whether anyone else is in the home (`others`), for
    * Settings (D-227): a home of one person, as any copy of Mercbot on its own has, has no one to block. Three reads,
-   * however many people.
+   * however many people: whether anyone else is in it reads at most two of its memberships (directory.sharedHome), the
+   * caller's being one of them.
    */
   async function blockedPeople(options) {
-    const me = personOf(options);
-    // JSKIT's memberships answer a home's active member ids, with no count or "anyone else" read; a home's members are
-    // its people, a handful, so whether one isn't the caller is asked of those ids.
-    const [ids, members] = await Promise.all([blocked(options), chats.everyoneIn(options)]);
+    const [ids, others] = await Promise.all([blocked(options), records.directory.sharedHome(options)]);
     const named = await chats.names(ids, options);
     return {
       blocked: ids,
       people: ids.map((id) => ({ id, name: named.get(id) || "Someone" })),
-      others: members.some((id) => String(id) !== me)
+      others
     };
   }
 

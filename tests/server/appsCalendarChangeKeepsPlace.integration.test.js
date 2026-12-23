@@ -17,8 +17,8 @@ test("Calendar's Change that Google refuses leaves the event's place as it was",
     guide: async () => "",
     runConfirmed: async () => "Done.",
     appBot: async () => null,
-// Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
-mayChange: async () => {},
+    // Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
+    mayChange: async () => {},
     async run(_call, request) {
       asked.push([request.app, request.action, request.input.eventId]);
       throw Object.assign(new Error("That event was deleted"), { code: "apps_connected_refused" });

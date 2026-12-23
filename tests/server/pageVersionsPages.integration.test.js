@@ -18,7 +18,7 @@ async function pageSaved(context, count) {
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
   const dir = await tempFolder(cleanup, "mercbot-page-versions-");
-  const userId = String((await knex("users").first())?.id);
+  const userId = String((await knex("users").orderBy("id").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `page-versions-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name: "Versions", owner_user_id: userId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   cleanup.after(() => knex("workspaces").where("id", homeId).del());

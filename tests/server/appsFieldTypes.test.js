@@ -338,3 +338,20 @@ test("== 0.0 finds an empty number as formulas read it, and a comparison with nu
     '"hours == null": a field is never null: compare with "", 0.0 or false, as an empty one reads'
   ]);
 });
+
+// A money cell's comma is only thousands grouping ("1,250.50"): a decimal comma ("12,50", "1.250,50") or commas that
+// group nothing ("1,2,3") are refused in words, never read as an amount 100 times another; a minus before or after the
+// currency sign is a negative amount.
+test("a sheet's money cell takes a comma only as thousands grouping, and a minus either side of its sign", async () => {
+  const { fromSheet } = await import("../../packages/apps/src/server/sheetInput.js");
+  const table = { fields: [{ id: "m", key: "amount", type: "money", label: "Amount", options: {} }] };
+  const read = (cell) => {
+    try {
+      return fromSheet(table, { m: cell }).m;
+    } catch (error) {
+      return error.code;
+    }
+  };
+  assert.deepEqual(["12,50", "1.250,50", "1,2,3", "1,250.50", "12.50", "-$12.50", "$-12.50"].map(read),
+    ["apps_value_amount_invalid", "apps_value_amount_invalid", "apps_value_amount_invalid", 125050, 1250, -1250, -1250]);
+});

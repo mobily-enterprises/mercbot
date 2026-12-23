@@ -213,5 +213,6 @@ export function exprFields(expr) {
   if (expr.kind === "field") return [expr.field.name];
   if (expr.kind === "neg") return exprFields(expr.item);
   if (expr.kind === "arith") return [...exprFields(expr.left), ...exprFields(expr.right)];
+  if (expr.kind === "choice") return [expr.field.name];
   return [];
 }

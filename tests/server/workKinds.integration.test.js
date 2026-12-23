@@ -14,7 +14,7 @@ import { testBot } from "../support/homes.mjs";
 
 test("chats, the Builder and background work each run as their own kind", async (context) => {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const bot = await testBot(knex, userId, { name: `Worker ${Date.now().toString(36)}` });
   const builder = await testBot(knex, userId, { name: `Builder ${Date.now().toString(36)}` });
   const cleanup = cleanupStack(context);
@@ -72,7 +72,7 @@ test("chats, the Builder and background work each run as their own kind", async 
 // on the chat route every bot's turns take, so they share the start (D-274).
 test("the Builder builds only in its own one-to-one chat; in a room, an app's chat and the welcome chat it runs as chat", async (context) => {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const builder = await testBot(knex, userId, { name: `Builder ${Date.now().toString(36)}` });
   const homeId = builder.workspace_id;
   const room = await seedChat(knex, { homeId, kind: "public", title: "Plans", people: [userId], bots: [builder.id] });

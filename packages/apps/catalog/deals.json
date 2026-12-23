@@ -35,11 +35,46 @@
       "type": "choice",
       "label": "Stage",
       "choices": [
-        "New",
-        "Proposal",
-        "Won",
-        "Lost"
-      ]
+        {
+          "value": "New",
+          "tone": "neutral",
+          "colour": "grey"
+        },
+        {
+          "value": "Proposal",
+          "tone": "primary",
+          "colour": "blue"
+        },
+        {
+          "value": "Won",
+          "tone": "success",
+          "colour": "green"
+        },
+        {
+          "value": "Lost",
+          "tone": "danger",
+          "colour": "red"
+        }
+      ],
+      "moves": {
+        "": [
+          "New",
+          "Proposal",
+          "Won",
+          "Lost"
+        ],
+        "New": [
+          "Proposal",
+          "Lost"
+        ],
+        "Proposal": [
+          "Won",
+          "Lost"
+        ],
+        "Lost": [
+          "New"
+        ]
+      }
     },
     {
       "key": "closes",

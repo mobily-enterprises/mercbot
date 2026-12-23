@@ -8,10 +8,6 @@
   "description": "See booked meetings and share links so people can pick a time.",
   "color": "#006BFF",
   "icon": "calendar",
-  "recommended": false,
-  "connectors": [
-    "calendly"
-  ],
   "skills": [
     {
       "name": "calendly-scheduling",
@@ -21,8 +17,7 @@
   "info": {
     "capabilities": "See who booked, share booking links and cancel meetings; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Calendly",
-    "website": "https://calendly.com",
-    "availability": "Sign in with your Calendly account"
+    "website": "https://calendly.com"
   },
   "mcp": {
     "url": "https://mcp.calendly.com/",

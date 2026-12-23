@@ -44,28 +44,40 @@ test("no screen writes one of Vuetify 2's type classes, which Vuetify 4 doesn't 
   assert.deepEqual(written(VUETIFY_2), []);
 });
 
-// Section 2's weights: 400 and 600, and 700 only for a heading inside a bot's reply (`.mb-rich h1..h4`). Read from the
-// shared stylesheet and the screens of the template gallery, the help centre, Files and the pages of their own.
-const WEIGHTED = ["src/styles", "src/components/templates", "src/components/help", "src/components/files", "src/pages", "src/views"];
+// Section 2's weights: 400 and 600, and 700 only for a heading inside a bot's reply (`.mb-rich h1..h4`), read from
+// every stylesheet and every .vue file's styles under src/.
 
-/** Each `file selector weight` a stylesheet or a .vue file's styles write other than 400 or 600, rich headings aside. */
-function offScaleWeights() {
-  const files = WEIGHTED.flatMap((dir) => readdirSync(path.join(APP, dir), { recursive: true })
-    .filter((name) => /\.(css|vue)$/u.test(name)).map((name) => path.join(dir, name)));
+/** Each CSS rule in src/'s stylesheets and .vue files' styles, as `{ file, selector, body }`, comments left out. */
+function rules() {
+  const files = readdirSync(path.join(APP, "src"), { recursive: true })
+    .filter((name) => /\.(css|vue)$/u.test(name)).map((name) => path.join("src", name));
   return files.flatMap((file) => {
     const source = readFileSync(path.join(APP, file), "utf8").replace(/\/\*[\s\S]*?\*\//gu, "");
     const css = file.endsWith(".vue") ? [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gu)].map((match) => match[1]).join("\n") : source;
-    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].flatMap(([, selector, body]) => {
-      const weight = /font-weight:\s*([^;]+)/u.exec(body)?.[1].trim();
-      if (!weight || weight === "400" || weight === "600") return [];
-      if (weight === "700" && selector.trim().startsWith(".mb-rich h1")) return [];
-      return [`${file} ${selector.trim()} ${weight}`];
-    });
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector, body]) => ({ file, selector: selector.trim(), body }));
+  });
+}
+
+/** Each `file selector weight` written other than 400 or 600, rich headings aside. */
+function offScaleWeights() {
+  return rules().flatMap(({ file, selector, body }) => {
+    const weight = /font-weight:\s*([^;]+)/u.exec(body)?.[1].trim();
+    if (!weight || weight === "400" || weight === "600") return [];
+    if (weight === "700" && selector.startsWith(".mb-rich h1")) return [];
+    return [`${file} ${selector} ${weight}`];
   });
 }
 
 test("text is regular (400) or emphasised (600), with 700 only for a heading in a bot's reply", () => {
   assert.deepEqual(offScaleWeights(), []);
+});
+
+// Section 2's sizes start at 11px, the smallest labels: no text is drawn smaller. (Sizes above the scale are a
+// figure's, not text's: a timer's digits, a picture's letter or mark.)
+test("no text is smaller than the scale's smallest size, 11px", () => {
+  const small = rules().flatMap(({ file, selector, body }) => [...body.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/gu)]
+    .filter((match) => Number(match[1]) < 11).map((match) => `${file} ${selector} ${match[1]}px`));
+  assert.deepEqual(small, []);
 });
 
 test("emphasis written as strong or b is 600 too, where the browser would draw 700", () => {

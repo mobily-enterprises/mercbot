@@ -23,7 +23,7 @@ import { SHOWN_RECORDS, checkboxUndo, fromScript, pickedAnswer, savedInput, save
 import { sendOnSubmit } from "./submitSends.js";
 import { freeFormEntries } from "../shared/freeForms.js";
 import { freeFormHeld, freeFormSubmits } from "./freeForms.js";
-import { stateHolds, stateStart, stateType, wordsOf } from "../shared/screenState.js";
+import { escaped, stateHolds, stateStart, stateType, wordsOf } from "../shared/screenState.js";
 import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, limitProblem, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
@@ -273,6 +273,13 @@ export function windowWhere(table, windows) {
 function screenSort(query, page, functions) {
   if (!isFormula(query.sort)) return query.sort || "";
   return String(plainValue(evaluateFormula(page.variables, query.sort, page.values, functions)) ?? "");
+}
+
+/** A list's order by the choice field `id` of `table`, in its choices' order (sqlPlan exprSql), or null for any other field. */
+function choiceOrder(table, id) {
+  const field = table.fields.find((entry) => entry.id === id);
+  const choices = field?.type === "choice" && Array.isArray(field.options?.choices) ? field.options.choices.map(String) : [];
+  return choices.length ? { expr: { kind: "choice", field: { name: id }, choices } } : null;
 }
 
 /** A script's input: each setting (a value or a formula) worked out, as plain JSON. */
@@ -691,9 +698,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       throw asViewerReads(error, ctx);
     }
     // The person's own sort of a list (a column's stored field, or a calculated number worked out in the database,
-    // "-" for descending) wins over the screen's.
+    // "-" for descending) wins over the screen's. A choice sorts in its choices' order, as the stages of a pipeline
+    // read, never as words.
     const orderOf = (key) => {
-      if (keyToId.get(key)) return { field: keyToId.get(key) };
+      if (keyToId.get(key)) return choiceOrder(table, keyToId.get(key)) ?? { field: keyToId.get(key) };
       const calculatedField = table.fields.find((field) => !field.obsolete && field.key === key && isCalculated(field));
       const expr = calculatedField && ["number", "money"].includes(calculatedField.type)
         ? calculatedOrder(calculatedField, celSchema(table), calculatedFormulas(table), keyToId)
@@ -805,9 +813,19 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const singles = Object.entries(screen.data || {}).filter(([, query]) => query.record && loaded.tableNamed(query.record));
     const answers = await Promise.all(singles.map(([name]) => runQuery(actx, loaded, page, name)));
     const singleRecords = new Map(singles.map(([name], index) => [name, answers[index].record]));
+    // A source script's answer, as the screen shows it (one object, or its rows; trial.js reads it the same way), run
+    // only for the steps that read it: `=data.progress.done` of a script answering { done, next_id }. A name is read as
+    // itself, never as a pattern.
+    const stepWords = JSON.stringify(steps);
+    const scripted = Object.entries(screen.data || {}).filter(([name, query]) => fromScript(query) && new RegExp(`\\bdata\\.${escaped(name)}\\b`, "u").test(stepWords));
+    const scriptAnswers = await Promise.all(scripted.map(([name]) => runQuery(actx, loaded, page, name)));
+    const scriptValues = new Map(scripted.map(([name], index) => [name, scriptAnswers[index].records ?? scriptAnswers[index].record ?? null]));
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = loaded.tableNamed(query.record || query.from);
-      if (query.record && table) {
+      if (scriptValues.has(name)) {
+        variables.data[name] = "dyn";
+        scope.data[name] = scriptValues.get(name);
+      } else if (query.record && table) {
         const record = singleRecords.get(name);
         variables.data[name] = celSchema(table);
         scope.data[name] = record
@@ -1053,8 +1071,9 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       const title = target.fields.find((item) => item.id === target.titleFieldId)?.key;
       return { items: records.map((record) => ({ value: String(record.id), title: String(record[title] ?? `#${record.id}`) })) };
     }
-    // Its title, case-insensitively, as the Data tab's search looks.
-    const where = text
+    // Its title, case-insensitively, as the Data tab's search looks; a table with no title has nothing to search, so
+    // its first 100 are offered by number.
+    const where = text && target.titleFieldId
       ? {
           plan: { kind: "like", mode: "contains", field: { name: target.titleFieldId, lower: true }, value: "state.q" },
           variables: { state: { q: "string" }, params: {} },

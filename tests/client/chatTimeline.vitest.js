@@ -222,8 +222,9 @@ describe("reactions, one per person and per bot (user:<id>, bot:<id>)", () => {
     const bens = said({ userId: "2" }, "Table for two?");
     const mine = said({ userId: "1" }, "Yes please.");
     const line = said({ role: "system" }, "Ben joined.", { kind: "event" });
-    const html = await timeline({ chat: KITCHEN, messages: [answer, bens, mine] });
-    expect([answer, bens, mine].map((message) => reactButtonIn(item(html, message)))).toEqual([true, true, false]);
+    const html = await timeline({ chat: KITCHEN, messages: [answer, bens, mine, line] });
+    expect(item(html, line), "Mercbot's line is drawn").toContain("Ben joined.");
+    expect([answer, bens, mine, line].map((message) => reactButtonIn(item(html, message)))).toEqual([true, true, false, false]);
     expect([answer, bens, mine, line].map((message) => mayReact(message, "1"))).toEqual([true, true, false, false]);
   });
 });

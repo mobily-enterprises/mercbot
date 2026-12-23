@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { fieldByNames } from "../../packages/apps/src/shared/calculated.js";
 import { appsHome, startAppsOnce } from "../support/appsHome.mjs";
 
-// A choice field's moves (D-334): which values it may go to from each, who may make a move and a date field stamped
+// A choice field's moves (D-334): which values it may go to from each, who may make a move and a date (or date-and-time) field stamped
 // when a value is reached, kept by the data gate on every save, whoever makes it (a form, an import, a script's run). A
 // choice field without moves, as every one stored before them, takes any of its choices as it always did. Each test
 // makes its own home on the file's started features.
@@ -74,6 +74,31 @@ test("a move the field allows saves, and stamps its date field with today in the
   assert.deepEqual([won[field("stage")], won[field("won_on")]], ["Won", "2026-12-21"]);
 });
 
+// A to-do done at a moment, or a post put out, keeps when: a date-and-time field is stamped with the moment of the move.
+test("a move stamps a date-and-time field with the moment it's made", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T11:30:00.000Z") });
+  const { ctx, gate, field } = await homeWith(context, {
+    key: "deals",
+    fields: [{ key: "stage", type: "choice", choices: ["New", "Won"], moves: { New: ["Won"], stamp: { Won: "won_at" } } }, { key: "won_at", type: "datetime" }]
+  });
+  const deal = await gate.create(ctx, "deals", { stage: "New" });
+  const won = await gate.update(ctx, "deals", deal.id, { stage: "Won" });
+  assert.deepEqual([won[field("stage")], won[field("won_at")]], ["Won", "2026-12-20T11:30:00.000Z"]);
+});
+
+// A record added as it was (a cash-up typed in late, a ticket brought over resolved last week) keeps the day it gives.
+test("a save that gives the stamped date itself keeps it, made new or changed to a new day", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T11:30:00.000Z") });
+  const { ctx, gate, field } = await homeWith(context, { ...DEALS, fields: DEALS.fields.map((entry) => (entry.key === "stage" ? { ...entry, moves: { New: ["Won"], stamp: { Won: "won_on" } } } : entry)) });
+  const made = await gate.create(ctx, "deals", { title: "Acme", stage: "Won", won_on: "2026-12-14" });
+  assert.equal(made[field("won_on")], "2026-12-14");
+  const deal = await gate.create(ctx, "deals", { title: "Bolt", stage: "New", won_on: "2026-12-01" });
+  const won = await gate.update(ctx, "deals", deal.id, { stage: "Won", won_on: "2026-12-15" });
+  assert.equal(won[field("won_on")], "2026-12-15");
+  const other = await gate.create(ctx, "deals", { title: "Core", stage: "New", won_on: "2026-12-01" });
+  assert.equal((await gate.update(ctx, "deals", other.id, { stage: "Won", won_on: "2026-12-01" }))[field("won_on")], "2026-12-20", "the day it had is no day of its own");
+});
+
 test("a move the field doesn't list is refused in words, and the record keeps its value", async (context) => {
   const { ctx, gate, field } = await homeWith(context);
   const deal = await gate.create(ctx, "deals", { title: "Acme", stage: "New" });
@@ -140,7 +165,7 @@ test("a choice field without moves takes any of its choices, as before, and stam
   assert.deepEqual([back[field("stage")], back[field("won_on")]], ["New", null]);
 });
 
-test("moves naming a value the field doesn't have, or a stamp on a field that isn't a date, are refused when it's made", async (context) => {
+test("moves naming a value the field doesn't have, or a stamp on a field that isn't a date or a date and time, are refused when it's made", async (context) => {
   const home = await appsHome(context, { shared, slug: "apps-moves" });
   const actor = { type: "person", id: home.userId, name: "Pat" };
   const make = (moves) => refusal(home.apps.registry.createTable(actor, {
@@ -150,7 +175,7 @@ test("moves naming a value the field doesn't have, or a stamp on a field that is
   assert.deepEqual(await make({ New: ["Done"] }),
     { status: 400, code: "apps_field_moves_invalid", message: "stage's moves: \"Done\" isn't one of its choices." });
   assert.deepEqual(await make({ New: ["Won"], stamp: { Won: "title" } }),
-    { status: 400, code: "apps_field_moves_invalid", message: "stage's moves: the stamp for Won must be a date field of the table, and title isn't." });
+    { status: 400, code: "apps_field_moves_invalid", message: "stage's moves: the stamp for Won must be a date or date-and-time field of the table, and title isn't." });
 });
 
 test("a field's moves are stored with its stamp's field by id, and shown by names", async (context) => {

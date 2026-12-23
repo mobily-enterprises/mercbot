@@ -3,8 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { logoSvg } from "../../packages/integrations/src/server/catalogue.js";
-import { TILE_GLYPHS } from "../../src/components/mercbot/appsCatalogue.js";
+import { loadCatalogue, logoSvg } from "../../packages/integrations/src/server/catalogue.js";
+import { signsIn, TILE_GLYPHS } from "../../src/components/mercbot/appsCatalogue.js";
 import { APP_COLOURS, ON_IDENTITY } from "../../src/theme/palettes.js";
 
 // Connect apps' catalogue tiles (plugins/*/plugin.json and plugins/coming-soon.json, drawn by MercbotPluginLogo.vue):
@@ -65,4 +65,34 @@ test("a catalogue tile with its maker's mark is light exactly when the mark is d
 test("each catalogue app the owner ranked has a rank of its own", () => {
   const ranked = tiles.filter((tile) => tile.rank !== undefined);
   assert.deepEqual(ranked.filter((tile) => ranked.some((other) => other !== tile && other.rank === tile.rank)).map((tile) => `${tile.id} ${tile.rank}`), []);
+});
+
+// An app's description is what Connect accounts shows on its card, in search and in an Installed row with no accounts yet:
+// it promises only what the app reaches (OneDrive's scope reaches the person's own drive, not SharePoint sites).
+test("OneDrive's and Outlook's descriptions promise what they reach", async () => {
+  const catalogue = await loadCatalogue(PLUGINS);
+  const described = (id) => catalogue.find((app) => app.id === id).description;
+  assert.equal(described("onedrive"), "Find, read and organise the files in your OneDrive.");
+  assert.equal(described("outlook"), "Work with Outlook mail, calendar and contacts.");
+});
+
+// "What your bots learn" lists an app's skills, and the Installed row counts them: each needs the guide (skill.md) that
+// teaches it, or the page promises learned behaviour nothing gives.
+test("every skill a connectable app lists comes with its guide", async () => {
+  const catalogue = await loadCatalogue(PLUGINS);
+  assert.deepEqual(catalogue.filter((app) => !app.soon && app.skills.length && !app.guide).map((app) => app.id), []);
+});
+
+// A coming-soon app's page shows "What your bots learn" too, and search matches its skills: an app that can't be
+// connected teaches the bots nothing yet, so it lists no skill.
+test("a coming-soon app lists no skills", async () => {
+  const catalogue = await loadCatalogue(PLUGINS);
+  assert.deepEqual(catalogue.filter((app) => app.soon && app.skills.length).map((app) => app.id), []);
+});
+
+// The catalogue reads none of these: "Recommended for you" comes from rank, and an app that signs in has its
+// availability worked out from its accounts (appsCatalogue.js availability).
+test("plugin.json holds only the fields the catalogue reads", () => {
+  assert.deepEqual(own.filter((plugin) => Object.hasOwn(plugin, "recommended") || Object.hasOwn(plugin, "connectors")).map((plugin) => plugin.id), []);
+  assert.deepEqual(own.filter((plugin) => signsIn(plugin) && Object.hasOwn(plugin.info || {}, "availability")).map((plugin) => plugin.id), []);
 });

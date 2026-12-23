@@ -150,7 +150,7 @@ function swipeEnd(call, event) {
   background: rgb(var(--v-theme-primary));
   color: rgb(var(--v-theme-on-primary));
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .mb-room-call--ringing .mb-room-call__room {
@@ -197,7 +197,7 @@ function swipeEnd(call, event) {
   background: rgb(var(--v-theme-primary));
   color: rgb(var(--v-theme-on-primary));
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .mb-room-call__close {
@@ -210,7 +210,7 @@ function swipeEnd(call, event) {
 .mb-room-call__go:focus-visible,
 .mb-room-call__close:focus-visible,
 .mb-room-call__pill:focus-visible {
-  outline: 3px solid rgb(var(--v-theme-primary));
+  outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
 
@@ -264,7 +264,7 @@ function swipeEnd(call, event) {
   background: rgb(var(--v-theme-secondary-container));
   color: rgb(var(--v-theme-on-secondary-container));
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 24px;
   text-align: center;
 }

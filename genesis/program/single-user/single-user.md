@@ -38,7 +38,8 @@ signs the person in, sets the HttpOnly, SameSite=Strict `mercbot_key` cookie and
 request log writes its address without the key; a change or websocket whose Origin isn't
 `http://<Host>` gets 403; anything else without the key's cookie gets 401 and a page saying "To open Mercbot, run
 `mercbot open` in a terminal on this computer."; sign-in, registration, sign-out, passwords, security settings, invitations and members' changes get
-404, however their address is escaped (`/api/%6Cogin` is `/api/login`). A refused websocket its page then resets ends that socket alone, never the server. The person is signed in with JSKIT's own sessions, again whenever the key's cookie comes without one. Their
+404, however their address is escaped (`/api/%6Cogin` is `/api/login`). A refused websocket its page then resets ends that socket alone, never the server. The person is signed in with JSKIT's own sessions, again whenever the key's cookie comes without one, or with one that no longer holds a session (it ran out, or the
+server ended it while the browser kept its cookie). Their
 password is derived from the key, so a restart with a new key changes it and ends every session of the old one. The
 browser has no Sign out, Add another account or Settings → Home; a copy built on Mercbot adds them (`extensions.js`).
 

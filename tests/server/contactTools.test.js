@@ -5,7 +5,7 @@ import { CONTACT_ACTIONS, buildContactTools } from "../../packages/bots/src/serv
 import { DAV_HOME, fakeDav } from "../support/fakeDav.mjs";
 
 // The contact_change tool (D-253): a change, an add or a removal goes to the person's card through approvals, each its own
-// switch in Connect apps; a change or removal names its contact by id; once approved it runs in the named account,
+// switch in Connect accounts; a change or removal names its contact by id; once approved it runs in the named account,
 // whichever provider it is, here a CardDAV address book (fakeDav.mjs), with the event line the chat shows.
 
 // The home's connected contacts accounts, as integrations' reachableAccounts answers them.
@@ -14,7 +14,7 @@ const OUTLOOK = Object.freeze({ id: "2", pluginId: "outlook", name: "", label: "
 
 /**
  * The tool as a bot's turn builds it (accountTools.js), its cards kept in `attempted`: the home's `accounts`, and `skip`,
- * the apps each action is switched off for in Connect apps (integrations' toolSwitches).
+ * the apps each action is switched off for in Connect accounts (integrations' toolSwitches).
  */
 function tools(removed = [], { accounts = [GOOGLE], skip = {} } = {}) {
   const attempted = [];
@@ -110,7 +110,7 @@ test("an approved change whose app was switched off since its card isn't made th
       connections: { accessToken: async () => ({ accessToken: "Basic cGF0OmFwcA==", fetch: (...args) => (sent.push(args), server.fetch(...args)), api: DAV_HOME }) }
     },
     call: {},
-    // Connect apps' switches at the yes (botCards.js): contact_change.add is off for CardDAV now.
+    // Connect accounts' switches at the yes (botCards.js): contact_change.add is off for CardDAV now.
     skip: ["carddav"]
   };
   await assert.rejects(

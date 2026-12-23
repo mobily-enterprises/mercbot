@@ -24,7 +24,7 @@ const checks = (run, text, about = "") => CLAIM_CHECKS.map((check) => check(run,
 const REFUSAL_CHECK =
   "(Check from Mercbot: you said you don't make that picture, but you didn't call make_picture with an alternative. Keep your one line saying no, and call make_picture now with an original alternative, without asking: for a person, only objects and symbols that suggest them, with no person or figure at all, not even a silhouette.)";
 const DRIVE_CHECK =
-  "(Check from Mercbot: your reply talks about the person's Google Drive or OneDrive files, but you didn't call list_drive_files, create_drive_document or bin_drive_file in this reply, so nothing was read, made or moved there. Do it now with the right tool, or answer again without claiming it.)";
+  "(Check from Mercbot: your reply talks about the person's Google Drive or OneDrive files, but you didn't call any drive tool (list_drive_files, drive_find, drive_read, drive_comments, drive_change, save_to_drive, create_drive_document or bin_drive_file) in this reply, so nothing was read, made or moved there. Do it now with the right tool, or answer again without claiming it.)";
 const MAIL_CHECK =
   "(Check from Mercbot: your reply says mail was forwarded, sorted, labelled or a saved draft changed, but you didn't call forward_email, organise_email, mail_labels or mail_drafts in this reply, so nothing changed. Do it now with the right tool, or answer again without saying it's done.)";
 const GITHUB_CHECK =

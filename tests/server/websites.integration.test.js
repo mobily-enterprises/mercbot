@@ -406,6 +406,27 @@ test("an S3 website: published to a bucket, published again, unpublished; its ke
   assert.doesNotMatch(logged.join("\n"), new RegExp(`${SECRET}|${KEY_ID}`, "u"));
 });
 
+// A first publish to a bucket that fails partway (its marker up, its page refused) takes what it put back off: the page's
+// place holds nothing of it, and the next publish puts it at its own name, never refused as something Mercbot didn't put.
+test("an S3 website: a first publish that fails partway leaves nothing in the bucket, and the next publish takes its name", async (context) => {
+  const { knex, home, websites, options, writePage } = await started(context, "site-s3-failed");
+  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", accessKeyId: KEY_ID, secretAccessKey: SECRET });
+  const baseUrl = `${s3.endpoint}/website/site/`;
+  await websites.save({ kind: "s3", endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", baseUrl, accessKeyId: KEY_ID, secretAccessKey: SECRET }, options);
+  const page = { ...home, path: "/files/bot/Pages/party.html" };
+  await writePage(page.path, "<h1>Party</h1><img src='party.files/cake.png'>", { "party.files/cake.png": "CAKE" });
+
+  s3.refuseWriting(["site/party/index.html"]);
+  assert.deepEqual(await refused(() => websites.publish({ ...page, confirmed: true }, options)), {
+    status: 502, code: "websites_storage_access_denied", message: "These keys may not change the bucket pages. Let them list, read, write and delete in it."
+  });
+  assert.deepEqual([[...s3.objects.keys()], await knex("page_publications").where({ workspace_id: home.homeId }).select("slug")], [[], []]);
+
+  s3.refuseWriting([]);
+  const published = await websites.publish({ ...page, confirmed: true }, options);
+  assert.equal(published.publication.url, `${baseUrl}party/`);
+});
+
 // A website set up by someone who doesn't run the copy is a bucket and an address on the internet: its storage is
 // reached, and its pages read back, only at public internet addresses (@local/account/public-address), so it can't be
 // pointed at the private network the copy runs in. Someone who runs the copy may use both, as before.

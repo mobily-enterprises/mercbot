@@ -1,6 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { TEST_LIMITS, checkAppTests, testKey } from "@local/apps/shared";
+import { TEST_LIMITS, checkAppTests, expandApp, testKey } from "@local/apps/shared";
 
 // The Builder's tools for an app's own tests (D-175): keeping a tryout that worked as a test, and running them.
 
@@ -24,7 +24,7 @@ const APP_TEST_SAVE_INPUT = z.object({
     list: z.string().max(200).optional().describe("The list a press is on (a row's, or a line items part's own), by its heading, tab title or query"),
     typed: z.string().max(500).optional().describe("What's typed into a quick-add box before its Enter is pressed"),
     values: z.record(z.string(), z.any()).optional().describe("A form's values by field name"),
-    row: z.union([z.record(z.string(), z.any()), z.string().max(64)]).optional().describe("The row a press is on, named by what it shows: { \"name\": \"Milk\" }"),
+    row: z.union([z.record(z.string(), z.any()), z.string().max(64)]).optional().describe("The row a press is on, named by what it shows, a field of its table and its value: { \"name\": \"Milk\" }"),
     params: z.record(z.string(), z.any()).optional(),
     state: z.record(z.string(), z.any()).optional(),
     expect: z.record(z.string(), z.any()).optional().describe("What to check after this step: saved, shows, hides, notify, screen")
@@ -51,14 +51,17 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
 
   async function appTestSave({ slug, name, today, steps, expect, given }) {
     try {
-      const { definition, version } = await appStore.get(slug, { version: "draft" }, call);
+      const { definition, version, tables } = await appStore.get(slug, { version: "draft" }, call);
       if (!version?.draft) return { error: "This app has no draft yet: save a draft first, then keep a tryout as a test." };
       const test = testOf({ name, today, given, steps, expect });
       const own = Array.isArray(definition.tests) ? definition.tests : [];
       const replaces = own.some((entry) => testKey(entry.name) === testKey(name));
       const tests = replaces ? own.map((entry) => (testKey(entry.name) === testKey(name) ? test : entry)) : [...own, test];
       const problems = [];
-      checkAppTests({ ...definition, tests }, { report: (path, message) => problems.push({ path, message }) });
+      // Its presses are checked on the screens as they run, a records piece as its parts (its Add, its dialog's form), as
+      // the save check and the run check them.
+      const running = expandApp(definition, tables.filter((table) => !table.obsolete));
+      checkAppTests({ ...running, tests }, { report: (path, message) => problems.push({ path, message }) });
       if (problems.length) return { status: "not saved", errors: problems.slice(0, 20), note: "Fix these and send the test again." };
       const outcome = await apps.appTests.run(await ctx(), { slug, tests: [test] });
       const [result] = outcome.results;
@@ -115,7 +118,7 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
           "Builder: keep a tryout that worked as one of the app's tests, so it can be replayed with no AI and no browser: on every save, before the " +
           "person publishes, and when the app is updated from its template. Give the app's slug, a short name in words people read (\"Ticking an item buys it\"), " +
           "and steps: the same inputs as app_try, in order, each { screen?, press?, list?, typed?, values?, row?, params?, state?, expect? }. A step goes on from the screen " +
-          "the one before ended on, so give screen only for the first step when it isn't the home screen. Name a row by what it shows, { \"name\": \"Milk\" }, never by an id. " +
+          "the one before ended on, so give screen only for the first step when it isn't the home screen. Name a row by what it shows, { \"name\": \"Milk\" }, never by an id: by a field of its table and its value. " +
           "A test starts with no records: put the ones it needs in given, [{ table, values }] (a link field takes the title of a record given earlier). " +
           "expect says what to check, on a step or, for the last step, on the whole test: saved [{ table, action: create | update | markObsolete, values? }] " +
           "(each must have been saved by that step; [] means nothing was), shows [texts the screen must show], hides [texts it must not], notify (the notice) and screen (where it ended). " +

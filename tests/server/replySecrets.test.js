@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BLANKED_FROM } from "../../packages/account/src/server/vaultFingerprints.js";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { turnDoubles, vaultHolding } from "../support/botDoubles.mjs";
@@ -20,8 +21,13 @@ const refusing = (code, message) => async () => {
 };
 
 test("a Vault value in a bot's reply is blanked out", async () => {
-  const turns = turnsWith({ vaultBlanker: vaultHolding(["Zebra-Quartz-77", "abc"]) });
-  assert.equal(await turns.withoutSecrets("Signed in with Zebra-Quartz-77 (abc).", {}), "Signed in with ••• (abc).");
+  const turns = turnsWith({ vaultBlanker: vaultHolding(["Zebra-Quartz-77"]) });
+  assert.equal(await turns.withoutSecrets("Signed in with Zebra-Quartz-77.", {}), "Signed in with •••.");
+});
+
+test(`a Vault value shorter than ${BLANKED_FROM} characters, too short to tell from ordinary words, is left in the reply`, async () => {
+  const turns = turnsWith({ vaultBlanker: vaultHolding(["abc"]) });
+  assert.equal(await turns.withoutSecrets("Signed in as abc.", {}), "Signed in as abc.");
 });
 
 test("a reply whose Vault values can't be read is held back with a sorry, and the failure is logged", async (context) => {

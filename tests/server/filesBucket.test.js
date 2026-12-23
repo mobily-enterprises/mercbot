@@ -439,7 +439,6 @@ test("servers that start together on a new bucket use one files key, the databas
   }
 });
 
-
 test("a wrong passphrase, or a files folder holding anything else, keeps the bucket off and says why; nothing is written", async (context) => {
   const s3 = await startS3Bucket(context);
   const one = await server(context, s3);

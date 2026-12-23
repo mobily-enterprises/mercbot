@@ -29,8 +29,9 @@ function standInWindow(parent = null) {
   return view;
 }
 
-/** The home's page with Contacts (crm) and Notes kept open, `active` on show, each frame's messages kept. */
-async function pageWithTwoApps(active) {
+/** The home's page with Contacts (crm) and Notes kept open, `active` on show (or the slugs `shows` says), each frame's
+ * messages kept. */
+async function pageWithTwoApps(active, shows = (slug) => slug === active.value) {
   const view = standInWindow();
   vi.stubGlobal("window", view);
   const { useAppFrames } = await import("../../src/components/apps/useAppFrames.js");
@@ -40,7 +41,7 @@ async function pageWithTwoApps(active) {
   let made = null;
   const page = bareMount(defineComponent({
     setup: () => {
-      made = useAppFrames({ apps, live: ["crm", "notes"], homeBase: "/w/you" }, { on: "layer", emit: () => {}, shown: (slug) => slug === active.value });
+      made = useAppFrames({ apps, live: ["crm", "notes"], homeBase: "/w/you" }, { on: "layer", emit: () => {}, shown: shows });
       made.keepFrame("crm")(frames.crm);
       made.keepFrame("notes")(frames.notes);
       return () => null;
@@ -113,6 +114,23 @@ describe("the page with apps kept open", () => {
     active.value = "crm";
     await nextTick();
     await vi.waitFor(() => expect(updates("crm")).toEqual([{ source: "mercbot-page", action: "updated", liveVersionId: "12" }]));
+    expect(appsApi.list).toHaveBeenCalledTimes(1);
+    page.unmount();
+  });
+
+  it("reads the home's apps once for kept apps shown again together, and tells each frame of the live version it missed", async () => {
+    const showing = ref([]);
+    const { page, fromFrame, updates } = await pageWithTwoApps(null, (slug) => showing.value.includes(slug));
+    const { appsApi } = await import("../../src/components/apps/appsApi.js");
+    appsApi.list.mockResolvedValue({ apps: [{ slug: "crm", liveVersionId: "12" }, { slug: "notes", liveVersionId: "31" }], pins: [] });
+    fromFrame("crm", { action: "version", liveVersionId: "11" });
+    fromFrame("notes", { action: "version", liveVersionId: "30" });
+    showing.value = ["crm", "notes"];
+    await nextTick();
+    await vi.waitFor(() => expect([updates("crm"), updates("notes")]).toEqual([
+      [{ source: "mercbot-page", action: "updated", liveVersionId: "12" }],
+      [{ source: "mercbot-page", action: "updated", liveVersionId: "31" }]
+    ]));
     expect(appsApi.list).toHaveBeenCalledTimes(1);
     page.unmount();
   });

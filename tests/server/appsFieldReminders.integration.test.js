@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { appsHome, holdRegistryClock, startAppsOnce } from "../support/appsHome.mjs";
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { addMember } from "../support/homeMembers.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { fieldByNames } from "../../packages/apps/src/shared/calculated.js";
 
@@ -97,6 +99,19 @@ test("a due reminder is sent once, to the record's person, and marked sent", asy
   const time = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(starts));
   assert.deepEqual(notices, [{ userIds: [home.userId], text: `From Appointments: Dentist, Starts ${time}` }]);
   assert.deepEqual(await rows(), [{ recordId: made.id, fieldId: field("starts").id, dueAt: earlier(starts, 60), sent: true }]);
+});
+
+test("a reminder to a person field holding several people reminds each of them", async (context) => {
+  const table = { key: "meetings", label: "Meetings", fields: [{ key: "title", type: "text" }, { key: "hosts", type: "person", multiple: true }, { key: "starts", type: "datetime", remind: { who: "hosts", before: "1h" } }] };
+  const cleanup = cleanupStack(context);
+  const { home, ctx } = await homeWith(cleanup, table);
+  const kim = await addMember(home, cleanup, "Kim");
+  everyone.members = [home.userId, kim];
+  const starts = fromNow(30);
+  await home.apps.gate.create(ctx, "meetings", { title: "Planning", hosts: [home.userId, kim], starts });
+  await home.apps.reminders.runDue();
+  const time = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(starts));
+  assert.deepEqual(notices, [{ userIds: [home.userId, kim], text: `From Meetings: Planning, Starts ${time}` }]);
 });
 
 test("a reminder for the members reaches everyone in the home, with the field's own words", async (context) => {

@@ -40,7 +40,8 @@ until it answers without a tool call). Mercbot's own choices sit around it in `b
 ```
 person's message
   └─ respond()  (botReplies.js)
-       ├─ history: summary + messages since (summarise first if past 100k)   §5
+       ├─ history: summary + messages since (summarise first if past 100k;   §5
+       │    a chat making an app: never, up to 700k, D-324)
        ├─ state note: time, accounts, routines, open to-do list, job notes   §6
        ├─ tools for this turn (+ repeat reminder, + mid-reply messages)      §7
        ├─ generateReply() (botAgent.js) → runLoop() (JSKIT's)
@@ -61,6 +62,7 @@ person's message
 | A reply's run of the loop: instructions, the step limit (`maxSteps`), the history's last-resort cut (`HISTORY_CUT_TOKENS`), reasoning on (`REASONING.on`), cleaning | `packages/bots/src/server/botAgent.js` (`generateReply`) |
 | The claims checker's call, metered | `packages/bots/src/server/chatTurns.js` (`claimsCheckWith`, calling JSKIT's `unsupportedClaims`) |
 | The history's sizes between turns (D-275) | `packages/bots/src/server/botHistory.js` (`HISTORY_LIMITS`) |
+| A chat making an app: its whole history and larger steps (D-324) | `packages/bots/src/server/building.js` |
 | A reply end to end: history, tools, checks, saved steps, resumer, mid-reply messages | `packages/bots/src/server/botReplies.js`, `botHistory.js`, `botTurns.js`, `replyChecks.js` |
 | Goals and goal rounds, the cost limit; saved steps and the resumer; summaries between turns (JSKIT's own sizes are for 1M); to-do list and job notes; mid-reply messages and the repeat reminder | `@jskit-ai/agent-runtime/server` (`goals.js`, `runs.js`, `summaryStore.js`, `planning.js`), `@jskit-ai/agent/server` (`summaries.js`, `turn.js`) |
 | The loop itself and its in-turn trimming; the reasoning switch; the claims checker | `@jskit-ai/agent/server` (`loop.js` `runLoop`; `context.js` `trimOldResults`, `TURN_LIMITS`; `model.js` `REASONING`; `checks.js` `unsupportedClaims`) |
@@ -91,7 +93,8 @@ person's message
   turns (`discussions.js`); the script writer does (`scriptWriter.js`), because it builds.
 - **Retries:** the AI SDK retries a failed call 6 times, waiting 2, 4, 8… seconds (about two
   minutes in all), longer than DeepSeek Harness's five quick tries.
-- **Output cap:** 32,000 tokens for loop steps (Anthropic needs one; its default is 4,096).
+- **Output cap:** 32,000 tokens for loop steps, 128,000 for a step making an app (D-324, `BUILDING_OUTPUT_TOKENS`)
+  (Anthropic needs one; its default is 4,096).
 
 ## 4. What the bot is told
 
@@ -111,6 +114,7 @@ person's message
 | Between turns | the conversation is summarised in the background, recall first, keeping the newest part word for word | summarise past **80k** tokens, keep **40k** (up to 64 turns), summary up to 8,000 tokens (the owner's, D-275; JSKIT's own are 450k, 125k and 200) |
 | Before a reply | if summarising fell behind, the reply **summarises first** instead of cutting | past **100k** (D-275) |
 | Last resort | if summarising fails, the oldest messages give way, **and the bot is told** | past 120k (D-275) |
+| While a chat makes an app (D-324) | no summary: the whole history, up to its limit, so the Builder still has the app it wrote; summarised once when the build ends ("Yes, we're done", or 20 quiet minutes) (`building.js`) | up to **700k** |
 | Inside one turn | the oldest tool results become a one-line note ("run the tool again if you need it"), never the newest 20; once left out they stay out, so the cache keeps hitting | past **700k**, down to **500k** |
 | Each tool result | command output shows its first and last 8,000 characters; the **whole output is a file**, `/runs/<run>.log`; `read_file` reads in parts of about 30k tokens | whole outputs up to 16 MB, kept 7 days |
 | The prompt's start | Mercbot's instructions, the same for every bot of every home (nothing of the bot, home, person or chat); then the tools every home's bots have in every kind of chat, then the home's own (a connected app's), the bot's own (searching its knowledge) and that kind of chat's; then Mercbot's notes on the bot as the chat's first messages (its template's text and skills, then its name, additions and knowledge, D-274), a chat kind's note (an app's chat) and the summary, then history; the state note last (D-270, D-274) (D-57: anywhere earlier, its time reprices all that follows it on each turn's first call) | second turn's first call: 51,328 of 51,395 tokens cached |
@@ -210,8 +214,14 @@ What didn't work, or wasn't needed:
   `node scripts/agent-evals-ours.mjs --suite shared|hard|mercbot|chat|memory|views --runs N [--only a,b] [--variant …] [--label name]`
   (it refuses to run without TEST_DB_NAME). A case's setup gets only PATH, HOME and LANG of the
   environment, never its keys (`scripts/agentEvalCase.mjs`, as the DeepSeek Harness side).
-  Runs are written to `artifacts/agent-evals/<label>/` (results, each run's messages, a summary
-  table); the folder is git-ignored. Run one at a time: each run makes its database afresh.
+  Runs are written to `artifacts/agent-evals/<label>/` (results, each run's messages, every chat of an app case's
+  home as `<case>-<run>-chats.json`, its Making apps chat's included, and a summary table); the folder is git-ignored.
+  Run one at a time: each run makes its database afresh. A case ends when the work in every chat of its home has
+  ended (a Builder carries an app on in the person's Making apps chat), within 30 minutes; a goal's rounds see what
+  it has spent from the run's own meter (`scripts/agentEvalMeter.mjs`). The app's own server runs beside it on
+  127.0.0.1, on the run's database, with the built client (`npm run build`, run first when there is no `dist/`), so a
+  Builder's look draws its screens (`scripts/agentEvalServer.mjs`): the run's person signs up on it, and it claims
+  none of the work servers share. Without a Chromium a look says it can't draw.
 - `scripts/agent-evals-dsh.mjs`: the same shared cases through DeepSeek Harness, for reference.
 - **Variants** (`--variant`): `base` (as in production), `quiet`, `minimal-tools`,
   `no-reasoning-back`, `anthropic` (Together's Anthropic endpoint), `deepseek-anthropic`

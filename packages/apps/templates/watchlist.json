@@ -55,7 +55,29 @@
               "tone": "success"
             },
             "Gave up"
-          ]
+          ],
+          "moves": {
+            "": [
+              "Want to watch",
+              "Watching",
+              "Watched",
+              "Gave up"
+            ],
+            "Want to watch": [
+              "Watching",
+              "Watched"
+            ],
+            "Watching": [
+              "Watched",
+              "Gave up"
+            ],
+            "Gave up": [
+              "Watching"
+            ],
+            "Watched": [
+              "Watching"
+            ]
+          }
         },
         {
           "key": "rating",
@@ -240,62 +262,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Start watching",
-                "icon": "open",
-                "showIf": "=row.status == \"\" || row.status == \"Want to watch\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Watching"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Enjoy it!"
-                  }
-                ]
-              },
-              {
-                "label": "Mark as watched",
-                "icon": "done",
-                "showIf": "=row.status == \"\" || row.status == \"Want to watch\" || row.status == \"Watching\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Watched"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Watched: give it a rating if you like."
-                  }
-                ]
-              },
-              {
-                "label": "Give up",
-                "icon": "close",
-                "showIf": "=row.status == \"Watching\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Gave up"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Gave up."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "kind",
@@ -401,7 +368,7 @@
             }
           },
           {
-            "press": "Mark as watched",
+            "press": "Move to Watched",
             "expect": {
               "saved": [
                 {
@@ -451,12 +418,12 @@
             "expect": {
               "screen": "title",
               "shows": [
-                "Start watching"
+                "Move to Watching"
               ]
             }
           },
           {
-            "press": "Start watching",
+            "press": "Move to Watching",
             "expect": {
               "saved": [
                 {
@@ -467,9 +434,8 @@
                   }
                 }
               ],
-              "notify": "Enjoy it!",
               "hides": [
-                "Start watching"
+                "Move to Watching"
               ]
             }
           }
@@ -497,12 +463,12 @@
             "expect": {
               "screen": "title",
               "shows": [
-                "Give up"
+                "Move to Gave up"
               ]
             }
           },
           {
-            "press": "Give up",
+            "press": "Move to Gave up",
             "expect": {
               "saved": [
                 {
@@ -513,7 +479,6 @@
                   }
                 }
               ],
-              "notify": "Gave up.",
               "shows": [
                 "Gave up"
               ]

@@ -68,7 +68,23 @@
               "colour": "red"
             }
           ],
-          "default": "Draft"
+          "default": "Draft",
+          "moves": {
+            "Draft": [
+              "Sent",
+              "Cancelled"
+            ],
+            "Sent": [
+              "Paid",
+              "Cancelled"
+            ],
+            "Paid": [
+              "Sent"
+            ],
+            "stamp": {
+              "Paid": "paid_on"
+            }
+          }
         },
         {
           "key": "paid_on",
@@ -196,7 +212,23 @@
               "tone": "neutral"
             }
           ],
-          "default": "Draft"
+          "default": "Draft",
+          "moves": {
+            "Draft": [
+              "Sent"
+            ],
+            "Sent": [
+              "Accepted",
+              "Declined",
+              "Expired"
+            ],
+            "Declined": [
+              "Sent"
+            ],
+            "Expired": [
+              "Sent"
+            ]
+          }
         },
         {
           "key": "invoice",
@@ -370,7 +402,7 @@
                 "colour": "grey",
                 "open": "invoice",
                 "add": false,
-                "empty": "No drafts: a new invoice waits here until you mark it as sent."
+                "empty": "No drafts: a new invoice waits here until you move it to Sent."
               }
             ]
           }
@@ -415,7 +447,7 @@
               {
                 "tone": "danger",
                 "title": "Overdue",
-                "text": "=\"It was due \" + formatDate(row.due, \"d MMM\") + \": chase it, or mark it as paid once it is.\"",
+                "text": "=\"It was due \" + formatDate(row.due, \"d MMM\") + \": chase it, or move it to Paid once it is.\"",
                 "showIf": "=row.overdue == true"
               }
             ],
@@ -455,63 +487,7 @@
                 "icon": "document"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as sent",
-                "icon": "mail",
-                "showIf": "=row.status == \"Draft\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Sent"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as sent."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as paid",
-                "icon": "done",
-                "showIf": "=row.status == \"Sent\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Paid",
-                        "paid_on": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as paid."
-                  }
-                ]
-              },
-              {
-                "label": "Cancel invoice",
-                "icon": "close",
-                "showIf": "=row.status == \"Draft\" || row.status == \"Sent\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Cancelled"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Invoice cancelled."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "number",
               "customer",
@@ -632,7 +608,7 @@
             "notices": [
               {
                 "tone": "warning",
-                "text": "=\"It was valid until \" + formatDate(row.valid_until, \"d MMM\") + \": edit it to mark it expired, or send a new one.\"",
+                "text": "=\"It was valid until \" + formatDate(row.valid_until, \"d MMM\") + \": move it to Expired, or send a new one.\"",
                 "showIf": "=row.status == \"Sent\" && row.valid_until != \"\" && row.valid_until < today()"
               },
               {
@@ -677,59 +653,7 @@
                 "icon": "document"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as sent",
-                "icon": "mail",
-                "showIf": "=row.status == \"Draft\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Sent"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as sent."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as accepted",
-                "icon": "done",
-                "showIf": "=row.status == \"Sent\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Accepted"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as accepted."
-                  }
-                ]
-              },
-              {
-                "label": "Make the invoice",
-                "icon": "add",
-                "showIf": "=row.status == \"Accepted\" && row.invoice == \"\"",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "invoice_from_quote",
-                      "input": {
-                        "quote": "=row.id"
-                      }
-                    }
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "number",
               {
@@ -748,6 +672,22 @@
               "status"
             ],
             "remove": true
+          },
+          {
+            "type": "button",
+            "label": "Make the invoice",
+            "icon": "add",
+            "showIf": "=data.item.status == \"Accepted\" && data.item.invoice == \"\"",
+            "do": [
+              {
+                "runScript": {
+                  "script": "invoice_from_quote",
+                  "input": {
+                    "quote": "=data.item.id"
+                  }
+                }
+              }
+            ]
           },
           {
             "type": "lines",
@@ -934,7 +874,7 @@
             }
           },
           {
-            "press": "Mark as paid",
+            "press": "Move to Paid",
             "expect": {
               "saved": [
                 {
@@ -1079,7 +1019,58 @@
             }
           },
           {
-            "press": "Mark as sent",
+            "press": "Move to Sent",
+            "expect": {
+              "saved": [
+                {
+                  "table": "invoices",
+                  "action": "update",
+                  "values": {
+                    "status": "Sent"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An invoice moved back from Paid to Sent loses its paid date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1044",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-20",
+              "status": "Paid",
+              "paid_on": "2026-06-05"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/1/content/1/onOpen",
+            "row": {
+              "number": "INV-1044"
+            },
+            "expect": {
+              "screen": "invoice",
+              "shows": [
+                "Paid on"
+              ]
+            }
+          },
+          {
+            "press": "Move to Sent",
             "expect": {
               "saved": [
                 {
@@ -1090,7 +1081,9 @@
                   }
                 }
               ],
-              "notify": "Marked as sent."
+              "hides": [
+                "Paid on"
+              ]
             }
           }
         ]
@@ -1127,7 +1120,7 @@
             }
           },
           {
-            "press": "Cancel invoice",
+            "press": "Move to Cancelled",
             "expect": {
               "saved": [
                 {
@@ -1137,8 +1130,7 @@
                     "status": "Cancelled"
                   }
                 }
-              ],
-              "notify": "Invoice cancelled."
+              ]
             }
           }
         ]
@@ -1177,7 +1169,7 @@
             }
           },
           {
-            "press": "Mark as sent",
+            "press": "Move to Sent",
             "expect": {
               "saved": [
                 {
@@ -1187,8 +1179,7 @@
                     "status": "Sent"
                   }
                 }
-              ],
-              "notify": "Marked as sent."
+              ]
             }
           }
         ]
@@ -1227,7 +1218,7 @@
             }
           },
           {
-            "press": "Mark as accepted",
+            "press": "Move to Accepted",
             "expect": {
               "saved": [
                 {
@@ -1237,14 +1228,13 @@
                     "status": "Accepted"
                   }
                 }
-              ],
-              "notify": "Marked as accepted."
+              ]
             }
           }
         ]
       },
       {
-        "name": "A sent quote past its date says to mark it expired",
+        "name": "A sent quote past its date says to move it to Expired, and moves there",
         "today": "2026-06-08",
         "given": [
           {
@@ -1275,7 +1265,21 @@
             "expect": {
               "screen": "quote",
               "shows": [
-                "It was valid until 1 Jun: edit it to mark it expired, or send a new one."
+                "It was valid until 1 Jun: move it to Expired, or send a new one."
+              ]
+            }
+          },
+          {
+            "press": "Move to Expired",
+            "expect": {
+              "saved": [
+                {
+                  "table": "quotes",
+                  "action": "update",
+                  "values": {
+                    "status": "Expired"
+                  }
+                }
               ]
             }
           }
@@ -1473,6 +1477,49 @@
   },
   "scripts": [
     {
+      "key": "invoices_paid_on",
+      "kind": "rule",
+      "summary": "Keeps an invoice's paid date only while it's Paid",
+      "settings": {
+        "table": "invoices",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// An invoice's paid date belongs to it only while it's Paid: one moved back to Sent (paid by mistake) loses it, so its\n// page and its bot never say it was paid. Moving to Paid stamps the date (its status's moves).\nfunction main(input) {\n  const invoice = input.record || {};\n  return invoice.status === \"Paid\" ? {} : { set: { paid_on: null } };\n}",
+      "tests": [
+        {
+          "name": "moved back to Sent, its paid date goes",
+          "input": {
+            "action": "update",
+            "record": {
+              "number": "INV-1044",
+              "status": "Sent",
+              "paid_on": "2026-06-05"
+            }
+          },
+          "expect": {
+            "set": {
+              "paid_on": null
+            }
+          }
+        },
+        {
+          "name": "a paid invoice keeps its date",
+          "input": {
+            "action": "update",
+            "record": {
+              "number": "INV-1044",
+              "status": "Paid",
+              "paid_on": "2026-06-05"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
       "key": "invoice_lines_amount",
       "kind": "rule",
       "summary": "Keeps each line's amount as its quantity times its price",
@@ -1565,7 +1612,7 @@
       "kind": "action",
       "summary": "Makes an accepted quote's invoice: a draft with the next number, due in 30 days, and the quote's lines.",
       "settings": {},
-      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\n// The quote keeps its invoice (a link no two quotes share), so it's invoiced once.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  if (quote.invoice) {\n    const invoiced = await records.get(\"invoices\", String(quote.invoice));\n    return { notify: invoiced ? \"This quote is already invoiced, as \" + invoiced.number + \".\" : \"This quote is already invoiced.\" };\n  }\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices, making the invoice and\n  // linking the quote to it leave room for 45 lines, so a longer quote is refused before anything is made, never half\n  // invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 46 });\n  if (lines.length > 45) return { notify: \"This quote has more than 45 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text): one numbered higher but issued before that page can hold it already. The number is unique, so the\n  // clash is refused before anything is made, and the person numbers this invoice by hand.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const number = \"INV-\" + (last + 1);\n  let invoice;\n  try {\n    invoice = await records.create(\"invoices\", { number, customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  } catch (error) {\n    // The gate's words for a value another record holds, whatever the Number field is called now.\n    if (!/: another record already has that, and each record's must be different\\.$/u.test(String((error && error.message) || \"\"))) throw error;\n    return { notify: number + \" is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no invoice has.\" };\n  }\n  // Its lines in one call (each still counts as a record call).\n  if (lines.length) await records.createMany(\"invoice_lines\", lines.map((line) => ({ invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price })));\n  await records.update(\"quotes\", quote.id, { invoice: invoice.id });\n  return { notify: \"Made \" + invoice.number + \" from this quote, as a draft: check it, then mark it as sent.\", go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
+      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\n// The quote keeps its invoice (a link no two quotes share), so it's invoiced once.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  if (quote.invoice) {\n    const invoiced = await records.get(\"invoices\", String(quote.invoice));\n    return { notify: invoiced ? \"This quote is already invoiced, as \" + invoiced.number + \".\" : \"This quote is already invoiced.\" };\n  }\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices, making the invoice and\n  // linking the quote to it leave room for 45 lines, so a longer quote is refused before anything is made, never half\n  // invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 46 });\n  if (lines.length > 45) return { notify: \"This quote has more than 45 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text): one numbered higher but issued before that page can hold it already. The number is unique, so the\n  // clash is refused before anything is made, and the person numbers this invoice by hand.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const number = \"INV-\" + (last + 1);\n  let invoice;\n  try {\n    invoice = await records.create(\"invoices\", { number, customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  } catch (error) {\n    // The gate's words for a value another record holds, whatever the Number field is called now.\n    if (!/: another record already has that, and each record's must be different\\.$/u.test(String((error && error.message) || \"\"))) throw error;\n    return { notify: number + \" is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no invoice has.\" };\n  }\n  // Its lines in one call (each still counts as a record call).\n  if (lines.length) await records.createMany(\"invoice_lines\", lines.map((line) => ({ invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price })));\n  await records.update(\"quotes\", quote.id, { invoice: invoice.id });\n  return { notify: \"Made \" + invoice.number + \" from this quote, as a draft: check it, then move it to Sent.\", go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
       "tests": [
         {
           "name": "an accepted quote becomes a draft invoice with its lines",
@@ -1599,7 +1646,7 @@
             ]
           },
           "expect": {
-            "notify": "Made INV-1042 from this quote, as a draft: check it, then mark it as sent.",
+            "notify": "Made INV-1042 from this quote, as a draft: check it, then move it to Sent.",
             "go": {
               "screen": "invoice",
               "params": {

@@ -260,6 +260,11 @@ export function exprSql(expr, column, knex, how = {}) {
     return how.emptyAsZero ? knex.raw("coalesce(??, 0)", [column(expr.field.name)]) : knex.ref(column(expr.field.name));
   }
   if (expr.kind === "num") return knex.raw("?::double precision", [expr.value]);
+  // A choice field's place among its choices (runtime's choiceOrder), a value not among them empty.
+  if (expr.kind === "choice") {
+    const places = Object.fromEntries(expr.choices.map((choice, index) => [choice, index + 1]));
+    return knex.raw("(?::jsonb ->> ??::text)::integer", [JSON.stringify(places), column(expr.field.name)]);
+  }
   if (expr.kind === "neg") return knex.raw("(- ?)", [exprSql(expr.item, column, knex, how)]);
   const left = exprSql(expr.left, column, knex, how);
   const right = exprSql(expr.right, column, knex, how);

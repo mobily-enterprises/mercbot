@@ -418,8 +418,8 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
    * Publishes the page to the home's website, or publishes it again: its copy replaces whatever this page had there.
    * Anything else already at its address stays and the publish is refused. Then its address is read back. The website is
    * claimed in one short transaction, which reserves the page's publication; the copy goes up with no transaction open
-   * (whileHeld); and a second short one records it and lets the website go. A first publish that fails takes its
-   * reservation back as it lets go, and a page deleted meanwhile (pageChanged) has its copy taken back off.
+   * (whileHeld); and a second short one records it and lets the website go. A first publish that fails takes what it put
+   * up back off, and its reservation back as it lets go, and a page deleted meanwhile (pageChanged) has its copy taken back off.
    */
   async function publish({ confirmed, ...page }, options) {
     const userId = resolveAuditActorId(options?.context) ?? null;
@@ -455,6 +455,12 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
         throw pageGone();
       });
     } catch (error) {
+      // A first publish's copy that went up partway (its marker, some files) comes back off before its reservation goes,
+      // or its marker would name a publication there no longer is, and refuse the page's next publish as someone else's.
+      if (!publication.publishedAt) {
+        await takeDown(site, publication).catch((failure) =>
+          console.warn("Taking a failed first publish's copy back off a home's website failed.", failure?.message));
+      }
       await releaseAfterFailure(token, options, async (txOptions) => {
         if (!publication.publishedAt) await pagePublications.deleteWhere({ id }, { ...txOptions, returning: "none" });
       });

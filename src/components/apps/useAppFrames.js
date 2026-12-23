@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, watch } from "vue";
 import { embeddedAddress, listenToApps, tellFrame, tellNewVersion } from "./appEmbed.js";
-import { appsApi } from "./appsApi.js";
 import { APP_UPDATED } from "./appsNotices.js";
+import { readApps } from "./usePinnedApps.js";
 
 /** An app's frame's key: a new frame each time the app is opened at a screen named. */
 export const frameKey = (app) => `${app.slug}:${app.asked || 0}`;
@@ -26,8 +26,9 @@ export const frameKey = (app) => `${app.slug}:${app.asked || 0}`;
  * An app's new live version (D-202, amended 2026-12-07): each frame says which live version it loaded ("version"), and
  * the home's news that an app has a newer one (APP_UPDATED, appsNotices.js) is passed to that app's frame, which reloads
  * in place, offers Reload, or, hidden with nothing typed, says "stale" and goes, to be made afresh as it shows
- * (appUpdates.js). A frame shown again reads the home's apps once, so news that never came (its stream was down)
- * keeps it on the version before no longer than that.
+ * (appUpdates.js). A frame shown again reads the home's apps once, through the sidebar's shared read (readApps), so frames
+ * shown together make one request; news that never came (its stream was down) keeps it on the version before no longer
+ * than that.
  */
 export function useAppFrames(props, { on = "", onStage = () => false, emit, shown = () => true }) {
   const where = () => (onStage() ? "stage" : on);
@@ -92,7 +93,7 @@ export function useAppFrames(props, { on = "", onStage = () => false, emit, show
   };
   function readLive(slug) {
     const before = newsHeard;
-    appsApi.list().then(({ apps }) => {
+    readApps().answer.then(({ apps }) => {
       const live = apps.find((app) => app.slug === slug)?.liveVersionId;
       if (before !== newsHeard || !live) return;
       newest[slug] = String(live);

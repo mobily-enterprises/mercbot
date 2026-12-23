@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // A computer whose start is under way (D-280) is put away only by stopping that start: its server stopping (D-19) stops
 // it and waits for what its step under way opened, and another computer's wake never puts it to sleep to make room
@@ -69,6 +70,43 @@ test("a server stopping while a computer starts stops that start, ended abandone
   await shutting;
   assert.deepEqual(display.signals, ["SIGTERM"], "the display its step started is put away");
   assert.deepEqual(states, ["7 waking", "7 asleep"], "asleep with no error, to start on the next server");
+});
+
+test("a chat deleted while its computer starts stops that start and puts away what its step opened", async (context) => {
+  const states = [];
+  const told = [];
+  const display = { exitCode: null, signals: [], kill: (signal) => display.signals.push(signal) };
+  let stepEnded = false;
+  const closedAfterStep = [];
+  let desktopComes = null;
+  const manager = managerWith(states, {
+    dataDir: await tempFolder(context, "mb-computer-removed-"),
+    starts: loggedStarts(told),
+    apps: {
+      launchers: async () => [], command: async () => [], openNow: async () => [], openAgain: () => null,
+      closed: async () => closedAfterStep.push(stepEnded)
+    },
+    // The start's desktop comes once the test lets it, its display running.
+    startBrowser: (computer) => new Promise((resolve) => {
+      desktopComes = () => {
+        computer.xvfb = display;
+        stepEnded = true;
+        resolve({ cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url: "" } });
+      };
+    }),
+    libraries: async () => assert.fail("a stopped start goes no further than the step it was on")
+  });
+  const woken = manager.wake("7").catch((error) => error);
+  await settled();
+  const removing = manager.removed("7");
+  await settled();
+  assert.equal((await woken).message, "Its chat was deleted.");
+  desktopComes();
+  await removing;
+  assert.deepEqual(display.signals, ["SIGTERM"], "the display its step started is put away");
+  assert.equal(closedAfterStep.at(-1), true, "put away once its step had ended");
+  assert.deepEqual(told, ["begin 7", "end 7 abandoned"]);
+  await manager.shutdown();
 });
 
 test("a computer still starting isn't put to sleep to make room for another, which waits for its place", async (context) => {

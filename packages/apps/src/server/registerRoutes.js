@@ -18,6 +18,7 @@ import { createLayerParts } from "./layerParts.js";
 import { drawDraftScreen } from "./draftPictures.js";
 import { PHONE } from "./screenPictures.js";
 import { meOf } from "./runtime.js";
+import { TABLE_ACCESS_PEOPLE_MOST, tooManyPeople } from "./registry.js";
 
 /**
  * A request's answer: the work's result, or the error it raised as a 4xx with its message, code
@@ -104,6 +105,9 @@ const answerWebhook = (webhooks) => async (request, reply) => {
     reply.code(statusCode).send({ error: error.message, code: error.code || "apps_webhook_failed" });
   }
 };
+
+/** The Activity's page: the home's changes come this many at a time (AppsActivity.vue's Show older). */
+const ACTIVITY_PAGE = 50;
 
 /** Where Google's and Outlook's notices of a linked calendar come (D-254). */
 const LAYER_HOOK_PATH = "/api/hooks/layers/:token";
@@ -633,6 +637,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     const input = body(request);
     // Only the people named are looked up, in the query: never every member of the home.
     const named = (Array.isArray(input.people) ? input.people : []).map(String);
+    if (new Set(named).size > TABLE_ACCESS_PEOPLE_MOST) throw tooManyPeople();
     const members = await membersAmong(named, ctx.options);
     if (named.some((id) => !members.has(id))) {
       throw new GateError(400, "Everyone named must be in the home.", { code: "apps_table_access_people_unknown" });
@@ -802,21 +807,27 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     "GET",
     "/api/w/:workspaceSlug/app-activity",
     home,
-    handle(async (request, ctx) => ({
-      events: await gate.activity(ctx, {
+    // A page of the home's changes, newest first, read one past the page so `more` says whether older ones follow.
+    handle(async (request, ctx) => {
+      const events = await gate.activity(ctx, {
         table: request.query?.table,
         app: request.query?.app,
         actor: request.query?.actor,
         from: request.query?.from,
         to: request.query?.to,
-        before: request.query?.before
-      }),
-      // Everyone who changed something, for the Activity filter: only when the page asks (its first full read), a step
-      // per actor (auditReads.js actors), never on each page or each filter change; `actorsMore` past the first 1,000.
-      ...(request.query?.actors === "1" ? await actorsOf(gate, ctx) : {}),
-      // The home's currency, which the changes' money shows in, or null to show it bare.
-      currency: await appsRuntime.homeZone.currencyOf(ctx.options)
-    }))
+        before: request.query?.before,
+        limit: ACTIVITY_PAGE + 1
+      });
+      return {
+        events: events.slice(0, ACTIVITY_PAGE),
+        more: events.length > ACTIVITY_PAGE,
+        // Everyone who changed something, for the Activity filter: only when the page asks (its first full read), a step
+        // per actor (auditReads.js actors), never on each page or each filter change; `actorsMore` past the first 1,000.
+        ...(request.query?.actors === "1" ? await actorsOf(gate, ctx) : {}),
+        // The home's currency, which the changes' money shows in, or null to show it bare.
+        currency: await appsRuntime.homeZone.currencyOf(ctx.options)
+      };
+    })
   );
 
   // Ready-made apps: owners and admins install one as a draft (optionally with sample records).

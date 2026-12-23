@@ -6,14 +6,11 @@
   "description": "Your address books on iCloud, Fastmail, Nextcloud or any CardDAV server, with an app password.",
   "color": "#4527A0",
   "icon": "contacts",
-  "recommended": false,
-  "connectors": [],
   "skills": [],
   "info": {
     "capabilities": "Find, add and change contacts in your address books; changing or removing one asks first unless you asked for exactly that",
     "developer": "Your contacts provider",
-    "website": null,
-    "availability": "You enter your contacts server, username and an app password"
+    "website": null
   },
   "credentials": {
     "kind": "carddav",

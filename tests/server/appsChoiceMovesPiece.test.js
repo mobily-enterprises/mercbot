@@ -5,6 +5,7 @@ import { toIds } from "../../packages/apps/src/shared/definitions.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { shownRowButtons } from "../../packages/apps/src/shared/listParts.js";
 import { phoneView } from "../../packages/apps/src/server/phoneView.js";
+import { moveButtons } from "../../packages/apps/src/shared/pieceMoves.js";
 import { field } from "../support/appFields.mjs";
 
 // A records piece over a choice field with moves (D-334): its `moves` setting offers each row the moves its value
@@ -40,7 +41,7 @@ const set = (record, value) => [{ update: { record, set: { stage: value } } }];
 const MOVES = [
   { label: "Move to New", icon: "flag", do: set("=row", "New"), showIf: '=row.stage in ["","Doing"]' },
   { label: "Move to Doing", icon: "flag", do: set("=row", "Doing"), showIf: '=row.stage in ["New"]' },
-  { label: "Move to Done", icon: "flag", do: set("=row", "Done"), showIf: '=row.stage in ["Doing"] && me.role in ["owner","admin"]' }
+  { label: "Move to Done", icon: "flag", do: set("=row", "Done"), confirm: "Move this to Done? It can't be moved back.", showIf: '=row.stage in ["Doing"] && me.role in ["owner","admin"]' }
 ];
 
 test("a list piece's moves are its rows' ⋮ menu, each shown on the rows it may move from and setting the field", () => {
@@ -67,11 +68,56 @@ test("a record page's moves are top-bar actions over its record, before Edit", (
   const definition = app([piece({ open: "item" })], recordPage({ moves: "stage" }));
   assert.deepEqual(messages(definition), []);
   const bar = expandApp(definition, tables).screens.item.content.find((part) => part.type === "actions").content;
-  assert.deepEqual(bar.map((button) => [button.label, button.do, button.showIf ?? null]), [
-    ["Move to New", set("=data.jobs_record", "New"), '=data.jobs_record.stage in ["","Doing"]'],
-    ["Move to Doing", set("=data.jobs_record", "Doing"), '=data.jobs_record.stage in ["New"]'],
-    ["Move to Done", set("=data.jobs_record", "Done"), '=data.jobs_record.stage in ["Doing"] && me.role in ["owner","admin"]'],
-    ["Edit", [{ openDialog: "edit_jobs_record" }], null]
+  assert.deepEqual(bar.map((button) => [button.label, button.do, button.showIf ?? null, button.confirm ?? null]), [
+    ["Move to New", set("=data.jobs_record", "New"), '=data.jobs_record.stage in ["","Doing"]', null],
+    ["Move to Doing", set("=data.jobs_record", "Doing"), '=data.jobs_record.stage in ["New"]', null],
+    ["Move to Done", set("=data.jobs_record", "Done"), '=data.jobs_record.stage in ["Doing"] && me.role in ["owner","admin"]', "Move this to Done? It can't be moved back."],
+    ["Edit", [{ openDialog: "edit_jobs_record" }], null, null]
+  ]);
+});
+
+test("a record page's bar counts the most moves one record offers at once, never every move its field has", () => {
+  // An order's status: five values a move reaches, but at most three offered from any one (New, Paid and Cancelled
+  // to one saved with none, which reads as New).
+  const STATUS = { New: ["Paid", "Cancelled"], Paid: ["Packed", "Cancelled"], Packed: ["Shipped", "Cancelled"], Shipped: ["Delivered"] };
+  const orders = [{ ...tables[0], fields: [tables[0].fields[0], field("f_stage", "stage", "choice", { choices: ["New", "Paid", "Packed", "Shipped", "Delivered", "Cancelled"], default: "New", moves: STATUS })] }];
+  const own = (count) => Array.from({ length: count }, (_, index) => ({ label: `Note ${index + 1}`, icon: "done", do: [{ notify: "Noted." }] }));
+  const check = (actions) => checkApp(app([piece({ open: "item" })], recordPage({ moves: "stage", actions })), orders).map((error) => `${error.path}: ${error.message}`);
+  assert.deepEqual(check(own(1)), []);
+  assert.deepEqual(check(own(2)), [
+    "screens.item.content[0].moves: offer up to 3 actions at once in the top bar, and the record's own actions are at most 4 with them: leave some actions out, or show the moves in a list's ⋮ menu."
+  ]);
+});
+
+test("a move to a value with no moves out of it asks first, as it can't be moved back; the others don't", () => {
+  // Hiring's stage: Hired and Rejected are where a candidate ends.
+  const stage = field("f_stage", "stage", "choice", {
+    choices: ["Applied", "Interview", "Offer", "Hired", "Rejected"],
+    moves: { Applied: ["Interview", "Rejected"], Interview: ["Offer", "Rejected"], Offer: ["Hired", "Rejected"] }
+  });
+  assert.deepEqual(moveButtons(stage).map((button) => [button.label, button.confirm ?? null]), [
+    // An empty stage may start anywhere, Applied too.
+    ["Move to Applied", null],
+    ["Move to Interview", null],
+    ["Move to Offer", null],
+    ["Move to Hired", "Move this to Hired? It can't be moved back."],
+    ["Move to Rejected", "Move this to Rejected? It can't be moved back."]
+  ]);
+});
+
+test("a record with no value is offered the moves the data gate allows it when its moves don't say where one starts", () => {
+  const stage = field("f_stage", "stage", "choice", { choices: ["New", "Doing", "Done"], moves: { New: ["Doing"], Doing: ["Done"] } });
+  assert.deepEqual(moveButtons(stage).map((button) => [button.label, button.showIf]), [
+    ["Move to New", '=row.stage in [""]'],
+    ["Move to Doing", '=row.stage in ["","New"]'],
+    ["Move to Done", '=row.stage in ["","Doing"]']
+  ]);
+  // With a default, an empty field reads as it, so it's offered that and the moves from it.
+  const started = field("f_stage", "stage", "choice", { choices: ["New", "Doing", "Done"], default: "New", moves: { New: ["Doing"], Doing: ["Done"] } });
+  assert.deepEqual(moveButtons(started).map((button) => [button.label, button.showIf]), [
+    ["Move to New", '=row.stage in [""]'],
+    ["Move to Doing", '=row.stage in ["","New"]'],
+    ["Move to Done", '=row.stage in ["Doing"]']
   ]);
 });
 

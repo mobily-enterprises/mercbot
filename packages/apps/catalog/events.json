@@ -48,11 +48,51 @@
       "type": "choice",
       "label": "Status",
       "choices": [
-        "Planned",
-        "Confirmed",
-        "Cancelled",
-        "Done"
-      ]
+        {
+          "value": "Planned",
+          "tone": "primary",
+          "colour": "blue"
+        },
+        {
+          "value": "Confirmed",
+          "tone": "success",
+          "colour": "green"
+        },
+        {
+          "value": "Cancelled",
+          "tone": "danger",
+          "colour": "red"
+        },
+        {
+          "value": "Done",
+          "tone": "neutral",
+          "colour": "grey"
+        }
+      ],
+      "default": "Planned",
+      "moves": {
+        "": [
+          "Planned",
+          "Confirmed",
+          "Cancelled",
+          "Done"
+        ],
+        "Planned": [
+          "Confirmed",
+          "Cancelled",
+          "Done"
+        ],
+        "Confirmed": [
+          "Cancelled",
+          "Done"
+        ],
+        "Cancelled": [
+          "Planned"
+        ],
+        "Done": [
+          "Cancelled"
+        ]
+      }
     },
     {
       "key": "poster",

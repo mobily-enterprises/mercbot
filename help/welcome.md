@@ -25,7 +25,7 @@ Because the computer runs with Mercbot, not in your browser, the bot keeps going
 
 ### Homes
 
-Everything in Mercbot lives in a **home**: its people and bots, their chats, files and computers. The first time you open Mercbot you make your home: its web address (which can't be changed later), its name and your own name. You can create more homes for different parts of your life, such as one for the family and one for a small business. A new room is **Public**, so everyone in the home can open it; choose **Private** to keep a room to its members. Your chat with a bot or with another person is private to the two of you. See [Rooms, people and bots](/help/chats) and [Homes](/help/homes).
+Everything in Mercbot lives in a **home**: its people and bots, their chats, files and computers. The first time you open Mercbot you make your home, one question at a time: your name, where you are, how you want to use Mercbot on this device (**Amazing!** or **Classic**), the home's name and its web address, which can't be changed later. You can create more homes for different parts of your life, such as one for the family and one for a small business. A new room is **Public**, so everyone in the home can open it; choose **Private** to keep a room to its members. Your chat with a bot or with another person is private to the two of you. See [Rooms, people and bots](/help/chats) and [Homes](/help/homes).
 
 ### Apps
 

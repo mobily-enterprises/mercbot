@@ -48,7 +48,8 @@ function scriptText(source) {
       out += blank(source.slice(at, stop));
       at = stop;
     } else if (char === "/" && next === "*") {
-      const stop = source.indexOf("*/", at + 2) + 2 || source.length;
+      const end = source.indexOf("*/", at + 2);
+      const stop = end === -1 ? source.length : end + 2;
       out += blank(source.slice(at, stop));
       at = stop;
     } else if (char === "'" || char === '"' || char === "`" || (char === "}" && depth.at(-1) === 0)) {

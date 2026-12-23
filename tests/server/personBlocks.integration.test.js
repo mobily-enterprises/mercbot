@@ -3,7 +3,7 @@ import test from "node:test";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
@@ -144,6 +144,18 @@ test("the table keeps one row a pair and never a person blocking themselves; Set
   for (const other of others.slice(1)) await chats.block(other, asIn(zoe, homeId));
   const five = await queriesDuring(knex, async () => assert.equal((await chats.blockedPeople(asIn(zoe, homeId))).people.length, 5));
   assert.equal(five, one, "the same reads however many people are blocked");
+});
+
+test("Settings learns whether anyone else is in the home from at most two memberships, however many people it has", async (context) => {
+  const { knex, cleanup, chats, asIn } = await setup(context);
+  const sent = async (names) => {
+    const { homeId, people: [first] } = await homeOfPeople({ knex, cleanup }, names);
+    let others = null;
+    const rows = await rowsFrom(knex, "workspace_memberships", async () => ({ others } = await chats.blockedPeople(asIn(first, homeId))));
+    return { others, rows };
+  };
+  assert.deepEqual(await sent(["Una", "Vic"]), { others: true, rows: 2 });
+  assert.deepEqual(await sent(Array.from({ length: 12 }, (_, index) => `Person ${index + 1}`)), { others: true, rows: 2 });
 });
 
 // Settings' Blocked people asks the home's routes (src/components/mercbot/chatsApi.js: `GET /blocks`, and `PUT` and

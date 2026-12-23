@@ -102,6 +102,8 @@ and `rank`. Such a line is an app that's coming (`soon`, availability "Coming
 soon", "Not connected yet: the connection is being prepared"), and so is a folder whose app has no sign-in yet (`soon`,
 availability "Coming soon"); a folder of the same id takes its line's place
 (`tests/server/comingSoonList.test.js`; each tile's glyph, mark colour and rank: `tests/server/catalogueTiles.test.js`).
+An app lists a skill ("What your bots learn", the Installed row's count) only when its guide (`skill.md`) teaches it
+(`catalogueTiles.test.js`).
 
 **Connect accounts belongs to the current home** (D-111). Its routes are under `/api/w/:workspaceSlug`
 (written `…` below), and JSKIT supplies the person's rights in that home.
@@ -312,11 +314,11 @@ such as Preview or a home server):
 
 **Files in the home's Google Drive or OneDrive accounts**:
 - `list_drive_files` shows the newest five (more only when the person names a number).
-- `create_drive_document` makes a Google Doc from simple HTML, or for OneDrive a Word file made with the word app (a hidden draft in the chat's files, removed once it's read, so no copy stays there), at the top level, with no approval card.
+- `create_drive_document` makes a Google Doc from simple HTML, or for OneDrive a Word file made with the word app (a hidden draft in the chat's files, removed once it's read, so no copy stays there; a step the word app refuses is answered in its words and nothing is uploaded), at the top level, with no approval card.
 - `bin_drive_file` moves a file to the bin (restorable for 30 days), never a permanent delete. Google Drive is signed in with full Drive access (D-42); a drive connected before that can only change files Mercbot made until it's signed in again.
 - The rest of each drive (search, folders, details and sharing, reading, downloading and exporting, making, changing, moving, copying, sharing, Google's comments) is in `driveTools.js` (see `genesis/program/bots/bot-tools.md`).
 - Files shown or made appear as a `drive_files` card: logo, name as a link, kind, date.
-- A reply that talks about Drive files without one of these tools running is sent back once (the same kind of check as the calendar's).
+- A reply that talks about Drive files without any drive tool running is sent back once, its note naming every drive tool (the same kind of check as the calendar's).
 
 **Tools**:
 - A plugin's `actions` list names the bot tools that work with it. A grouped tool's actions are listed one by one as `tool.action` (D-42), so Gmail shows 24 rows, Google Drive 19 and GitHub 52.
@@ -416,7 +418,8 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   `integrations_key_acts_for_anyone`, `integrations_key_acts_as_maker`); only owners and admins add or replace the
   home's key (403 `integrations_home_key_forbidden`). The kind is sealed with the key (`{ key, keyKind }`) and read
   out as `keyKind` on `reachableAccounts` and Connect accounts' account lines. CompAS (`plugins/compas`) is the first:
-  reached at the address each person gives, `/api/mcp` added.
+  reached at the workspace MCP address each person gives in full
+  (`https://<host>/api/w/<workspace>/mcp`); a bare host is explained, never guessed at (docs/mcp-keys.md).
 - **A person's own app** (`"personal": true`, D-288, D-290): its own accounts act as the person who added them, so bots
   use one only on that person's turns: a call for anyone else is refused before anything is sent (403
   `integrations_key_not_theirs`). A person's own key wins; a person without one uses the home's key, if there is one,
@@ -525,8 +528,8 @@ the general connector's actions and listings, a credentials kind's reads and the
 
 **Bots.** Bot tools reach the home's accounts through `integrations.reachableAccounts(options, filters)`
 (only the connected accounts of the tool's apps) and `connections.accessToken(id, options)`, and
-name and draw apps from the catalogue (`integrations.app`, `appName`, `appNamed`) without reading
-any table. The bot's current state names who connected each account ("connected by them", or "the home's, connected by <name>",
+name and draw apps from the catalogue (`integrations.app`, `appName`, `appNamed`, which finds no app for a blank
+name) without reading any table; `reachableAccount` reads the one account a call names (an app's email, its mailbox). The bot's current state names who connected each account ("connected by them", or "the home's, connected by <name>",
 `integrations.namesOf`); a mailbox someone else connected shows its bot no sign-in codes or links (D-111,
 `genesis/program/bots/bot-tools.md`). An account someone else connected is used as freely as one's own (D-111; the
 owner, 21 Dec 2026, amending D-311): sending, forwarding and calendar changes there go by the usual rules of the person
@@ -565,7 +568,8 @@ two routes takes ten requests a minute from one address, as the routes that star
 credentials (`.../credentials`) and search an app's users (`.../app-users`) do. The copy asks the hub for a link request
 (`POST /api/bridge/link-requests`), the person approves its code at the hub's approval address (the page checks every
 7 seconds, 8 a minute under the check route's ten, and a check refused for its pace (429) waits for the next one; after
-15 minutes it says "The link wasn't approved in time. Start again."; `MercbotSettingsLink.vue`), and the copy claims its
+15 minutes it says "The link wasn't approved in time. Start again."; a Link answered after the person left the section
+starts no checks; `MercbotSettingsLink.vue`), and the copy claims its
 install token once (`POST /api/bridge/link-requests/:id/claim`). It then calls the hub's
 `POST /api/bridge/connections`, `GET /api/bridge/connections/:ref`, `POST /api/bridge/connections/:ref/token`,
 `DELETE /api/bridge/connections/:ref` and `DELETE /api/bridge/install` with `Authorization: Bearer <install token>`

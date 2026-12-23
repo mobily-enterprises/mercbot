@@ -62,7 +62,9 @@ test("a bot's turn in one chat holds its digest of another, after the chat's own
   assert.ok(!turn.history.includes("fourteenth"), "Garden isn't in Kitchen's history");
   // The home's common knowledge and the rooms memory are the state note's last part, after the chat's own state
   // (D-113): everything before them stays cached.
-  assert.ok(turn.state.indexOf("- The home's common knowledge") > turn.state.indexOf("- Your routines in this chat"), "after the chat's state");
+  const chatState = turn.state.indexOf("- Your routines in this chat");
+  const common = turn.state.indexOf("- The home's common knowledge");
+  assert.ok(chatState >= 0 && common > chatState, `after the chat's state: ${chatState}, ${common}`);
   assert.match(turn.state, /<<rooms memory>>[\s\S]*The tomatoes go in on the fourteenth[\s\S]*<<end of rooms memory>>/u, "the digest has Garden's line");
 });
 

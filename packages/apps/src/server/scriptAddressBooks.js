@@ -62,6 +62,9 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
         const chosen = first || {};
         if (!LINKED_BOOKS.includes(chosen.provider)) throw new Error(`an address book is linked from ${LINKED_BOOKS.join(" or ")}`);
         if (!chosen.account || !chosen.id) throw new Error("an address book to link names its account and its id, as addressBooks.available() gives them");
+        // An address book whose connector keeps its account for themselves is linked by them alone, as a calendar is
+        // (D-321, scriptConnected.js mayChange).
+        await connectedCall("mayChange", [CONTACT_PROVIDERS[chosen.provider], String(chosen.account)]);
         const me = await personOfRun(ctx, row);
         const { book, read } = await layer.link({
           provider: chosen.provider,

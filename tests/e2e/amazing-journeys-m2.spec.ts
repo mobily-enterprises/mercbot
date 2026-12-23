@@ -22,7 +22,7 @@ import { connectTestDb, expect, homeWithBen, makeChat, seedMessage, shell, test,
 // with three rooms: "Launch party" (Ben and Chef), "Accounts" (Chef) and "Garden club" (Ben), made once for the file and
 // removed after it. The device is in amazing mode (shellPreferences.js, this device's localStorage), past its first
 // visits, and seen just now (no While you were away) unless a test says it was away.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-journeys-m2.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m2.spec.ts
 
 /** J5's and J6's taps (amazing-journeys.md): Go there, the answer (sending, or the card's button), and back. */
 const J5 = { go: 1, send: 1, back: 1 };
@@ -157,10 +157,10 @@ test("someone writes from another room: the call waits while she types, rings on
   await composer.blur();
   await expect(call.getByRole("button", { name: "Go there", exact: true })).toBeVisible();
   await expect(call).toContainText(`Ben Rossi, in ${ROOMS.launch}: @${shared.me.name} can you check the date?`);
-  expect(await rangFor(page, rooms.launch), "rings once she's done").toBe(0);
+  expect(await rangFor(page, rooms.launch), "doesn't ring once she's done either").toBe(0);
 
   // Another room's news heard while she isn't typing rings, once.
-  const garden = await benWrites(rooms.garden, "are you coming on Sunday?");
+  await benWrites(rooms.garden, "are you coming on Sunday?");
   await expect(callOf(page, rooms.garden).getByRole("button", { name: "Go there", exact: true })).toBeVisible();
   await expect.poll(() => rangFor(page, rooms.garden), { message: "the garden club's call rang" }).toBe(1);
   // She doesn't want it now: Not now folds it into a mark on Garden club's door, which comes first in the row.
@@ -189,7 +189,6 @@ test("someone writes from another room: the call waits while she types, rings on
   expect(taps.taps, "J5, there and back with an answer").toBe(J5.go + J5.send + J5.back);
   // The garden club still waits for her, its door marked, its message unseen.
   await expect(door(page, `Door to ${ROOMS.garden}, 1 mention`)).toBeVisible();
-  expect(garden).toBeTruthy();
   await shell.composer(page).fill("");
 });
 
@@ -226,8 +225,9 @@ test("a tapped notification opens straight on the room, lands on what waits ther
   await page.goto(`${shared.home.path}?chat=${rooms.accounts}`);
   await expect(sign(page, ROOMS.accounts)).toBeVisible();
   await expect(message(page, card)).toBeFocused();
-  // Esc is Back here (layerStack.js): with nothing open over the room, it goes to what's behind it, Mercbot's chat.
-  await backToMercbot(page).click();
+  // The platform's Back (a phone's, the browser's) goes to what a deep entry put behind the room, Mercbot's chat
+  // (layerStack.js seedDeepEntry), not off the page. Escape closes only what is open over the room (layerStack.js).
+  await page.goBack();
   await inMercbotsChat(page);
 });
 
@@ -235,7 +235,7 @@ test("news there on load and after coming back to the page shows its calls witho
   const { page, rooms } = shared;
   await page.setViewportSize(COMPUTER);
   await allRead();
-  const before = await benWrites(rooms.launch, "the cake is ordered", { quietly: true });
+  await benWrites(rooms.launch, "the cake is ordered", { quietly: true });
   // The page's list, then its stream's catch-up list (useChatEvents.js catchUpAll): both read before it comes back (openHome).
   await openHome(page);
   await expect(callOf(page, rooms.launch).getByRole("button", { name: "Go there", exact: true })).toBeVisible();
@@ -245,7 +245,6 @@ test("news there on load and after coming back to the page shows its calls witho
   await benWrites(rooms.garden, "the shed key is under the pot");
   await expect(callOf(page, rooms.garden).getByRole("button", { name: "Go there", exact: true })).toBeVisible();
   expect(await rangFor(page, rooms.garden), "a call from news read on coming back").toBe(0);
-  expect(before).toBeTruthy();
 });
 
 test("coming back after a week: While you were away lists the rooms waiting, each a tap there and a tap back, and Mark all seen clears the rest (J15, J14)", async ({ browser }) => {
@@ -398,7 +397,8 @@ test("with reduced motion: a call fades in and never wiggles, and a landing is a
     // Its only moves: the fade in (opacity), never the slide (transform) or the ring's wiggle.
     const moves = await call.evaluate((element) => [element, ...element.querySelectorAll("*")]
       .map((each) => getComputedStyle(each).animationName).filter((name) => name && name !== "none"));
-    expect(moves.every((name) => /mb-room-call-fade/u.test(name)), `its animations: ${moves.join(", ")}`).toBe(true);
+    // A component's keyframes carry its style's scope (Vue: "<name>-<hash>").
+    expect(moves.map((name) => name.replace(/-[0-9a-f]{8}$/u, "")), "its animations").toEqual(["mb-room-call-fade"]);
     await call.getByRole("button", { name: "Go there", exact: true }).click();
     await expect(message(page, asked)).toBeFocused();
     await expect.poll(() => landedOn(page, asked)).toEqual(["mb-landed--still"]);

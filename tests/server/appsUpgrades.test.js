@@ -222,7 +222,7 @@ test("an app's update whose upgrade fails for the server's own reason stays the 
   const lost = new Error("Connection terminated unexpectedly");
   const app = { id: "a_1", slug: "journal", name: "Journal", templateKey: "journal", templateUpgrades: [], botId: null };
   const parts = {
-    registry: { loadTables: async () => [], createTable: async (_actor, table) => table, addField: async () => {}, changed: async () => {} },
+    registry: { loadTables: async () => [], createTable: async (_actor, table) => table, addField: async () => {}, changeManyChecks: async () => [], changed: async () => {} },
     apps: { get: async () => ({ app, definition: null }), holdHome: async () => {} },
     catalog: { ensureTable: async () => {} },
     scripts: null,

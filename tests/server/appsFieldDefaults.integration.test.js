@@ -55,6 +55,13 @@ test("a default of =today() is the day in the home's time zone", async (context)
   assert.equal(picked(table, made, ["opened"]).opened, "2026-12-22");
 });
 
+test("a default of =now() is the moment the record is made", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOON });
+  const { home, table, ctx } = await homeWith(context, [{ key: "title", type: "text" }, { key: "opened_at", type: "datetime", default: "=now()" }]);
+  const made = await home.apps.gate.create(ctx, "jobs", { title: "Paint" });
+  assert.equal(picked(table, made, ["opened_at"]).opened_at, "2026-12-21T12:00:00.000Z");
+});
+
 test("a default of =me.id is the person adding the record", async (context) => {
   const { home, table, ctx } = await homeWith(context, [{ key: "title", type: "text" }, { key: "owner", type: "person", default: "=me.id" }]);
   await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" });

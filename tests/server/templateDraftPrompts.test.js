@@ -38,14 +38,14 @@ test("the three drafting prompts, assembled from fixtures, and their sizes", (co
   assert.ok(prompts.change.includes(JSON.stringify(PANTRY.greeting)));
   // The sizes the cost per call is worked from, each exact, as the fixtures and the code fix them: the system prompt about
   // 2,620 tokens (its example template is longer since D-203 spells out what its bot learns as it works), a change to
-  // Pantry about 1,920. A prompt that changes changes its number here, and the cost note in docs/decisions.md with it.
+  // Pantry about 2,050. A prompt that changes changes its number here, and the cost note in docs/decisions.md with it.
   assert.deepEqual(sizes, {
     system: 10468,
     new: 134,
     "new, with the tags taken": 601,
-    "from-bot": 9239,
-    "from-bot, 20,000 characters of additions folded in": 29282,
-    change: 7691
+    "from-bot": 9741,
+    "from-bot, 20,000 characters of additions folded in": 29784,
+    change: 8193
   });
 });
 

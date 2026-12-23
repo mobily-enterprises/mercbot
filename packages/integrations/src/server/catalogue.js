@@ -32,7 +32,7 @@ export async function loadCatalogue(root = path.resolve(process.cwd(), "plugins"
       // An app with no sign-in set up yet can't be connected, so it's coming soon like the apps on
       // the owner's list: Add records interest instead of adding something that can't work. An app
       // that hosts its own connection point signs in through the general connector (D-34); one connected with API
-      // credentials is entered in Connect apps (D-93).
+      // credentials is entered in Connect accounts (D-93).
       if (plugin.id === entry.name) {
         const guide = plugin.mcp || plugin.credentials ? await readSkill(path.join(root, entry.name, "skill.md")) : null;
         plugins.push(
@@ -53,8 +53,6 @@ export async function loadCatalogue(root = path.resolve(process.cwd(), "plugins"
       ...app,
       kind: "add",
       soon: true,
-      recommended: false,
-      connectors: [],
       skills: [],
       info: {
         capabilities: "Not connected yet: the connection is being prepared",

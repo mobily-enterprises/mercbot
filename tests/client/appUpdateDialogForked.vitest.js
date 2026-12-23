@@ -7,7 +7,7 @@ import { promiseSteps } from "./settle.js";
 // the Builder in two steps, the first only exploring, which opens the app's chat with the Builder asking it to compare
 // and explain, then closes. An app that follows its template and was up to date already says so. The Builder's chat, the
 // router and the apps routes are stand-ins; the dialog's body is drawn in place.
-const api = vi.hoisted(() => ({ asked: [], refuse: null, answer: null }));
+const api = vi.hoisted(() => ({ asked: [], refuse: null, answer: null, held: null }));
 vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
@@ -15,6 +15,7 @@ vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, re
 vi.mock("../../src/components/apps/askInChat.js", () => ({
   askBuilder: async (_router, ask) => {
     api.asked.push(ask);
+    if (api.held) await api.held;
     if (api.refuse) throw api.refuse;
   }
 }));
@@ -58,6 +59,20 @@ describe("a forked app's update", () => {
     await pressOf(drawn, "MercbotPill", "Explore the differences")();
     await promiseSteps();
     expect([api.asked, emitted]).toEqual([[{ chat: "/w/casa/", appSlug: "orders", line: EXPLORE, send: true }], [["close"]]]);
+  });
+
+  it("asks the Builder once, Explore pressed twice while its chat opens", async () => {
+    api.refuse = null;
+    let opened = null;
+    api.held = new Promise((resolve) => { opened = resolve; });
+    const { drawn, emitted } = await draw(FORKED);
+    const explore = pressOf(drawn, "MercbotPill", "Explore the differences");
+    explore();
+    explore();
+    api.held = null;
+    opened();
+    await promiseSteps();
+    expect([api.asked.length, emitted]).toEqual([1, [["close"]]]);
   });
 
   it("says the Builder's chat couldn't open, and stays open, when it couldn't", async () => {

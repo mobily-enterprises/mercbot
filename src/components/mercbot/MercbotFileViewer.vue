@@ -14,7 +14,7 @@ import MercbotPill from "./MercbotPill.vue";
 
 // A file the bot saved, shown large (D-20): an .xlsx or .csv as a table per sheet, with its sheets as tabs; Markdown
 // formatted, tables included, with Source to read it as written; documents, other spreadsheets, slides and PDFs as
-// pictures of their pages; pictures and text as they are. Anything else offers the download instead. A file is in a chat's
+// pictures of their pages; pictures and text as they are, and a sound in a player. Anything else offers the download instead. A file is in a chat's
 // folder, a bot's or the home's (D-112 R6): `chatId` and `botId` name where, and neither is the home's own folder (its
 // Files page). Given another file while open, it shows that one.
 const props = defineProps({
@@ -153,6 +153,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
         <MercbotPill v-if="download" tone="dark" :href="download" :download="file.name">Download {{ file.name }}</MercbotPill>
       </div>
       <img v-else-if="preview.kind === 'image'" class="mb-viewer__picture" :src="fileUrl(botId, file.path, { download: false, chat: chatId })" :alt="file.name">
+      <audio v-else-if="preview.kind === 'sound'" class="mb-viewer__sound" controls :src="fileUrl(botId, file.path, { download: false, chat: chatId })" :aria-label="file.name" />
       <div v-else-if="preview.kind === 'sheet'" class="mb-viewer__sheet">
         <div v-if="preview.sheets.length > 1" class="mb-viewer__tabs" role="tablist" aria-label="Sheets">
           <button
@@ -510,6 +511,10 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   max-width: 100%;
   max-height: 100%;
   border-radius: 8px;
+}
+
+.mb-viewer__sound {
+  width: min(480px, 100%);
 }
 
 @media (max-width: 599px) {

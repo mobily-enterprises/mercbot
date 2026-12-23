@@ -47,7 +47,8 @@ export function keyPictureCookies(key) {
 // instead of a password, who runs the copy (`mercbot.copy-runners`). The gate in front of every request (gate.js) has
 // already checked the key; this signs the person in with JSKIT's own sessions, so everything else works as for anyone
 // signed in: /open does it when `mercbot open` brings the key, and any later request with the key's cookie but no
-// session (one that ran out) is signed in again before its route runs.
+// session (none, one that ran out, or one ended on the server while the browser kept its cookie) is signed in again
+// before its route runs.
 const SingleUserFeature = defineFeature({
   id: "mercbot.single-user",
   requires: {
@@ -85,15 +86,32 @@ const SingleUserFeature = defineFeature({
       return signingIn;
     };
 
-    /** Signs the person in on this reply, and for the rest of this request. */
-    async function signIn(request, reply) {
-      const { session } = await login();
+    /** Writes `session`'s cookies on this reply, and for the rest of this request. */
+    function useSession(request, reply, session) {
       const cookies = [];
       authService.writeSessionCookies({ setCookie: (...cookie) => cookies.push(cookie) }, session);
       for (const [name, value, options] of cookies) {
         reply.setCookie(name, value, options);
         request.cookies[name] = value;
       }
+    }
+
+    /** Signs the person in on this reply, and for the rest of this request. */
+    async function signIn(request, reply) {
+      useSession(request, reply, (await login()).session);
+    }
+
+    /**
+     * Whether the request's session cookies still hold a session: one without its access cookie is refreshed here, as
+     * JSKIT's own check would, so one whose session ended on the server is found out before its route runs. A check
+     * that couldn't decide counts as a session, so a passing failure never signs the person in twice.
+     */
+    async function sessionHolds(request, reply) {
+      if (authService.hasAccessTokenCookie(request)) return true;
+      // Without profile sync, so this answer isn't remembered for the request: its route's own check reads it afresh.
+      const found = await authService.authenticateRequest(request, { syncProfile: false }).catch(() => ({ transientFailure: true }));
+      if (found.authenticated && found.session) useSession(request, reply, found.session);
+      return Boolean(found.authenticated || found.transientFailure);
     }
 
     fastify.get("/open", async (request, reply) => {
@@ -105,7 +123,8 @@ const SingleUserFeature = defineFeature({
 
     // Before JSKIT's own checks (its auth hooks are added once its plugins load, after this).
     fastify.addHook("preHandler", async (request, reply) => {
-      if (authService.hasSessionCookie(request) || !matches(cookieOf(request, KEY_COOKIE))) return;
+      if (!matches(cookieOf(request, KEY_COOKIE))) return;
+      if (authService.hasSessionCookie(request) && (await sessionHolds(request, reply))) return;
       await signIn(request, reply);
     });
     return { copyRunners: oneRunner(profiles), pictureCookies: keyPictureCookies(key) };

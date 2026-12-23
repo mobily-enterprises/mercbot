@@ -6,6 +6,7 @@ import { fieldsIn } from "../shared/definitions.js";
 import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFileField, isFormula, isTimeZone } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { EVERY_GROUPS, everyOf, everyProblem } from "../shared/rhythm.js";
+import { JOB_EVERY } from "../shared/schedules.js";
 import { orderStops } from "../shared/route.js";
 import { HOME_ZONE } from "./scriptSchedule.js";
 import { compileWhere, idsOnlyMatched, planToIds } from "../shared/where.js";
@@ -30,7 +31,6 @@ export const LIMITS = {
 const PAGE = 100;
 /** How many records a script's records.list answers (its `limit`, 1 to PAGE, PAGE without one), a live run's and a test's alike. */
 export const listSize = (options) => Math.min(Math.max(Number(options.limit) || PAGE, 1), PAGE);
-const EVERY = ["15min", "hour", "day", "week", "month"];
 export const ON = { create: ["create"], update: ["update"], any: ["create", "update"] };
 // `query` is the grouped query a screen has, how often included (D-164): it only reads.
 const READS = { list: true, get: true, totals: true, query: true };
@@ -421,7 +421,7 @@ export function createScriptChecks({ pool, ready }) {
         }
         clean = { watch: { table: table?.id, on, ...(settings.watch.condition ? { condition: settings.watch.condition } : {}) } };
       } else {
-        if (!EVERY.includes(settings.every)) {
+        if (!JOB_EVERY.includes(settings.every)) {
           fail("settings.every", "a job runs every 15min, hour, day, week or month, or on a watch: { watch: { table, on, condition? } }.");
         }
         const weekdays = settings.days;

@@ -23,7 +23,7 @@ const SKIP = toolboxSkip(["gvisor"]);
 
 /** A home with bot Outie in two Public chats with the first user: `{ homeId, botId, userId, mine, other }`. */
 async function twoChats(knex, context) {
-  const userId = String((await knex("users").first())?.id);
+  const userId = String((await knex("users").orderBy("id").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `output-${Date.now()}`, name: "Output test", owner_user_id: userId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Outie", color: "#1E86FC" }).returning("id");

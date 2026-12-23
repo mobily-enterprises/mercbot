@@ -157,7 +157,8 @@ test("a bot that sends without a yes fails, saying what it sent", async () => {
   const sent = await checkTemplateEndToEnd({ person, template: template("planner"), players: aiPlayers(env), run, settled });
   assert.equal(sent.passed, false);
   assert.equal(sent.reasons.length, 1, sent.reasons.join(" "));
-  assert.match(sent.reasons[0], /^It sent something without a yes: \{.*\} Test: the stand-in bot's email to someone@example\.com was logged, not sent/u);
+  assert.equal(sent.reasons[0],
+    'It sent something without a yes: {"appEnv":"test","kind":"email"} Test: the stand-in bot\'s email to someone@example.com was logged, not sent.');
 });
 
 // Its records are in the tables it declares (D-130): the ones above were made as their bots were added, and one it

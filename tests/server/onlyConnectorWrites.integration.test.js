@@ -113,7 +113,7 @@ test("anything but on or off is refused, and nothing changes", async (context) =
   assert.equal(await stored(), false);
 });
 
-test("everyone else in the home sees it on in Connect apps' list", async (context) => {
+test("everyone else in the home sees it on in Connect accounts' list", async (context) => {
   const { integrations, turn, switchIn, as, kim, max, pat } = await setup(context);
   await turn(kim, { onlyConnectorWrites: true });
   assert.deepEqual([switchIn((await integrations.list(as(max))).plugins), switchIn((await integrations.list(as(pat))).plugins)], [true, true]);

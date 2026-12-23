@@ -31,37 +31,44 @@ test("scripts are the draft's until it's published; a version's scripts come bac
   const preview = async () => (await scripts.runNamed("action", app.id, "greet", {}, { kind: "button" }, { practice: await draftPractice() }, options)).notify;
   const shown = async () => (await scripts.list("notes", {}, options)).scripts.map((script) => [script.key, script.draft ?? "live", script.live]);
 
-  await saved(greeting("v1"));
-  assert.ok((await apps.find("notes", options)).draftVersionId, "saving a script starts a draft");
-  await assert.rejects(live(), { code: "apps_script_kind_missing" }, "not live yet");
-  assert.equal(await preview(), "v1", "the draft's preview runs it");
-  assert.deepEqual(await shown(), [["greet", "changed", false]]);
-
-  const first = await apps.publish(owner, "notes", {}, options);
-  assert.equal(await live(), "v1", "published, it's live");
-  assert.deepEqual(await shown(), [["greet", "live", true]]);
-
-  await saved(greeting("v2"));
-  assert.equal(await live(), "v1", "the live app keeps the published script");
-  assert.equal(await preview(), "v2");
-  assert.deepEqual(await shown(), [["greet", "changed", true]]);
-  await apps.publish(owner, "notes", {}, options);
-  assert.equal(await live(), "v2");
-
-  await scripts.remove(owner, "notes", "greet", options);
-  assert.equal(await live(), "v2", "taken away in the draft, it runs on live");
-  assert.deepEqual(await shown(), [["greet", "removed", true]]);
-  await apps.publish(owner, "notes", {}, options);
-  await assert.rejects(live(), { code: "apps_script_kind_missing" }, "gone once published");
-
-  await apps.restore(owner, "notes", first.versionId, {}, options);
-  assert.equal(await live(), "v1", "restoring version 1 brings its script back");
-
-  // A draft's rule holds in its preview only, until it's published.
-  await saved(NO_GOLD);
-  await gate.create(ctx, "notes", { text: "gold" });
-  const previewCtx = { ...ctx, via: { kind: "screen", appId: app.id }, practice: await draftPractice() };
-  await assert.rejects(gate.create(previewCtx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "the preview keeps the draft's rule");
-  await apps.publish(owner, "notes", {}, options);
-  await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "published, every save keeps it");
+  let first;
+  await context.test("a script saved is the draft's: it starts a draft, runs in its preview and isn't live", async () => {
+    await saved(greeting("v1"));
+    assert.ok((await apps.find("notes", options)).draftVersionId, "saving a script starts a draft");
+    await assert.rejects(live(), { code: "apps_script_kind_missing" }, "not live yet");
+    assert.equal(await preview(), "v1", "the draft's preview runs it");
+    assert.deepEqual(await shown(), [["greet", "changed", false]]);
+  });
+  await context.test("published, the script is live", async () => {
+    first = await apps.publish(owner, "notes", {}, options);
+    assert.equal(await live(), "v1", "published, it's live");
+    assert.deepEqual(await shown(), [["greet", "live", true]]);
+  });
+  await context.test("a changed script runs in the preview while the live app keeps the published one", async () => {
+    await saved(greeting("v2"));
+    assert.equal(await live(), "v1", "the live app keeps the published script");
+    assert.equal(await preview(), "v2");
+    assert.deepEqual(await shown(), [["greet", "changed", true]]);
+    await apps.publish(owner, "notes", {}, options);
+    assert.equal(await live(), "v2");
+  });
+  await context.test("a script removed in the draft runs on live until it's published", async () => {
+    await scripts.remove(owner, "notes", "greet", options);
+    assert.equal(await live(), "v2", "taken away in the draft, it runs on live");
+    assert.deepEqual(await shown(), [["greet", "removed", true]]);
+    await apps.publish(owner, "notes", {}, options);
+    await assert.rejects(live(), { code: "apps_script_kind_missing" }, "gone once published");
+  });
+  await context.test("restoring a version brings its scripts back", async () => {
+    await apps.restore(owner, "notes", first.versionId, {}, options);
+    assert.equal(await live(), "v1", "restoring version 1 brings its script back");
+  });
+  await context.test("a draft's rule holds in its preview only, until it's published", async () => {
+    await saved(NO_GOLD);
+    await gate.create(ctx, "notes", { text: "gold" });
+    const previewCtx = { ...ctx, via: { kind: "screen", appId: app.id }, practice: await draftPractice() };
+    await assert.rejects(gate.create(previewCtx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "the preview keeps the draft's rule");
+    await apps.publish(owner, "notes", {}, options);
+    await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "published, every save keeps it");
+  });
 });

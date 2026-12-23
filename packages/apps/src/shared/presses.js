@@ -122,8 +122,18 @@ export const onList = (screen, buttons, list) => (list === undefined || list ===
  */
 export const pressWords = (value) => words(value).replaceAll("-", "−");
 
+/**
+ * The names a button's label gives it: its words, and for a label that is a formula (one button saying a state, "=state.done
+ * ? \"Mark as not done\" : \"Mark as done\""), the formula and each of the words it can show.
+ */
+export function labelNames(label) {
+  const text = String(label ?? "");
+  if (!text.startsWith("=")) return [text];
+  return [text, ...[...text.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu)].map(([, double, single]) => double ?? single).filter((word) => word.trim())];
+}
+
+/** Whether a button's label names it as `press` does, any case: its words, or one its formula can show. */
+export const labelled = (button, press) => labelNames(button.label).some((name) => pressWords(name) === pressWords(press));
+
 /** Whether `press` (a button's path or its label, any case) names one of `buttons`. */
-export const pressNames = (buttons, press) => {
-  const wanted = pressWords(press);
-  return buttons.some((button) => button.press === press || pressWords(button.label) === wanted);
-};
+export const pressNames = (buttons, press) => buttons.some((button) => button.press === press || labelled(button, press));

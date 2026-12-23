@@ -94,6 +94,11 @@ function screenUses(definition, tables) {
       if (!isObject(step)) return;
       if (isObject(step.go?.params)) for (const [name, value] of Object.entries(step.go.params)) reads(value, scope, `${at}.go.params.${name}`);
       reads(step.notify, scope, `${at}.notify`);
+      // What a public screen's showing steps copy, share, open, celebrate or set is read as a notify is (D-334).
+      for (const kind of ["celebrate", "open", "copy"]) reads(step[kind], scope, `${at}.${kind}`);
+      reads(step.share?.text, scope, `${at}.share.text`);
+      reads(step.share?.url, scope, `${at}.share.url`);
+      reads(step.set?.value, scope, `${at}.set.value`);
       reads(step.askBot?.task, scope, `${at}.askBot.task`);
       if (isObject(step.runScript?.input)) for (const [name, value] of Object.entries(step.runScript.input)) reads(value, scope, `${at}.runScript.input.${name}`);
       if (isObject(step.create)) {

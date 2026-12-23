@@ -62,7 +62,21 @@
               "value": "Cancelled",
               "tone": "danger"
             }
-          ]
+          ],
+          "moves": {
+            "Going": [
+              "Waiting list",
+              "Cancelled"
+            ],
+            "Waiting list": [
+              "Going",
+              "Cancelled"
+            ],
+            "Cancelled": [
+              "Going",
+              "Waiting list"
+            ]
+          }
         },
         {
           "key": "signed_up",
@@ -147,10 +161,9 @@
             "supporting": "=formatDate(row.starts, \"d MMM, HH:mm\")",
             "overline": "=row.place",
             "image": "=row.poster",
-            "colour": "=status_colour(row.status)",
+            "colour": "=row.status",
             "chip": {
-              "value": "=event_status(row.status)",
-              "tone": "=status_tone(row.status)"
+              "value": "=row.status"
             },
             "open": "event",
             "preset": {
@@ -244,8 +257,7 @@
             },
             "chips": [
               {
-                "value": "=event_status(row.status)",
-                "tone": "=status_tone(row.status)"
+                "value": "=row.status"
               }
             ],
             "notices": [
@@ -270,7 +282,7 @@
               {
                 "label": "Confirm",
                 "icon": "done",
-                "showIf": "=row.status != \"Confirmed\"",
+                "showIf": "=row.status == \"\" || row.status == \"Planned\"",
                 "do": [
                   {
                     "update": {
@@ -428,44 +440,7 @@
                 "icon": "calendar"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as going",
-                "icon": "done",
-                "showIf": "=signup_status(row.status) != \"Going\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Going"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Going."
-                  }
-                ]
-              },
-              {
-                "label": "Move to the waiting list",
-                "icon": "clock",
-                "showIf": "=row.status != \"Waiting list\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Waiting list"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "On the waiting list."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "event",
               "name",
@@ -640,24 +615,6 @@
       ]
     },
     "formulas": {
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : status == \"Done\" ? \"neutral\" : \"primary\""
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Confirmed\" ? \"green\" : status == \"Cancelled\" ? \"red\" : status == \"Done\" ? \"grey\" : \"blue\""
-      },
-      "event_status": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Planned\" : status"
-      },
       "signup_status": {
         "params": [
           "status"
@@ -740,15 +697,15 @@
               "screen": "signup",
               "shows": [
                 "Going",
-                "Move to the waiting list"
+                "Move to Waiting list"
               ],
               "hides": [
-                "Mark as going"
+                "Move to Going"
               ]
             }
           },
           {
-            "press": "Move to the waiting list",
+            "press": "Move to Waiting list",
             "expect": {
               "saved": [
                 {
@@ -758,8 +715,7 @@
                     "status": "Waiting list"
                   }
                 }
-              ],
-              "notify": "On the waiting list."
+              ]
             }
           },
           {
@@ -810,15 +766,15 @@
               "screen": "signup",
               "shows": [
                 "Waiting list",
-                "Mark as going"
+                "Move to Going"
               ],
               "hides": [
-                "Move to the waiting list"
+                "Move to Waiting list"
               ]
             }
           },
           {
-            "press": "Mark as going",
+            "press": "Move to Going",
             "expect": {
               "saved": [
                 {
@@ -829,9 +785,63 @@
                   }
                 }
               ],
-              "notify": "Going.",
               "hides": [
-                "Mark as going"
+                "Move to Going"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A cancelled event isn't offered Confirm, a move its status doesn't make",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Cancelled"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Summer fair"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "Cancelled"
+              ],
+              "hides": [
+                "Confirm"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An event made with no status is Planned",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "events",
+            "expect": {
+              "shows": [
+                "Summer fair",
+                "Planned"
               ]
             }
           }
@@ -952,6 +962,23 @@
             "table": "signups",
             "field": "status",
             "value": "Going"
+          }
+        }
+      ]
+    },
+    {
+      "id": "events-planned",
+      "note": "An event saved without a status was shown as Planned: its status now says so. One a linked calendar keeps is left as its calendar has it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "events",
+            "field": "status",
+            "value": "Planned",
+            "unlinkedBy": {
+              "table": "calendar_events",
+              "link": "event"
+            }
           }
         }
       ]

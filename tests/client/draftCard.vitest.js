@@ -92,11 +92,11 @@ describe("a draft from a connected mailbox", () => {
       return said;
     };
     expect([
-      via({ app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Tony" }),
+      via({ app: "Gmail", address: "office@example.org", mine: false, connectedBy: "Ben" }),
       via({ app: "Gmail", address: "pat@example.org", mine: true })
     ,
-      via({ app: "Gmail", address: "home@example.org", mine: false, connectedBy: "Tony", tellApart: "home" })
-    ]).toEqual(["the home's Gmail Tony connected", "your Gmail, which the home shares", "the home's Gmail Tony connected (home)"]);
+      via({ app: "Gmail", address: "home@example.org", mine: false, connectedBy: "Ben", tellApart: "home" })
+    ]).toEqual(["the home's Gmail Ben connected", "your Gmail, which the home shares", "the home's Gmail Ben connected (home)"]);
   });
 
   // The card is the chat's: someone else in the room sees whose own mailbox it is by name, never "your".

@@ -24,7 +24,7 @@ describe("the search palette's apps commands", () => {
   });
 
   // Connect accounts was Connect apps: what people type for its old name and for what it holds still finds it.
-  it("finds Connect accounts by connect apps, apps and integrations", () => {
+  it("finds Connect accounts by connect apps, apps, integrations and services", () => {
     const connect = (needle) => found(needle).includes("Connect accounts");
     expect([connect("connect apps"), connect("apps"), connect("integrations"), connect("services")]).toEqual([true, true, true, true]);
   });

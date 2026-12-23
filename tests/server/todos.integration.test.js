@@ -16,7 +16,7 @@ import { memberOptions } from "../support/botRecords.mjs";
  */
 async function setup(context, name, reply, { notices } = {}) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const bot = await testBot(knex, userId, { name: `${name} ${Date.now().toString(36)}` });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();

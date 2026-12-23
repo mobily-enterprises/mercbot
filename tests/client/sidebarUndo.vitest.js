@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // ×) and a section of the person's own list deleted. The chat routes are stand-ins that note each call and answer as
 // the server would.
 const log = vi.hoisted(() => []);
-const answers = vi.hoisted(() => ({ sections: [] }));
+const answers = vi.hoisted(() => ({ sections: [], sectionChats: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => {
   // A change to one chat: noted, and answered with the chat.
   const chatChange = (name) => async (chatId, what) => {
@@ -22,7 +22,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => {
     removeSection: async (sectionId) => {
       log.push(["removeSection", sectionId]);
       answers.sections = answers.sections.filter((section) => section.id !== sectionId);
-      return { sections: answers.sections };
+      return { sections: answers.sections, chatIds: answers.sectionChats };
     },
     createSection: async (name) => {
       log.push(["createSection", name]);
@@ -60,8 +60,9 @@ beforeEach(() => {
 });
 
 /** The shell's commands over one room in the list, the snackbar's notes kept in `notes`. */
-function commands(sectionsNow = [{ id: "3", name: "Work", collapsed: false }, { id: "4", name: "Home", collapsed: true }]) {
+function commands(sectionsNow = [{ id: "3", name: "Work", collapsed: false }, { id: "4", name: "Home", collapsed: true }], sectionChats = ["5", "6"]) {
   answers.sections = sectionsNow;
+  answers.sectionChats = sectionChats;
   let chats = [ROOM, { ...ROOM, id: "6", title: "Garden" }];
   const store = {
     chatOf: (chatId) => chats.find((chat) => chat.id === chatId) ?? null,
@@ -77,7 +78,7 @@ function commands(sectionsNow = [{ id: "3", name: "Work", collapsed: false }, { 
     reportFailure: (words) => failures.push(words), homeSlug: () => "rossi", more: ref({}), archived: {},
     notify: (message, action) => notes.push({ message, action })
   });
-  return { runCommand, notes, failures, sections };
+  return { runCommand, notes, failures, sections, chatsNow: () => chats };
 }
 
 describe("Undo in the snackbar", () => {
@@ -118,6 +119,21 @@ describe("Undo in the snackbar", () => {
       ["changePlace", "6", { sectionId: "9" }]
     ]);
     expect(shell.sections.value.map((section) => [section.id, section.name, section.collapsed])).toEqual([["3", "Work", false], ["9", "Home", true]]);
+  });
+
+  // An archived chat keeps its section, and the page reads archived chats only when they're opened: the delete's answer
+  // names every chat the section held.
+  it("Undo puts back every chat the server says the section held, those the page never read too", async () => {
+    const shell = commands(undefined, ["5", "6", "8"]);
+    await shell.runCommand({ name: "deleteSection", args: { sectionId: "4" } });
+    expect(shell.chatsNow().map((chat) => [chat.id, chat.sectionId])).toEqual([["5", null], ["6", null]]);
+    log.length = 0;
+    await shell.notes[0].action.handler();
+    expect(log.filter(([what]) => what === "changePlace")).toEqual([
+      ["changePlace", "5", { sectionId: "9" }],
+      ["changePlace", "6", { sectionId: "9" }],
+      ["changePlace", "8", { sectionId: "9" }]
+    ]);
   });
 
   it("puts a deleted section back where it was among the others", async () => {

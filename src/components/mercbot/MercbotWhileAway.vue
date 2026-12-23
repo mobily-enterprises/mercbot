@@ -153,7 +153,7 @@ const emit = defineEmits(["close", "go", "more", "account", "apps", "routine", "
   min-width: 20px;
   height: 20px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   color: rgb(var(--v-theme-on-primary));
   content: "@";
 }

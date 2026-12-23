@@ -61,7 +61,7 @@ export function checkAppTests(definition, { report }) {
     }
   };
   const named = (path, value) => {
-    if (typeof value !== "string" || !screens[value]) report(path, `"${value}" isn't a screen of this app. ${screenWords}`);
+    if (typeof value !== "string" || !(Object.hasOwn(screens, value) && isObject(screens[value]))) report(path, `"${value}" isn't a screen of this app. ${screenWords}`);
   };
 
   const checkExpect = (path, expect) => {

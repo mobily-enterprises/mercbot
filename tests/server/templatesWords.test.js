@@ -6,7 +6,7 @@ import { __testables } from "../../packages/apps/src/server/templates.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 
 // The words ready-made bots and BotApps give people (the User experience pass): a bot sends the person to the place in
-// Mercbot that does what it asks, by the name that place has on screen (Connect apps; BotApp Center, under Get BotApps;
+// Mercbot that does what it asks, by the name that place has on screen (Connect accounts; BotApp Center, under Get BotApps;
 // My data), and a BotApp's labels name what they do, one name for each thing.
 
 /** Everything a bot template tells its bot: its job, every skill and every routine. */
@@ -68,11 +68,13 @@ const actionsIn = (definition) =>
 /** The labels of a ready-made app's screen's record buttons. */
 const actionLabels = (key, screen) => actionsIn(app(key).definition.screens[screen]).map((action) => action.label);
 
-test("a lead's and a deal's buttons mark them, and an event's page cancels it with Cancel event", () => {
-  assert.deepEqual(actionLabels("crm", "lead"), ["Mark as qualified", "Mark as customer", "Mark as lost"]);
-  assert.deepEqual(actionLabels("crm", "deal"), ["Mark as proposal sent", "Mark as won", "Mark as lost"]);
+// A lead's and a deal's stage, and a sign-up's status, change by their moves, "Move to …" (appsTemplatesStatusWords.test.js),
+// not buttons.
+test("a lead's, a deal's and a sign-up's pages have no status buttons, and an event's page cancels it with Cancel event", () => {
+  assert.deepEqual(actionLabels("crm", "lead"), []);
+  assert.deepEqual(actionLabels("crm", "deal"), []);
   assert.deepEqual(actionLabels("event_signups", "event"), ["Confirm", "Open sign-ups", "Close sign-ups", "Cancel event"]);
-  assert.deepEqual(actionLabels("event_signups", "signup"), ["Mark as going", "Move to the waiting list"]);
+  assert.deepEqual(actionLabels("event_signups", "signup"), []);
 });
 
 test("Reading list's Find a book searches the books waiting to be read, the list that grows", () => {

@@ -48,8 +48,6 @@ test("a coming-soon line is listed as an app to ask for, with no badge", () => {
     ...beta,
     kind: "add",
     soon: true,
-    recommended: false,
-    connectors: [],
     skills: [],
     info: { capabilities: "Not connected yet: the connection is being prepared", developer: "Beta Books", website: null, availability: "Coming soon" },
     logoImage: "/api/plugins/beta/logo.png",

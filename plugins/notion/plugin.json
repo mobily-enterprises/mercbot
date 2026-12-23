@@ -6,10 +6,6 @@
   "description": "Search, read and update pages and databases.",
   "color": "#000000",
   "icon": "notes",
-  "recommended": true,
-  "connectors": [
-    "notion"
-  ],
   "skills": [
     {
       "name": "notion-pages",
@@ -19,8 +15,7 @@
   "info": {
     "capabilities": "Search, read and update pages and databases; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Notion",
-    "website": "https://www.notion.com",
-    "availability": "Sign in with your Notion account"
+    "website": "https://www.notion.com"
   },
   "mcp": {
     "url": "https://mcp.notion.com/mcp",

@@ -24,12 +24,13 @@ import { closestElement } from "@/browser.js";
  * }} options `ways` the shell's own ways of opening things; `openBotApp` the one way an app opens (D-202)
  */
 export function useOpenTarget({ amazing, ways, openBotApp, reportFailure, currentChatId, chats, me, team, homes, messagesByChat, draft, announceMove }) {
-  // An app by its address (go_to's): the home's apps read as it opens, as BotApp Center reads them.
+  // An app by its address (go_to's): that one app asked for by its slug (GET /apps/:slug, 404 for one the home hasn't,
+  // and finding an id too, which go_to's address never means), as a page's doorway asks; the home's whole list never is.
   async function openApp(slug) {
     try {
       const { appsApi } = await import("../apps/appsApi.js");
-      const app = ((await appsApi.list()).apps || []).find((each) => each.slug === slug);
-      if (app) return openBotApp(app);
+      const found = await appsApi.get(slug).catch((error) => (error?.status === 404 ? null : Promise.reject(error)));
+      if (found?.app?.slug === slug) return openBotApp(found.app);
       reportFailure("That app isn't in this home any more.");
     } catch (error) {
       reportFailure("That app didn't open. Try again.", error);

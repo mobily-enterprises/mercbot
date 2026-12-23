@@ -16,7 +16,7 @@ function storage(entries) {
 describe("reading a share", () => {
   it("reads its words once, each said once, with its files, and forgets it", async () => {
     const caches = storage({
-      "/shared/abc1/meta": JSON.stringify({ title: "Dinner", text: "Try https://e.test/r", url: "https://e.test/r", files: [{ name: "a.txt", type: "text/plain" }] }),
+      "/shared/abc1/meta": JSON.stringify({ title: "Dinner", text: "Try https://e.test/r", url: "https://e.test/r", files: [{ name: "a.txt", type: "text/plain" }], at: Date.now() }),
       "/shared/abc1/0": "oak"
     });
     const share = await readShare("abc1", caches);
@@ -28,6 +28,15 @@ describe("reading a share", () => {
   it("says when it's gone (kept an hour, or opened already) or when the browser keeps none", async () => {
     await expect(readShare("abc1", storage({}))).resolves.toEqual({ gone: true });
     await expect(readShare("abc1", undefined)).resolves.toEqual({ gone: true });
+  });
+
+  it("says it's gone once kept past its hour, and forgets it; at the hour it is still read", async () => {
+    const kept = () => storage({ "/shared/abc1/meta": JSON.stringify({ text: "Dinner", files: [{ name: "a.txt" }], at: 0 }), "/shared/abc1/0": "oak" });
+    const old = kept();
+    await expect(readShare("abc1", old, 60 * 60 * 1000 + 1)).resolves.toEqual({ gone: true });
+    expect(old.kept.size).toBe(0);
+    const share = await readShare("abc1", kept(), 60 * 60 * 1000);
+    expect([share.text, share.files.map((file) => file.name)]).toEqual(["Dinner", ["a.txt"]]);
   });
 });
 

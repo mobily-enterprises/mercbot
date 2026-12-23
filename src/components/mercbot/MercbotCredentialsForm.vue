@@ -180,13 +180,14 @@ async function save() {
     </div>
     <MercbotConnectShared v-if="!plugin.personal" :plugin="plugin" :home-name="homeName" />
     <div class="mb-credentials__actions">
-      <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="saveHeld">
-        {{ saving ? "Checking with " + plugin.name + "…" : linksOnly ? "Save link" : "Save credentials" }}
-      </MercbotPill>
+      <!-- Cancel, then the form's other button, then its main one (docs/ui-style.md). -->
+      <MercbotPill class="mb-credentials__pill" :disabled="saving" @click="emit('cancel')">Cancel</MercbotPill>
       <MercbotPill v-if="plugin.credentials.test" v-pending="testing" class="mb-credentials__pill" :disabled="!filled || saving" @click="test">
         {{ testing ? "Testing…" : "Test" }}
       </MercbotPill>
-      <MercbotPill class="mb-credentials__pill" :disabled="saving" @click="emit('cancel')">Cancel</MercbotPill>
+      <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="saveHeld">
+        {{ saving ? "Checking with " + plugin.name + "…" : linksOnly ? "Save link" : "Save credentials" }}
+      </MercbotPill>
     </div>
     <MercbotSetupGuideDialog v-if="plugin.credentials.setup" :open="guideOpen" :plugin="plugin" :guess="guess" @close="guideOpen = false" />
   </form>

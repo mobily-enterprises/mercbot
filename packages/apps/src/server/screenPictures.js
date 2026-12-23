@@ -19,6 +19,10 @@ export const PHONE = Object.freeze({ width: 390, height: 844 });
 export const PICTURE_MS = 15_000;
 /** The most bytes a picture answers: a longer page is cut to fit. */
 export const PICTURE_BYTES = 1_000_000;
+/** The time kept for the picture itself once the page has opened: a page still busy then is drawn as it is. */
+const SHOT_MS = 3_000;
+/** The tallest screen a picture is drawn on (Chromium's own limit on one picture): a longer page is cut there. */
+const TALLEST = 16_384;
 /** How many pictures may wait while one is drawn; one more is refused as busy. */
 const WAITING = 3;
 // Every name but the loopback's is unknown to the browser; an address written as numbers is refused by the request
@@ -86,6 +90,7 @@ export function createScreenPictures({ env }) {
       stopped = true;
       void browser?.close().catch(() => {});
     };
+    const deadline = Date.now() + PICTURE_MS;
     const work = (async () => {
       browser = await puppeteer.launch({ executablePath, headless: true, args: [...ARGS] });
       if (stopped) throw new Error("stopped");
@@ -101,21 +106,32 @@ export function createScreenPictures({ env }) {
         else void request.abort("blockedbyclient").catch(() => {});
       });
       // A phone's touch, but not its zoomed-out page: one without a viewport tag is laid out at the width asked for.
-      await page.setViewport({ width, height: PHONE.height, deviceScaleFactor: 1, isMobile: false, hasTouch: true });
+      const view = (height) => page.setViewport({ width, height, deviceScaleFactor: 1, isMobile: false, hasTouch: true });
+      await view(PHONE.height);
       await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
       // The page's live news stays open, so the page counts as loaded once at most two requests are left.
       const opened = await page.goto(url, { waitUntil: "networkidle2", timeout: PICTURE_MS });
       if (opened && [401, 403].includes(opened.status())) {
         throw new GateError(503, "The screen's page couldn't be opened for its picture. Try again.", { code: "apps_picture_refused" });
       }
-      let png = Buffer.from(await page.screenshot({ type: "png", fullPage: true }));
+      // An app's page says it is still opening, and a list still reading its rows, by aria-busy (AppOpening.vue,
+      // AppList.vue): the picture waits for that to end, within its time, so a look sees the screen, not its bones.
+      await page.waitForFunction(() => !document.querySelector("[aria-busy=\"true\"]"), { timeout: Math.max(1, deadline - Date.now() - SHOT_MS) })
+        .catch(() => {});
+      // The whole page as one screen as tall as it: what is fixed to the screen's bottom (an app's bottom bar) is drawn at
+      // the picture's bottom, as a person sees it when they scroll there, never across the middle of a long page.
+      const shot = async (height) => {
+        await view(height);
+        return Buffer.from(await page.screenshot({ type: "png" }));
+      };
+      const tall = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+      let png = await shot(Math.min(Math.max(PHONE.height, tall), TALLEST));
       // A page too long for one picture is cut, its top kept: the rows that fit, in proportion, with room to spare.
       if (png.length > PICTURE_BYTES) {
         const height = png.readUInt32BE(20);
-        const kept = Math.max(PHONE.height, Math.floor((height * PICTURE_BYTES * 0.8) / png.length));
-        png = Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height: kept }, captureBeyondViewport: true }));
+        png = await shot(Math.max(PHONE.height, Math.floor((height * PICTURE_BYTES * 0.8) / png.length)));
       }
-      if (png.length > PICTURE_BYTES) png = Buffer.from(await page.screenshot({ type: "png" }));
+      if (png.length > PICTURE_BYTES) png = await shot(PHONE.height);
       return png;
     })();
     try {

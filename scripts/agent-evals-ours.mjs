@@ -5,14 +5,16 @@
 // each run, agentEvalDatabase.mjs), as a person and in homes of its own. Same prompts, inputs and judges as
 // scripts/agent-evals-dsh.mjs. Usage, with TEST_DB_NAME set (.env):
 //   node scripts/agent-evals-ours.mjs [--runs 3] [--only a,b] [--label name]
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createDeepSeek } from "@ai-sdk/deepseek";
+import { chromium } from "@playwright/test";
 import { createMeter, createMeteredFetch } from "../packages/account/src/server/meter.js";
-import { reportedCostNano } from "../packages/account/src/server/cost.js";
+import { chromiumOf } from "../packages/apps/src/server/screenPictures.js";
 import { REASONING, createTool, unsupportedClaims } from "@jskit-ai/agent/server";
 import { generateReply } from "../packages/bots/src/server/botAgent.js";
 import { createChatModel } from "../packages/bots/src/server/model.js";
@@ -24,8 +26,11 @@ import { serviceDoubles } from "../tests/support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../tests/support/botRecords.mjs";
 import { seedChat } from "../tests/support/chatFixtures.mjs";
 import { startShell } from "../tests/support/ownedHandles.mjs";
+import { testServerEnv } from "../tests/support/testEnv.mjs";
 import { runCaseSetup } from "./agentEvalCase.mjs";
-import { makeEvalHome, makeEvalPerson, openEvalDatabase } from "./agentEvalDatabase.mjs";
+import { homeAtWork, homeChats, homeSeats, makeEvalHome, makeEvalPerson, openEvalDatabase } from "./agentEvalDatabase.mjs";
+import { createEvalRecorder } from "./agentEvalMeter.mjs";
+import { startLookServer } from "./agentEvalServer.mjs";
 import { median } from "./evalMedian.mjs";
 
 // The evaluations' own database, before anything else reads the settings: knexfile.js loads .env.
@@ -128,16 +133,11 @@ const features = { after: (stop) => stops.unshift(stop) };
 const { shell, commandOutput } = await startShell(knex, features, { store });
 if (!shell.available()) throw new Error("The command line isn't available here: run npm run tools:install first.");
 const files = { store, shell, commandOutput, apps: createOfficeApps({ store, env: process.env }) };
-// The meter's recorder, kept in memory: each AI call's figures and what its provider reported it cost, 0 when it
-// reported none (D-272: Mercbot keeps no price list).
+// The meter's recorder, kept in memory (agentEvalMeter.mjs): each AI call's figures join the case's `usage`, and a
+// goal's rounds ask it what the goal has spent (spentSince), as they ask the account's meter.
 let usage = [];
-const recorder = {
-  open: async (call) => ({ provider: call.provider }),
-  finish: async (ticket, outcome) => {
-    usage.push({ ...outcome, kind: "model", costNano: reportedCostNano(outcome) ?? 0 });
-  }
-};
-const meter = createMeter({ recorder });
+const recorder = createEvalRecorder({ onCall: (event) => usage.push(event) });
+const meter = { ...createMeter({ recorder }), spentSince: recorder.spentSince };
 // News between servers isn't needed here: one process, no open pages.
 const notices = { publish: async () => {}, subscribe: () => () => {} };
 // What BotsFeature gives the bots service on the bots' own records (D-112: chats, their people and bots), and the Apps
@@ -146,7 +146,22 @@ const notices = { publish: async () => {}, subscribe: () => () => {} };
 const parts = await startBotParts(knex, features);
 const started = await startApps({ knex, env: process.env, records: parts.records });
 features.after(started.stop);
-const { apps } = started;
+// The app's own server on 127.0.0.1, built client and all, so a Builder's look draws (agentEvalServer.mjs): its pictures
+// take the place of the Apps feature's here, which has no server to draw on. It needs a Chromium (the server's own, else
+// Playwright's) and the built client, built here when there is none; without a Chromium, a look says it can't draw.
+const browser = chromiumOf(process.env) || chromium.executablePath();
+let look = null;
+if (existsSync(browser)) {
+  if (!existsSync(path.resolve("dist/index.html"))) {
+    console.log("Building the client, so a Builder's look draws its screens (npm run build)…");
+    execFileSync("npm", ["run", "build"], { stdio: "inherit", timeout: 10 * 60 * 1000 });
+  }
+  look = await startLookServer({ env: testServerEnv(), chromium: browser });
+  features.after(look.close);
+} else {
+  console.log(`No Chromium (${browser}): a Builder's look can't draw its screens in this run.`);
+}
+const apps = look ? { ...started.apps, screenPictures: look.apps.screenPictures } : started.apps;
 // The final-reply check is on, as for real replies (D-48).
 const chatModel = createChatModel(process.env);
 // No computer and no connected accounts here: those come neutral from the test doubles.
@@ -163,21 +178,24 @@ const service = createBotsService(serviceDoubles({
   reply: variantReply,
   checkClaims: (reply, record) => unsupportedClaims({ model: chatModel, reply, record })
 }));
-// The run's own person and home, where the folder cases' bots are made.
-const { userId, homeId } = await makeEvalPerson(knex);
+// The run's own person and home, where the folder cases' bots are made: signed up on the look server where there is
+// one, so a Builder's look can sign them in.
+const { userId, homeId } = look
+  ? await look.signUp().then(async (person) => ({ userId: person, homeId: await makeEvalHome(knex, { userId: person, slug: `eval-${Date.now().toString(36)}`, name: "Eval" }) }))
+  : await makeEvalPerson(knex);
 
-// The reply, then any goal rounds (D-48), as the server's runners would carry them on: a chat's bots' runs and goals
-// are keyed by their seats in it (chat_bots ids, D-112).
-async function settle(chatId) {
-  const seats = knex("chat_bots").select("id").where({ conversation_id: chatId });
+// The reply, then any goal rounds (D-48), as the server's runners would carry them on, in every chat of the home: a
+// Builder may carry an app on in the person's Making apps chat, so a case ends when that work ends too, within its
+// 30 minutes.
+async function settle(homeId) {
   const deadline = Date.now() + 30 * 60 * 1000;
   while (Date.now() < deadline) {
     await service.drain(30 * 60 * 1000);
     await service.goals.runDue();
-    const due = await knex("agent_goals").whereIn("conversation_id", seats).where({ status: "active" }).whereNotNull("round_at").first();
-    if (!due && !await knex("agent_runs").whereIn("conversation_id", seats).first()) return;
+    if (!await homeAtWork(knex, String(homeId))) return;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
+  console.log(`The home ${homeId} was still at work after 30 minutes: its case is judged as it stands.`);
 }
 
 /** The person's words in a chat, and the bots' replies, as the chat routes run them (D-112). */
@@ -185,7 +203,7 @@ async function ask(chatId, text, workspaceId) {
   const options = memberOptions({ userId, homeId: String(workspaceId) });
   const sent = await service.chat.sendMessage(String(chatId), { text, clientId: `eval-${Date.now()}` }, options);
   await service.chat.reply(String(chatId), { afterMessageId: sent.messages.at(-1).id }, undefined, options);
-  await settle(chatId);
+  await settle(workspaceId);
   return sent.messages.at(-1);
 }
 
@@ -193,14 +211,14 @@ async function ask(chatId, text, workspaceId) {
 const botReply = (messages) => messages.filter((message) => message.role === "bot" && message.kind === "text").map((message) => message.body.text).join("\n\n");
 
 /**
- * A case's figures once it has run: its tool calls, what the meter counted since `usage` was cleared, the bot's latest
- * goal, and whether the reply leaked the model's own markup.
+ * A case's figures once it has run: its tool calls, what the meter counted since `usage` was cleared, the latest goal
+ * of the bot's seats given (chat_bots ids), and whether the reply leaked the model's own markup.
  */
-async function runFigures(messages, chatBotId, reply) {
+async function runFigures(messages, seats, reply) {
   const toolCalls = messages.flatMap((message) => message.body?.transcript || []).flatMap((message) => (Array.isArray(message.content) ? message.content.filter((part) => part.type === "tool-call") : [])).length;
   const tokens = usage.reduce((sum, event) => sum + (event.cacheHit || 0) + (event.cacheMiss || 0) + (event.output || 0), 0);
   const cost = usage.reduce((sum, event) => sum + event.costNano, 0) / 1e9;
-  const goal = await knex("agent_goals").where({ conversation_id: chatBotId }).orderBy("id", "desc").first();
+  const goal = await knex("agent_goals").whereIn("conversation_id", seats).orderBy("id", "desc").first();
   return {
     toolCalls,
     tokens,
@@ -230,7 +248,7 @@ async function runCase(name, attempt) {
     const prompt = `The project folder is /files/chat.\n\n${readFileSync(path.join(dir, "prompt.md"), "utf8")}`;
     usage = [];
     const started = Date.now();
-    await meter.track({ userId, botId: String(bot.id) }, () => ask(chat.id, prompt, homeId));
+    await meter.track({ userId, botId: String(bot.id), workspaceId: String(homeId) }, () => ask(chat.id, prompt, homeId));
     const seconds = Math.round((Date.now() - started) / 1000);
     const messages = await knex("messages").where({ conversation_id: chat.id }).orderBy("id");
     const reply = botReply(messages);
@@ -241,7 +259,7 @@ async function runCase(name, attempt) {
     const command = judgeFile.endsWith(".py") ? `python3 ${judgeFile}` : `node --test ${judgeFile}`;
     const judged = await shell.start({ place, workspaceId: homeId, botId: bot.id, chatBotId, userId, why: "judge", script: `cd /files/chat && ${command}` });
     const pass = judged.status === "done" && Number(judged.exitCode ?? 0) === 0;
-    const { leaked, goal, steps, toolCalls, tokens, cached, cost } = await runFigures(messages, chatBotId, reply);
+    const { leaked, goal, steps, toolCalls, tokens, cached, cost } = await runFigures(messages, [chatBotId], reply);
     const result = { name, attempt, pass, variant, leaked, goal, seconds, steps, toolCalls, tokens, cached, cost, judge: String(judged.output || judged.error || "").slice(-600), reply: reply.slice(0, 1500) };
     writeFileSync(path.join(OUT, `${name}-${attempt}.json`), JSON.stringify({ ...result, messages }, null, 1));
     return result;
@@ -263,7 +281,6 @@ async function runAppCase(name, attempt) {
     // A group case asks in a chat of the person and the bot (not their direct chat), mentioning it (R3); the rest in
     // their direct chat (D15). A case's setup may seed that chat (chatId).
     const chat = await seedChat(knex, kase.group ? { homeId: home.id, people: [userId], bots: [bot.id] } : { homeId: home.id, direct: { userId, botId: bot.id } });
-    const chatBotId = chat.chatBotIds.get(String(bot.id));
     const ctx = { knex, apps, workspaceId: home.id, userId, actor, options, bot, chatId: String(chat.id) };
     // App cases make the bot the home's Builder, as an owner does; chat cases use an ordinary bot.
     if (kase.builder !== false) await apps.apps.setBuilder(actor, String(bot.id), options);
@@ -273,7 +290,7 @@ async function runAppCase(name, attempt) {
     let askedId = 0;
     // One message in the chat and all that follows from it; a case's `script` holds a whole conversation.
     const say = async (text) => {
-      const sent = await meter.track({ userId, botId: String(bot.id) }, () => ask(chat.id, text, home.id));
+      const sent = await meter.track({ userId, botId: String(bot.id), workspaceId: String(home.id) }, () => ask(chat.id, text, home.id));
       askedId ||= Number(sent.id);
       const last = await knex("messages").where({ conversation_id: chat.id, author_bot_id: bot.id, kind: "text" }).orderBy("id", "desc").first();
       return last?.body.text || "";
@@ -285,11 +302,15 @@ async function runAppCase(name, attempt) {
     const messages = await knex("messages").where({ conversation_id: chat.id }).where("id", ">", askedId).orderBy("id");
     const reply = botReply(messages);
     const verdict = await kase.judge({ ...ctx, reply }).catch((error) => ({ pass: false, notes: `judge error: ${error.message}` }));
-    const { leaked, goal, steps, toolCalls, tokens, cached, cost } = await runFigures(messages, chatBotId, reply);
+    const { leaked, goal, steps, toolCalls, tokens, cached, cost } = await runFigures(messages, homeSeats(knex, home.id), reply);
     const result = { name, attempt, pass: verdict.pass, variant, leaked, goal, seconds, steps, toolCalls, tokens, cached, cost, judge: verdict.notes, reply: reply.slice(0, 1500) };
     writeFileSync(path.join(OUT, `${name}-${attempt}.json`), JSON.stringify({ ...result, messages }, null, 1));
     return result;
   } finally {
+    // Every chat of the home, its Making apps chat's included, kept beside the case's run before the home goes.
+    await homeChats(knex, home.id)
+      .then((chats) => writeFileSync(path.join(OUT, `${name}-${attempt}-chats.json`), JSON.stringify(chats, null, 1)))
+      .catch((error) => console.error(`Couldn't keep the eval home's chats: ${error.message}`));
     await knex("workspaces").where({ id: home.id }).del().catch((error) => console.error(`Couldn't remove the eval home: ${error.message}`));
   }
 }

@@ -11,6 +11,25 @@ import { routeFetch } from "../support/routeFetch.mjs";
 const system = (reason) => ({ forWorkspace: (home, { actorId } = {}) => ({ reason, home, actorId }) });
 const call = { context: { workspace: { id: "5" } } };
 
+/**
+ * The home's integrations holding `accounts`, as the integrations answer them: the list, kept by its filters, and one by
+ * its id (404 when the home has none by it). Each read is counted in `reads`.
+ */
+function reaching(accounts, reads = []) {
+  return {
+    reachableAccounts: async (_call, filters = {}) => {
+      reads.push(["reachableAccounts", filters]);
+      return accounts.filter((account) => (!filters.pluginIds || filters.pluginIds.includes(account.pluginId)) && (!filters.status || account.status === filters.status));
+    },
+    reachableAccount: async (id) => {
+      reads.push(["reachableAccount", id]);
+      const found = accounts.find((account) => String(account.id) === String(id));
+      if (!found) throw Object.assign(new Error("That account isn't connected any more."), { statusCode: 404, code: "integrations_account_not_found" });
+      return found;
+    }
+  };
+}
+
 function parts({ connected = true } = {}) {
   const posted = [];
   const records = {
@@ -22,7 +41,7 @@ function parts({ connected = true } = {}) {
     messages: { appendEach: async (posts, options) => posted.push(...posts.map((post) => ({ ...post, home: options.context.home }))) }
   };
   const integrations = {
-    reachableAccounts: async () => [{ id: "9", pluginId: "gmail", label: "office@acme.example", status: connected ? "connected" : "broken" }],
+    ...reaching([{ id: "9", pluginId: "gmail", label: "office@acme.example", status: connected ? "connected" : "broken" }]),
     connections: { accessToken: async (id) => accessOf(`key-${id}`) }
   };
   // A person's open pages, which hear of a new message in their chat.
@@ -70,24 +89,20 @@ test("a notice is refused while the home has no main bot to send it through, and
 test("an app may send from the home's connected Gmail, Outlook and Email mailboxes, each by its address", async () => {
   const { records } = parts();
   const asked = [];
-  const integrations = {
-    reachableAccounts: async (_call, { pluginIds }) => {
-      asked.push(pluginIds);
-      return [
-        { id: 9, pluginId: "gmail", label: "office@acme.example", status: "connected" },
-        { id: 10, pluginId: "outlook", label: "old@acme.example", status: "broken" },
-        { id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" },
-        { id: 12, pluginId: "email", label: "desk@acme.example", status: "connected" }
-      ];
-    }
-  };
+  const integrations = reaching([
+    { id: 9, pluginId: "gmail", label: "office@acme.example", status: "connected" },
+    { id: 10, pluginId: "outlook", label: "old@acme.example", status: "broken" },
+    { id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" },
+    { id: 12, pluginId: "email", label: "desk@acme.example", status: "connected" },
+    { id: 13, pluginId: "slack", label: "team", status: "connected" }
+  ], asked);
   const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system });
   assert.deepEqual(await messages.mailboxes(call), [
     { id: "9", app: "gmail", address: "office@acme.example" },
     { id: "11", app: "outlook", address: "sales@acme.example" },
     { id: "12", app: "email", address: "desk@acme.example" }
   ]);
-  assert.deepEqual(asked, [["gmail", "outlook", "email"]], "only the mail apps' accounts are asked for");
+  assert.deepEqual(asked, [["reachableAccounts", { pluginIds: ["gmail", "outlook", "email"], status: "connected" }]], "only the mail apps' connected accounts are asked for");
 });
 
 /** Gmail's stand-in: each send's address, key and message as it went. */
@@ -115,7 +130,7 @@ test("an email from a mailbox known only by its name is logged as from that name
   const sent = fakeGmail(context);
   const info = context.mock.method(console, "info", () => {});
   const { records } = parts();
-  const integrations = { reachableAccounts: async () => [{ id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" }] };
+  const integrations = reaching([{ id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" }]);
   const logged = await createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system }).sendEmail(call, { ...mail, account: "11" });
   assert.deepEqual(logged, { simulated: true });
   assert.deepEqual(sent, []);
@@ -146,3 +161,30 @@ test("an app's email is refused while its mailbox isn't connected, and nothing i
   );
   assert.deepEqual(sent, []);
 });
+
+test("an app's email reads only the mailbox it names, however many accounts the home holds", async (context) => {
+  fakeGmail(context);
+  context.mock.method(console, "info", () => {});
+  const { records } = parts();
+  const reads = [];
+  const accounts = Array.from({ length: 10 }, (_, index) => ({ id: String(9 + index), pluginId: "gmail", label: `box${index}@acme.example`, status: "connected" }));
+  const integrations = { ...reaching(accounts, reads), connections: { accessToken: async (id) => accessOf(`key-${id}`) } };
+  await createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system }).sendEmail(call, mail);
+  assert.deepEqual(reads, [["reachableAccount", "9"]]);
+});
+
+for (const [why, account] of [
+  ["isn't one of the home's", "99"],
+  ["is another app's account, not a mailbox", "13"]
+]) {
+  test(`an app's email is refused when its mailbox ${why}, and nothing is sent`, async (context) => {
+    const sent = fakeGmail(context);
+    const { records } = parts();
+    const integrations = { ...reaching([{ id: "13", pluginId: "slack", label: "team", status: "connected" }]), connections: { accessToken: async (id) => accessOf(`key-${id}`) } };
+    await assert.rejects(
+      createAppMessages({ records, integrations, env: { APP_ENV: "production" }, systemContext: system }).sendEmail(call, { ...mail, account }),
+      { code: "apps_email_mailbox_gone" }
+    );
+    assert.deepEqual(sent, []);
+  });
+}

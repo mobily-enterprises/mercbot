@@ -1,10 +1,12 @@
 // A choice field's moves (D-334): the values a record's choice may go to from each of its values, as a stage moves on
 // ("New" to "Won" or "Lost", never back). Its `moves` option lists them by the value moved from: "" for where a record
 // starts (made new, or its choice empty), "*" for any value, the empty one too. Its `by` names who may make the moves
-// to a value (owners, admins or members), and its `stamp` a date field set to today when a record reaches a value,
-// stored by field id, so renames never touch it. A field without moves, as every one stored before them, takes any of
-// its choices. The data gate keeps them on every save (server/choiceMoves.js).
+// to a value (owners, admins or members), and its `stamp` a date field set to today when a record reaches a value (a
+// date-and-time field to the moment), stored by field id, so renames never touch it. A field without moves, as every
+// one stored before them, takes any of its choices. The data gate keeps them on every save (server/choiceMoves.js).
 
+/** The kinds of field a move may stamp: a date (today) or a date and time (the moment). */
+export const STAMPED_TYPES = Object.freeze(["date", "datetime"]);
 /** The roles a move may be kept to, as a home's members have them. */
 export const MOVE_ROLES = Object.freeze(["owner", "admin", "member"]);
 // The settings beside the moves, each an object of the values they're for: a choice's moves are always a list.
@@ -88,7 +90,7 @@ export function stampsByIds(moves, fields) {
   const stamp = {};
   for (const [value, named] of Object.entries(moves.stamp)) {
     const field = fields.find((entry) => !entry.obsolete && (entry.id === named || entry.key === named));
-    if (field?.type !== "date") return { problem: `the stamp for ${value} must be a date field of the table, and ${named} isn't.` };
+    if (!STAMPED_TYPES.includes(field?.type)) return { problem: `the stamp for ${value} must be a date or date-and-time field of the table, and ${named} isn't.` };
     stamp[value] = field.id;
   }
   return { moves: { ...moves, stamp } };

@@ -81,6 +81,13 @@ describe("unpinning an app from behind it", () => {
     expect(wordsIn(html, /data-testid="app-pin"/u)).toEqual(["Pin to sidebar"]);
   });
 
+  // The server keeps at most 8 pins and drops the rest: one it dropped isn't said to be pinned.
+  it("a pin the full sidebar dropped says it isn't pinned, and why", async () => {
+    const eight = ["1", "2", "3", "4", "5", "6", "7", "8"];
+    const { emitted } = await open({ answers: { list: { apps: [], pins: eight }, setPins: { pins: eight } }, drive: (setup) => setup.togglePin() });
+    expect([called("setPins"), emitted]).toEqual([[["setPins", [...eight, "12"]]], [["failed", "Orders isn't pinned: the sidebar holds 8 pinned apps, so unpin one first."]]]);
+  });
+
   it("a pin that didn't work says so", async () => {
     const { emitted } = await open({ answers: { list: { apps: [], pins: ["9"] }, setPins: new Error("") }, drive: (setup) => setup.togglePin() });
     expect(emitted).toEqual([["failed", "Pinning didn't work."]]);

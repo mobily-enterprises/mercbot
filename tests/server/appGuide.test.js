@@ -94,6 +94,7 @@ test("Learn to program's guide names its screens, what each reads, its buttons a
     "- carry: what the script up_next answers, given {}",
     "- prog_courses_shown: what the script my_courses answers, given {}",
     "Shows:",
+    "- focal value =size(data.carry) > 0 ? \"Carry on in \" + data.carry[0].course_title : \"\": =size(data.carry) > 0 ? data.carry[0].title : \"\" (shown when =size(data.carry) > 0)",
     "- button Carry on: runs the script carry_on",
     "- text: Courses",
     "- list of =data.prog_courses_shown, each item =row.title over =row.language + \" · \" + of(row.done, row.lessons) + \" lessons done\"",
@@ -119,6 +120,8 @@ test("Learn to program's guide names its screens, what each reads, its buttons a
     "- lesson: one record of prog lessons (prog_lessons) (the one =params.id)",
     "- mine: one record of prog progress (prog_progress) (the one =params.mine)",
     "Shows:",
+    "- header: =data.lesson.title",
+    "- focal value Your exercise: =data.mine.done ? \"Done\" : data.mine.tries > 0.0 ? \"Not yet\" : \"To do\"",
     "- chip: =string(int(data.mine.tries)) + (data.mine.tries == 1.0 ? \" try\" : \" tries\") (shown when =data.mine.tries > 0.0)",
     "- chip: =string(size(data.answers.filter(a, a.correct == true))) + \" of \" + string(int(data.lesson.questions)) + \" right in the quiz\" (shown when =data.lesson.questions > 0.0 && size(data.answers) >= data.lesson.questions)",
     "- What you'll learn: =data.lesson.goal",
@@ -126,13 +129,15 @@ test("Learn to program's guide names its screens, what each reads, its buttons a
     "  - as an icon, button Take the quiz: runs the script quiz (shown when =data.lesson.questions > 0.0 && size(data.answers) < data.lesson.questions)",
     "  - as an icon, button Quiz again: runs the script quiz (shown when =data.lesson.questions > 0.0 && size(data.answers) >= data.lesson.questions)",
     "  - in its ⋮ menu, button Next lesson: runs the script open (shown when =data.mine.done)",
-    "- text: =data.lesson.text",
+    "- text in Markdown: =data.lesson.text",
     "- text: Your exercise",
-    "- text: =data.lesson.exercise",
+    "- primary callout: =data.lesson.exercise",
     "- form on =data.mine: Your code (code)",
     "  - button Check my answer: runs the script check",
+    "- success notice Every test passed: Well done: on to the next lesson when you're ready. (shown when =size(data.attempts) > 0 && data.attempts[0].passed == true)",
+    "- warning notice Not yet: =size(data.attempts) > 0 && data.attempts[0].explanation != \"\" ? data.attempts[0].explanation : \"Coach is looking at what went wrong…\" (shown when =size(data.attempts) > 0 && data.attempts[0].passed != true)",
     "- text: What the tests said (shown when =size(data.attempts) > 0)",
-    "- text: =size(data.attempts) > 0 ? data.attempts[0].output : \"\" (shown when =size(data.attempts) > 0)"
+    "- code, with Copy: =size(data.attempts) > 0 ? data.attempts[0].output : \"\" (shown when =size(data.attempts) > 0)"
   ]);
   assert.deepEqual(part("### prog attempts (prog_attempts), each person's own: everyone sees and changes only their own records"), [
     "### prog attempts (prog_attempts), each person's own: everyone sees and changes only their own records",
@@ -236,6 +241,10 @@ test("a guide longer than its limit lists only what acts on each screen first, t
     ...screens,
     "## Tables",
     "",
+    // To-dos' own parts that act (its subtasks' roll-up and its rule) are kept whole: only the screens' texts were cut.
+    "### todos (todos)",
+    '- Open subtasks (open_subtasks): number, roll-up: the count of todos (todos) by f_todos_parent where =status == "" || status != "Done"',
+    "",
     "## Tests",
     "Its tests replay what a person does and see what they get, on their own practice data, with each save and before Publish; the Builder keeps them with app_test_save and app_test_run.",
     "- Adding a to-do puts it under its day (2 steps)",
@@ -243,9 +252,12 @@ test("a guide longer than its limit lists only what acts on each screen first, t
     "- Ticking a to-do marks it done, and Undo reopens it (4 steps)",
     "- A late to-do's page leads with how late it is (2 steps)",
     "- A list's page adds a to-do already on it (3 steps)",
-    "- A to-do with no subtasks says how to split it (1 step)"
+    "- A to-do with no subtasks says how to split it (1 step)",
+    "",
+    "## Scripts",
+    "- reopened_not_done (rule, before update of todos records are saved): Clears when a to-do was done once it's moved out of Done."
   ].join("\n"));
-  assert.equal(shortened.length, 1954, `within the limit of ${GUIDE_LIMIT}`);
+  assert.equal(shortened.length, 2248, `within the limit of ${GUIDE_LIMIT}`);
   const huge = (definition) => ({ ...definition, home: "page_000", screens: Object.fromEntries(Array.from({ length: 400 }, (_, at) => [`page_${String(at).padStart(3, "0")}`, { content: [{ type: "button", label: "Go on ".repeat(20), do: [{ go: { screen: "page_000" } }] }] }])) });
   const cut = guideOf("todos", huge);
   assert.equal(cut.length, GUIDE_LIMIT);
@@ -355,4 +367,63 @@ test("a job's or rule's table kept by its id is named by its key in the guide", 
     assert.notDeepEqual(kept, app.scripts, `some of ${key}'s scripts have a table`);
     assert.equal(scriptsOf(guide(kept)), scriptsOf(guide(app.scripts)), key);
   }
+});
+
+// Cards, a gallery and a feed (D-177), a card's buttons (D-328) and a record page's head, focal value and notices are
+// described as every other part is, so the app's bot can say what each shows and does.
+const plants = [{
+  id: "t_plants",
+  key: "plants",
+  label: "Plants",
+  obsolete: false,
+  fields: [
+    { id: "f_name", key: "name", type: "text", label: "Name", obsolete: false, options: { required: true } },
+    { id: "f_watered", key: "watered", type: "yesno", label: "Watered", obsolete: false, options: {} },
+    { id: "f_left", key: "left", type: "number", label: "Left", obsolete: false, options: {} },
+    { id: "f_at", key: "at", type: "datetime", label: "At", obsolete: false, options: {} }
+  ]
+}];
+const plantsGuide = (piece, page = { type: "text", value: "Hi" }) => appGuide({
+  name: "Plants",
+  definition: {
+    home: "list",
+    screens: {
+      list: { content: [{ type: "records", from: "plants", name: "plant", title: "=row.name", open: "plant", empty: "No plants yet.", ...piece }] },
+      plant: { parent: "list", params: { id: { type: "string" } }, content: [page] }
+    }
+  },
+  tables: plants
+}).split("\n");
+const water = (to) => [{ update: { record: "=row", set: { watered: to } } }];
+
+test("the guide says what cards show, what tapping one does and what each card's button does", () => {
+  const actions = [{ label: "Water", do: water(true), undo: water(false) }, { label: "Dry", confirm: "Dry it?", do: water(false) }];
+  const lines = plantsGuide({ kind: "cards", actions, onCard: 1 });
+  const at = lines.indexOf("- cards of =data.plants_shown, each =row.name");
+  assert.deepEqual(lines.slice(at, at + 4), [
+    "- cards of =data.plants_shown, each =row.name",
+    '  - tapping one opens the screen plant with {"id":"=row.id"}',
+    "  - on each card, button Water: changes =row (watered); its Undo changes =row (watered)",
+    "  - in each card's menu, button Dry: asks first (Dry it?), then changes =row (watered)"
+  ]);
+});
+
+test("the guide says what a feed shows and what tapping an entry does", () => {
+  const lines = plantsGuide({ kind: "feed", time: "at", text: "=row.name" });
+  const at = lines.indexOf("- feed of =data.plants_shown, each =row.name, newest first by at, its words =row.name");
+  assert.deepEqual(lines.slice(at, at + 2), [
+    "- feed of =data.plants_shown, each =row.name, newest first by at, its words =row.name",
+    '  - tapping one opens the screen plant with {"id":"=row.id"}'
+  ]);
+});
+
+test("the guide says a record page's head, focal value and notices", () => {
+  const page = { type: "record", from: "plants", name: "plant", subtitle: "=row.left", focus: { value: "=row.left", label: "Left" }, notices: [{ title: "Dry", text: "Water it", tone: "warning", showIf: "=!row.watered" }], fields: ["left"] };
+  const lines = plantsGuide({ kind: "list" }, page);
+  const at = lines.indexOf("- header: =data.plants_record.name, under it =data.plants_record.left");
+  assert.deepEqual(lines.slice(at, at + 3), [
+    "- header: =data.plants_record.name, under it =data.plants_record.left",
+    "- focal value Left: =data.plants_record.left",
+    "- warning notice Dry: Water it (shown when =!data.plants_record.watered)"
+  ]);
 });

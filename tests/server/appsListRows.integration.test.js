@@ -179,7 +179,7 @@ test("a long list's pages hold every record once, in its order, with the whole c
 });
 
 // A tick that only sets the field its box reads is undone by setting it back (D-173), so every checklist's tick has Undo
-// by default; a tick that runs anything else has no Undo of its own and stays as it is.
+// by default; a tick that runs or sets anything else (the day it was done, too) has no Undo of its own and stays as it is.
 test("a checkbox without undo steps is unticked by setting back the field its tick set", async (context) => {
   const home = await appsHome(context, { slug: "apps-list-untick" });
   const { userId, options } = home;
@@ -197,9 +197,13 @@ test("a checkbox without undo steps is unticked by setting back the field its ti
         content: [
           {
             type: "list", rows: "=data.all", title: "=row.name", empty: "No chores.",
-            leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true, done_on: "=today()" } } }, { notify: '=row.name + " done"' }] } }
+            leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }, { notify: '=row.name + " done"' }] } }
           },
-          { type: "list", rows: "=data.all", title: "=row.name", empty: "No chores.", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Seen" }] } } }
+          { type: "list", rows: "=data.all", title: "=row.name", empty: "No chores.", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Seen" }] } } },
+          {
+            type: "list", rows: "=data.all", title: "=row.name", empty: "No chores.",
+            leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true, done_on: "=today()" } } }] } }
+          }
         ]
       }
     }
@@ -215,4 +219,5 @@ test("a checkbox without undo steps is unticked by setting back the field its ti
   await press("content/0/leading/checkbox/undo");
   assert.equal(await done(), false);
   await assert.rejects(press("content/1/leading/checkbox/undo"), { code: "apps_button_not_found" });
+  await assert.rejects(press("content/2/leading/checkbox/undo"), { code: "apps_button_not_found" });
 });

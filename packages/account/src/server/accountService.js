@@ -183,7 +183,7 @@ export function createAccountService({ resources, env, copyRunners, vaultKeys, s
    * last page). The first page also counts each tab's items, whatever is searched: one read grouped by kind.
    * @param {{ kind?: string, q?: string, after?: string }} params
    * @param {object} options
-   * @returns {Promise<{ items: object[], next: string | null, counts?: { all: number, login: number, card: number, contact: number } }>}
+   * @returns {Promise<{ items: object[], next: string | null, counts?: { all: number, login: number, card: number, secret: number, contact: number } }>}
    */
   async function vault({ kind = "", q = "", after = "" } = {}, options) {
     const tab = String(kind || "all");

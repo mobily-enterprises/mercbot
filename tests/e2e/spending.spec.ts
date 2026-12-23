@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator } from "@playwright/test";
-import { cleanupAfterEach, connectTestDb, deleteBot, expect, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot, shotPath } from "./harness";
+import { cleanupAfterEach, connectTestDb, deleteBot, expect, makeBot, newHome, openShell, removeHome, shell, sidebarEntry, test, type Page, keepShot, shotPath } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it, and a use whose cost its provider didn't report
@@ -23,20 +23,14 @@ async function ownHome(page: Page) {
   return ownHomeAddress;
 }
 
-// The file's home goes once its tests are done, with all in it, so the next spec on this Test Preview finds the
-// person's homes as the fixtures made them.
+// The file's home goes once its tests are done, with all in it (its apps' records too: removeHome), so the next spec on
+// this Test Preview finds the person's homes as the fixtures made them.
 test.afterAll(async () => {
   if (!ownHomeAddress) return;
   const knex = connectTestDb();
   try {
     const home = await knex("workspaces").where({ slug: ownHomeAddress.slice("/w/".length) }).first("id");
-    if (!home) return;
-    await knex("conversations").where({ workspace_id: home.id }).del();
-    await knex("bots").where({ workspace_id: home.id }).del();
-    for (const table of ["usage_events", "usage_daily", "usage_monthly", "internet_days", "workspace_settings", "workspace_memberships"]) {
-      await knex(table).where({ workspace_id: home.id }).del();
-    }
-    await knex("workspaces").where({ id: home.id }).del();
+    if (home) await removeHome(knex, String(home.id));
     ownHomeAddress = "";
   } finally {
     await knex.destroy();

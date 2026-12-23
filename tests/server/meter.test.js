@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import {
-  createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, sendingFixedStart, sendingSharedStart, streamedUsageOf, untracked, usageOf
+  createMeter, createMeteredFetch, keepingErrors, logUntrackedCalls, refusalOf, refuseWork, sendingFixedStart, sendingSharedStart, streamedUsageOf, untracked, usageOf
 } from "../../packages/account/src/server/meter.js";
 import { gemini } from "../../packages/account/src/server/providers/gemini.js";
 import { callUsage, measuresOf } from "../../packages/account/src/server/usage.js";
@@ -596,4 +596,36 @@ test("every untracked call site passes its caller's name, and these are all of t
   }
   assert.deepEqual(unnamed, [], "each untracked() names its caller with a literal name, such as \"bots.answer-once\"");
   assert.deepEqual(named.toSorted(), UNTRACKED_CALLERS);
+});
+
+// Work its recorder refuses, before the call goes out or when its limit cuts the reply, is the home's state, never a
+// failure of the AI provider: nothing is kept where the providers' failures go.
+test("a call its recorder refuses is no provider failure", async () => {
+  const failures = [];
+  const sent = [];
+  const refused = refuseWork("Out of credit.", { code: "no_credit" });
+  const meter = createMeter({ recorder: keptCalls({ refuse: refused }), recordError: (failure) => failures.push(failure) });
+  const sending = keepingErrors(createMeteredFetch({}, "together", { kind: "premium" }, async (input) => {
+    sent.push(input);
+    return json({});
+  }), { kind: "premium", provider: "together", secret: "k" });
+  await assert.rejects(
+    meter.track({ workspaceId: "5" }, () => sending("https://provider", { method: "POST", body: JSON.stringify({ model: "m", messages: [] }) })),
+    (error) => refusalOf(error)?.message === "Out of credit."
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([sent, failures], [[], []]);
+});
+
+test("a capped call its limit cut is no provider failure", async () => {
+  const failures = [];
+  const meter = createMeter({ recorder: cappingCalls(256), recordError: (failure) => failures.push(failure) });
+  const answer = async () => json({ choices: [{ message: { content: "Half" }, finish_reason: "length" }], usage: USED });
+  const sending = keepingErrors(createMeteredFetch({}, "together", { kind: "premium" }, answer), { kind: "premium", provider: "together", secret: "k" });
+  await assert.rejects(
+    meter.track({ workspaceId: "5" }, () => sending("https://provider", { method: "POST", body: JSON.stringify({ model: "m", max_tokens: 32000, messages: [] }) })),
+    refusedAtCap
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(failures, []);
 });

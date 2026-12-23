@@ -6,6 +6,7 @@ The design for **Apps**, agreed in conversation on 2026-10-25 and 2026-10-27, a 
 [apps.md](apps.md) (D-33). The clash is accepted: this area is still called **Apps**, and the
 things in it are apps with **screens**. In docs and code, say "Apps area" or "built apps" when you
 need to tell them apart from connected apps.
+*Amended by D-323 (2026-12-20): outside services are Connect accounts and connected accounts, so the clash is gone.*
 
 ## What it is
 
@@ -274,7 +275,7 @@ copy (`tests/server/jsonRestApiFromJskit.test.js`).
   scripts never see. QuickJS in pooled worker threads with time, memory, stack and call limits
   and a watchdog; saved only with passing tests; people read them in each app's Logic tab and
   the Apps home's Scripts tab. The Builder writes them with **our own small coding loop**
-  (`script_write`, DeepSeek, at most 5 rounds and 90 s), not an outside framework, and its
+  (`script_write`, DeepSeek, at most 5 rounds and 90 s; 10 minutes since D-324, 21 Dec), not an outside framework, and its
   instructions say what scripts can do so a long chat never drops it.
 - **Public apps:** each app chooses how visitors sign in: an emailed code, an emailed link,
   Google, Microsoft or GitHub (verified emails only; the same keys as Mercbot's own sign-in). A

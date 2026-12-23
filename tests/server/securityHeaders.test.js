@@ -61,7 +61,7 @@ test("a production Socket.IO answer carries HSTS and the frame and feature polic
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const answer = await fetch(`http://127.0.0.1:${server.address().port}/socket.io/?EIO=4&transport=polling`);
   assert.deepEqual(
-    [answer.status, answer.headers.get("strict-transport-security"), answer.headers.get("x-frame-options"), Boolean(answer.headers.get("permissions-policy"))],
-    [400, "max-age=31536000", "SAMEORIGIN", true]
+    [answer.status, answer.headers.get("strict-transport-security"), answer.headers.get("x-frame-options"), answer.headers.get("permissions-policy")],
+    [400, "max-age=31536000", "SAMEORIGIN", (await headersIn(context, "production"))["permissions-policy"]]
   );
 });

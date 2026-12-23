@@ -82,6 +82,20 @@ test("lookup fields on invoices and their lines", async (context) => {
     await assert.rejects(gate.read(ctx, "invoices", { where }), refusal, "filtered");
   });
 
+  // Totals, how often and a grand total run in the database too: filtered or grouped by a lookup, each is refused in
+  // the same words as a list, never failing as a server error.
+  await context.test("totals, how often and a grand total can't be filtered or grouped by a lookup either, and say why", async () => {
+    const fields = await fieldsOf("invoices");
+    const lookupId = fields.find((field) => field.key === "client_email").id;
+    const numberId = fields.find((field) => field.key === "number").id;
+    const where = { plan: { kind: "compare", field: { name: lookupId }, op: "=", value: "'x'" }, variables: {}, values: {} };
+    const refusal = { statusCode: 400, code: "apps_lookup_unqueried" };
+    await assert.rejects(gate.totalsListed(ctx, "invoices", { where, groupBy: numberId }), refusal, "totals filtered");
+    await assert.rejects(gate.every(ctx, "invoices", { groupBy: lookupId, date: numberId }), refusal, "how often grouped");
+    await assert.rejects(gate.every(ctx, "invoices", { where, groupBy: numberId, date: numberId }), refusal, "how often filtered");
+    await assert.rejects(gate.grandTotal(ctx, "invoices", { where }), refusal, "grand total filtered");
+  });
+
   await context.test("a lookup is refused unless it names a link of its table and a field the link's table has", async () => {
     const refused = async (table, key, more) => {
       const { code, message } = await add(table, key, more).catch((error) => error);

@@ -174,7 +174,7 @@ export function buildCalendarTools({
   );
   // The rest of reading calendars (D-42): the calendars themselves, one event, the occurrences of
   // a repeating one, the person's busy and free times, and events found by words. Each action is
-  // its own switch in Connect apps ("calendar_info.availability").
+  // its own switch in Connect accounts ("calendar_info.availability").
   // And, for an app keeping a Google or Outlook calendar in sync (D-214, D-246): what changed since a sync token, and
   // starting or stopping the notices the provider sends the app's webhook (D-213); none changes the calendar's events.
   // `watch` and `stop` are an app's scripts' alone (built with no chat): a bot never points a calendar's notices at an

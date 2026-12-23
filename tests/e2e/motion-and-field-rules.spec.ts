@@ -1,5 +1,8 @@
 import { expect, openShell, test, type Page } from "./harness";
 
+// Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
+test.use({ apiGuard: true });
+
 // Three rules of Mercbot's stylesheet (src/styles/mercbot.css), as the production build's page computes them, so a real
 // browser: the ring round a message opened from the search palette, held then faded over 1.9 s, or held and then gone at
 // once with reduced motion (docs/ui-style.md, section 8); a hidden tab holding every animation on the page where it is

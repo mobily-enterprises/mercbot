@@ -701,18 +701,6 @@
     },
     "brief": "The home's calendar: its own events and the events of the Google, Outlook and CalDAV calendars and calendar feeds linked on its Calendars screen, on the home's shared calendars and events. A linked event changes in its calendar first (Change and Remove), except a calendar feed's, which is read-only, its id and version there in Calendar events; what the home adds to any event is in Event details. A linked calendar's Problem says why it wouldn't sync, its Live problem why its changes come every 15 minutes instead of at once.",
     "formulas": {
-      "day_group": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
-      },
-      "day_words": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
-      },
       "event_day": {
         "params": [
           "all_day",
@@ -866,7 +854,7 @@
             "name": "event",
             "title": "=row.title",
             "supporting": "=row.all_day ? formatDate(event_day(row.all_day, row.starts), \"d MMM\") + \" · All day\" : formatDate(row.starts, \"d MMM, HH:mm\")",
-            "groupBy": "=day_group(event_day(row.all_day, row.starts))",
+            "groupBy": "=dateWords(event_day(row.all_day, row.starts)) == \"Tomorrow\" ? \"Tomorrow\" : dateBand(event_day(row.all_day, row.starts))",
             "open": "event",
             "preset": {
               "starts": "=now()",
@@ -915,7 +903,7 @@
             "title": "=row.title",
             "subtitle": "=size(data.calendar) > 0 ? (row.place != \"\" ? row.place + \" · \" : \"\") + data.calendar[0].words : row.place",
             "focus": {
-              "value": "=day_words(row.starts)",
+              "value": "=daysBetween(today(), row.starts) < 0 ? formatDate(row.starts, \"d MMM yyyy\") : dateWords(row.starts)",
               "label": "When",
               "tone": "=row.status == \"Cancelled\" ? \"neutral\" : \"primary\""
             },
@@ -1348,6 +1336,43 @@
               ],
               "hides": [
                 "4 Mar, 12:00"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Upcoming heads tomorrow's events Tomorrow, before the rest of the week",
+        "today": "2030-03-01",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Dentist",
+              "starts": "2030-03-02T15:00:00.000Z",
+              "ends": "2030-03-02T15:30:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "events",
+            "values": {
+              "title": "Swim gala",
+              "starts": "2030-03-05T09:00:00.000Z",
+              "ends": "2030-03-05T12:00:00.000Z",
+              "status": "Confirmed"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "expect": {
+              "shows": [
+                "Tomorrow",
+                "Dentist",
+                "This week",
+                "Swim gala"
               ]
             }
           }

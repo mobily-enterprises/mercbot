@@ -74,7 +74,8 @@ function home() {
       .replace(/(\w+) != params\.(\w+)/gu, "String(row.$1 ?? '') !== String(params.$2)");
     const matches = new Function("row", "params", `return ${condition};`);
     const found = [...rows.values()].filter((row) => matches(row, params));
-    if (sort) found.sort((x, y) => String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
+    // Empty ones last, as PostgreSQL orders a column's nulls going up.
+    if (sort) found.sort((x, y) => Number(!x[sort]) - Number(!y[sort]) || String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
     return found.slice((page - 1) * size, page * size).map((row) => ({ ...row }));
   };
   return { tables, rec, calls, schedule: standInSchedule() };
@@ -140,7 +141,7 @@ test("a sync changes only what changed, cancels what went, and reads everything 
   const before = [...tables.events.values()].map((row) => ({ ...row }));
 
   answer = { expired: false, events: [event("e1", "v1"), event("e2", "v2", { title: "Moved" }), event("e3", "", { cancelled: true })], nextPageToken: "", syncToken: "s2" };
-  assert.deepEqual(await layer.sync(calendar.id), { changed: 2, done: true, total: 2 }, "e1 left alone; e2 changed; e3, never here, counted and skipped; the calendar still holds two");
+  assert.deepEqual(await layer.sync(calendar.id), { changed: 1, done: true, total: 2 }, "e1 left alone; e2 changed; e3, never here, skipped and not counted; the calendar still holds two");
   assert.deepEqual(tables.events.get(before[0].id), before[0], "an event at the version kept is left alone");
   assert.equal(tables.events.get(before[1].id).title, "Moved");
 
@@ -318,6 +319,69 @@ test("a whole read marks and closes only the linked events within the days it co
   assert.equal(linkWrites, 3, "marked (a and b), a read again, b closed: three writes of links, none of the older ones");
 });
 
+test("a whole read marks a calendar's links reading as much when the home's other events are 5 as 500", async () => {
+  const { tables, rec, calls, schedule } = home();
+  const answer = { expired: false, events: [event("a", "1"), event("b", "1")], nextPageToken: "", syncToken: "s1" };
+  const layer = createCalendarSync({ schedule, rec, ask: provider({ watch: { channelId: "ch" }, changes: () => answer }).ask, notices, now: NOW, zone: ZONE });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  // Another calendar's events, within the days a whole read covers.
+  const othersUpTo = (count) => {
+    for (let index = 0; index < count; index += 1) tables.events.set(`other-${index}`, { id: `other-${index}`, title: "Theirs", starts: "2030-03-04T15:00:00.000Z" });
+  };
+  const wholeRead = async () => {
+    Object.assign(tables.calendars.get(calendar.id), { cursor: "", page_cursor: "" });
+    const before = calls.length;
+    await layer.sync(calendar.id);
+    return calls.slice(before).filter(([operation]) => operation === "list").length;
+  };
+  othersUpTo(5);
+  const few = await wholeRead();
+  othersUpTo(500);
+  assert.equal(await wholeRead(), few);
+  const links = [...tables.calendar_events.values()].map((link) => [link.external_id, link.version]);
+  assert.deepEqual(links, [["a", "1"], ["b", "1"]], "its links read again, none left marked");
+});
+
+test("a cancelled event nothing here links to changes nothing and leaves the calendar's count as it was", async () => {
+  const { tables, rec, schedule } = home();
+  let answer = { expired: false, events: [event("e1", "v1")], nextPageToken: "", syncToken: "s1" };
+  const layer = createCalendarSync({ schedule, rec, ask: provider({ watch: { channelId: "ch" }, changes: () => answer }).ask, notices, now: NOW, zone: ZONE });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  answer = { expired: false, events: [event("e9", "", { cancelled: true })], nextPageToken: "", syncToken: "s2" };
+  assert.deepEqual(await layer.sync(calendar.id), { changed: 0, done: true, total: 1 });
+  assert.equal(tables.calendars.get(calendar.id).events_in, 1);
+});
+
+test("a linked event cancelled there is cancelled here once: brought again, it changes nothing and counts once", async () => {
+  const { tables, rec, calls, schedule } = home();
+  let answer = { expired: false, events: [event("e1", "v1"), event("e2", "v1")], nextPageToken: "", syncToken: "s1" };
+  const layer = createCalendarSync({ schedule, rec, ask: provider({ watch: { channelId: "ch" }, changes: () => answer }).ask, notices, now: NOW, zone: ZONE });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  answer = { expired: false, events: [event("e2", "", { cancelled: true })], nextPageToken: "", syncToken: "s2" };
+  const before = calls.length;
+  const first = await layer.sync(calendar.id);
+  const second = await layer.sync(calendar.id);
+  const eventWrites = calls.slice(before).filter(([operation, table]) => operation === "updateMany" && table === "events").length;
+  assert.deepEqual([first, second, eventWrites, tables.calendars.get(calendar.id).events_in], [
+    { changed: 1, done: true, total: 1 }, { changed: 0, done: true, total: 1 }, 1, 1
+  ]);
+});
+
+test("the catch-up takes a calendar whose syncs never finish in its turn, by when its last sync started", async () => {
+  const { rec, schedule } = home();
+  const { ask } = provider({ watch: { channelId: "ch" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE });
+  const make = (externalId, synced, started) => rec("create", "calendars", {
+    name: "C", provider: "Google", account: "pat@example.com", external_id: externalId, cursor: "s0", channel_id: "ok",
+    channel_ends: "2030-03-06T00:00:00.000Z", synced, sync_started: started
+  });
+  const stuck = await make("stuck", "", "2030-02-01T00:00:00.000Z");
+  const one = await make("one", "2030-02-02T00:00:00.000Z", "2030-02-02T00:00:00.000Z");
+  const two = await make("two", "2030-02-03T00:00:00.000Z", "2030-02-03T00:00:00.000Z");
+  await make("three", "2030-02-04T00:00:00.000Z", "2030-02-04T00:00:00.000Z");
+  assert.deepEqual(await layer.catchUp({ most: 3 }), { synced: [stuck.id, one.id, two.id] });
+});
+
 test("a notice syncs the calendar it names once, only with that calendar's own sealed token", async () => {
   const { tables, rec, schedule } = home();
   let changes = { expired: false, events: [], nextPageToken: "", syncToken: "s1" };
@@ -343,7 +407,9 @@ test("the catch-up asks again for notices that end within a day or were refused,
   const { tables, rec, schedule } = home();
   const { asked, ask } = provider({ watch: { channelId: "renewed", ends: "2030-03-08T00:00:00.000Z" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s1" } });
   const layer = createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE });
-  const make = (values) => rec("create", "calendars", { name: "C", provider: "Google", account: "pat@example.com", external_id: values.external_id, cursor: "s0", ...values });
+  const make = (values) => rec("create", "calendars", {
+    name: "C", provider: "Google", account: "pat@example.com", external_id: values.external_id, cursor: "s0", sync_started: values.synced, ...values
+  });
   const ending = await make({ external_id: "a", channel_id: "old", channel_ends: "2030-03-01T20:00:00.000Z", synced: "2030-02-01T00:00:00.000Z" });
   const fine = await make({ external_id: "b", channel_id: "ok", channel_ends: "2030-03-06T00:00:00.000Z", synced: "2030-02-02T00:00:00.000Z" });
   const refused = await make({ external_id: "c", channel_id: "", synced: "2030-02-03T00:00:00.000Z" });
@@ -532,7 +598,6 @@ test("a calendar feed's events are only read here: a change, a removal or new ev
   await assert.rejects(layer.chooseNewEvents(calendar.id), { message: "A calendar feed is read-only here, so new events can't go to it." });
   assert.deepEqual([asked.length, tables.events.get(kept.id).title], [before, "Event https://club.example/f.ics#final"], "nothing asked of the feed, nothing changed here");
 });
-
 
 // A read answers at most a hundred rows: what the layer takes as whole (a series' links, the home's linked calendars) is
 // read a page at a time, so nothing past the first hundred is lost.

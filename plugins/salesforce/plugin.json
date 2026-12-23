@@ -6,10 +6,6 @@
   "description": "Look up and update accounts, contacts and deals.",
   "color": "#00A1E0",
   "icon": "crm",
-  "recommended": false,
-  "connectors": [
-    "salesforce"
-  ],
   "skills": [],
   "info": {
     "capabilities": "Look up and update accounts, contacts and deals",

@@ -753,11 +753,18 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return sectionsNow(options);
   }
 
-  /** A section deleted; its chats go back to the list's main part: `{ sections }`, those left. */
+  /**
+   * A section deleted; its chats go back to the list's main part: `{ sections, chatIds }`, the sections left and the ids
+   * of every chat it held, archived ones too, which the page may not have read, so its Undo puts them all back.
+   */
   async function deleteSection(sectionId, options) {
-    const section = await chats.sections.owned(sectionId, options);
-    await chats.sections.remove(section.id, options);
-    return sectionsNow(options);
+    const chatIds = await chats.withTransaction(options, async (txOptions) => {
+      const section = await chats.sections.owned(sectionId, txOptions);
+      const held = await chats.chatsInSection(section.id, txOptions);
+      await chats.sections.remove(section.id, txOptions);
+      return held;
+    });
+    return { ...(await sectionsNow(options)), chatIds };
   }
 
   /**

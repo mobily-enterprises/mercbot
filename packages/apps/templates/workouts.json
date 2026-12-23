@@ -152,7 +152,7 @@
             "from": "workouts",
             "sort": "-on",
             "name": "workout",
-            "title": "=row.kind",
+            "title": "=workout_name(row.kind)",
             "overline": "=formatDate(row.on, \"d MMM\")",
             "supporting": "=workout_line(row.minutes, row.distance_km)",
             "groupBy": "=\"Week of \" + formatDate(startOfWeek(row.on), \"d MMM\")",
@@ -197,21 +197,21 @@
         "data": {
           "minutes": {
             "from": "workouts",
-            "where": "=on >= addDays(today(), -84)",
+            "where": "=on >= addDays(startOfWeek(today()), -77)",
             "groupBy": "on",
             "by": "week",
             "sum": "minutes"
           },
           "km": {
             "from": "workouts",
-            "where": "=on >= addDays(today(), -84)",
+            "where": "=on >= addDays(startOfWeek(today()), -77)",
             "groupBy": "on",
             "by": "week",
             "sum": "distance_km"
           },
           "kinds": {
             "from": "workouts",
-            "where": "=on >= addDays(today(), -84)",
+            "where": "=on >= addDays(startOfWeek(today()), -77)",
             "groupBy": "kind"
           }
         },
@@ -252,7 +252,7 @@
             "from": "workouts",
             "date": "on",
             "name": "workout",
-            "title": "=row.kind + \" · \" + string(int(row.minutes)) + \" min\"",
+            "title": "=workout_name(row.kind) + \" · \" + string(int(row.minutes)) + \" min\"",
             "open": "workout",
             "preset": {
               "on": "=today()"
@@ -284,7 +284,7 @@
             "type": "record",
             "from": "workouts",
             "name": "workout",
-            "title": "=row.kind",
+            "title": "=workout_name(row.kind)",
             "subtitle": "=formatDate(row.on, \"d MMM yyyy\")",
             "focus": {
               "value": "=string(int(row.minutes)) + \" minutes\"",
@@ -337,6 +337,12 @@
           "km"
         ],
         "formula": "=string(int(minutes)) + \" minutes\" + (km > 0.0 ? \" · \" + string(km) + \" km\" : \"\")"
+      },
+      "workout_name": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind != \"\" ? kind : \"Other\""
       }
     },
     "tests": [
@@ -407,6 +413,34 @@
               "shows": [
                 "Swim",
                 "40 minutes"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A workout with no kind is still named",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "workouts",
+            "values": {
+              "on": "2026-06-08",
+              "minutes": 30
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "minutes": 30
+            },
+            "expect": {
+              "screen": "workout",
+              "shows": [
+                "Other",
+                "30 minutes"
               ]
             }
           }

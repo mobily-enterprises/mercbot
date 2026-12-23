@@ -117,6 +117,19 @@ export function shownField(runtime, setting) {
 }
 
 /**
+ * A tinted part's tone (focus, notice, callout): its `tone`, a word or a formula giving one, when it's one of `tones`;
+ * primary for none or any other (a chip's colour names).
+ * @param {import("../../types.js").ScreenRuntime} runtime
+ * @param {{ tone?: unknown }} node
+ * @param {object} scope
+ * @param {string[]} tones
+ */
+export function partTone(runtime, node, scope, tones) {
+  const given = node.tone === undefined ? "primary" : runtime.evaluate(node.tone, scope);
+  return tones.includes(given) ? given : "primary";
+}
+
+/**
  * What a part of a grouped query says when its answer was `capped` (D-164, amended 2026-12-12): how often's soonest
  * groups, a period's newest, else the largest are shown, never silently only some.
  */

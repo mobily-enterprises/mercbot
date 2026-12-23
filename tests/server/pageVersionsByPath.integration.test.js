@@ -19,7 +19,7 @@ test("a home-folder move reads its pages' versions alone, whether the home keeps
     await knex("workspaces").whereIn("id", homes).del();
     await knex.destroy();
   });
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const { features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });
   const files = features["mercbot.files"];
   const pages = createPages({ store: {}, resources: files.resources, systemContext: files.systemContext, env: {} });

@@ -108,3 +108,20 @@ test("an app on the old Event sign-ups takes the update, and a sign-up with no s
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   assert.equal(await status(), "Going");
 });
+
+// An event saved with no status read as Planned on the old screens: the update's upgrade "events-planned" says so on the
+// event itself, as the field's default does for a new one; one a status was given keeps it.
+test("an app on the old Event sign-ups takes the update, and an event with no status is Planned", async (context) => {
+  const { home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "event_signups", slug: "events-planned", before: BEFORE });
+  const { gate } = home.apps;
+  const quiz = await gate.create(ctx, "events", { title: "Quiz night", starts: at(5), status: null });
+  const fair = await gate.create(ctx, "events", { title: "Fair", starts: at(6), status: "Confirmed" });
+  const statusField = async () => (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "events").fields.find((field) => field.key === "status").id;
+  const statuses = async () => {
+    const id = await statusField();
+    return [(await gate.get(ctx, "events", quiz.id))[id] ?? null, (await gate.get(ctx, "events", fair.id))[id] ?? null];
+  };
+  assert.deepEqual(await statuses(), [null, "Confirmed"]);
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  assert.deepEqual(await statuses(), ["Planned", "Confirmed"]);
+});

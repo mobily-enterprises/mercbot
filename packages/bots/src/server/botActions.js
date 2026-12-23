@@ -111,8 +111,8 @@ export const csvPrint = (csv) => createHash("sha256").update(String(csv)).digest
 
 /**
  * A change of many records as its card and the person's rules read it (D-311): "add 8 records to Shopping: Milk, Eggs,
- * Bread, Rice, Tea and 3 more", "take 3 things off To-dos, 2 added by Julian: …, leaving it empty", "change 6 records
- * of Deals, 3 added by Julian and 1 by Sam: …".
+ * Bread, Rice, Tea and 3 more", "take 3 things off To-dos, 2 added by Priya: …, leaving it empty", "change 6 records
+ * of Deals, 3 added by Priya and 1 by Sam: …".
  * @param {{ tableName?: string, table: string, changes?: Array<{ title: string, obsolete?: boolean, takeOff?: boolean }>,
  *   csv?: { kind: string, rows: number, away?: number },
  *   titles?: string[], whose?: Array<{ name: string, records: number }>, empties?: boolean }} args

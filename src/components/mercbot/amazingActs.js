@@ -59,7 +59,7 @@ export function amazingActs({ currentChatId, selectChat, openOwnChat, openRoomCa
     invite: () => open.invite(),
     // Someone standing in the room: their card, a message (a bot's den, a quiet corner with a person), Stop while a bot
     // works, Make leader, Take out (a person only after a confirm card), and a file dropped on a bot as its knowledge.
-    card: ({ member }) => (member.bot ? memberCards.openBotCard(botOf(member)) : memberCards.openPersonCard(String(member.userId))),
+    card: ({ member }) => (member.bot ? memberCards.openBotCard(botOf(member)) : memberCards.openPersonCard(String(member.userId), member.name)),
     message: ({ member }) => selectChat(member.bot ? `bot:${botOf(member)}` : `person:${member.userId}`),
     stop: (_picked, chatId) => open.stop(chatId),
     leader: ({ member }, chatId) => open.command({ name: "makeLeader", args: { chatId, botId: botOf(member) } }),

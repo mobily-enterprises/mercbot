@@ -131,7 +131,7 @@ test("a move of a record not shown, or beside one not shown, is refused in words
 });
 
 /** The live app's one screen, expanded, on a gate holding `count` steps; each read and write it's asked is counted. */
-function movedOn(count, content = [piece({ order: "place" })]) {
+function movedOn(count, content = [piece({ order: "place" })], { totalKnown = true } = {}) {
   const definition = expandApp(app(content), tables);
   const records = Array.from({ length: count }, (_, index) => ({ id: String(index + 1), f_name: `Step ${index + 1}`, f_place: index + 1 }));
   const calls = [];
@@ -139,7 +139,7 @@ function movedOn(count, content = [piece({ order: "place" })]) {
     read: async (ctx, tableId, read) => {
       calls.push(["read", tableId, read.sort, read.page]);
       const size = read.page.size;
-      return { records: records.slice(0, size), total: records.length };
+      return { records: records.slice(0, size), total: totalKnown ? records.length : null };
     },
     updateMany: async (ctx, tableId, changes) => {
       calls.push(["updateMany", tableId, changes]);
@@ -189,6 +189,14 @@ test("a list holding more records than it shows at once can't be put in order, a
     code: "apps_order_too_many",
     message: "This list holds more than 100 records, too many to put in order by moving them: ask the Builder to narrow it down."
   });
+  assert.deepEqual(calls.map(([kind]) => kind), ["read"]);
+});
+
+// A read that doesn't say how many the list holds may have more past its first page: renumbering that page alone could
+// give a record past it the same number, so the list isn't put in order.
+test("a list whose size the read doesn't say can't be put in order, and says why", async () => {
+  const { move, calls } = movedOn(100, undefined, { totalKnown: false });
+  await assert.rejects(move("2", { after: "3" }), { statusCode: 400, code: "apps_order_too_many" });
   assert.deepEqual(calls.map(([kind]) => kind), ["read"]);
 });
 

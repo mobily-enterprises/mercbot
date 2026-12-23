@@ -110,6 +110,13 @@ test("an event is added in UTC, changed only if no one changed it there meanwhil
     message: "That's one date of a repeating event: remove it in the calendar app, where its repeats are."
   });
 
+  // A change inviting guests is refused as the add is, nothing sent, rather than made with nobody invited.
+  const before = server.asked.length;
+  await assert.rejects(caldav.changeCalendarEvent(key, { eventId: added.id, title: "Meeting", attendees: ["kim@example.com"] }), {
+    message: "Invitations aren't sent from a CalDAV calendar here: change the event, then invite people from the calendar app."
+  });
+  assert.equal(server.asked.length, before, "nothing is sent");
+
   assert.deepEqual(await caldav.deleteCalendarEvent(key, { eventId: added.id }), { removed: true });
   assert.equal(server.objects.has(added.id), false);
   await assert.rejects(caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Meeting", start: "2030-03-04T12:00:00Z", attendees: ["kim@example.com"] }), {

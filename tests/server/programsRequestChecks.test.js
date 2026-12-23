@@ -113,7 +113,10 @@ test("over 5 files to bring back are refused", async () => {
 });
 
 test("a file to bring back with a name a program can't have is refused", async () => {
-  assert.deepEqual(await refusalOf({ bring: ["/etc/passwd"] }), invalid("bring names at most 5 files the program writes, like \"out.json\""));
+  assert.deepEqual(
+    await refusalOf({ bring: ["/etc/passwd"] }),
+    invalid("\"/etc/passwd\" isn't a file name a program can have: letters, digits, _ . - and up to 3 folders, like \"out.json\"")
+  );
 });
 
 test("over 3 files to keep are refused", async () => {
@@ -125,5 +128,8 @@ test("over 3 files to keep are refused", async () => {
 });
 
 test("a file to keep with a name a program can't have is refused", async () => {
-  assert.deepEqual(await refusalOf({ keep: { "../a.png": async () => null } }), invalid("keep names at most 3 files the program writes"));
+  assert.deepEqual(
+    await refusalOf({ keep: { "../a.png": async () => null } }),
+    invalid("\"../a.png\" isn't a file name a program can have: letters, digits, _ . - and up to 3 folders, like \"chart.png\"")
+  );
 });

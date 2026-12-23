@@ -16,6 +16,12 @@
   "tables": [
     {
       "key": "projects",
+      "checks": [
+        {
+          "when": "=starts != \"\" && ends != \"\" && ends < starts",
+          "message": "A project ends on or after the day it starts: check its start and end dates."
+        }
+      ],
       "fields": [
         {
           "key": "name",
@@ -55,7 +61,30 @@
             "On hold",
             "Done",
             "Cancelled"
-          ]
+          ],
+          "default": "Planned",
+          "moves": {
+            "Planned": [
+              "Active",
+              "Cancelled"
+            ],
+            "Active": [
+              "On hold",
+              "Done",
+              "Cancelled"
+            ],
+            "On hold": [
+              "Active",
+              "Done",
+              "Cancelled"
+            ],
+            "Done": [
+              "Active"
+            ],
+            "Cancelled": [
+              "Active"
+            ]
+          }
         },
         {
           "key": "health",
@@ -323,62 +352,7 @@
                 "label": "Summary"
               }
             ],
-            "actions": [
-              {
-                "label": "Start",
-                "icon": "open",
-                "showIf": "=status_of(row.status) == \"Planned\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Active"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Started."
-                  }
-                ]
-              },
-              {
-                "label": "Put on hold",
-                "icon": "close",
-                "showIf": "=row.status == \"Active\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "On hold"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "On hold."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as done",
-                "icon": "done",
-                "showIf": "=row.status == \"Active\" || row.status == \"On hold\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Done!"
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "name",
               "client",
@@ -516,7 +490,7 @@
         ]
       },
       {
-        "name": "Starting a project with no status makes it active",
+        "name": "A project added with no status is planned, and starting it makes it active",
         "today": "2026-06-08",
         "given": [
           {
@@ -542,7 +516,7 @@
             }
           },
           {
-            "press": "Start",
+            "press": "Move to Active",
             "expect": {
               "saved": [
                 {
@@ -552,8 +526,7 @@
                     "status": "Active"
                   }
                 }
-              ],
-              "notify": "Started."
+              ]
             }
           }
         ]
@@ -581,12 +554,12 @@
             "expect": {
               "screen": "project",
               "shows": [
-                "Put on hold"
+                "Move to On hold"
               ]
             }
           },
           {
-            "press": "Put on hold",
+            "press": "Move to On hold",
             "expect": {
               "saved": [
                 {
@@ -596,8 +569,7 @@
                     "status": "On hold"
                   }
                 }
-              ],
-              "notify": "On hold."
+              ]
             }
           }
         ]
@@ -625,12 +597,12 @@
             "expect": {
               "screen": "project",
               "shows": [
-                "Mark as done"
+                "Move to Done"
               ]
             }
           },
           {
-            "press": "Mark as done",
+            "press": "Move to Done",
             "expect": {
               "saved": [
                 {
@@ -640,8 +612,7 @@
                     "status": "Done"
                   }
                 }
-              ],
-              "notify": "Done!"
+              ]
             }
           },
           {
@@ -650,6 +621,62 @@
               "shows": [
                 "No projects on: add the next one.",
                 "New website"
+              ],
+              "hides": [
+                "Nothing finished yet."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Cancelling an active project moves it to Finished",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "New website"
+            },
+            "expect": {
+              "screen": "project",
+              "shows": [
+                "Move to Cancelled"
+              ]
+            }
+          },
+          {
+            "press": "Move to Cancelled",
+            "expect": {
+              "saved": [
+                {
+                  "table": "projects",
+                  "action": "update",
+                  "values": {
+                    "status": "Cancelled"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "projects",
+            "expect": {
+              "shows": [
+                "No projects on: add the next one.",
+                "New website",
+                "Cancelled"
               ],
               "hides": [
                 "Nothing finished yet."
@@ -904,7 +931,7 @@
           "update"
         ]
       },
-      "code": "// A project ends on or after the day it starts, however it's saved (a form, the Timeline, the Data tab, a bot): one\n// ending before it started would draw backwards on the Timeline.\nfunction main(input) {\n  const record = input.record || {};\n  if (record.starts && record.ends && String(record.ends) < String(record.starts)) {\n    return { refuse: \"A project ends on or after the day it starts: check its start and end dates.\" };\n  }\n  return {};\n}\n",
+      "code": "// A project ends on or after the day it starts, however it's saved (a form, the Timeline, the Data tab, a bot): one\n// ending before it started would draw backwards on the Timeline.\n// The table's own check (D-334) holds this now, kept by the gate. This rule stays for a home whose projects already\n// ended before they started before the rule came: an update leaves the table's check out of such a home (D-169's\n// amendment of 2026-12-22), and then only this rule would hold it.\nfunction main(input) {\n  const record = input.record || {};\n  if (record.starts && record.ends && String(record.ends) < String(record.starts)) {\n    return { refuse: \"A project ends on or after the day it starts: check its start and end dates.\" };\n  }\n  return {};\n}\n",
       "tests": [
         {
           "name": "a project ending before it starts is refused",
@@ -949,6 +976,21 @@
           },
           "expect": {
             "refuse": "A project ends on or after the day it starts: check its start and end dates."
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "status-planned",
+      "note": "A project saved without a status was shown as Planned: its status now says so, so its page offers its moves.",
+      "steps": [
+        {
+          "fill": {
+            "table": "projects",
+            "field": "status",
+            "value": "Planned"
           }
         }
       ]

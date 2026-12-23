@@ -11,7 +11,7 @@ test("a small text is accepted", () => {
 });
 
 test("a size the platform doesn't draw is refused, naming small among the sizes", () => {
-  const problems = checkView(view("caption"), []);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0].message, /small/u);
+  assert.deepEqual(checkView(view("caption"), []).map((error) => [error.path, error.message]), [
+    ["content[0].size", "must be one of: headline, title, body, small."]
+  ]);
 });

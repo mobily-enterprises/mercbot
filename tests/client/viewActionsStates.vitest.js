@@ -93,6 +93,19 @@ describe("a view's version restored", () => {
     view.unmount();
   });
 
+  it("restores once, Restore pressed twice while it restores", async () => {
+    const answers = [];
+    const view = actions({ restore: () => new Promise((resolve) => { answers.push(resolve); }) });
+    await view.setup.openVersions();
+    view.setup.askRestore(view.setup.versions[1]);
+    const first = view.setup.restore();
+    view.setup.restore();
+    for (const answer of answers) answer({ versionId: "v4", number: 4 });
+    await first;
+    expect([server.asked.filter(([what]) => what === "restore"), view.told]).toEqual([[["restore", "weekly", "v2"]], [["restored", { versionId: "v4", number: 4 }]]]);
+    view.unmount();
+  });
+
   it("says it couldn't be restored when the server failed, the versions still open", async () => {
     const view = actions({ restore: failed });
     await view.setup.openVersions();

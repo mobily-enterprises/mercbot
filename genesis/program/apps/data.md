@@ -20,6 +20,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/manyRecords.js`
 - `packages/apps/src/shared/sheetColumns.js`
 - `packages/apps/src/server/registry.js`
+- `packages/apps/src/server/fieldDecorations.js`
 - `packages/apps/src/server/tables.js`
 - `packages/apps/src/server/tableOptions.js`
 - `packages/apps/src/server/anyapi.js`
@@ -177,10 +178,13 @@ home, with every change audited and nothing ever deleted (D-35).
 - **The catalog** (`tableCatalog.js`, `packages/apps/catalog/*.json`, D-130): twenty-four shared tables (the layers'
   `calendars`, `calendar_events`, `address_books` and `contact_sources` are layers.md's; Shopping's six `shopping_*` are
   told in templates.md; `calendar_notices`, which Calendar lists, holds what Google and Outlook sent),
-  checked at start (`catalogProblems`; a broken file stops the server, naming the problem).
+  checked at start (`catalogProblems`, a choice's looks and moves as a home would refuse them included; a broken file
+  stops the server, naming the problem).
   `ensureTable` makes one with the tables its links need first, once (a same-key table is reused
   and only gains fields, and a choice field the choices the catalog added since, such as a layer's new provider, through
-  `registry.addChoices`: added after its own, none taken away, audited; a tags field with no list of its own keeps
+  `registry.addChoices`: added after its own, none taken away, audited; its fields take the catalog's choice looks,
+  default, reminder and moves where they have none of their own, together in one `registry.changeManyChecks`, as an
+  installed template's do (`fieldDecorations.js` `decorations`); a tags field with no list of its own keeps
   none; seed rows go only into a table it made). Making a table reads the live tables its key could clash with and its
   links point at in one read (`registry.js` `createTable`, `platformTables.js` `idsOrKeys`); a table of its key made by
   another call after that read is refused as one found (409 `apps_table_key_taken`, from the unique key
@@ -232,7 +236,8 @@ home, with every change audited and nothing ever deleted (D-35).
   total says more match); then the records go in and their audit entries are written together, so a
   dry run writes nothing and each row costs only AnyAPI's insert (a chunk of 500 rows is one insert of records, its id
   update and one insert of their audit entries). Cells are converted first: money
-  in units ("$1,250.50" → 125050 cents), yes/no words, dates with a time cut to the day, a link by
+  in units ("$1,250.50" → 125050 cents; a comma only groups thousands, so "12,50" is refused in words, and a minus on
+  either side of the currency sign is a negative amount), yes/no words, dates with a time cut to the day, a link by
   the linked record's title (or id). Each record is audited `via { kind: "import", file }`. The
   Data tab sends the whole file in one request (the route's body limit `IMPORT_LIMITS.bytes`, 20 MB; a file with more
   rows or bytes is refused in the dialog's words before it's sent, `sheets.js` `importRows`), and lists at most 20 rows
@@ -299,8 +304,8 @@ home, with every change audited and nothing ever deleted (D-35).
   text has what the person types, searched on the server (`src/components/apps/linkPickers.js`); the
   record a field links to now is always offered, under its label; a page of choices that couldn't load says so under
   its field until a later one answers. A newer read wins in the Data tab and in Activity: an
-  answer for a table, page, search or filter left meanwhile is never shown over the next one's, and another table opens
-  at its first page in its own order. Activity's failed read says "The changes couldn't load. Try again." with Try
+  answer for a table, page, search or filter left meanwhile is never shown over the next one's, and another table, a
+  search or Show obsolete opens at its first page in its own order. Activity's failed read says "The changes couldn't load. Try again." with Try
   again, never "No changes yet"; with a filter of the person's own on, nothing found says "No changes match these
   filters." with Clear filters. Activity's filters (Table, App, Who, From, To) are a row of outlined fields that wraps
   rather than squeezes a label; under 600px they are one Filters button, `$tune`, chosen and counting the person's own
@@ -345,7 +350,8 @@ home, with every change audited and nothing ever deleted (D-35).
   pages, show obsolete; create; `PATCH :id`; `:id/obsolete`; `:id/restore`; `:id/history`, whose `before` and Activity's
   are an entry's id, anything else refused 400 `apps_page_before_invalid`, `validate.js` `pageBefore`, 2026-12-11), `app-data/tables/:key/import`
   (`{rows, dryRun, firstRow, file}`, rows keyed by field id),
-  `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id; From and To are whole days in the home's time
+  `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id, the answer's `more` saying whether older
+  changes follow, which Show older goes by; From and To are whole days in the home's time
   zone, To running to its next midnight there (`homeZone.js` `dayStart`), and one that isn't a day such as 2026-12-01
   is refused 400 `apps_activity_day_invalid` saying so; a change to a person field names the person, "Former member"
   once gone, with one read of names whatever the page). A script's change, in a record's history and in Activity, is
@@ -422,8 +428,8 @@ home, with every change audited and nothing ever deleted (D-35).
   `20270225120000_app_tables_options.cjs`; `{}` for a table stored before them, which takes any records) may hold
   `noOverlap: { start, end, within? }`, stored by field ids and given and shown by names (`cleanNoOverlap`,
   `noOverlapByNames`): its range's start and end, both dates or both dates and times, and the link, choice, text or
-  person field whose value is the group a range is held within (left out, the whole table is one; a personal table's
-  each person's records are their own). `registry.createTable` takes it (`noOverlap`) and `changeNoOverlap` replaces it,
+  person field (one value, never several) whose value is the group a range is held within (left out, the whole
+  table is one; a personal table's each person's records are their own). `registry.createTable` takes it (`noOverlap`) and `changeNoOverlap` replaces it,
   other options kept (400 `apps_table_no_overlap_invalid`); the Builder's `table_create` and `table_no_overlap` give it,
   `data_tables` shows it, and a template's table may carry it. The gate keeps it on every write that makes, changes or
   brings back records (`create`, `update`, `restore`, `createMany`, `updateMany`, an import and a file's changes, through
@@ -435,7 +441,8 @@ home, with every change audited and nothing ever deleted (D-35).
   name) and the range taken, times in the home's zone ("Room 2 is already booked 10:00–11:00."). The same statements for
   3 records made at once as for 100 (`appsNoOverlap.integration.test.js`).
 - **Reminders (D-334, `shared/reminders.js`, `reminders.js`):** a datetime field's option `remind`, `{ who, before,
-  text? }`: `who` is "members" (everyone in the home) or a person field of the table (stored by id, shown by key),
+  text? }`: `who` is "members" (everyone in the home) or a person field of the table (stored by id, shown by key;
+  one holding several reminds each of them),
   `before` a lead of minutes, hours or days ("15m", "1h", "1d", 30 days at most), `text` up to 200 characters of the
   app's own words (`apps_field_check_invalid` on another type or a bad lead, `apps_field_remind_invalid` naming no person
   field; `field_add` and `field_checks` take it). The gate keeps `app_reminders`, one row a record and field, in the
@@ -514,7 +521,8 @@ home, with every change audited and nothing ever deleted (D-35).
   such as `[["habit", "day"]]` for one tick a habit a day, beside each field's own `unique`. Stored in `app_tables.options`
   by field ids (migration `20270225120000_app_tables_options.cjs`; null, a table stored before them, has none), given
   with `createTable` and a template's table, changed by `registry.changeUniqueTogether` (400
-  `apps_unique_together_invalid` for a field the table lacks, one field alone or a field that isn't one typed value;
+  `apps_unique_together_invalid` for a field the table lacks, one field alone, a field that isn't one typed value or one
+  holding several;
   `table_create` refuses a list of one field, or more than 4, saying a field unique alone is its own `"unique": true`; 409
   `apps_unique_together_shared` while live records share their values, read by `anyapi.sharedTogether`), offered by the
   Builder's `table_create`, and written into an app made a template and its guide. The record store's unique keys take
@@ -541,8 +549,9 @@ home, with every change audited and nothing ever deleted (D-35).
 - **Choice moves (D-334, `shared/choiceMoves.js`, `server/choiceMoves.js`):** a choice field's `moves` lists where each
   value may go (`{ "": ["New"], "New": ["Won", "Lost"] }`: `""` where a record starts or an emptied choice, `"*"` from
   any value; without `""` or `"*"` a record may start at any value), with `by` (who may move it to a value: owner,
-  admin, member) and `stamp` (a date field set to today in the home's time zone when a record reaches a value, stored
-  by field id, `fieldByNames` giving its key). `registry` checks them on `addField`, `createTable` and `changeChecks`
+  admin, member) and `stamp` (a date field set to today in the home's time zone when a record reaches a value, or a
+  date-and-time field set to the moment, `homeNow`, unless the save gives a day of its own, new to the record; stored by
+  field id, `fieldByNames` giving its key). `registry` checks them on `addField`, `createTable` and `changeChecks`
   (400 `apps_field_moves_invalid`); the gate keeps them after the table's rules on saving, on every create, change,
   import, sheet of changes and many-record write, a script's included (422 `apps_move_not_allowed`: "Stage can't go from
   Lost to New.", "can't start as Won."; 403 `apps_move_role`: "Only owners and admins can move Stage to Won."). A
@@ -550,7 +559,9 @@ home, with every change audited and nothing ever deleted (D-35).
   A records piece's `"moves": "<field>"` (or `true`, its table's first choice field with moves; `shared/pieceMoves.js`)
   offers each row the moves its value allows: a list's ⋮ menu, cards' buttons after their own, a record page's top-bar
   actions before Edit, each "Move to <value>" setting the field and shown (`showIf`) on the values it may move from and
-  to the roles in `by`; a list item's menu item takes `showIf` as its trailing button does (`AppList.vue`), and app_try
+  to the roles in `by` (an empty value is offered its default's moves when the field has a default), a move to a value
+  with no moves out of it asking first ("Move this to Hired? It can't be moved back."); a record page's bar counts the
+  most moves one record offers at once among its own actions (`mostMovesAtOnce`); a list item's menu item takes `showIf` as its trailing button does (`AppList.vue`), and app_try
   gives each row's `offers` (the buttons its showIf keeps) and its phone view the first row's. The Builder's buttons
   that only set such a field to fixed values, two or more on one part, are refused on a screen it changed, pointing
   at the moves (`tests/server/appsChoiceMovesPiece.test.js`, `tests/client/appRowMenuShowIf.vitest.js`).
@@ -593,7 +604,8 @@ home, with every change audited and nothing ever deleted (D-35).
 - **Private tables (D-138):** `app_tables.access` { read, change, people } (null is everyone), set by owners and admins
   (`registry.chooseAccess`, `PUT /app-data/tables/:key/access`, 403 `apps_table_access_forbidden` for others, before
   anything is read; change never wider than read,
-  `apps_table_access_wider_change`; `apps_table_access_people_missing`; audited). `tableGuard.js` reads who a ctx is
+  `apps_table_access_wider_change`; `apps_table_access_people_missing`; more than 100 people named is refused whole,
+  `apps_table_access_people_too_many`, by the route before anyone is looked up and by the registry; audited). `tableGuard.js` reads who a ctx is
   once (a member's or a bot's person from the call, a job's runs-as person, none once they left) and every gate read,
   get, totals, count, history, related, create, change, import and file goes through `tableAs` (403
   `apps_table_private`); a link into an unreadable table is `{ id, label: null }`, a roll-up over one reads empty,
@@ -605,7 +617,9 @@ home, with every change audited and nothing ever deleted (D-35).
   meanwhile), so a home's apps take their creator's zone, and
   an account still on JSKIT's default UTC takes the browser's too, once on each device; `homeZone.js` holds it (kept a minute a home) around every gate call
   and screen query, so `today()` in a filter follows it, and every date function reads a date and time field as the day
-  it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`).
+  it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`). `formatDate` reads
+  each pattern letter whole in one pass: `MMMM` the month in full, `MMM` short, `MM` its number, `EEEE` and `EEE` the
+  weekday, `dd` and `d` the day, `yyyy`, `HH:mm`.
 - **The home's currency:** `app_settings.currency` (an ISO 4217 code; null shows money bare), its owner's preferred
   currency (`user_settings.currency_code`, read through JSKIT's `users.settings`) as the home is made (the apps' step
   of `mercbot.home-created`, `AppsFeature.js`, homes' `homeCreated.js`, in the making's transaction; none when theirs

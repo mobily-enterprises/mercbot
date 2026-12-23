@@ -105,7 +105,11 @@ export async function startRecorded(computer, { starts, cold, withTime, start, t
   const run = stoppableRun(begun);
   computer.run = run;
   setState(computer, "waking", { error: "" });
-  const launching = withTime(computer.computerId, () => start(computer));
+  // A start stopped while its step ran fails once that step ends, so its time's first block is let go, never kept.
+  const launching = withTime(computer.computerId, async () => {
+    await start(computer);
+    if (run.stopped) await run.halted;
+  });
   computer.launching = launching.catch(() => {});
   try {
     await Promise.race([launching, run.halted]);

@@ -26,11 +26,12 @@ test("only the Builder's own turn building, or in an app's chat, makes an app; n
   assert.equal(makesApps({ ...turn, isBuilder: false }), false);
 });
 
-test("a reply in a chat making an app reads far more of it than the usual 120,000 tokens", async () => {
+test("a reply in a chat making an app reads all of a 300,000-token chat, where the usual 120,000 tokens read its last messages", async () => {
   const sent = [];
   const model = new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
-      sent.push(JSON.stringify(prompt).length);
+      // The chat's messages the prompt carries, by their numbers.
+      sent.push([...JSON.stringify(prompt).matchAll(/(\d+) x{20000}/gu)].map((match) => Number(match[1])));
       return { content: [{ type: "text", text: "Done." }], finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } }, warnings: [] };
     }
   });
@@ -42,8 +43,8 @@ test("a reply in a chat making an app reads far more of it than the usual 120,00
   await generateReply(bot, timeline, {}, "", "", { languageModel: model, reasoning: {} });
   await generateReply(bot, timeline, {}, "", "", { languageModel: model, reasoning: {}, building: true });
   const [usual, building] = sent;
-  assert.ok(usual < 700000, `usual reply read ${usual} characters`);
-  assert.ok(building > 1100000, `building reply read ${building} characters`);
+  // The usual 120,000 tokens hold the chat's last 23 messages (37 to 59); making an app, all 60.
+  assert.deepEqual([usual, building], [Array.from({ length: 23 }, (_, index) => 37 + index), Array.from({ length: 60 }, (_, index) => index)]);
 });
 
 test("a step in a chat making an app may write 128,000 tokens, where other replies' steps stop at 32,000", async () => {

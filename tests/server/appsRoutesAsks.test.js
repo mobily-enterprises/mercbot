@@ -94,6 +94,22 @@ test("choosing who sees a table asks about the people named alone, refuses anyon
   assert.deepEqual(asked, [["2", "9"], ["2", "5"]], "only the people named, by id");
 });
 
+// At most 100 people are named (D-138): more is refused in words before anyone is looked up, never cut short.
+test("choosing who sees a table refuses more than 100 people, asking about nobody and choosing nothing", async () => {
+  const touched = [];
+  const appsRuntime = {
+    membersAmong: async (ids) => (touched.push("membersAmong"), new Set(ids)),
+    registry: { chooseAccess: async () => (touched.push("chooseAccess"), {}) }
+  };
+  const access = appsRoutes(appsRuntime).get("PUT /api/w/:workspaceSlug/app-data/tables/:key/access").handler;
+  const people = Array.from({ length: 101 }, (_, index) => String(index + 1));
+  assert.deepEqual(await callRoute(access, benAsks(OWNER, { params: { key: "pay" }, body: { read: "people", change: "people", people } })), {
+    status: 400,
+    body: { error: "Name at most 100 people who may see or change a table.", code: "apps_table_access_people_too_many", params: {} }
+  });
+  assert.deepEqual(touched, []);
+});
+
 // A request cut short (Cancel, a lost connection) ends its file without an error: what arrived is never set on the record.
 test("a record's file whose upload stopped part way is refused, and the record isn't changed", async () => {
   const attached = [];

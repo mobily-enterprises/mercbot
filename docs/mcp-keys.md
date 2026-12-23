@@ -55,7 +55,7 @@ maker in place of a user it was asked for and couldn't find.
 What Mercbot does with each:
 
 - **`401`**: the key is no good. Mercbot signs the account out, and its person (for the home's key, an owner or admin)
-  enters a new key in Connect apps.
+  enters a new key in Connect accounts.
 - **`403` to a request that named someone**: the key is still good, but the app won't act as that person. For the
   home's key, the account stays connected and the person is told to connect their own:
   `integrations_key_person_unmatched`, 409.
@@ -92,4 +92,4 @@ listed in step 1 become the switches on the app's page.
   sent (`integrations_key_not_theirs`, 403), whatever chose the account.
 - The home's key names the person whose turn it is on each call. A turn with no person, or a person with no sign-in
   address, is refused before anything is sent (`integrations_key_person_unknown`, 409).
-- A person with neither key is told to connect their own app in Connect apps. They never get someone else's account.
+- A person with neither key is told to connect their own app in Connect accounts. They never get someone else's account.

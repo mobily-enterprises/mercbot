@@ -62,8 +62,8 @@ describe("a room's band", () => {
 });
 
 describe("a room's cast on a phone", () => {
-  it("stands six on a wide screen and at most four under 600 px", () => {
-    expect([castPlaces(1200), castPlaces(600), ...[320, 328, 358, 380, 599].map((width) => castPlaces(width) <= 4)]).toEqual([SCENE_PLACES, SCENE_PLACES, true, true, true, true, true]);
+  it("stands six on a wide screen and as many as fit, at most four, under 600 px", () => {
+    expect([castPlaces(1200), castPlaces(600), ...[320, 328, 358, 380, 599].map(castPlaces)]).toEqual([SCENE_PLACES, SCENE_PLACES, 3, 3, 3, 4, 4]);
   });
 
   it("keeps the \"+n\" and the \"+\" inside the picture at every phone width", () => {

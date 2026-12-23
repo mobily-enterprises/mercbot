@@ -95,7 +95,24 @@
               "tone": "success"
             }
           ],
-          "default": "Idea"
+          "default": "Idea",
+          "moves": {
+            "Idea": [
+              "Bought"
+            ],
+            "Bought": [
+              "Wrapped",
+              "Given",
+              "Idea"
+            ],
+            "Wrapped": [
+              "Given",
+              "Bought"
+            ],
+            "Given": [
+              "Wrapped"
+            ]
+          }
         },
         {
           "key": "notes",
@@ -241,62 +258,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as bought",
-                "icon": "cart",
-                "showIf": "=row.status == \"Idea\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Bought"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.idea + \" is bought\""
-                  }
-                ]
-              },
-              {
-                "label": "Mark as wrapped",
-                "icon": "box",
-                "showIf": "=row.status == \"Bought\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Wrapped"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.idea + \" is wrapped\""
-                  }
-                ]
-              },
-              {
-                "label": "Mark as given",
-                "icon": "done",
-                "showIf": "=row.status == \"Bought\" || row.status == \"Wrapped\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Given"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.idea + \" is given\""
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "idea",
               "for_whom",
@@ -552,7 +514,7 @@
             }
           },
           {
-            "press": "Mark as wrapped",
+            "press": "Move to Wrapped",
             "expect": {
               "saved": [
                 {

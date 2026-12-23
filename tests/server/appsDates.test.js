@@ -64,6 +64,17 @@ test("a moment is the day it falls on in the home's time zone, in every date fun
   assert.equal(run('=formatDate("2026-12-01", "d MMM HH:mm")'), "1 Dec", "a date has no time of day");
 });
 
+// A Builder writes the month and the weekday in full as often as short ("d MMMM yyyy" drew "22 DecM 2026"), so each
+// pattern letter is read whole, and a month's or weekday's name put in is never read as a pattern again.
+test("formatDate writes a month and a weekday in full or short, a day with two digits, and a name put in stays as it is", () => {
+  assert.equal(run('=formatDate("2026-12-22", "d MMMM yyyy")'), "22 December 2026");
+  assert.equal(run('=formatDate("2026-12-22", "EEEE d MMM")'), "Tuesday 22 Dec");
+  assert.equal(run('=formatDate("2026-12-22", "EEE, dd/MM/yyyy")'), "Tue, 22/12/2026");
+  assert.equal(run('=formatDate("2026-03-05", "dd MMMM")'), "05 March", "March and May keep their M");
+  assert.equal(run('=formatDate("2026-05-04", "EEEE d MMMM")'), "Monday 4 May");
+  assert.equal(run('=formatDate("2026-05-04", "Added d MMM")'), "Added 4 May", "a word with a d in it stays a word");
+});
+
 test("a period's group as people read it, and the check of a grouping by period", () => {
   assert.equal(periodLabel("month", "2026-11-01"), "Nov 2026");
   assert.equal(periodLabel("week", "2026-11-23"), "Week of 23 Nov 2026");

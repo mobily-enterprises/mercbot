@@ -6,14 +6,11 @@
   "description": "A calendar someone publishes, such as a school's, a club's or your own, from its iCal (ICS) link. Read only.",
   "color": "#BF360C",
   "icon": "calendar",
-  "recommended": false,
-  "connectors": [],
   "skills": [],
   "info": {
     "capabilities": "Reads the calendar's events; never changes it",
     "developer": "Whoever publishes the calendar",
-    "website": null,
-    "availability": "You paste the calendar's link"
+    "website": null
   },
   "credentials": {
     "kind": "ics",

@@ -115,6 +115,135 @@
         {
           "key": "document",
           "type": "file"
+        },
+        {
+          "key": "followed_up",
+          "type": "yesno",
+          "label": "Followed up"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "mark_followed_up",
+      "kind": "job",
+      "summary": "Marks a person's earlier events of a kind Followed up when a later one is noted.",
+      "settings": {
+        "watch": {
+          "table": "health_events",
+          "on": "any"
+        }
+      },
+      "code": "// A visit or a check-up that comes back is noted as a new event of the same person and kind, and the latest one is the\n// one whose next due counts: when an event is added or changed, its person's earlier events of that kind are marked\n// Followed up, which leaves them off Coming up and Due (and one marked that is the latest again, as an earlier one was\n// added after it, unmarked). The changed events are read in one call, their people's events of those kinds a hundred a\n// call, and the marks saved a hundred a call, within a run's 200 record calls (each record saved counts as one). The\n// person and kind of each event as the watch passed it count too, as the read leaves out events put away.\n// A run told of more changes than the 100 it gets says it's unfinished, and what that leaves undone (main).\nconst CALLS = 200;\nlet calls = 0;\n\nasync function told(input) {\n  const ids = [];\n  const passed = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n    if (change.record) passed.push(change.record);\n  }\n  if (!ids.length) return { marked: 0 };\n  calls += 1;\n  const changed = passed.concat(await records.list(\"health_events\", { where: \"=id in params.ids\", params: { ids: ids.slice(0, 100) }, limit: 100 }));\n  const pairOf = (row) => String(row.member || \"\") + \"\\n\" + String(row.kind || \"\");\n  const pairs = new Set(changed.filter((row) => row.member && row.kind).map(pairOf));\n  const members = [...new Set(changed.map((row) => String(row.member || \"\")).filter(Boolean))];\n  const kinds = [...new Set(changed.map((row) => String(row.kind || \"\")).filter(Boolean))];\n  if (!pairs.size) return { marked: 0 };\n  const latest = new Map();\n  const theirs = [];\n  for (let page = 1; calls < CALLS; page += 1) {\n    calls += 1;\n    const rows = await records.list(\"health_events\", { where: \"=member in params.members && kind in params.kinds\", params: { members, kinds }, sort: \"id\", limit: 100, page });\n    for (const row of rows) {\n      const pair = pairOf(row);\n      if (!pairs.has(pair)) continue;\n      theirs.push(row);\n      const best = latest.get(pair);\n      const later = !best || String(row.on || \"\") > String(best.on || \"\") || (String(row.on || \"\") === String(best.on || \"\") && Number(row.id) > Number(best.id));\n      if (later) latest.set(pair, row);\n    }\n    if (rows.length < 100) break;\n  }\n  const marks = [];\n  for (const row of theirs) {\n    const followedUp = latest.get(pairOf(row)) !== row;\n    if (Boolean(row.followed_up) !== followedUp) marks.push({ id: String(row.id), values: { followed_up: followedUp } });\n  }\n  const room = Math.max(0, CALLS - calls);\n  for (let start = 0; start < Math.min(marks.length, room); start += 100) {\n    await records.updateMany(\"health_events\", marks.slice(start, Math.min(start + 100, room)));\n  }\n  return { marked: Math.min(marks.length, room) };\n}\n\n// A run is told of at most 100 changes; input.more counts the ones past them, which no later run is told of: a run with\n// more says so, unfinished, with what that leaves undone.\nasync function main(input) {\n  const result = await told(input);\n  const more = Number(input && input.more) || 0;\n  if (more <= 0) return result;\n  const note = \"Told of 100 changes, this run wasn't told of \" + more + \" more: the events they added or changed didn't mark earlier ones Followed up.\";\n  console.log(note);\n  return { ...result, unfinished: true, note };\n}\n",
+      "tests": [
+        {
+          "name": "a later visit follows up the earlier one",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "record": {
+                  "id": "2"
+                }
+              }
+            ]
+          },
+          "records": {
+            "family_members": [
+              {
+                "name": "Maya"
+              }
+            ],
+            "health_events": [
+              {
+                "member": "1",
+                "on": "2025-12-10",
+                "kind": "Dentist",
+                "next_due": "2026-06-10"
+              },
+              {
+                "member": "1",
+                "on": "2026-06-10",
+                "kind": "Dentist",
+                "next_due": "2026-12-10"
+              }
+            ]
+          },
+          "expect": {
+            "marked": 1
+          }
+        },
+        {
+          "name": "a first visit follows up nothing",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "family_members": [
+              {
+                "name": "Maya"
+              }
+            ],
+            "health_events": [
+              {
+                "member": "1",
+                "on": "2026-06-10",
+                "kind": "Dentist",
+                "next_due": "2026-12-10"
+              }
+            ]
+          },
+          "expect": {
+            "marked": 0
+          }
+        },
+        {
+          "name": "told of more than 100 changes at once, says the run is unfinished",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "record": {
+                  "id": "2"
+                }
+              }
+            ],
+            "more": 3
+          },
+          "records": {
+            "family_members": [
+              {
+                "name": "Maya"
+              }
+            ],
+            "health_events": [
+              {
+                "member": "1",
+                "on": "2025-12-10",
+                "kind": "Dentist",
+                "next_due": "2026-06-10"
+              },
+              {
+                "member": "1",
+                "on": "2026-06-10",
+                "kind": "Dentist",
+                "next_due": "2026-12-10"
+              }
+            ]
+          },
+          "expect": {
+            "marked": 1,
+            "unfinished": true,
+            "note": "Told of 100 changes, this run wasn't told of 3 more: the events they added or changed didn't mark earlier ones Followed up."
+          }
         }
       ]
     }
@@ -181,7 +310,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "health_events",
-                "where": "=next_due >= today() && next_due <= addDays(today(), 120)",
+                "where": "=next_due >= today() && next_due <= addDays(today(), 120) && followed_up != true",
                 "sort": "next_due",
                 "label": "Coming up",
                 "icon": "clock",
@@ -322,7 +451,7 @@
             "type": "records",
             "kind": "list",
             "from": "health_events",
-            "where": "=next_due != \"\" && next_due >= addDays(today(), -30)",
+            "where": "=next_due != \"\" && next_due >= addDays(today(), -30) && followed_up != true",
             "sort": "next_due",
             "name": "health event",
             "title": "=kind_name(row.kind)",
@@ -692,6 +821,50 @@
               ],
               "hides": [
                 "12 months old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A visit noted after a check-up was due takes it off Coming up",
+        "today": "2026-06-12",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Maya"
+            }
+          },
+          {
+            "table": "health_events",
+            "values": {
+              "member": "Maya",
+              "on": "2025-12-10",
+              "kind": "Dentist",
+              "next_due": "2026-06-10",
+              "followed_up": true
+            }
+          },
+          {
+            "table": "health_events",
+            "values": {
+              "member": "Maya",
+              "on": "2026-06-10",
+              "kind": "Dentist",
+              "next_due": "2026-12-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "due",
+            "expect": {
+              "shows": [
+                "Dentist"
+              ],
+              "hides": [
+                "2 days late"
               ]
             }
           }

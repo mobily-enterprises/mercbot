@@ -960,32 +960,6 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   }
 
   /**
-   * The sub-folders of the place's folders (GET …/files/folders): { chat, bot and shared, each when the place has it }, in
-   * name order, the first 5,000 found in each, nothing saying more were left out. No page asks it any more: Copy to… and
-   * Move to… read one folder at a time (listFolder), which lists every sub-folder.
-   */
-  async function folderTree(place) {
-    const dirs = await prepare(place, { reading: true });
-    const tree = {};
-    for (const [key, dir, prefix] of sectionsOf(dirs)) {
-      // Database files take nothing moved in (DB): never a destination.
-      if (key === "db") continue;
-      const found = [];
-      const descend = async (real, at) => {
-        for (const entry of visible(await fs.readdir(real, { withFileTypes: true }).catch(() => []))) {
-          if (found.length >= WALK_LIMIT) return;
-          if (!entry.isDirectory()) continue;
-          found.push(`${at}/${entry.name}`);
-          await descend(path.join(real, entry.name), `${at}/${entry.name}`);
-        }
-      };
-      await descend(dir, prefix);
-      tree[key] = found.sort((a, b) => a.localeCompare(b));
-    }
-    return tree;
-  }
-
-  /**
    * Moving between the folders is how a file becomes the chat's, the bot's or the home's (D-21, D-47, D13); moving
    * within one renames. Folders move too, never a folder into itself. A folder the place only reads takes nothing and
    * gives nothing up.
@@ -1088,7 +1062,6 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     list,
     changedSince,
     listFolder,
-    folderTree,
     move,
     transfer,
     remove,

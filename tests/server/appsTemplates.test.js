@@ -23,6 +23,20 @@ const objectsIn = (node) => (Array.isArray(node) ? node.flatMap(objectsIn)
 // Every ready-made app passes the same save check as the Builder's apps, against its own tables and the shared tables
 // it uses (D-130) with those they link to, and its sample records only use those tables' fields, each link to another of
 // the sample's records naming one.
+// A ready-made app's screens pass the save check as the Builder's own would (before: none of them written yet): the
+// first change a Builder makes to a screen of an app made from one is never refused for a part it didn't write. Here,
+// a toggle written as a pair of actions shown by opposite showIfs (bodges.js): a record's form keeps a yes/no, or one
+// action does it with its Undo.
+test("no template's screen holds a toggle pair the Builder's save check refuses", () => {
+  const refused = [];
+  for (const template of TEMPLATES) {
+    const scripts = (template.scripts || []).map((script) => ({ key: script.key, kind: script.kind, params: script.settings?.params || [], writes: scriptWrites(script.code) }));
+    const problems = checkApp(template.definition, templateTables(template), { scripts, before: { screens: {} } });
+    refused.push(...problems.filter((problem) => problem.message.includes("opposite showIfs")).map((problem) => `${template.key} ${problem.path}`));
+  }
+  assert.deepEqual(refused, []);
+});
+
 test("each template is a valid app on its own tables", () => {
   const files = readdirSync(new URL("../../packages/apps/templates/", import.meta.url)).filter((name) => name.endsWith(".json"));
   assert.deepEqual(TEMPLATES.map((template) => template.key).sort(), files.map((name) => name.replace(/\.json$/u, "")).sort(), "one template per file");
@@ -641,15 +655,18 @@ test("Learn to program names each action once, and its needs in plain words", ()
 test("Quotes and invoices start with their 30 days, say what each button does, and say what Make the invoice made", () => {
   const invoices = templateNamed("invoices");
   const { screens } = invoices.definition;
+  // Each record's status steps through its moves, which its page offers ("Move to Accepted", D-334), never a button of
+  // the bare state.
   const labels = valuesOf(invoices.definition, "label");
-  assert.ok(labels.includes("Mark as accepted") && !labels.includes("Accepted"));
+  assert.ok(!labels.includes("Accepted") && !labels.includes("Sent"));
+  assert.deepEqual([partOf(screens.invoice, (part) => part.type === "record").moves, partOf(screens.quote, (part) => part.type === "record").moves], ["status", "status"]);
   // All invoices is a tab of Invoices (UF-C: a second view of the same records is a tab of their one destination).
   const [toBePaid, all] = screens.invoices.content[0].tabs;
   assert.equal(all.title, "All invoices");
   assert.equal(toBePaid.content[0].preset.due, "=addDays(today(), 30)");
   assert.equal(partOf(screens.quotes, (part) => part.type === "records" && part.from === "quotes").preset.valid_until, "=addDays(today(), 30)");
-  assert.equal(screens.invoices.content[1].content[0].empty, "No drafts: a new invoice waits here until you mark it as sent.");
-  assert.match(invoices.scripts.find((script) => script.key === "invoice_from_quote").code, /notify: "Made " \+ invoice\.number \+ " from this quote, as a draft: check it, then mark it as sent\."/u);
+  assert.equal(screens.invoices.content[1].content[0].empty, "No drafts: a new invoice waits here until you move it to Sent.");
+  assert.match(invoices.scripts.find((script) => script.key === "invoice_from_quote").code, /notify: "Made " \+ invoice\.number \+ " from this quote, as a draft: check it, then move it to Sent\."/u);
 });
 
 // The UX pass: an event added on Today or Agenda starts now, so it shows there; Remove names the event it removes. Its
@@ -680,20 +697,15 @@ const actionsIn = (definition) => objectsIn(definition).flatMap((node) => (Array
 
 // The UX pass: a record's buttons sit in its bar as icons named by their labels and in its ⋮ menu, where a bare state
 // ("Paid", "Shipped", "Answered") reads as what the record is, not what the button does. Each says what it does, a
-// status one "Mark as …", as Quotes and invoices' did. These are the ready-made apps of both of the pass's templates chunks.
-const REVIEWED = ["appointments", "assets", "budget", "calendar", "canary", "car_log", "chores", "contact_form", "contacts", "content_calendar", "contracts", "crm",
-  "event_signups", "expenses", "family_calendar", "family_health", "feedback", "gift_ideas", "habits", "helpdesk", "hiring", "home_maintenance", "incidents",
-  "invoices", "job_applications", "journal", "learn_to_program", "leave", "meal_planner", "meetings", "memberships", "okrs", "onboarding", "orders", "pet_care",
-  "plants", "pocket_money", "policies", "projects", "purchase_requests", "reading_list", "recipes", "room_bookings", "school", "shifts", "shopping_list", "staff",
-  "stock", "study", "subscriptions", "supplier_orders", "takings", "timesheets", "todos", "training", "trips", "visitor_log", "watchlist", "work_orders", "workouts"];
+// status one "Mark as …", as Quotes and invoices' did. It holds for every ready-made app, so a new one is checked too.
 
 // Labels that read as the state a button leaves, not what it does.
 const BARE_STATE = new RegExp("^Mark (?!as )|^Cancel it$|^Request it$|^Signed out$|^Not answered$|^Planning it$|^Contacted today$|^Being repaired$|^Gave up$" +
   "|^(?:Paid|Renewed|Reviewed|Watered|Favourite|Cancelled it|Started again)$", "u");
 
 test("a ready-made app's record buttons say what they do, never the bare state they set, marking as Mark as", () => {
-  for (const key of REVIEWED) {
-    for (const { label, sets } of actionsIn(templateNamed(key).definition)) {
+  for (const { key, definition } of TEMPLATES) {
+    for (const { label, sets } of actionsIn(definition)) {
       assert.ok(!sets.some((value) => value.toLowerCase() === label.toLowerCase()), `${key}: "${label}" is the state it sets`);
       assert.doesNotMatch(label, BARE_STATE, `${key}: "${label}"`);
     }
@@ -742,7 +754,9 @@ test("ready-made apps' words say what's there, and their defaults are what the s
   const presets = JSON.stringify(jobs.definition.screens).match(/"preset":\{[^}]*\}/gu);
   assert.equal(presets.length, 2);
   for (const preset of presets) assert.match(preset, /"starts":"=today\(\)","finishes":"=today\(\)"/u);
-  assert.ok(valuesOf(templateNamed("assets").definition, "notify").includes("Retired: it's under Retired now, and Back in use brings it back."));
+  // A retired asset can be brought back: Retired moves to In use, as Back in use did.
+  const assetStatus = templateNamed("assets").tables.find((table) => table.key === "assets").fields.find((field) => field.key === "status");
+  assert.deepEqual(assetStatus.moves.Retired, ["In use"]);
 });
 
 // due_now hands a publishing bot every approved post (Queued or Typed in) due today or before; a sample's post is

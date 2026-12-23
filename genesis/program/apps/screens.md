@@ -96,7 +96,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 ## Public contract
 
 - **Every inner screen has a parent (D-211):** below the top level, a screen that isn't public, a view or a view's copy
-  names its `parent` (`screenShape.js` `NO_PARENT`), checked once the first screen and the navigation are right, on
+  names its `parent` (`screenShape.js` `NO_PARENT`), checked once the first screen and the navigation are right (each
+  looked up among the app's own screens, never an inherited name such as `constructor`, as an app test's is), on
   the Builder's saves and templates; a save that moves no screen (`saveDraft`'s `movesNoScreen`: a view's copy taking
   its newer version, the Builder keeping a test) doesn't ask an app saved before D-211 for the parents it never had. A
   button's or script's `go` to the page the person came from (the trail's last) leaves the open screen through JSKIT's
@@ -228,7 +229,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   in the frame's scope, so it stops, its waiting read too, when the frame goes. A list query matches records by their own id with `==`, `!=` or `in`
   (`"=id in state.chosen.split(\",\")"`), as scripts' do (`where.js` `idsOnlyMatched`, checked at saving, mapped by
   `runtime.js`). A list's heading of an empty field is Other, as a table's (`AppList.vue`), and a leading checkbox's box
-  lines up with the item's edge, the words 16 px after it.
+  lines up with the item's edge, the words 16 px after it. A tick whose update sets only the box's field gets an Undo
+  setting it back (`listParts.js` `checkboxUndo`); one that sets anything else declares its own.
 - Moving between screens (D-161): all of an app's screens share one route record (`[slug]/[[...path]].vue`, its parent
   the app's first screen, D-167), so the frame stays mounted between them. The screen on show stays until the next screen's first
   answers are all in (`AppFrame.vue` `openScreen`, a newer move winning), then the next one shows whole; a thin
@@ -244,9 +246,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - Leaving (D-106, D-123, D-158, D-167): the app's navigation and live to draft replace the open history entry; a
   button's `go` pushes one, so the shell's Up and the browser's Back return along the app's screens. The shell's
   button first in the frame's bar (Mercbot's, outside the app's area) is, on the app's top level, the app's close (the
-  page close `useAppExit.js` claims, given the app's address): an X named for where it goes (Back to App Center, Back to <room or bot>, Back to Home files, Back
+  page close `useAppExit.js` claims, given the app's address): an X named for where it goes (Back to BotApp Center, Back to <room or bot>, Back to Home files, Back
   to Mercbot). One click, or Ctrl+[, goes back one level through JSKIT's `finish()` to the nearest trail step outside
-  the app (`openerOf`), with its query: App Center when it was opened there, else the room or chat, else the home's
+  the app (`openerOf`), with its query: BotApp Center when it was opened there, else the room or chat, else the home's
   chat. On a phone the app's bottom bar (80 px, fixed) is cleared by the screen's own bottom padding
   (`app-frame__main--above-bar`, with the safe area), so a screen's end is never under it. The name as text in the bar, and
   skipping Apps' entry too, wait for JSKIT's `leave()` (D-106, Later).
@@ -294,23 +296,25 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   every group, shown as a Total line by totals and chart parts), and a grouped query `every: { date, amount? }` (D-164):
   how often each group runs out, as its `totals` `[{ key, count, last, perDay, usualDays, lastsDays, dueOn, label? }]`,
   with `capped: true` past 100 groups (data.md's `every`). A totals query answers `{ totals }` too, with `capped: true`
-  past its 100 groups (data.md's `totalsListed`), and its totals or chart part then says "There are more. Only the 100
-  largest are shown." ("newest" by a period; how often's "soonest", `appRuntime.js` `cappedText`; D-164 amended
+  past its 100 groups (data.md's `totalsListed`), and its totals, chart or list part then says "There are more. Only
+  the 100 largest are shown." ("newest" by a period; how often's "soonest", `appRuntime.js` `cappedText`; D-164 amended
   2026-12-12). The save check refuses it without `groupBy`, with `by`,
   `sum` or `avg`, with a `date` that isn't a stored date field or an `amount` that isn't a stored number or money field
   (`rhythm.js` `everyProblem`). The `view` part shows one of the home's
   views (views.md).
 
 - **Link pickers (D-140):** `POST …/apps/:slug/link-choices` (`runtime.linkChoices`) answers a form's link field's
-  records through the gate, the first 100 or those whose title has the search (404 `apps_link_field_not_found` for a
+  records through the gate, the first 100 or those whose title has the search (a table with no title field offers
+  its first 100 by number whatever is typed; 404 `apps_link_field_not_found` for a
   field the form doesn't show or isn't a link); the field searches what is typed, never its chosen record's own title,
   which it shows whenever it isn't focused (`AppForm.vue` `findLinks`); a visitor's reach only what visitor access lists. A read of them that
   fails says "The records to pick from couldn't load. Type to search again." under the field, and a required link is
   marked as other required fields are. A public create preset
   may be exactly one of the screen's own params (`pageParamOf`).
 - **Lists (D-140):** a list query takes the person's `page`, `sort` (a stored field, "-" for descending; an unknown one
-  keeps the screen's) and `search` (stored text fields, ANDed with the query's where); a table part sorts by a column
-  showing one stored field, pages past its rows ("101–200 of 250") and shows a search box when it sets `search`.
+  keeps the screen's; a choice field sorts in its choices' order, worked out in the database, a value not among them
+  last, `runtime.js` `choiceOrder`) and `search` (stored text fields, ANDed with the query's where); a table part
+  sorts by a column showing one stored field, pages past its rows ("101–200 of 250") and shows a search box when it sets `search`.
 - **Line items (D-140, `shared/lines.js` `expandLines`):** a `lines` part stands for a list query of the shown record's
   child records, a table with Edit and Remove, an add form presetting the link and an edit dialog; the server and the
   browser run the screen expanded, so paths agree; `checkLines` validates it (never on a public screen).
@@ -340,7 +344,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   in the database at its `where`) and run as the parts they stand for (`expandApp`, `apps.get(..., { running: true })`,
   the app frame), as line items do. The Builder's draft is refused a free part a piece would do, a row button that ticks,
   and a second main screen over the same records; templates and people's apps keep their free parts. New parts they stand
-  for: `cards` (with up to ten buttons, `actions`, run on the card's record with their Undo, `showIf` and question asked first (`confirm`, words or a formula of the record, in `AppConfirm`; one that puts the record away asks first or offers Undo, D-334); stored by field ids: the first `onCard`, up to five, on the card, the rest in its ⋮ menu, D-328), `gallery`, `feed`, `header`, `focus`, `notice`; a field row's icon comes from its field's type, a chip's from
+  for: `cards` (with up to ten buttons, `actions`, run on the card's record with their Undo, `showIf` and question asked first (`confirm`, words or a formula of the record, in `AppConfirm`; one that puts the record away asks first or offers Undo, D-334); stored by field ids: the first `onCard`, up to five, on the card, the rest in its ⋮ menu, D-328), `gallery`, `feed`, `header`, `focus`, `notice` (a notice's and a focus tile's tone, words or a formula, drawn in its
+  Material 3 container: a notice's neutral, primary, success, warning or danger, danger announced as an alert, and a
+  focus tile's success among its tones); a field row's icon comes from its field's type, a chip's from
   its tone, and an app wears its own colour until the home chooses a look (`appLook`). A records piece's `preset` is what
   every record added there is given (`{ "<link field>": "=params.id" }` on a record's page): a field its add form shows
   starts at the preset and keeps what the person typed there (D-231), and its `label` takes an
@@ -352,7 +358,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   words and each look in its `looks` option (field_add's choices, field_checks' `looks`, a template's choices), and a chip
   of one ("=row.status": a list row's, a chip part's, a table's chip column), a board's column head, a filter chip's icon
   and an avatar's `colour` take the value's look when the part gives no tone, a part's own tone still winning; tryouts
-  give a row's chip its `chipTone` and a chip part its `tone`, and a field saved before looks draws as it did. A row says
+  give a row's chip its `chipTone` and a chip part its `tone`, and a field saved before looks draws as it did. A chip
+  whose words are empty (a record whose status isn't set) isn't drawn: not a row's, a card's, a chip part's (a record
+  page's chips) nor a table's chip column's (`AppNode.vue`, `appColours.js` `rowChip`). A row says
   its status at a glance (D-334): a list's `leading.icon` may be a formula of the row giving an icon's name, with
   `leading.tone` (one of a chip's tones, or a formula of the row), and a list piece's `icon` the same, toned by
   `iconTone` (it leads the item, so never beside a tick, a life ring or a picture; on other kinds it is refused, and a
@@ -381,7 +389,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **What Builders improvised before a part did it (D-334, `shared/bodges.js`, `shared/pieceMoves.js`):** the Builder's
   own changes are refused, each in words naming the part to use: a named formula mapping a choice field's values to
   tones, colours or icons (the choice values' looks), a formula working out a date's words or band against `today()`
-  (`dateWords`; `dateBand`, a `groupBy` always), two or more buttons setting one choice field each shown by its value
+  (`dateWords`; `dateBand`, a `groupBy` always; words it only compares, `==`, `!=` or `in`, are a value's, not
+  words it writes), two or more buttons setting one choice field each shown by its value
   (the field's moves, which a records piece offers), a screen value set to `=row.id` beside the `openDialog` it is for
   (`openDialog` with its row), two buttons side by side adding and taking away one amount of a field (a saving box's
   `step`), two buttons or two chips of one part shown by opposite `showIf`s over one value (`=x` and `=!x`, `== true`
@@ -402,8 +411,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Parts that fit each job (D-330):** a dialog without a form ends with Done, or Cancel when its body holds a
   button that closes it or leaves the screen (`AppDialog.vue`); a button's or a ⋮ menu item's `confirm` asks in
   Material 3's basic dialog, in `error` when it puts a record away (`AppConfirm.vue`), and the save check refuses a
-  `markObsolete` with neither a confirm nor an Undo on its path, and one where nothing can ask (`screenShape.js`
-  `checkPutsAway`). `emphasis` is `primary` (filled), `secondary` (tonal) or `subtle` (text); a button keeps 40 px
+  `markObsolete` with neither a confirm nor an Undo on its path, and one where nothing can ask (a table's row, a
+  list's item, a board's, calendar's or timeline's card, a FAB, chips, an input's Enter or save, a row's switch;
+  `screenShape.js` `checkPutsAway`). `emphasis` is `primary` (filled), `secondary` (tonal) or `subtle` (text); a button keeps 40 px
   whatever the look's density and never stretches across its column. A list row's `trailing.switch { checked, label?,
   do, undo }` (a records piece's `"switch": "<yes/no field>"`) is Material 3's switch, saved at once with Undo
   (`trailing/switch/do`, `.../undo` on the server). An input with `value` and `onSave` shows one stored value and runs
@@ -432,7 +442,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   list's first page as the screen's values show it and writes the records whose number changed through one
   `updateMany`, each held by the gate as an edit of the field, keeping the numbers the records hold when they tell
   every one apart and numbering them again 10 apart when some are empty or the same (`reorderChanges`); a list holding
-  more than that page is refused (400 `apps_order_too_many`), a move naming a record it doesn't show too (400
+  more than that page, or whose read doesn't say how many it holds, is refused (400 `apps_order_too_many`), a move naming a record it doesn't show too (400
   `apps_move_invalid`), and a move to where the record is writes nothing. app_try's outline gives the part's `order`
   and its phone view says how it moves (`tests/server/appsReorder.test.js`, `tests/client/appReorder.vitest.js`).
 - **Select many (D-334, `shared/selectMany.js`, `server/pickedRows.js`):** a list of a table's own records (a records
@@ -452,8 +462,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   the chat's markdown-it held to a safe subset (`renderAppText`: paragraphs, bold, italic, bullet and numbered lists,
   inline code, code blocks, links only to https, mailto and tel; HTML, pictures, headings, quotes and tables stay
   words), and the save check refuses HTML, a picture, any other link and a Markdown title or icon; `tone: "muted"` is
-  on-surface-variant. A `callout` (`tone` neutral, primary, success, warning or danger; `icon`; `value` or `content`,
-  one of them) is a tinted 12 px box with its icon (`AppCallout.vue`), and a `code` part (`value`, `language`?) a
+  on-surface-variant. A `callout` (`tone` neutral, primary, success, warning or danger, in words or a formula, as a
+  `notice`'s is; `icon`; `value` or `content`, one of them) is a tinted 12 px box with its icon (`AppCallout.vue`), and a `code` part (`value`, `language`?) a
   monospace block coloured as a reply's code, with Copy (`AppCode.vue`). Tryouts and their phone view tell each, as the
   app's guide does.
 - **Timer (D-334, `shared/timer.js`):** a `timer` part counts up from `from` (`"=row.started"`) or down to `to`
@@ -467,7 +477,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Headings, swipe and Undo, quick add, Settings (D-165):** a table's `groupBy` (a formula of the row) shows its rows
   under a heading per value, in the rows' order, the headings in their first rows' order and rows with no value last
   under "Other" (`appLists.js` `groupRows`); a `groupBy` using `dateBand` has its headings in the bands' order instead
-  (Overdue, Today, This week, Later, No date, then Done), on the screen and in a tryout (`headingOrder`, D-334). Its `swipe: { label, icon?, do, undo? }` runs `do` on a row swiped left past
+  (Overdue, Today, Tomorrow, This week, Later, No date, then Done: Tomorrow and Done for a heading that names them
+  beside the bands), on the screen and in a tryout (`headingOrder`, D-334). Its `swipe: { label, icon?, do, undo? }` runs `do` on a row swiped left past
   80 px by a finger (`AppSwipeRow.vue`, pointer events, `swipeMove`; the row follows the finger and springs back short of
   it; under reduced motion it stays still and letting go still counts), and is also a button on each row, so a mouse or
   keyboard has it (an icon button named by its label, with it as its tooltip, at every width; words only without an
@@ -489,6 +500,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   server (400 `apps_script_row_step`, to a person "That row is worked out, not a record of its own, so this button can't
   change it: ask the Builder to fix the button."). A totals query's groups (D-198) are held to the same steps. The script
   then works through the data gate as the person, so a row the browser made up does only what the person could do.
+  A step's formulas read a screen's data from a source script as the screen does (`=data.progress.done` of a script
+  answering one object): the runtime runs the script queries the screen's steps name, by name, never as a pattern.
 - **Live screens (D-144):** an app's running screen, as a view's (D-55), follows the home's change stream
   (`useLiveData`): the queries whose tables changed, roll-up parents included, are read again after a quiet second. An
   edit form read again keeps what the person typed and hasn't saved and shows the rest as it is now (`fieldValues.js`

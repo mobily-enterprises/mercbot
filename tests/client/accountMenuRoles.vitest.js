@@ -10,7 +10,7 @@ import { elements, wordsIn } from "./ssrRendered.js";
 // The account menu (MercbotAccountMenu.vue, D-16) as a screen reader and the keyboard meet it (docs/ui-style.md,
 // "Menus"): the account button opens a menu named by it, each row a menu item. On a computer Spending and Help and
 // support each open a menu beside their row, named by it: Spending's box (MercbotSpendingBox.vue) with See spending,
-// Help and support with its five items. On a phone both are in the menu itself: Spending's row says the month's figure,
+// Help and support with its four items. On a phone both are in the menu itself: Spending's row says the month's figure,
 // an item that can't be chosen, over its box, a group named Spending; Help and support's items open under their row, a
 // group named by it (MercbotInlineSubmenu.vue). Vuetify's menus are drawn in place, open; the month's spending is a
 // stand-in that never answers.

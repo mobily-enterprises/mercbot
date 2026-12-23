@@ -3374,8 +3374,8 @@ their limits, the tags already taken, and Mercbot's blog-article-desk template a
 4 characters a token) and 7,243 at most (20 November). `tests/server/templateDraftPrompts.test.js` assembles the three
 prompts from fixtures and checks their exact sizes: the system prompt 10,468 characters (about 2,620 tokens; 7,371 on
 20 November, its example template longer since D-203 spells out what its bot learns as it works), a new template's
-message 134, a bot's 9,239 with Pantry as its template and a 1,500-character summary, or 29,282 with 20,000 characters
-of additions folded in, and a change's 7,691 with Pantry as the draft (sizes of 2026-12-14, after D-305; the table's
+message 134, a bot's 9,741 with Pantry as its template and a 1,500-character summary, or 29,784 with 20,000 characters
+of additions folded in, and a change's 8,193 with Pantry as the draft (sizes of 2026-12-22, after D-305; the table's
 token counts, worked out from the sizes before it, are within 2% of these). With an answer
 of about 1,600 tokens (a whole template), at the Premium AI provider's list prices
 (`packages/account/src/server/providers`: $0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice
@@ -3384,7 +3384,7 @@ that (*out of date: see the note at the top of D-98*):
 | Call | Tokens in | Tokens out | Charged at 2× |
 | --- | --- | --- | --- |
 | new (a sentence) | ~2,690 | ~1,600 | ~$0.005 |
-| change (the draft and the request; the system prompt cached) | ~2,650 cached + ~1,970 | ~1,600 | ~$0.005 |
+| change (the draft and the request; the system prompt cached) | ~2,650 cached + ~2,050 | ~1,600 | ~$0.005 |
 | from a bot (its template, summary and routines) | ~5,010 | ~1,600 | ~$0.007 |
 | from a bot, 20,000 characters of additions folded in | ~10,020 | ~1,800 | ~$0.010 |
 
@@ -4114,8 +4114,8 @@ accounts into a person's own and the home's, and D-110's switch.
   home" (`departures.js`). It runs on every change of the home's people that JSKIT tells of (`entity.changed` for the
   home's members, after the change is saved) and reads the home as it is, so any end of a membership is covered; one
   that fails is logged and done at the home's next change of people. The apps they added stay on the home's list. A
-  Google Drive that holds the home's files goes too, and the home's files then need Settings → Files again: public
-  Mercbot refuses no removal for it, so a host that should refuse one does so before the removal
+  Google Drive that holds the home's files goes too, and the home's files then need Settings → Files again: Mercbot
+  refuses no removal for it, so a copy built on Mercbot that should refuse one does so before the removal
   (`storage.heldInTheirDrive` counts the Drive accounts the person added).
 - **People's own accounts are moved, once** (migration `20261121230000_accounts_belong_to_homes`, one transaction).
   Each account without a home goes, the same row with its keys, address and pace, to exactly one home: the home whose
@@ -6325,8 +6325,10 @@ person there.
 - **The app guide** (`shared/appGuide.js`): plain labelled text written from the app itself, with no AI and no clock, and
   every object's keys sorted, so the same app gives the same bytes: what it's for, each screen (what it reads, its parts,
   forms, lists and buttons with what their steps do), the tables it uses and their fields (types, choices, links,
-  formulas, roll-ups, whose records they are), its scripts and when they run, what visitors reach; at most 40,000
-  characters, the screens' texts shortened first, then cut with a note. It is kept with each version
+  formulas, roll-ups, whose records they are), its scripts and when they run, what visitors reach; at most 48,000
+  characters, the screens' texts shortened first, then cut with a note (40,000 until 2026-12-22, when the guide began
+  naming cards, galleries, feeds and a record page's head, focal value and notices: Learn to program's, the longest
+  template's, went past 40,000 and lost its screens' texts). It is kept with each version
   (`app_versions.guide`): written as a draft is saved and again as it's published (with the scripts that went live).
   A version without one (made before, or by a restore, a field's removal or a template's update) gets it the first time
   its bot needs it, written once. A turn only reads it. The chat is on the live app only (a draft's preview has the
@@ -7230,7 +7232,9 @@ gives every app the parts and the navigation, and the save check holds apps to t
   again ("Which row?" for one sent whole), a script's row by D-166's rules. `app_try` lists each place to press.
 - **Filter chips** `{ "type": "chips", "rows", "label", "selected", "do" }` pick several things, and **a FAB**
   `{ "type": "fab", "label", "icon", "do" }` is a screen's one main action, an extended FAB at the bottom right above a
-  phone's bottom bar, in the screen's own content, at most one a screen. Lists and chips aren't on public screens yet.
+  phone's bottom bar, in the screen's own content, at most one a screen. Lists and chips aren't on public screens yet,
+  nor cards, galleries or feeds (amended 2026-12-22: their buttons and opens act on a home's records as its people do;
+  a visitor reads a table).
 - **Forms in dialogs.** A dialog holding a form fills a phone's screen (`AppDialog.vue`): a top bar with Close, its
   title and the form's main button (its primary one, else its first, unless it asks first). Wider, an ordinary dialog.
   Outside dialogs a screen holds at most one form, and never a form beside a list or table whose rows have buttons, a
@@ -9493,6 +9497,10 @@ Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a t
 
 *Amended by D-221 (2026-12-03): apps are read one at a time when opened, with no timer, claim or stored catalogue; Update all updates every app that isn't a fork.*
 
+*Review, 22 Dec 2026:* the gallery reads at most the list's first 200 apps (`MOST_APPS`, each app read runs its
+checks), and when the repository lists more the log says so, with how many it listed and how many were read, so a
+cut list is never taken for the whole one.
+
 ## D-217 — The Calendar app works on real calendars a share at a time; one server reads the BotApps repository (2026-12-02)
 
 *Amended by D-219 (2026-12-02): the sync reads a page's links at once, and two syncs of one calendar never meet. Amended
@@ -9532,7 +9540,8 @@ and that file went with D-221, whose `tests/server/appsCatalogue.test.js` replac
   never reads a repository, even one its configuration names, so tests never reach GitHub
   (`tests/server/appsCatalogue.test.js`, "with no repository, or on a test copy, nothing is ever read"). The apps in
   `packages/apps/templates/` stay the fallback; a change to an app is made in the repository, and copied back here now
-  and then.
+  and then. *Changed by D-221 (2026-12-03): `packages/apps/templates/` is the source and the repository its copy, so a
+  change to an app is made here and copied to the repository.*
 
 *Amended by D-220 (2026-12-03): a calendar keeps its sync's problem and its live-change channel's problem in separate fields, so one's success never clears the other, each shown on the Calendars list and the calendar's page with what to do.*
 
@@ -9561,12 +9570,15 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
   (a unique `habit_day` the rule fills; an upgrade's key fill builds it for existing ticks, leaving duplicates empty and
   deleting nothing); Learn to program keeps one progress and answer per person. A rule that only reads first (room
   bookings' overlaps, two presses of Make the invoice at the very same instant) can still let two through at once:
-  closing those needs a lock a rule can take by key, a platform feature for later.
+  closing those needs a lock a rule can take by key, a platform feature for later. *Since D-334 a table's `unique` lists
+  of fields and `noOverlap` hold under a transaction's advisory lock, so two saves at once can't both get in.*
 - **Copied details follow their source.** Publishing desk posts are re-saved when their channel or kind changes.
 - **Order comes from position, not renumbering.** Study's lessons go in unit order then lesson order, so moving a
   unit changes two positions and no lesson.
 - **Unique added to an existing field reaches new installs.** A template update never adds a check to a field an app
-  already has, so Learn to program's per-person uniques apply to apps installed from now on.
+  already has, so Learn to program's per-person uniques apply to apps installed from now on. *Since D-169's amendment
+  of 2026-12-22 an update adds a table's rules (fields unique together, checks across fields, no overlap) to an
+  existing table when its live records already keep them; a field's own checks are still never added.*
 - **Amended (the review, 2026-12-11):** Study keeps one progress in a lesson and one answer to a question per person
   too (`study_progress.lesson`, `study_answers.question` unique), for apps installed from now on: its `answer` and
   `finish` read before they write, so two taps at once had counted an answer twice. A unit added goes after the
@@ -9842,6 +9854,38 @@ Settings hasn't got, when it answers no or fails; Mercbot's own sections open as
 menu's credit action names its section:** `creditSection` (default `"usage"`) is the section the Spending box opens for
 the action a copy names in the month's summary; See spending always opens Spending. Proved by
 `tests/client/settingsVisibleSections.vitest.js` and `tests/client/accountMenuCreditAction.vitest.js`.*
+
+## D-227 — A person can block someone in their home (2026-12-03)
+
+A home in Mercbot on its own has one person, but a copy built on Mercbot can add people to it, and the rest of Mercbot
+already works for a home with several (the Blueprint). Blocking changes Mercbot's own chats, messages, "@" and
+notifications, so it lives here, with them, and shows only where there is someone to block. It is one person's choice
+about another, in one home:
+
+- **Their messages are hidden from the blocker:** each shows as "Message from someone you blocked" with Show, on the
+  blocker's screen only (`MercbotTimeline.vue`, `useBlocks.js`, read once per home).
+- **No direct messages:** the blocked person can't start a direct chat with the blocker or write in the one they have
+  (409 `bots_person_blocked`, "You can't message this person."), react to the blocker's messages (the same), or bring
+  the blocker into a room, new or existing, which would stand in for that chat (409 `bots_person_blocked`, "You can't
+  add someone who blocked you.").
+- **No "@" and no notifications:** their mention doesn't mark the blocker, and their messages queue no notification for
+  the blocker, each one read however many people a message names or reaches.
+- **Nobody is told,** both stay in the rooms they share, and the blocker can still write to them. Owners and admins
+  can remove someone from the home, as before.
+- Block and Unblock are on a person's card, never on your own; Settings → General lists the people you blocked, with
+  Unblock, only in a home with someone else in it or someone blocked (`GET …/blocks` answers `others`), so a home of
+  one person shows nothing of it.
+
+`person_blocks` (migration `20261226120000`) holds one row per blocker and blocked person, the home's rows as
+`chat_people` are, since whether someone blocked the writer is read when the writer acts; `blockRepository.js` gives a
+person only their own list, and answers the checks only as yes or no.
+
+Proved by `tests/server/personBlocks.integration.test.js` (no direct chat, no writing, no "@" or notification for the
+blocker but for others, the blocker still writes, unblocking undoes it, not yourself or a stranger, a list is one's
+own, a block holds in its own home alone, a home of one person has no one to block, the same reads for two blockers as
+one), `tests/client/blockedMessages.vitest.js` (hidden behind Show, one at a
+time), `tests/client/memberCardPersonActions.vitest.js` (Block or Unblock on another person's card only) and
+`tests/client/blockedPeople.vitest.js` (Settings' list only where there is someone to block).
 
 ## D-228 — A thinking bot plays tricks, and its status line rolls (2026-12-03)
 
@@ -10141,8 +10185,9 @@ rule's recommended answer; the path changes, never the product: no new permissio
   Connect apps' sidebar button shows its name at rest; an app that's coming is **Ask for it** / **Asked for**.
 - **Left out where it says nothing:** the General helper's "general" tag in lists and headers (shown on the bot's card,
   where it's named in a sentence, and once it has additions); Beta on catalogue rows (on the app's page still); "Not
-  tested yet" in Add bots (the gallery still says it, D-43); Copy request ID except on a reply that failed; the role
-  under each home in the switcher unless the roles differ; the second, top Back on Add bots' inner screens.
+  tested yet" in Add bots (the gallery said it then, D-43; since D-79's amendment of 2026-12-18 nowhere does); Copy
+  request ID except on a reply that failed; the role under each home in the switcher unless the roles differ; the
+  second, top Back on Add bots' inner screens.
 - **Defaults and pace:** Name your bot starts with a name no bot of the home has (a library template's own name first);
   the welcome chat's own pauses are 1.5 s, 2.5 s before its two explaining steps (11 s, from 24 s); a phone's message
   box gets a placeholder short enough to read whole; the chat keeps following its newest message unless the reader
@@ -10217,38 +10262,6 @@ recommended answer; the path changes, never the product: no new permission, rule
 - Proved by the pass's client tests (named in its working notes, which aren't kept in the repository), each seen
   failing first.
 
-## D-227 — A person can block someone in their home (2026-12-03)
-
-A home in Mercbot on its own has one person, but a copy built on Mercbot can add people to it, and the rest of Mercbot
-already works for a home with several (the Blueprint). Blocking changes Mercbot's own chats, messages, "@" and
-notifications, so it lives here, with them, and shows only where there is someone to block. It is one person's choice
-about another, in one home:
-
-- **Their messages are hidden from the blocker:** each shows as "Message from someone you blocked" with Show, on the
-  blocker's screen only (`MercbotTimeline.vue`, `useBlocks.js`, read once per home).
-- **No direct messages:** the blocked person can't start a direct chat with the blocker or write in the one they have
-  (409 `bots_person_blocked`, "You can't message this person."), react to the blocker's messages (the same), or bring
-  the blocker into a room, new or existing, which would stand in for that chat (409 `bots_person_blocked`, "You can't
-  add someone who blocked you.").
-- **No "@" and no notifications:** their mention doesn't mark the blocker, and their messages queue no notification for
-  the blocker, each one read however many people a message names or reaches.
-- **Nobody is told,** both stay in the rooms they share, and the blocker can still write to them. Owners and admins
-  can remove someone from the home, as before.
-- Block and Unblock are on a person's card, never on your own; Settings → General lists the people you blocked, with
-  Unblock, only in a home with someone else in it or someone blocked (`GET …/blocks` answers `others`), so a home of
-  one person shows nothing of it.
-
-`person_blocks` (migration `20261226120000`) holds one row per blocker and blocked person, the home's rows as
-`chat_people` are, since whether someone blocked the writer is read when the writer acts; `blockRepository.js` gives a
-person only their own list, and answers the checks only as yes or no.
-
-Proved by `tests/server/personBlocks.integration.test.js` (no direct chat, no writing, no "@" or notification for the
-blocker but for others, the blocker still writes, unblocking undoes it, not yourself or a stranger, a list is one's
-own, a block holds in its own home alone, a home of one person has no one to block, the same reads for two blockers as
-one), `tests/client/blockedMessages.vitest.js` (hidden behind Show, one at a
-time), `tests/client/memberCardPersonActions.vitest.js` (Block or Unblock on another person's card only) and
-`tests/client/blockedPeople.vitest.js` (Settings' list only where there is someone to block).
-
 ## D-243 — A ready-made app's status is a tone; a named colour is only for a category its row names (2026-12-03)
 
 Amends D-177. The deep UI pass's templates reviewers found chips, avatars and tiles coloured two ways for the same
@@ -10315,7 +10328,9 @@ using the apis. It needs to LOOK AMAZING." And: Outlook too, "two-way sync with 
 - **One sync for every app** (`calendarSync.js`), the Calendar app's rules (D-214, D-215) made provider-neutral: link
   (the home's calendar for it, live notices asked for, the first share read), sync a page at a time from its place
   (everything again when the provider forgot it), take notices (each calendar once, only with its token), catch up
-  every 15 minutes (the calendars synced longest ago first, notices renewed a day before they end or after a refusal),
+  every 15 minutes (the calendars synced longest ago first, notices renewed a day before they end or after a refusal;
+  amended 2026-12-22: those whose last sync started longest ago first, so one whose syncs never end takes its turn
+  behind the rest rather than first for good, as address books now take theirs, D-249),
   unlink (events stay), and change or remove an event in its provider first and here only once it took it.
 - **Apps' scripts use it as `calendars`** (`scriptCalendars.js`, buttons and jobs): `available()` (the calendars of the
   home's Google and Outlook accounts the app may use, each with its colour and whether it's linked, a provider it can't
@@ -11983,7 +11998,15 @@ install's own work, which a copy's recorder may count apart.
   steps of one kind under one key of their own, seen failing first) and `sharedStartAcrossHomes.integration.test.js`
   (two homes' in-app replies recorded as sending the shared start exactly when they sent all their AI's warm-up warms).
 
-Proved by `sharedStartAcrossHomes.integration.test.js` (two homes made through the routes on a real server, one lived in, each with Longhand: their first requests are the same, byte for byte as DeepSeek's template renders them, up to their messages, and carry the same routing key; the server's own warm-ups, built with its `sharedStart` and meter, send the fast AI the whole of a new home's Longhand reply's start and the slow AI the whole of its routine's run's start, run by the server, byte for byte and under the same key: seen failing first, each at the tools' ending, character 135,863 of the warm-up's 135,961, where the real calls go on with `recall` and `createRoutine`), `meter.test.js` (the key: the same for two homes' calls, new for a changed start, none for a call without it), Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
+Proved by `sharedStartAcrossHomes.integration.test.js` (two homes made through the routes on a real server, one lived
+in, each with Longhand: their first requests are the same, byte for byte as DeepSeek's template renders them, up to
+their messages, and carry the same routing key; the server's own warm-ups, built with its `sharedStart` and meter, send
+the fast AI the whole of a new home's Longhand reply's start and the slow AI the whole of its routine's run's start, run
+by the server, byte for byte and under the same key: seen failing first, each at the tools' ending, character 135,863 of
+the warm-up's 135,961, where the real calls go on with `recall` and `createRoutine`), `meter.test.js` (the key: the same
+for two homes' calls, new for a changed start, none for a call without it).
+
+Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
 knowledge, time zones and connected apps, rendered as DeepSeek's template orders their request bodies: the same
 instructions and tools, each home's own after them; with the same tools, the template's text too; nothing of the bot
 lost), seen failing first at the system text's character 130; `warmUp.test.js` (one call to each provider, through the
@@ -13148,11 +13171,11 @@ The owner chose a new library bot for posting (D-297's first pair): Chorus write
   connected app where one is connected, or listed for the person to post. It posts the approved words exactly (a
   rewrite goes back to Chorus), checks the account first so nothing goes out twice, and records Posted with when and
   the live link, Typed in, or Failed and why.
-- Approving in the desk decides what may go out; the final Post step still asks on Mercbot's card (D-81's approvals),
+- Approving in the desk decides what may go out; the final Post step still asks on Mercbot's card (the person's approval rules, D-46, D-94),
   one post at a time, unless the person's own rule allows it. Its Posting round routine is offered after a first post
   works, made only on a yes.
-- No social network can be connected yet, so it posts in its browser. Its badge says "Not tested yet" until its live
-  template check (D-79) runs.
+- No social network can be connected yet, so it posts in its browser. It shows no Tested badge until its live template
+  check (D-79) passes for how it and Mercbot are now (D-79's amendment of 2026-12-18).
 
 Proved by `tests/server/botTemplatesReads.test.js` (its search for due posts and their channels on the desk's tables) and
 the library's template tests.
@@ -13596,7 +13619,7 @@ Decided:
   `data_mark_obsolete`, `data_change_many`, `data_import`), or every open record of one put away when someone else added
   some of them (a list emptied of others' things, however few), wait on one card listing them (`change_many_records`), even when the person asked for exactly that; the reply's
   further changes of that table join the card. The card says how many of the records someone else added, and who
-  ("change 8 records of Shopping, 3 added by Julian: …"), from each record's creation in the home's trail
+  ("change 8 records of Shopping, 3 added by Priya: …"), from each record's creation in the home's trail
   (`gate.makers`, one read however many). Changes are counted the moment they're asked, so calls of one reply at once
   count each other, and a command's `mercbot-data import` or `change` counts with them: past the count it is refused,
   naming `data_import` or `data_change_many`, since a command shows no card. A file's change is checked first, so nothing is asked that would be
@@ -14046,9 +14069,12 @@ its connector must keep to themselves inside a shared home is rare, and gets no 
   what its turn says (D-320): never asking in another bot's work or a routine.
 - **Not covered yet:** an approval card made before the switch was turned on still runs if answered yes (a draft
   card's Send is checked); linking an address book to an app isn't refused, though its write-through changes are.
+- **Amended 2026-12-22 (review):** linking an address book is now refused as a calendar's is: only the connector of a
+  kept account links its address books to an app (`scriptAddressBooks.js` `link`, `appConnected.mayChange`).
 
 Tests: `tests/server/onlyConnectorWrites.integration.test.js`, `tests/server/onlyConnectorWrites.test.js`,
-`tests/server/appConnected.test.js`, `tests/client/appsModalOnlyConnector.vitest.js`.
+`tests/server/appConnected.test.js`, `tests/client/appsModalOnlyConnector.vitest.js`,
+`tests/server/scriptAddressBooksLink.test.js`.
 
 ## D-322 — Amazing mode: a second way to show Mercbot, built one step at a time (the owner, 2026-12-20)
 
@@ -14278,7 +14304,7 @@ The owner: give the Builder a part for every common job, drawn to Material 3, so
   (`tests/server/appsGuideParts.test.js`).
 
 Not in this decision: Material 3 date and time pickers, number steppers (added since, below), navigation badges and a money field's currency
-(there is no home currency yet).
+(there was no home currency then; D-337 adds one).
 
 *Amended 2026-12-22:* a Builder redoing an app with these parts learned their fine print from refusals and kept a screen
 value only to make a list of a script's rows read again. A screen already reads every query again after a row's steps
@@ -14400,7 +14426,10 @@ enforced where the data is written, and let the Builder look at its screens. So:
   use (`shared/choiceLooks.js`). They can declare their allowed **moves**, who may make each and a date stamped when
   one is reached; the data gate refuses any other move in words (`shared/choiceMoves.js`). A records piece offers a
   row the moves it's allowed (`"moves"`: a list's ⋮ menu, cards' buttons, a record page's actions), and button pairs
-  that only set such a field are refused (`shared/pieceMoves.js`).
+  that only set such a field are refused (`shared/pieceMoves.js`). A row with no value is offered what the gate allows
+  it: the moves listed from "" (or "*"), else, with a default, the default and its moves (it reads as the default), else
+  every value. A record page's bar counts its moves as the most one record offers at once, never every move the field
+  has, against its four actions of its own and the bar's six.
 - **Field settings and types:** a `default` (a value or a formula such as `=today()`) filled in on create; `sequence`
   numbers (a prefix and a start, never twice, `app_sequences`); `lookup`, a field of the linked record, read-only and
   current; roll-ups of calculated amounts; `remind` on a date-and-time field (who, how long before), sent once by the

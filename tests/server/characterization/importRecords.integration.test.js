@@ -11,7 +11,8 @@ import { forget, seedHome } from "./seed.mjs";
 
 // Before the port (da/port-baseline at e442972, 08 Nov) an import sent 70 statements for 10 rows and 1,020 for 200; it
 // now sends a fixed number whatever its rows. The server trusts a home's cached tables for 5 s
-// (packages/apps/src/server/registry.js TRUST_MS), so each measured import comes just after a dry run that warms them.
+// (packages/apps/src/server/registry.js TRUST_MS), so each measured import comes just after a dry run that warms them,
+// with the clock held still from the dry run to the measurement, so a slow machine never lets the cache lapse between.
 
 let app;
 let knex;
@@ -136,12 +137,19 @@ test("a file of 10,000 rows is taken in one request, past the server's usual 1 M
 test("an import through its route sends the same statements for 10 rows as for 200", async (context) => {
   const measured = async (count, file) => {
     const rows = Array.from({ length: count }, (_, index) => row(`${file} ${index + 1}`, "1", "Ana"));
-    // A dry run first warms the server's caches, its cached tables among them, just before the measured import.
-    assert.equal((await importRows(rows, { dryRun: true, file })).status, 200);
+    // A dry run first warms the server's caches, its cached tables among them, just before the measured import, on a
+    // clock held still (the server runs in this process), so the tables are still trusted however long the two take.
+    context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     let answer = null;
-    const statements = await serverQueriesDuring(async () => {
-      answer = await importRows(rows, { file });
-    });
+    let statements;
+    try {
+      assert.equal((await importRows(rows, { dryRun: true, file })).status, 200);
+      statements = await serverQueriesDuring(async () => {
+        answer = await importRows(rows, { file });
+      });
+    } finally {
+      context.mock.timers.reset();
+    }
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     assert.deepEqual(answer.body, { imported: count, errors: [] });
     assert.ok(statements > 0, "the server's statements were counted");

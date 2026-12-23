@@ -36,7 +36,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, seedChat, seedMessage, she
 // One home of the file's own (harness.ts homeWithBen: Ben Rossi a member, the owner's bot Chef, Mercbot its main bot and
 // Builder) with two rooms: "Workshop" (Private: the person and Mercbot) and "Accounts" (the person and Chef), made once
 // for the file and removed after it. The device is in amazing mode and past its first visits (amazing.ts amazingDevice).
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/amazing-journeys-m3.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m3.spec.ts
 
 /** The one tap a drawn thing's first use costs over the journeys' counts: its peek (plan item 28). */
 const PEEK = 1;
@@ -254,7 +254,7 @@ test.describe("the app J3 makes, used", () => {
     await taps.tap(card.getByRole("button", { name: /No, just us$/u }));
     await expect.poll(async () => (await knex("messages").where({ id: question }).first("body")).body.chosen, { message: "her answer kept" }).toBe("No, just us");
     // The stand-in's reply to her answer comes and goes before his building is played.
-    await expect.poll(async () => Number((await knex("messages").where({ conversation_id: rooms.workshop }).whereNotNull("author_bot_id").where("id", ">", Number(question)).count("* as n").first())!.n), { message: "Mercbot answered her answer" }).toBeGreaterThan(0);
+    await expect.poll(async () => Number((await knex("messages").where({ conversation_id: rooms.workshop }).whereNotNull("author_bot_id").where("id", ">", Number(question)).count("* as n").first())!.n), { message: "Mercbot answered her answer, once" }).toBe(1);
     await expect(page.locator(".mb-scene .mb-screen-slot[data-work]")).toHaveCount(0);
 
     // While he builds, the room's screen shows the blueprint, its parts lit as the steps are done.
@@ -387,7 +387,7 @@ test.describe("the app J3 makes, used", () => {
 
     // T4: Chef, done, calls from his chat; Go there takes her there, the app still beside the chats.
     // His task's turn runs on the stand-in model (no real AI), so the call is waited for with the usual bound: the task's
-    // whole turn, from the app's button to his call, is what that bound holds (the coordinator measures it in the run).
+    // whole turn, from the app's button to his call, is what that bound holds.
     const call = calls(page).locator(`[data-call="${denId}"]`);
     await expect(call).toContainText("Chef: ready, have a look!");
     await taps.tap(call.getByRole("button", { name: "Go there", exact: true }));
@@ -514,13 +514,6 @@ test.describe("the app J3 makes, used", () => {
 test("watching the computer: the room's screen is dark while it sleeps; its peek turns it on and makes it big, growing its live view out of the slot, and Make small shrinks it back; a picture that never comes says so, with Try again (J7)", async () => {
   const { page, rooms, home } = shared;
   await page.setViewportSize(COMPUTER);
-  // A script error on the page says where it was thrown.
-  page.on("pageerror", (error) => console.log(`[J7] page error: ${error.stack || error.message}`));
-  page.on("console", async (message) => {
-    if (message.type() !== "error") return;
-    const stacks = await Promise.all(message.args().map((arg) => arg.evaluate((value) => (value instanceof Error ? value.stack : "")).catch(() => "")));
-    console.log(`[J7] console error: ${message.text()} ${stacks.filter(Boolean).join(" ")}`);
-  });
   if (await backToMercbot(page).isVisible()) await backToMercbot(page).click();
   await page.goto(`${home.path}?chat=${rooms.accounts}`);
   await inRoom(page, ROOMS.accounts);

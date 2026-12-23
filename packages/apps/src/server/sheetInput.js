@@ -52,8 +52,12 @@ export function fromSheet(table, row, titles, members = new Map()) {
     // A file or picture goes onto a record by upload only (D-130): its column, a file's name, is skipped.
     if (!field || !text || isWorkedOut(field) || isFileField(field)) continue;
     if (field.type === "money") {
-      const plain = text.replace(/[\s,]/gu, "").replace(/^[^\d.-]{1,3}/u, ""); // "$1,250.50" → "1250.50"
-      if (!/^-?\d*\.?\d+$/u.test(plain)) {
+      // "$1,250.50" → "1250.50", "-$12.50" and "$-12.50" → "-12.50". A comma only groups thousands: a decimal comma
+      // ("12,50") or one grouping nothing ("1,2,3") is refused, never read as an amount 100 times another.
+      const signed = /^(-?)[^\d.-]{0,3}(-?)(.*)$/u.exec(text.replace(/\s/gu, ""));
+      const digits = signed[3];
+      const plain = `${signed[1] || signed[2] ? "-" : ""}${digits.replace(/,/gu, "")}`;
+      if ((signed[1] && signed[2]) || !/^(?:\d{1,3}(?:,\d{3})+|\d*)(?:\.\d+)?$/u.test(digits) || !/\d/u.test(digits)) {
         throw new GateError(400, `${field.label}: must be an amount like 12.50.`, {
           code: "apps_value_amount_invalid",
           params: { field: field.label }

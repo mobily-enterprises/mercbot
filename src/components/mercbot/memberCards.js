@@ -49,7 +49,7 @@ export function memberCardListeners(emit, botId) {
   };
 }
 
-// The member card asked for (amazing mode): { kind, id } or null. One for the page, so whatever offers a card (a figure's
+// The member card asked for (amazing mode): { kind, id, name } or null, `name` a person's as the page knows them. One for the page, so whatever offers a card (a figure's
 // peek, Mercbot's show_card) opens it where the shell draws it.
 // readable-check: allow module-state - shared resource: the page's one member card asked for, which the shell draws and anything in amazing mode opens
 const asked = shallowRef(null);
@@ -57,9 +57,9 @@ const asked = shallowRef(null);
 /**
  * Opening a bot's or a person's card, for the shell to draw (`shown`) and anything in amazing mode to ask for.
  * @returns {{
- *   shown: import("vue").ShallowRef<{ kind: "bot" | "person", id: string } | null>,
+ *   shown: import("vue").ShallowRef<{ kind: "bot", id: string } | { kind: "person", id: string, name: string } | null>,
  *   openBotCard: (botId: string | number) => void,
- *   openPersonCard: (userId: string | number) => void,
+ *   openPersonCard: (userId: string | number, name?: string) => void,
  *   closeMemberCard: () => void
  * }}
  */
@@ -67,7 +67,8 @@ export function useMemberCards() {
   return {
     shown: asked,
     openBotCard: (botId) => { asked.value = { kind: "bot", id: String(botId) }; },
-    openPersonCard: (userId) => { asked.value = { kind: "person", id: String(userId) }; },
+    // `name` the one the page knows them by, shown where the home's people no longer list them (someone who left).
+    openPersonCard: (userId, name = "") => { asked.value = { kind: "person", id: String(userId), name: String(name || "") }; },
     closeMemberCard: () => { asked.value = null; }
   };
 }

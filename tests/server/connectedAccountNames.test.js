@@ -29,7 +29,7 @@ test("an account renamed since a calendar was linked is found by the name kept, 
 });
 
 // The person, 18 Dec: a bot called a mailbox someone else connected "your mailbox". A turn of Pat's (person 7) in a
-// home with Pat's Gmail and the one Tony (person 8) connected, Gmail's search answering no mail.
+// home with Pat's Gmail and the one Ben (person 8) connected, Gmail's search answering no mail.
 test("search_email says the person's own mailbox is theirs, and names who connected one someone else did", async (context) => {
   const accounts = [
     { id: "1", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" },
@@ -37,7 +37,7 @@ test("search_email says the person's own mailbox is theirs, and names who connec
   ];
   const integrations = {
     reachableAccounts: async () => accounts,
-    namesOf: async (userIds) => new Map(userIds.filter((id) => id === "8").map((id) => [id, "Tony"])),
+    namesOf: async (userIds) => new Map(userIds.filter((id) => id === "8").map((id) => [id, "Ben"])),
     connections: { accessToken: async (id) => accessOf(`key-${id}`) }
   };
   const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
@@ -46,7 +46,7 @@ test("search_email says the person's own mailbox is theirs, and names who connec
   const { mailboxes, howToAnswer } = await tools.searchEmail.execute({ query: "is:unread" }, {});
   assert.deepEqual(mailboxes.map(({ account, mine, connectedBy }) => ({ account, mine, connectedBy })), [
     { account: "Gmail: pat@example.org", mine: true, connectedBy: undefined },
-    { account: "Gmail: office@example.org", mine: false, connectedBy: "Tony" }
+    { account: "Gmail: office@example.org", mine: false, connectedBy: "Ben" }
   ]);
   // The owner, 20 Dec 2026: mailboxes are named in words, never by their address, so fewer addresses reach the screen.
   assert.equal(howToAnswer, "Start with one line naming each account you checked. Name each account in words, by whose it is and its app (your Google calendar, which the home shares; Ana's Outlook calendar; the home's Gmail Sam connected), never by its address: show an address only when the person asks for it, or when two accounts would otherwise read the same, and then only as much of it as tells them apart. Addresses are for the tools' account field, not for your answer. Then answer in one section per account, " +

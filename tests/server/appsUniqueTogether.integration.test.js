@@ -84,6 +84,21 @@ test("a change that moves a tick onto a day its habit already has is refused, an
   assert.equal((await gate.get(ctx, "ticks", later.id))[field("day")], "2027-03-11");
 });
 
+test("two ticks of a habit on one day made in one call are refused, and nothing is made", async (context) => {
+  const { ctx, gate, run } = await homeWith(context);
+  const both = [{ habit: run, day: "2027-03-10" }, { habit: run, day: "2027-03-10" }];
+  assert.deepEqual(await refusal(gate.createMany(ctx, "ticks", both)), TAKEN);
+  assert.equal(await gate.count(ctx, "ticks"), 0);
+});
+
+test("a many-record change that moves a tick onto a day its habit already has is refused, and the tick keeps its day", async (context) => {
+  const { ctx, gate, run, field } = await homeWith(context);
+  await gate.create(ctx, "ticks", { habit: run, day: "2027-03-10" });
+  const later = await gate.create(ctx, "ticks", { habit: run, day: "2027-03-11" });
+  assert.deepEqual(await refusal(gate.updateMany(ctx, "ticks", [{ id: later.id, values: { day: "2027-03-10" } }])), TAKEN);
+  assert.equal((await gate.get(ctx, "ticks", later.id))[field("day")], "2027-03-11");
+});
+
 test("a put-away tick's day is free for another tick, and refused when the put-away one comes back", async (context) => {
   const { ctx, gate, run } = await homeWith(context);
   const first = await gate.create(ctx, "ticks", { habit: run, day: "2027-03-10" });

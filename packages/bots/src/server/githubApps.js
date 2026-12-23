@@ -260,7 +260,13 @@ export async function githubText(key, path) {
     headers: headersFor(key),
     signal: AbortSignal.timeout(60000)
   }).catch(noAnswer);
-  if (!response.ok) await call(key, path);
+  if (!response.ok) {
+    // A refusal is said in GitHub's words by asking once more; its answer is never read as the data, even when the
+    // second answer is fine.
+    await response.body?.cancel().catch(() => {});
+    await call(key, path);
+    throw new ConnectedAppError(`GitHub answered ${response.status}.`);
+  }
   const { data, cut } = await cappedBody(response, { max: TEXT_MAX_BYTES, cut: true, tail: TEXT_TAIL_CHARS * 4 }).catch(noAnswer);
   const text = data.toString("utf8").slice(-TEXT_TAIL_CHARS);
   return cut

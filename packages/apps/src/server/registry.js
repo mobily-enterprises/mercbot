@@ -13,14 +13,14 @@ import { homeIdOf } from "./callOptions.js";
 import { amountInDatabase, fillRollup, rollupWhere } from "./rollups.js";
 import { ACCESS_LEVELS, OWNER_KEY, changeWithinRead, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 import { CASELESS_TYPES, LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
-import { cleanMoves, stampsByIds } from "../shared/choiceMoves.js";
-import { REMIND_MEMBERS, cleanRemind } from "../shared/reminders.js";
+import { cleanRemind } from "../shared/reminders.js";
 import { cleanValueOf } from "./validate.js";
 import { defaultOfField, ratingMax } from "./fieldDefaults.js";
-import { choiceValue, lookProblem, splitChoices } from "../shared/choiceLooks.js";
+import { choiceValue, splitChoices } from "../shared/choiceLooks.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
 import { loadTables, toField } from "./tables.js";
 import { LAYER_LINKS, layerTableOf } from "./tableCatalog.js";
+import { choiceLooks, movesOf, withReminder, withStamps } from "./fieldDecorations.js";
 import { changeTogether, createdOptions, noOverlapChanger, repeatChanger, repeatOf, replaceTableChecks } from "./tableOptions.js";
 
 // Tables and fields of a home (D-35). Ids are permanent; keys (what the Builder writes) and labels
@@ -38,6 +38,9 @@ const RESERVED = new Set([
   "list", "map", "int", "uint", "double", "bool", "string", "bytes", "null_type", "type", "optional", "google"
 ]);
 
+/** The most people a table's access names (D-138): more is refused, never cut short. */
+export const TABLE_ACCESS_PEOPLE_MOST = 100;
+
 /** A refusal of a change to a home's tables, fields or apps, answered with its status, message and code. */
 export class RegistryError extends AppError {
   /**
@@ -50,6 +53,10 @@ export class RegistryError extends AppError {
     this.name = "RegistryError";
   }
 }
+
+/** A table's access naming more people than it may (TABLE_ACCESS_PEOPLE_MOST), refused in words. */
+export const tooManyPeople = () =>
+  new RegistryError(400, `Name at most ${TABLE_ACCESS_PEOPLE_MOST} people who may see or change a table.`, { code: "apps_table_access_people_too_many" });
 
 /**
  * A personal table's owner field (D-145) keeps each record its person's, so it is never removed: without it, everyone
@@ -90,40 +97,6 @@ const SLOT_KINDS = {
   date: "date or date and time",
   json: "tags, file or picture"
 };
-
-/** A choice field's moves refused (D-334), naming the field and what's wrong with them. */
-const movesRefused = (key, problem) =>
-  new RegistryError(400, `${key}'s moves: ${problem}`, { code: "apps_field_moves_invalid", params: { field: key, problem } });
-
-/**
- * A field whose moves stamp dates (D-334) with each stamp's field by id, among `fields`, the table's as they will be
- * (shared/choiceMoves.js stampsByIds), refused when one names no date field; `field` itself is changed in place.
- */
-function withStamps(field, fields) {
-  if (!field.options?.moves?.stamp) return field;
-  const { moves, problem } = stampsByIds(field.options.moves, fields);
-  if (problem) throw movesRefused(field.key, problem);
-  field.options.moves = moves;
-  return field;
-}
-
-/**
- * A date-and-time field that reminds (D-334) with its reminder's person field by id, among `fields`, the table's as they
- * will be (named by key or, stored, by id), refused when it names no person field; "members" stays. Changed in place.
- */
-function withReminder(field, fields) {
-  const remind = field.options?.remind;
-  if (!remind || remind.who === REMIND_MEMBERS) return field;
-  const person = fields.find((entry) => !entry.obsolete && entry.type === "person" && (entry.key === remind.who || entry.id === remind.who));
-  if (!person) {
-    throw new RegistryError(400, `${field.key}'s reminder goes to "${REMIND_MEMBERS}" or a person field of the table, and there's no person field "${remind.who}".`, {
-      code: "apps_field_remind_invalid",
-      params: { field: field.key, who: remind.who }
-    });
-  }
-  field.options.remind = { ...remind, who: person.id };
-  return field;
-}
 
 /** AnyAPI's refusal of a field past its table's places for that kind of value, as the person's refusal; else the error. */
 function slotsFull(error, tableKey) {
@@ -166,7 +139,6 @@ function cleanKey(key, what) {
   return value;
 }
 
-/** The refusal of a required file or picture field: its file goes on once the record exists (D-130). */
 // A table's unique fields, one-to-one links included (D-140, amended 2026-12-17): each takes one of the record store's
 // unique keys, of which a table has 5 (json-rest-api's UNIQUE_KEY_COUNT).
 export const UNIQUE_MAX = 5;
@@ -193,6 +165,7 @@ function multipleOf(type, input) {
   return true;
 }
 
+/** The refusal of a required file or picture field: its file goes on once the record exists (D-130). */
 const fileRequired = (type) =>
   new RegistryError(400, `A ${type === "image" ? "picture" : "file"} field can't be required: its file goes on once the record exists.`, {
     code: "apps_file_required"
@@ -412,8 +385,6 @@ function createFieldAdding(parts) {
         const { record, child } = await fieldOf(table, input, Number(last ?? -1) + 1 + made.length, taken, txOptions);
         const before = made.map(({ record: earlier }) => toField(earlier));
         if (isCalculated(record)) checkFormulas(table, [...(await fieldsNow(false)), ...before, record], [record]);
-        if (record.options.moves?.stamp) withStamps(record, [...(await fieldsNow(false)), ...before, record]);
-        if (record.options.remind) withReminder(record, [...(await fieldsNow(false)), ...before, record]);
         if (isLookup(record)) record.options = await checkLookup(table, [...(await fieldsNow(false)), ...before], record, txOptions);
         const fields = record.options.unique ? [...(await fieldsNow(true)), ...before, toField(record)] : [];
         if (record.options.unique) roomForUnique(table.key, fields);
@@ -422,6 +393,12 @@ function createFieldAdding(parts) {
         made.push({ record, child });
       }
       const records = made.map(({ record }) => record);
+      // A stamp or a reminder may name a field added with it, before or after it (a catalog table completed, D-334).
+      const all = [...(await fieldsNow(false)), ...records.map(toField)];
+      for (const record of records) {
+        if (record.options.moves?.stamp) withStamps(record, all);
+        if (record.options.remind) withReminder(record, all);
+      }
       await appFields.createMany(records, { ...txOptions, returning: "none" });
       await auditEvents.createMany(records.map((record) => auditOf(actor, record)), { ...txOptions, returning: "none" });
       if (Object.keys(storage).length) await api.resources[table.id].addKnexFields({ fields: storage });
@@ -509,41 +486,6 @@ function calculatedRollups(tables, child) {
 }
 
 /**
- * A choice field's looks as given to its checks (D-334), `{ "<choice>": { "tone"?, "colour"?, "icon"? } }`, each for one of
- * its choices, cleaned; none when every look is empty. Refused for any other field, a choice it hasn't, or a look the
- * platform can't draw, naming it.
- */
-function choiceLooks(record, given) {
-  const fail = (problem) => {
-    throw new RegistryError(400, problem, { code: "apps_choice_look_invalid", params: { problem } });
-  };
-  if (record.type !== "choice") fail(`${record.key} isn't a choice field, so it has no choices to give a look.`);
-  if (!given || typeof given !== "object" || Array.isArray(given)) fail('A choice field\'s looks are { "<choice>": { "tone", "colour", "icon" } }, by its choices\' words.');
-  const have = record.options?.choices || [];
-  const looks = {};
-  for (const [value, look] of Object.entries(given)) {
-    if (!have.includes(value)) fail(`"${value}" isn't one of ${record.key}'s choices: ${have.join(", ")}.`);
-    const cleaned = Object.fromEntries(Object.entries(look || {}).filter(([, part]) => part !== undefined && part !== null));
-    const problem = lookProblem(value, cleaned);
-    if (problem) fail(problem);
-    if (Object.keys(cleaned).length) looks[value] = cleaned;
-  }
-  return Object.keys(looks).length ? looks : null;
-}
-
-/**
- * A choice field's moves (D-334) as given, cleaned (shared/choiceMoves.js cleanMoves), their stamps still by the names
- * given until the table's fields are known (withStamps); undefined when it has none. Refused in words naming the field.
- */
-function movesOf(key, type, given, choices) {
-  if (given === undefined || given === null) return undefined;
-  if (type !== "choice") throw movesRefused(key, "only a choice field has moves.");
-  const { moves, problem } = cleanMoves(given, choices);
-  if (problem) throw movesRefused(key, problem);
-  return moves;
-}
-
-/**
  * The check of a table's calculated fields as they will be (D-78): `fields` holds every field the
  * table will have, the `checking` ones with their formulas by names. Each formula is stored by ids
  * in place, or the change is refused naming the field and what is wrong with its formula.
@@ -564,6 +506,56 @@ function checkFormulas(table, fields, checking) {
     }
     field.options = { ...field.options, formula: result.formula };
   }
+}
+
+/**
+ * A field's checks changed (D-140): `required`, `min`, `max`, `pattern` (with `patternMessage`), `unique`, its
+ * `default` and a date-and-time field's `remind` (D-334), each as given (left out: as it is; null or false: none, but
+ * a yes/no field's default of false). Refused for a calculated field or a roll-up (nobody types them), and `unique`
+ * while two live records already share a value, naming it. The rest hold from each record's next save.
+ * Unique is the database's (amended 2026-12-17, declareUnique). A choice field's `looks` (D-334), each choice's tone,
+ * colour and icon by its words, replace the ones it had (null: none), and its `moves` as given.
+ * In the transaction of `txOptions`, with the home's `tables` and AnyAPI instance `api` as they were before it, and
+ * `ofCatalog` for the catalog's own; `parts` are the registry's own (createRegistry). Answers the field as it is after.
+ */
+async function checksChanged(parts, { tables, api, ofCatalog = false }, actor, fieldId, input, txOptions) {
+  const { anyapi, appFields, liveTable, lockedHeld, audit } = parts;
+  const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
+  if (!record || record.obsoleteAt) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
+  if (isCalculated(record) || isRollup(record) || isSequence(record) || isLookup(record)) {
+    throw new RegistryError(409, `${record.key} is worked out, not typed in, so it has no checks.`, { code: "apps_field_checks_worked_out", params: { field: record.key } });
+  }
+  const keys = ["required", "min", "max", "pattern", "patternMessage", "default", "remind"];
+  if (record.type !== "link") keys.push("unique");
+  if (record.type === "choice") keys.push("moves");
+  const asked = { ...record.options };
+  for (const key of keys.filter((each) => input?.[each] !== undefined)) {
+    if (input[key] === null || (input[key] === false && key !== "default")) delete asked[key];
+    else asked[key] = input[key];
+  }
+  if (asked.required && isFileField(record)) throw fileRequired(record.type);
+  const replaced = input?.looks === undefined ? keys : [...keys, "looks"];
+  const kept = Object.fromEntries(Object.entries(record.options).filter(([key]) => !replaced.includes(key)));
+  const looks = input?.looks === undefined || input.looks === null ? null : choiceLooks(record, input.looks);
+  const moves = movesOf(record.key, record.type, asked.moves, record.options.choices || []);
+  const siblings = tables.find((table) => table.id === record.tableId)?.fields || [];
+  const stamped = moves ? { moves: withStamps({ ...record, options: { moves } }, siblings).options.moves } : {};
+  const required = asked.required ? { required: true } : {};
+  const next = { ...kept, ...required, ...fieldChecks(record.type, asked), ...(looks ? { looks } : {}), ...stamped };
+  withReminder({ key: record.key, options: next }, siblings);
+  if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
+  const liveRow = await liveTable(record.tableId, txOptions, { ofField: true });
+  // A field a layer keeps takes the looks and moves only of the catalog, its owner (tableCatalog.js ensureFields).
+  if (!ofCatalog) keepLayerField(record, liveRow, "takes no checks of its own");
+  // The table's fields as they are and will be, its row held (the home first, D-130): no server's cached tables decide
+  // another field's declaration, and two changes to the table's unique fields go one at a time.
+  const uniqueChanged = Boolean(next.unique) !== Boolean(record.options.unique);
+  const changing = uniqueChanged ? withOptions(await lockedHeld(record.tableId, txOptions), record.id, next) : null;
+  if (changing) roomForUnique(liveRow.key, changing.fields);
+  await audit(actor, record.tableId, { changedChecks: { id: record.id, key: record.key, from: record.options, to: next } }, txOptions);
+  await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
+  if (changing) await declareUnique(anyapi, api, changing, record, txOptions);
+  return toField({ ...record, options: next });
 }
 
 /**
@@ -1009,56 +1001,32 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     return field;
   }
 
-  /**
-   * A field's checks changed (D-140): `required`, `min`, `max`, `pattern` (with `patternMessage`), `unique`, its
-   * `default` and a date-and-time field's `remind` (D-334), each as given (left out: as it is; null or false: none, but
-   * a yes/no field's default of false). Refused for a calculated field or a roll-up (nobody types them), and `unique`
-   * while two live records already share a value, naming it. The rest hold from each record's next save.
-   * Unique is the database's (amended 2026-12-17, declareUnique). A choice field's `looks` (D-334), each choice's tone,
-   * colour and icon by its words, replace the ones it had (null: none), and its `moves` as given.
-   */
+  /** A field's checks changed (checksChanged), in a transaction of their own. */
   async function changeChecks(actor, fieldId, input, options) {
+    const [field] = await changeManyChecks(actor, [{ fieldId, input }], options);
+    return field;
+  }
+
+  /**
+   * Several fields' checks changed (checksChanged) in one transaction, the home's tables read and the change told once
+   * for them all, as a template's update gives a home's fields their looks, defaults and moves (D-334). Answers the
+   * fields, in order. All or nothing: one refused refuses them all.
+   * @param {{ fieldId: string, input: object, ofCatalog?: boolean }[]} changes each `ofCatalog` when the catalog gives it
+   */
+  async function changeManyChecks(actor, changes, options) {
+    if (!changes.length) return [];
     const tables = await tablesOf(options);
     const api = await anyapi.instanceFor(homeIdOf(options), tables);
-    const field = await appFields.withTransaction(options, async (txOptions) => {
-      const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
-      if (!record || record.obsoleteAt) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
-      if (isCalculated(record) || isRollup(record) || isSequence(record) || isLookup(record)) {
-        throw new RegistryError(409, `${record.key} is worked out, not typed in, so it has no checks.`, { code: "apps_field_checks_worked_out", params: { field: record.key } });
+    const parts = { anyapi, appFields, liveTable, lockedHeld, audit };
+    const fields = await appFields.withTransaction(options, async (txOptions) => {
+      const done = [];
+      for (const { fieldId, input, ofCatalog } of changes) {
+        done.push(await checksChanged(parts, { tables, api, ofCatalog }, actor, fieldId, input, txOptions));
       }
-      const keys = ["required", "min", "max", "pattern", "patternMessage", "default", "remind"];
-      if (record.type !== "link") keys.push("unique");
-      if (record.type === "choice") keys.push("moves");
-      const asked = { ...record.options };
-      for (const key of keys.filter((each) => input?.[each] !== undefined)) {
-        if (input[key] === null || (input[key] === false && key !== "default")) delete asked[key];
-        else asked[key] = input[key];
-      }
-      if (asked.required && isFileField(record)) throw fileRequired(record.type);
-      const replaced = input?.looks === undefined ? keys : [...keys, "looks"];
-      const kept = Object.fromEntries(Object.entries(record.options).filter(([key]) => !replaced.includes(key)));
-      const looks = input?.looks === undefined || input.looks === null ? null : choiceLooks(record, input.looks);
-      const moves = movesOf(record.key, record.type, asked.moves, record.options.choices || []);
-      const siblings = tables.find((table) => table.id === record.tableId)?.fields || [];
-      const stamped = moves ? { moves: withStamps({ ...record, options: { moves } }, siblings).options.moves } : {};
-      const required = asked.required ? { required: true } : {};
-      const next = { ...kept, ...required, ...fieldChecks(record.type, asked), ...(looks ? { looks } : {}), ...stamped };
-      withReminder({ key: record.key, options: next }, siblings);
-      if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
-      const liveRow = await liveTable(record.tableId, txOptions, { ofField: true });
-      keepLayerField(record, liveRow, "takes no checks of its own");
-      // The table's fields as they are and will be, its row held (the home first, D-130): no server's cached tables decide
-      // another field's declaration, and two changes to the table's unique fields go one at a time.
-      const uniqueChanged = Boolean(next.unique) !== Boolean(record.options.unique);
-      const changing = uniqueChanged ? withOptions(await lockedHeld(record.tableId, txOptions), record.id, next) : null;
-      if (changing) roomForUnique(liveRow.key, changing.fields);
-      await audit(actor, record.tableId, { changedChecks: { id: record.id, key: record.key, from: record.options, to: next } }, txOptions);
-      await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
-      if (changing) await declareUnique(anyapi, api, changing, record, txOptions);
-      return toField({ ...record, options: next });
+      return done;
     });
     await changed(options);
-    return field;
+    return fields;
   }
 
   /**
@@ -1098,7 +1066,8 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     if (!ACCESS_LEVELS.includes(read) || !ACCESS_LEVELS.includes(change)) {
       throw new RegistryError(400, `Who may read or change a table is one of: ${ACCESS_LEVELS.join(", ")}.`, { code: "apps_table_access_invalid" });
     }
-    const people = [...new Set((input?.people || []).map(String))].slice(0, 100);
+    const people = [...new Set((input?.people || []).map(String))];
+    if (people.length > TABLE_ACCESS_PEOPLE_MOST) throw tooManyPeople();
     if (!changeWithinRead(read, change)) {
       throw new RegistryError(400, "Whoever may change a table's records must be able to read them: choose no more people to change than to read.", {
         code: "apps_table_access_wider_change"
@@ -1166,6 +1135,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
     renameField,
     changeFormula,
     changeChecks,
+    changeManyChecks,
     addChoices
   });
 }

@@ -157,8 +157,9 @@ export function registerRoutes(http, { files, records, uploads }) {
   }));
 
   async function preview(file, reply) {
+    // A picture shows as itself and a sound plays, each from /content.
     if (INLINE[file.ext]?.startsWith("image/") || INLINE[file.ext]?.startsWith("audio/")) {
-      reply.send({ kind: "image" });
+      reply.send({ kind: INLINE[file.ext].startsWith("audio/") ? "sound" : "image" });
       return;
     }
     if (READS_AS_SHEET.has(file.ext)) {
@@ -251,13 +252,10 @@ export function registerRoutes(http, { files, records, uploads }) {
 
   // The file browser's listing, one folder at a time (?folder=/files/bot/Invoices): its
   // sub-folders and its newest files, or with `q` (Find) those whose name has its letters, found in the whole folder,
-  // which Copy to… and Move to… read too; and the place's sub-folders at once (folderTree), which no page asks any more.
+  // which Copy to… and Move to… read too.
   router.register("GET", base, home, served(async function listFiles(request, reply) {
     const q = String(request.query?.q ?? "").slice(0, 200);
     reply.send(await store.listFolder(await placeOf(request), String(request.query?.folder || ""), { q }));
-  }));
-  router.register("GET", `${base}/folders`, home, served(async function listFolders(request, reply) {
-    reply.send(await store.folderTree(await placeOf(request)));
   }));
   router.register("POST", `${base}/move`, home, served(async function moveFile(request, reply) {
     const place = await placeOf(request, { writing: true });

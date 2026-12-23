@@ -61,8 +61,8 @@ async function setupDone(close) {
     :home-name="homeName" :manages="manages" v-on="passed" @close="closeMemberCard"
   />
   <MercbotPersonCard
-    :open="shown?.kind === 'person'" :user-id="shown?.kind === 'person' ? shown.id : ''" :people="people" :chats="chats" :me="me"
-    :home-name="homeName" :manages="manages" v-on="passed" @close="closeMemberCard"
+    :open="shown?.kind === 'person'" :user-id="shown?.kind === 'person' ? shown.id : ''" :name="shown?.kind === 'person' ? shown.name : ''"
+    :people="people" :chats="chats" :me="me" :home-name="homeName" :manages="manages" v-on="passed" @close="closeMemberCard"
   />
   <MercbotConfirmDialog
     :model-value="Boolean(cards.confirm)" :title="cards.confirm?.title || ''" :confirm-label="cards.confirm?.label || ''"

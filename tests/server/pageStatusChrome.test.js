@@ -132,29 +132,50 @@ test("a reply that opened a missing page tells the bot to use the site's links, 
   assert.deepEqual(under.body.images.map((image) => image.caption), ["Programme", "About"]);
 });
 
+// How long webPage.js waits between its looks at a page's text (steadyText).
+const LOOK_PAUSE = 250;
+
+/**
+ * Opens `url` with webPage.js's limits on a clock the test moves (moduleClock, as the last test does), and answers the
+ * page and how far that clock moved. The clock moves only through the page's own short waits (its quarter-second looks
+ * at whether the text holds still), each when the page waits on one, after a real moment for the browser to answer: so
+ * what it counts is the waiting webPage.js does, at its real length, never the browser's own speed or the screenshot's
+ * wait for a quiet network (computerManager.js QUIET_MS), which runs on the real clock.
+ */
+async function browseOnPageClock(context, url) {
+  const clock = moduleClock(context, "computer/src/server/webPage.js", { within: true, dates: true });
+  let opened = null;
+  let failed = null;
+  const browsing = manager.browse(SEAT.chat_id, url).then((page) => (opened = page), (error) => (failed = error));
+  while (!opened && !failed) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const next = [...clock.pending].filter((timer) => !timer.every).sort((a, b) => a.at - b.at)[0];
+    if (next && next.at - clock.now() <= LOOK_PAUSE) await clock.advance(next.at - clock.now());
+  }
+  await browsing;
+  if (failed) throw failed;
+  return { opened, took: clock.now() };
+}
+
 // A heavy site (Facebook) can be read long before it loads, and may never fire its load event: the bot reads it once
 // it's usable, in seconds, rather than waiting for a load that never comes until its step's two minutes run out. Before
 // this, such a page took 20 seconds at best (15 waiting for the load, 5 for a quiet network), and one stuck there held
 // every page queued behind it on the computer.
-test("a page that never fires its load event comes back quickly, with what it shows", { skip }, async () => {
-  const started = Date.now();
-  const opened = await manager.browse(SEAT.chat_id, `${site}/never-loads/`);
-  const took = Date.now() - started;
+test("a page that never fires its load event comes back quickly, with what it shows", { skip }, async (context) => {
+  const { opened, took } = await browseOnPageClock(context, `${site}/never-loads/`);
   assert.deepEqual([opened.url, opened.title, opened.status, opened.text], [
     `${site}/never-loads/`, "Business accounts", 200, "Your business accounts\nTwo pages are linked."
   ]);
   assert.match(opened.screenshot, /^9-\d{16}\.jpg$/u);
   // Read once its text holds still, long before the page's limit to settle (webPage.js OPEN_LIMITS.settle) runs out.
-  assert.ok(took < OPEN_LIMITS.settle, `took ${took} ms`);
+  assert.ok(took < OPEN_LIMITS.settle, `took ${took} ms on the page's clock`);
 });
 
-test("a page whose scripts never let it finish is read as far as it came, quickly", { skip }, async () => {
-  const started = Date.now();
-  const opened = await manager.browse(SEAT.chat_id, `${site}/never-parsed/`);
-  const took = Date.now() - started;
+test("a page whose scripts never let it finish is read as far as it came, quickly", { skip }, async (context) => {
+  const { opened, took } = await browseOnPageClock(context, `${site}/never-parsed/`);
   assert.deepEqual([opened.url, opened.title, opened.text], [`${site}/never-parsed/`, "Half a page", "The part that came"]);
   // Read once its text holds still, long before the site's limit to answer (OPEN_LIMITS.answer) runs out.
-  assert.ok(took < OPEN_LIMITS.settle, `took ${took} ms`);
+  assert.ok(took < OPEN_LIMITS.settle, `took ${took} ms on the page's clock`);
 });
 
 test("a site that refuses the connection is still an error that says so", { skip }, async () => {

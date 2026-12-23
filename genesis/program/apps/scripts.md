@@ -87,7 +87,8 @@ everything they read or write goes through the data gate, audited as the script.
 - Sandbox: fresh QuickJS runtime per run in pooled worker threads (2 warm, 4 top-level runs per
   server; runs started while another script's call is answered skip the queue); 1 s of the
   script's own running time, 32 MB, 256 KB stack, worker heap 64 MB, wall watchdog 30 s (rules
-  10 s) that replaces the worker; 50 record calls (each `route.order` and `layers.refresh` one of them, 2026-12-11) and
+  10 s) that replaces the worker, and bounds a worker's start too: one not ready within the run's wall time is stopped
+  and the run refused ("the sandbox didn't start within …"), so it never holds the run's place; 50 record calls (each `route.order` and `layers.refresh` one of them, 2026-12-11) and
   5 web calls per run; a run still waiting for its turn when the server stops is refused ("scripts are stopping on this
   server") and starts no worker; JSON only in and out;
   `console.log` kept with the run. Formula functions run in the main thread (100 ms, 8 MB).

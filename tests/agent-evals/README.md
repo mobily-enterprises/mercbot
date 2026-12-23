@@ -19,4 +19,5 @@ Module cases (`mercbot/`, `chat/`, `memory/`, `views/`), one `.mjs` each, run in
 (false for an ordinary bot; otherwise the bot is the home's Builder) and `group` (asked in a group chat). A folder's
 `helpers.mjs` is shared by its cases.
 
-Runners write traces to `artifacts/agent-evals/<run>/` (not committed).
+Runners write traces to `artifacts/agent-evals/<run>/` (not committed), with every chat of a module case's home beside its
+run (`<case>-<run>-chats.json`), so work a Builder carried on in its Making apps chat is kept too.

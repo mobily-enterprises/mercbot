@@ -46,10 +46,14 @@ const stillShown = (asked) => asked.from === range.value.from && asked.to === ra
 // The period the figures shown are for: moved to another, the report shows its shape until that one's figures come,
 // never the last period's under the new one's name; read again for the same period, its figures stay meanwhile.
 let shownFor = null;
+// Each read's number: reads of the same period can overlap (the home's news, Try again), and only the latest counts.
+let reads = 0;
 
 async function load() {
   if (problem.value) return;
   const asked = range.value;
+  const read = (reads += 1);
+  const latest = () => read === reads && stillShown(asked);
   if (shownFor && (shownFor.from !== asked.from || shownFor.to !== asked.to)) {
     report.value = null;
     shownFor = null;
@@ -58,18 +62,18 @@ async function load() {
   loadProblem.value = "";
   try {
     const answer = await accountApi.spending(asked);
-    if (stillShown(asked)) {
+    if (latest()) {
       report.value = answer;
       shownFor = asked;
     }
   } catch (error) {
-    if (!stillShown(asked)) return;
+    if (!latest()) return;
     // No figures of another period stay under this one's name.
     report.value = null;
     shownFor = null;
     loadProblem.value = saidByServer(error, "The spending report didn't load.");
   } finally {
-    loading.value = false;
+    if (read === reads) loading.value = false;
   }
 }
 

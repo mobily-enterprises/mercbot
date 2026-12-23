@@ -20,7 +20,7 @@ import { answered, connectTestDb, directChat, expect, HOME, homeApi, homeWithBen
 // person's Turn on goes to the server, then finished and the computer woken; and they have no screen, so the page's
 // screen socket (/api/computer-vnc, after the real ticket) is answered by a VNC server of the test's own in the page's
 // network (fakeScreen: the RFB 3.8 handshake and one frame of a plain colour), which the page's real noVNC draws.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/computer-power.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/computer-power.spec.ts
 
 test.use({ apiGuard: true });
 

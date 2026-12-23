@@ -82,10 +82,15 @@ export function createScriptAi({ resources, systemContext, registry, directory }
 
     /**
      * Queues one job as the run's person, waking a runner on any server: in the run's transaction (D-140), so a run
-     * that fails queues nothing.
+     * that fails queues nothing. `room`, when given, is checked first under the app's lock, so runs at once queue one
+     * after another past it.
      */
-    async function queue(call, job) {
+    async function queue(call, job, room = null) {
       return appJobs.withTransaction({ ...ctx.txOptions, ...passedOn(call) }, async (txOptions) => {
+        if (room) {
+          await appRows.lock(String(job.appId), { ...txOptions, fields: ["id"] });
+          await room(txOptions);
+        }
         const created = await appJobs.create(job, { ...txOptions, returning: "id" });
         await publishIn(txOptions, "apps-jobs", "all", {});
         return String(created);
@@ -109,14 +114,15 @@ export function createScriptAi({ resources, systemContext, registry, directory }
       });
       const { id: appId, name, botId } = await allowedApp();
       const bot = await botNamed(wantedBot, call, botId);
-      const [{ busy = 0 } = {}] = await appJobs.aggregate(
-        { filters: { appId, batchActive: true }, measures: { busy: { count: "*" } } },
-        passedOn(call)
-      );
-      if (Number(busy) >= AI_LIMITS.batchesAtOnce) {
-        throw refused(`this app already has ${AI_LIMITS.batchesAtOnce} batches for a bot waiting or running: try again once one is done`);
-      }
+      // At most batchesAtOnce of the app's batches waiting or running: counted under the app's lock as the batch is queued.
+      const room = async (options) => {
+        const [{ busy = 0 } = {}] = await appJobs.aggregate({ filters: { appId, batchActive: true }, measures: { busy: { count: "*" } } }, options);
+        if (Number(busy) >= AI_LIMITS.batchesAtOnce) {
+          throw refused(`this app already has ${AI_LIMITS.batchesAtOnce} batches for a bot waiting or running: try again once one is done`);
+        }
+      };
       if (ctx.practice) {
+        await room(passedOn(call));
         ctx.practice.simulated.push({ ai: { bot: bot.name, items: steps.length }, script: ctx.via.script });
         return { simulated: true };
       }
@@ -129,7 +135,7 @@ export function createScriptAi({ resources, systemContext, registry, directory }
         title: `${name}: ${text.split("\n")[0]}`.slice(0, 200),
         prompt: text,
         steps
-      });
+      }, room);
       return { batch, queued: steps.length, bot: bot.name };
     }
 

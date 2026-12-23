@@ -39,7 +39,10 @@ async function lines() {
     }
   });
   const parts = html.split('data-testid="account-line"').slice(1);
-  return { kim: parts.find((part) => part.includes(`Rename ${KIM}`)) ?? "", pat: parts.find((part) => part.includes(`Rename ${PAT}`)) ?? "", html };
+  const kim = parts.find((part) => part.includes(`Rename ${KIM}`));
+  const pat = parts.find((part) => part.includes(`Rename ${PAT}`));
+  expect([Boolean(kim), Boolean(pat)], "Kim's and Pat's lines are drawn").toEqual([true, true]);
+  return { kim, pat, html };
 }
 /** The attributes of the button labelled `label` in `part`, or null. */
 const button = (part, label) => {

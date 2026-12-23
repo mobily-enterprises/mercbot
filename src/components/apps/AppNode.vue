@@ -105,7 +105,10 @@ const markdownHtml = computed(() => (props.node.type === "text" && props.node.fo
 const textTag = computed(() => (props.node.size === "title" ? "h2" : "span"));
 
 const value = (setting, scope = props.scope) => runtime.evaluate(setting, scope);
-const visible = computed(() => props.node.showIf === undefined || value(props.node.showIf) === true);
+// A chip whose words are empty (a record's status not set) isn't drawn: an empty pill says nothing.
+const blank = (raw) => raw === undefined || raw === null || String(raw).trim() === "";
+const visible = computed(() => (props.node.showIf === undefined || value(props.node.showIf) === true) &&
+  !(props.node.type === "chip" && blank(value(props.node.value))));
 // A grid's parts, less a field marked `hideEmpty` whose value is empty (a record page's optional rows).
 const isEmptyValue = (raw) => raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) || (typeof raw === "object" && !Array.isArray(raw) && !raw.name && !raw.path && !Object.keys(raw).length);
 const gridChildren = computed(() => (props.node.content || []).map((child, index) => ({ child, index }))
@@ -473,7 +476,7 @@ function undoSwipe() {
                   @error="pictureFailed(pictureOf(column.value, record, rowScope(record).table).path)"
                 />
                 <v-chip
-                  v-else-if="column.display === 'chip'"
+                  v-else-if="column.display === 'chip' && !blank(value(column.value, rowScope(record)))"
                   :color="columnLook(column, record).color"
                   :style="columnLook(column, record).style"
                   :prepend-icon="columnLook(column, record).icon"

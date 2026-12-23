@@ -6,10 +6,6 @@
   "description": "Check how pages rank and what to fix.",
   "color": "#C2185B",
   "icon": "marketing",
-  "recommended": false,
-  "connectors": [
-    "seo-check"
-  ],
   "skills": [],
   "info": {
     "capabilities": "Check how pages rank and what to fix; only reads, never changes anything",

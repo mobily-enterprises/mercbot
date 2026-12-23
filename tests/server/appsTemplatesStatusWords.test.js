@@ -5,6 +5,7 @@ import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 import { choiceLook, lookTone } from "../../packages/apps/src/shared/choiceLooks.js";
+import { moveButtons } from "../../packages/apps/src/shared/pieceMoves.js";
 
 // What the ready-made apps show of a record's state, each part's formula worked out as it runs: a status's words and
 // tone in every state the app has (an empty one too), a heading for each day, the words a button leaves behind. Each
@@ -21,6 +22,11 @@ const fieldOf = (key, table, field) => templateTables(TEMPLATES.find((template) 
 const tonesOf = (key, table, field, values) => Object.fromEntries(values.map((value) => [value, lookTone(choiceLook(fieldOf(key, table, field), value)) ?? "neutral"]));
 /** Each value's avatar colour from its choice's look. */
 const colourOf = (key, table, field, values) => Object.fromEntries(values.map((value) => [value, choiceLook(fieldOf(key, table, field), value)?.colour]));
+/** Each status with the moves a record page offers a row in it ("Move to …", D-334), as its buttons' showIf work it out. */
+const movesOffered = (key, table, statuses, me = { role: "member" }, field = "status") => Object.fromEntries(statuses.map((status) => [
+  status,
+  moveButtons(fieldOf(key, table, field)).filter((button) => said(key, button.showIf, { row: { [field]: status }, me })).map((button) => button.label)
+]));
 /** Each status with what a formula of the row says of it. */
 const each = (key, formula, statuses, row = (status) => ({ status })) => Object.fromEntries(statuses.map((status) => [status, said(key, formula, { row: row(status) })]));
 
@@ -57,9 +63,10 @@ test("Quotes and invoices start as a Draft, and each status's chip and avatar we
   const scope = (status) => ({ status, total: 1000, due: "", overdue: false });
   assert.deepEqual(invoice.chips[0], { value: "=row.status" });
   assert.deepEqual(each("invoices", invoice.focus.label, invoiceStatuses, scope), { Draft: "Total", Sent: "Total", Paid: "Paid", Cancelled: "Total" });
-  const offered = (record, label, statuses, row) => each("invoices", record.actions.find((action) => action.label === label).showIf, statuses, row);
-  assert.deepEqual(offered(invoice, "Mark as sent", invoiceStatuses, scope), { Draft: true, Sent: false, Paid: false, Cancelled: false });
-  assert.deepEqual(offered(invoice, "Cancel invoice", invoiceStatuses, scope), { Draft: true, Sent: true, Paid: false, Cancelled: false });
+  assert.equal(invoice.moves, "status");
+  assert.deepEqual(movesOffered("invoices", "invoices", invoiceStatuses), {
+    Draft: ["Move to Sent", "Move to Cancelled"], Sent: ["Move to Paid", "Move to Cancelled"], Paid: ["Move to Sent"], Cancelled: []
+  });
 
   const quoteStatuses = ["Draft", "Sent", "Accepted", "Declined", "Expired"];
   const quotes = partOf("invoices", "quotes", (part) => part.type === "records" && part.from === "quotes");
@@ -67,8 +74,28 @@ test("Quotes and invoices start as a Draft, and each status's chip and avatar we
   assert.deepEqual(tonesOf("invoices", "quotes", "status", quoteStatuses), { Draft: "neutral", Sent: "primary", Accepted: "success", Declined: "danger", Expired: "neutral" });
   assert.deepEqual(colourOf("invoices", "quotes", "status", quoteStatuses), { Draft: "grey", Sent: "blue", Accepted: "green", Declined: "red", Expired: "brown" });
   assert.equal(fieldOf("invoices", "quotes", "status").options.default, "Draft");
-  const quoteScope = (status) => ({ status, total: 1000, invoice: "", valid_until: "" });
-  assert.deepEqual(offered(recordOf("invoices", "quote"), "Mark as sent", quoteStatuses, quoteScope), { Draft: true, Sent: false, Accepted: false, Declined: false, Expired: false });
+  assert.equal(recordOf("invoices", "quote").moves, "status");
+  assert.deepEqual(movesOffered("invoices", "quotes", quoteStatuses), {
+    Draft: ["Move to Sent"], Sent: ["Move to Accepted", "Move to Declined", "Move to Expired"], Accepted: [], Declined: ["Move to Sent"], Expired: ["Move to Sent"]
+  });
+});
+
+// A lead's and a deal's page moves its stage (D-334), each stage offering the moves out of it; Customer and Won are kept.
+test("CRM's lead and deal pages offer their stage's moves", () => {
+  assert.deepEqual([recordOf("crm", "lead").moves, recordOf("crm", "deal").moves], ["stage", "stage"]);
+  assert.deepEqual(movesOffered("crm", "crm_contacts", ["Lead", "Qualified", "Customer", "Lost"], undefined, "stage"), {
+    Lead: ["Move to Qualified", "Move to Lost"], Qualified: ["Move to Customer", "Move to Lost"], Customer: [], Lost: ["Move to Lead"]
+  });
+  assert.deepEqual(movesOffered("crm", "deals", ["New", "Proposal", "Won", "Lost"], undefined, "stage"), {
+    New: ["Move to Proposal", "Move to Lost"], Proposal: ["Move to Won", "Move to Lost"], Won: [], Lost: ["Move to New"]
+  });
+});
+
+test("Event sign-ups' sign-up page moves a sign-up between Going, the waiting list and Cancelled", () => {
+  assert.equal(recordOf("event_signups", "signup").moves, "status");
+  assert.deepEqual(movesOffered("event_signups", "signups", ["Going", "Waiting list", "Cancelled"]), {
+    Going: ["Move to Waiting list", "Move to Cancelled"], "Waiting list": ["Move to Going", "Move to Cancelled"], Cancelled: ["Move to Going", "Move to Waiting list"]
+  });
 });
 
 // Its chips show the status itself, each in its choice's look (D-334): a job saved without one is filled in as Booked by
@@ -95,10 +122,11 @@ test("Contracts gives each status its tone", () => {
   assert.deepEqual(tonesOf("contracts", "contracts", "status", ["Draft", "Active", "Ending", "Ended"]), { Draft: "neutral", Active: "success", Ending: "warning", Ended: "neutral" });
 });
 
-test("Gift ideas says what each button did to the gift", () => {
-  const gift = recordOf("gift_ideas", "gift");
-  const notified = (label) => said("gift_ideas", gift.actions.find((action) => action.label === label).do.find((step) => step.notify).notify, { row: { idea: "Scarf" } });
-  assert.deepEqual(["Mark as bought", "Mark as wrapped", "Mark as given"].map(notified), ["Scarf is bought", "Scarf is wrapped", "Scarf is given"]);
+test("Gift ideas moves a gift on from an idea to given, and a step back", () => {
+  assert.equal(recordOf("gift_ideas", "gift").moves, "status");
+  assert.deepEqual(movesOffered("gift_ideas", "gifts", ["Idea", "Bought", "Wrapped", "Given"]), {
+    Idea: ["Move to Bought"], Bought: ["Move to Idea", "Move to Wrapped", "Move to Given"], Wrapped: ["Move to Bought", "Move to Given"], Given: ["Move to Wrapped"]
+  });
 });
 
 test("Staff rota heads each shift by Earlier, Today, Tomorrow or its day", (context) => {

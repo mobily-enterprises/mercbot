@@ -162,19 +162,20 @@ test("every kind of turn of a Builder that isn't the home's main bot offers at m
   assert.deepEqual(Object.entries(counts).filter(([, count]) => count > LIMIT), []);
 });
 
+// Each Builder count takes table_checks and table_no_overlap, the Builder's two tools for a table's rules (D-334).
 test("a Builder that isn't the home's main bot offers, at its most, these many tools in each kind of turn", () => {
   assert.deepEqual(countsOf(BUILDERS, true, builderTurn), {
-    "a person's turn in their own chat with it, which it leads": 90,
-    "a round of a person's goal in their own chat with it": 90,
-    "a person's turn in a room it leads": 102,
-    "a person's turn in a room another bot leads": 88,
-    "a routine's run": 83,
-    "another bot's request, in a chat it leads (D-46)": 101,
-    "another bot's request, in a chat another bot leads": 87,
-    "another bot's request, from outside the chat (O22)": 78,
-    "an app's task or watch": 84,
-    "the welcome in its own chat": 102,
-    "a person's turn in an app's chat with it, which it leads": 102
+    "a person's turn in their own chat with it, which it leads": 92,
+    "a round of a person's goal in their own chat with it": 92,
+    "a person's turn in a room it leads": 104,
+    "a person's turn in a room another bot leads": 90,
+    "a routine's run": 85,
+    "another bot's request, in a chat it leads (D-46)": 103,
+    "another bot's request, in a chat another bot leads": 89,
+    "another bot's request, from outside the chat (O22)": 80,
+    "an app's task or watch": 86,
+    "the welcome in its own chat": 104,
+    "a person's turn in an app's chat with it, which it leads": 104
   });
 });
 
@@ -287,9 +288,9 @@ test("a Builder that is the home's main bot offers, at its most, these many tool
     "another bot's request, from outside the chat (O22)": 102,
     "an app's task or watch": 108,
     "the welcome in its own chat": 126,
-    "a person's turn in an app's chat with it, which it leads": 102,
-    "a person's turn in their Making apps chat with it": 90,
-    "a round of a person's goal in their Making apps chat with it": 90
+    "a person's turn in an app's chat with it, which it leads": 104,
+    "a person's turn in their Making apps chat with it": 92,
+    "a round of a person's goal in their Making apps chat with it": 92
   });
 });
 

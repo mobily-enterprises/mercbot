@@ -21,6 +21,13 @@ test("a tool's inputs are typed string, number, boolean or list", () => {
   assert.deepEqual(problems("source", { description: "What to buy at a shop", input: ["shop"] }), ['settings.tool.input: is an object of inputs and their types, e.g. { "shop": "string" }.']);
 });
 
+test("a tool takes at most 10 inputs, and a description of up to 300 characters", () => {
+  const inputs = (count) => Object.fromEntries(Array.from({ length: count }, (_, at) => [`a${at + 1}`, "string"]));
+  assert.deepEqual(problems("source", { description: "x".repeat(10), input: inputs(10) }), []);
+  assert.deepEqual(problems("source", { description: "x".repeat(10), input: inputs(11) }), ["settings.tool.input: names its inputs like shop or shop_name, at most 10 of them."]);
+  assert.deepEqual(problems("source", { description: "x".repeat(300), input: {} }), []);
+});
+
 test("only an action's tool may change records, and only a source or action is a tool", () => {
   assert.deepEqual(problems("source", { description: "What to buy at a shop", writes: true }), ["settings.tool.writes: only an action may change records; a source only reads."]);
   assert.deepEqual(problems("action", { description: "Marks an item bought", writes: "yes" }), ["settings.tool.writes: is true or false."]);

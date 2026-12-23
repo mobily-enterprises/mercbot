@@ -8,10 +8,6 @@
   "description": "Add tasks, set due dates and check what's left on your lists.",
   "color": "#E44332",
   "icon": "notes",
-  "recommended": false,
-  "connectors": [
-    "todoist"
-  ],
   "skills": [
     {
       "name": "todoist-tasks",
@@ -21,8 +17,7 @@
   "info": {
     "capabilities": "Add, reschedule and complete tasks and review what's due; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Doist",
-    "website": "https://www.todoist.com",
-    "availability": "Sign in with your Todoist account"
+    "website": "https://www.todoist.com"
   },
   "mcp": {
     "url": "https://ai.todoist.net/mcp",

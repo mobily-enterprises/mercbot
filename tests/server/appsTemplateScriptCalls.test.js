@@ -400,7 +400,10 @@ test("Shopping's list screen says whether more is running low in the same reads 
   const reads = ["list shopping_wants", "query shopping_purchases", "list shopping_items"];
   assert.deepEqual([few.calls, many.calls].map((calls) => calls.map((call) => `${call.operation} ${call.table}`)), [reads, reads]);
   // The same as the whole to-buy list's last row says, for the app's bot.
-  assert.deepEqual((await run("shopping_list", "to_buy", { input: {}, records: pantry(300, 250, { ago: 14 }) })).value.at(-1), { item: null, amount: null, unit: "", why: "More running low", when: more });
+  assert.deepEqual((await run("shopping_list", "to_buy", { input: {}, records: pantry(300, 5, { ago: 14 }) })).value.at(-1), { item: null, amount: null, unit: "", why: "More running low", when: more });
+  // What's on the list takes none of the 100 the query works out: with 250 of the 300 on it, the other 50 all show.
+  const listed = (await run("shopping_list", "to_buy", { input: {}, records: pantry(300, 250, { ago: 14 }) })).value;
+  assert.deepEqual(["On the list", "Running low", "More running low"].map((why) => listed.filter((row) => row.why === why).length), [250, 50, 0]);
 });
 
 test("Shopping's Running low shows what runs out behind 299 things long stopped, reading past them a hundred a read", async () => {
@@ -464,7 +467,10 @@ test("Shopping's and Meal planner's Put back read the same for a few purchases a
   for (const app of ["shopping_list", "meal_planner"]) {
     const small = await run(app, "put_back", { input: { id: "1" }, records: ticked(pantry(10, 5)) });
     const big = await run(app, "put_back", { input: { id: "1" }, records: ticked(pantry(300, 60)) });
-    assert.deepEqual([small.reads, big.reads], [2, 2], `${app}'s reads`);
+    // Each the same: the thing, the purchase its tick made (by its list row, so another tick's purchase of the thing that
+    // day, Shopping's on a shop's way round, is never the one put back), and, with none (a tick from before purchases
+    // kept their list row), that day's purchase of it with no row.
+    assert.deepEqual([small.reads, big.reads], [3, 3], `${app}'s reads`);
   }
 });
 

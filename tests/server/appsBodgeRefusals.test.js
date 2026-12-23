@@ -79,6 +79,17 @@ test("dateWords, dateBand, a tone against today() and an older screen's own word
   assert.deepEqual(stored(app(listWith({ supporting: DUE_WORDS }))), []);
 });
 
+// A filter's own words compared ("overdue", picked by a filter chip) are what a screen value holds, never words a person
+// reads: a where keeping the overdue rows against today() writes none (the invoicing eval's Builder was refused it).
+test("a list's filter against today() picked by its screen value's words is not refused", () => {
+  const state = { show: { type: "string", default: "all" } };
+  const where = '=state.show == "all" || (state.show == "overdue" && status != "Done" && due < today())';
+  assert.deepEqual(builder(app({ state, content: [{ ...PIECE, where }] })), []);
+  const supporting = '=state.show == "late" ? (row.due < today() ? "Late" : "") : ""';
+  assert.deepEqual(builder(app({ state, content: [{ ...PIECE, supporting }] })), [`screens.main.content[0].supporting: ${WORDS}`],
+    "words written out beside a comparison are still refused");
+});
+
 // Buttons each setting one choice field without moves, each shown by its value: the field's moves written out by hand.
 const statusTo = (value, from) => ({ label: value, do: [{ update: { record: "=row", set: { status: value } } }], showIf: `=row.status == "${from}"` });
 const PAIR = listWith({ kind: "cards", actions: [statusTo("Doing", "To do"), statusTo("Done", "Doing")] });

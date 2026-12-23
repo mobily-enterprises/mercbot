@@ -39,7 +39,7 @@ defineProps({
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   opacity: 0.6;
 }

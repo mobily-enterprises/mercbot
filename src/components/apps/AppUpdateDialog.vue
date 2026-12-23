@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi, errorText } from "./appsApi.js";
 import { askBuilder } from "./askInChat.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
@@ -34,6 +35,7 @@ const EXPLORE = "Its template has an update. Before changing anything, compare t
   "Don't apply it yet.";
 
 async function update() {
+  if (busy.value) return;
   busy.value = true;
   try {
     const { updated, failed, warning, builder } = await appsApi.takeTemplateUpdate(props.app.slug);
@@ -66,6 +68,7 @@ function openBuilderChat() {
 }
 
 async function explore() {
+  if (busy.value) return;
   busy.value = true;
   try {
     await askBuilder(router, { chat: paths.page("/"), appSlug: props.app.slug, line: EXPLORE, send: true });

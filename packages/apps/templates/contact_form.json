@@ -41,7 +41,19 @@
               "value": "Answered",
               "tone": "success"
             }
-          ]
+          ],
+          "moves": {
+            "": [
+              "New",
+              "Answered"
+            ],
+            "New": [
+              "Answered"
+            ],
+            "Answered": [
+              "New"
+            ]
+          }
         },
         {
           "key": "received",
@@ -161,44 +173,7 @@
                 "icon": "calendar"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as answered",
-                "icon": "done",
-                "showIf": "=row.status != \"Answered\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Answered"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as answered."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as new",
-                "icon": "back",
-                "showIf": "=row.status == \"Answered\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "New"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as new."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "name",
               "email",
@@ -330,7 +305,7 @@
             }
           },
           {
-            "press": "Mark as answered",
+            "press": "Move to Answered",
             "expect": {
               "saved": [
                 {
@@ -370,12 +345,12 @@
               "screen": "enquiry",
               "shows": [
                 "Answered",
-                "Mark as new"
+                "Move to New"
               ]
             }
           },
           {
-            "press": "Mark as new",
+            "press": "Move to New",
             "expect": {
               "saved": [
                 {
@@ -386,12 +361,11 @@
                   }
                 }
               ],
-              "notify": "Marked as new.",
               "shows": [
-                "Mark as answered"
+                "Move to Answered"
               ],
               "hides": [
-                "Mark as new"
+                "Move to New"
               ]
             }
           },

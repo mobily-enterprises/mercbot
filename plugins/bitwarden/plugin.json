@@ -6,8 +6,6 @@
   "description": "Let your bot sign in to sites with logins from your Bitwarden vault.",
   "color": "#175DDC",
   "icon": "vault",
-  "recommended": true,
-  "connectors": [],
   "skills": [],
   "info": {
     "capabilities": "Sign your bots in to sites with the logins in your Bitwarden vault",

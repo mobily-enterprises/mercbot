@@ -48,7 +48,8 @@ instead of the live ones, so Save works in a preview without touching the live a
   draft screen's queries on the copy and describes what it shows (text, fields, the first rows of a
   table with their buttons, a list row's switch by the name a screen reader hears and whether it's on, forms,
   totals, hidden parts and formula errors), optionally pressing a
-  button, by its path or label, with a row and form values first (a saving box's − and + as "<label> −" and
+  button, by its path or label (one whose label is a formula by any of the words it can show, any case), with a row
+  and form values first (a saving box's − and + as "<label> −" and
   "<label> +", saving the value it shows moved by its step, `steppedValue` as the box does): what was saved, record by record,
   a refusal's message, effects and what was only reported. A button is pressed as the screen shows it (`asShown`,
   runtime.js, 2026-12-11): one its `disabled` turns off is refused, 409 `apps_button_disabled`, its form's `valid` and
@@ -65,20 +66,23 @@ instead of the live ones, so Save works in a preview without touching the live a
   for `look` (`app_try`'s `look: true`, D-334, `trialLook.js`), it then has the screen it ended on, with its params,
   drawn as a picture (`screenPictures.drawDraft`, below) and described by the Builder's model (`lookAtPicture`, recorded
   for the home as the turn's work) to one fixed question: what shows top to bottom, anything cut off, overlapping,
-  crowded, unreadable or too small to tap, empty areas and what stands out first. The description is `look`, beside
+  crowded, unreadable or too small to tap, empty areas and what stands out first, leaving out the parts the app can't
+  change (the draft's "Practice data" notice and a "Test" badge). The description is `look`, beside
   `phone`, fenced as information only; a screen not drawn or a picture not looked at is said in words there, and the
   rest of the tryout stands. A Builder's turn has no cookies, so its look is drawn signed in as the person whose turn it
   is (the turn's own `userId`, never one a model gives): a one-off session of the server's sign-in (`auth.service`
   `oneOffSession`, purpose `screen-picture`, 60 s, for the person's sign-in account, `users.profiles`'
   `authProviderUserSid`) whose cookies the picture's browser carries for its loopback address, with any the server's
   pages also need (`mercbot.picture-cookies`: a person's own copy's key, D-81), and which is ended as soon as the
-  picture is drawn or fails. In a chat others can open too, the look isn't drawn (403 `apps_picture_shared_chat`: the
-  picture shows what the person sees, D-112); a server without a one-off sign-in, a person without a sign-in account or
+  picture is drawn or fails. In a chat others can open too, or one whose readers can't be told, the look isn't drawn
+  (403 `apps_picture_shared_chat`: the picture shows what the person sees, D-112); a server without a one-off sign-in, a person without a sign-in account or
   a session refused is 503 `apps_picture_signin`, each said in words in the look.
 - A draft screen as a picture (D-334): `POST …/apps/:slug/screen-picture` `{ screen?, params?, width? }` (width
   320–1024, 390 unless given; 20 a minute) answers anyone in the home the draft screen (its home screen unless named)
-  as a PNG of the whole page at that width and at least 844 px high, light theme, on the practice copy as the preview
-  reads it, at most `PICTURE_BYTES` (1 MB: a longer page is cut, its top kept). No draft is 409 `apps_draft_missing`,
+  as a PNG of the whole page at that width and at least 844 px high, drawn on a screen as tall as the page (at most
+  16,384 px) so a bar fixed to the bottom sits at the picture's bottom, light theme, on the practice copy as the
+  preview reads it, once nothing on the page is `aria-busy` (or as it is when the time runs short), at most
+  `PICTURE_BYTES` (1 MB: a longer page is cut, its top kept). No draft is 409 `apps_draft_missing`,
   an unknown screen 404 `apps_screen_not_found`, someone outside the home JSKIT's 404. The server issues a one-time
   ticket (`pictureTickets.js`: random, `TICKET_MS` 60 s, bound to the asking request's cookies, the page's path and
   the draft's version) and opens `/w/<home>/apps/<slug>/<screen>?version=draft&in=picture&draft=<version>&ticket=…`
@@ -96,7 +100,8 @@ instead of the live ones, so Save works in a preview without touching the live a
   never takes live records), handed to the runtime as `ctx.testCopy` (`screenFor` takes its `practice()` for each call);
   `empty` clears it between two tests and `drop` when the run ends (`anyapi.clearPractice`, in the caller's transaction when it
   has one: a template update's). The sweep leaves a test copy younger than ten minutes alone (`testCopyInUse`). A test is
-  `trial.tryScreen` steps (a row named by values, `rowOf`; a form's link picked by the title of a `given` record, as
+  `trial.tryScreen` steps (a row named by a field of its table and its value, `rowOf`, a value its rows don't have
+  refused with the values one of them has; a form's link picked by the title of a `given` record, as
   `given` links one, a title none has failing the step in words, 2026-12-11) with `given` records made first through the
   gate, `expect` checked
   after each step, 2 s a test and 15 s a run on a clock the runner takes. `tryScreen` shows the screen with what the press set.

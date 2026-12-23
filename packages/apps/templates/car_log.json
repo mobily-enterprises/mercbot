@@ -366,7 +366,7 @@
         "data": {
           "byMonth": {
             "from": "vehicle_events",
-            "where": "=on >= addDays(today(), -365)",
+            "where": "=on >= startOfMonth(addMonths(today(), -11))",
             "groupBy": "on",
             "by": "month",
             "sum": "cost"

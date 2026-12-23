@@ -32,10 +32,12 @@ const draw = async (form) => (await rendered(AppForm, { node: form, path: "conte
 
 describe("a form's fields drawn", () => {
   it("work the record out at most once a draw, whatever the number of fields", async () => {
-    counts.worked = 0;
-    const html = await draw({ type: "form", table: "people", fields: people.fields.map((field) => field.key), buttons: [{ type: "button", label: "Add", do: [] }] });
-    expect(html).toContain("Field 11");
-    expect(counts.worked).toBe(1);
+    const worked = async (fields) => {
+      counts.worked = 0;
+      const html = await draw({ type: "form", table: "people", fields: fields.map((field) => field.key), buttons: [{ type: "button", label: "Add", do: [] }] });
+      return [html.includes(fields.at(-1).label), counts.worked];
+    };
+    expect([await worked(people.fields.slice(0, 1)), await worked(people.fields)]).toEqual([[true, 1], [true, 1]]);
   });
 
   it("still ask a field's formula whether it's required, with the record as the form holds it, worked out once", async () => {

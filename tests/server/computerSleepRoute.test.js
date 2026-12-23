@@ -135,12 +135,12 @@ function recordsWith(row) {
   return { records, row: () => rows.get("5") };
 }
 
-test("the mark a person's Turn off leaves is read with the computer, and cleared again", async () => {
+test("the mark a person's Turn off leaves is read with the computer, and cleared again", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(OFF.at) });
   const { records, row } = recordsWith({ serverId: "s1", state: "asleep", url: "", error: "" });
   await records.markOff("5", "7");
   assert.equal(row().offBy, "7");
-  const { off } = await records.stateOf("5");
-  assert.deepEqual({ ...off, at: typeof off.at }, { userId: "7", at: "string" });
+  assert.deepEqual((await records.stateOf("5")).off, OFF);
   await records.markOff("5", null);
   assert.deepEqual(await records.stateOf("5").then((found) => found.off), null);
 });

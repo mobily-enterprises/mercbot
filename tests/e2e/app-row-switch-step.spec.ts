@@ -7,7 +7,7 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // saving one stored number with a step, its − and + each saving at once (D-330, amended 2026-12-22). The list reads
 // its script again after a switch's steps run, with no screen value kept to make it. The app, its table and records
 // are taken away when the test ends (tests/support/homeAdditions.mjs). Runs on mercbot's Test Preview target:
-// vibe64-helper playwright suite mercbot-e2e tests/e2e/app-row-switch-step.spec.ts
+// vibe64-helper playwright --target test-app test tests/e2e/app-row-switch-step.spec.ts
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 

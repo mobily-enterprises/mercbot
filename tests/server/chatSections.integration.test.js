@@ -103,5 +103,26 @@ test("a section or pin command answers the sections, the pins or the chat it mov
   const moved = await chats.moveSection(school.sections[1].id, "up", asAnna);
   assert.deepEqual([Object.keys(moved), sectionOf(moved)], [["sections"], [["School", false], ["Renovation", false]]]);
   const deleted = await chats.deleteSection(renovation.id, asAnna);
-  assert.deepEqual([Object.keys(deleted), sectionOf(deleted)], [["sections"], [["School", false]]]);
+  assert.deepEqual([Object.keys(deleted), sectionOf(deleted), deleted.chatIds], [["sections", "chatIds"], [["School", false]], [first.id]]);
+});
+
+// Undo of Delete section makes it again with every chat it held, archived ones too, which the page may never have read:
+// the delete answers their ids.
+test("deleting a section answers the ids of every chat the person had in it, archived ones too", async (context) => {
+  const { anna, ben, homeOf, chats } = await start(context);
+  const homeId = await homeOf("Rossi");
+  const asAnna = memberOptions({ userId: anna, homeId });
+  const [inUse, archived] = [
+    await seedChat(knex, { homeId, title: "Kitchen", people: [anna, ben] }),
+    await seedChat(knex, { homeId, title: "Garden", people: [anna, ben] })
+  ];
+  await seedChat(knex, { homeId, title: "Garage", people: [anna] });
+  const { sections: [renovation] } = await chats.createSection({ name: "Renovation", chatId: inUse.id }, asAnna);
+  await chats.changePlace(archived.id, { sectionId: renovation.id }, asAnna);
+  const benSection = (await chats.createSection({ name: "Ben's", chatId: inUse.id }, memberOptions({ userId: ben, homeId }))).sections[0];
+  await chats.changePlace(archived.id, { sectionId: benSection.id }, memberOptions({ userId: ben, homeId }));
+  await knex("conversations").where({ id: archived.id }).update({ archived_at: new Date(), archived_by: anna });
+
+  const deleted = await chats.deleteSection(renovation.id, asAnna);
+  assert.deepEqual(deleted, { sections: [], chatIds: [inUse.id, archived.id] });
 });

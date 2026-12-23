@@ -268,8 +268,8 @@ owners or admins keep a table to some people (D-138), and public apps, where the
 light or dark, font, corners, spacing, logo), and each app can change its colour
 and spacing. Beyond that, the Builder can give any app a completely different
 look of its own, with its own style sheet, without ever touching Mercbot around
-it. Ready-made apps (CRM, Stock, Leave requests, Hiring pipeline,
-Contact form, Bookings) install published and ready to use, and offer to be pinned.
+it. Ready-made apps (60 of them, such as CRM, Stock, Leave requests, Hiring pipeline,
+Contact form and Appointments) install published and ready to use, and offer to be pinned.
 Owners and admins can propose one of their apps, new or an improved ready-made one, to
 Mercbot's ready-made apps, with what it is or what changed; only its design is sent, never
 records, and the person sees the link to their proposal.

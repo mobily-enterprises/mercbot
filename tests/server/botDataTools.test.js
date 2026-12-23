@@ -95,15 +95,26 @@ async function dataTurn(context, { open = 20, csv = "", makers = {}, rules = nul
     get: async (_ctx, _table, id) => ({ ...recordOf(id) }),
     getMany: async (_ctx, _table, wanted) => new Map(wanted.filter(recordOf).map((id) => [String(id), { ...recordOf(id) }])),
     read: async (_ctx, _table, { page, where }) => {
-      // The one filter the counter asks for: a list's open things, none of whose list fields (`removed != true && …`) is ticked.
-      const ticked = (plan) => {
-        if (plan.kind === "and") return plan.items.flatMap(ticked);
-        if (plan.kind === "compare" && plan.op === "<>" && plan.value === "true") return [plan.field.name];
+      // The filters the counter asks for: a list's open things, none of whose list fields (`removed != true && …`) is
+      // ticked, among records by id or not; a page of at most 50, and at most 100 ids an `id in`, as the gate answers a
+      // bot (sqlPlan.js MAX_IDS).
+      const matches = (plan, record) => {
+        if (plan.kind === "and") return plan.items.every((item) => matches(item, record));
+        if (plan.kind === "or") return plan.items.some((item) => matches(item, record));
+        if (plan.kind === "not") return !matches(plan.item, record);
+        if (plan.kind === "in" && plan.field.name === "id") {
+          // A list written in the formula, or one of the where's values it names ("away.ids0").
+          const listed = plan.value.startsWith("[") ? JSON.parse(plan.value) : plan.value.split(".").reduce((at, key) => at?.[key], where.values);
+          if (listed.length > 100) throw Object.assign(new Error("id in takes at most 100 ids."), { statusCode: 400, code: "apps_ids_too_many" });
+          return listed.includes(record.id);
+        }
+        if (plan.kind === "compare" && plan.op === "<>" && plan.value === "true") return record[plan.field.name] !== true;
         throw new Error(`An unexpected filter: ${JSON.stringify(plan)}`);
       };
-      const fields = where ? ticked(where.plan) : [];
-      const left = records.filter((record) => !record.obsolete && !fields.some((field) => record[field] === true));
-      return { records: left.slice(0, page.size), total: left.length };
+      const left = records.filter((record) => !record.obsolete && (!where || matches(where.plan, record)));
+      const size = Math.min(page.size, 50);
+      const from = (Math.max(Number(page.number) || 1, 1) - 1) * size;
+      return { records: left.slice(from, from + size), total: left.length };
     },
     update: async (_ctx, table, id, values) => {
       made.push(["update", id, table, values]);
@@ -198,13 +209,13 @@ test("changes of a table each person has their own rows of are made without aski
 });
 
 test("taking every open record off a shared list, some added by someone else, waits for the person's OK, however few", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 2, makers: { 2: { id: "9", name: "Julian" } } });
+  const { turn, made } = await dataTurn(context, { open: 2, makers: { 2: { id: "9", name: "Priya" } } });
   assert.equal((await turn.tools.dataMarkObsolete.execute({ table: "deals", id: "1" })).status, "marked obsolete");
   assert.deepEqual(await turn.tools.dataMarkObsolete.execute({ table: "deals", id: "2" }),
     waitingElse("it would empty Deals, a list others added to; the 1 changed earlier in this reply stays changed"));
   assert.deepEqual(made.map(([kind, id]) => [kind, id]), [["away", "1"]]);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 1 thing off Deals, 1 added by Julian: Deal 2, leaving it empty? 1 other of Deals was changed a moment ago and stays changed."
+    "Shall I take 1 thing off Deals, 1 added by Priya: Deal 2, leaving it empty? 1 other of Deals was changed a moment ago and stays changed."
   ]);
 });
 
@@ -268,7 +279,7 @@ const ids = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => St
 // A shared list of 8 as bug 64 found it: 5 things added by one person, 2 by another, 1 by the person the bot works for.
 const SHOPPING_MAKERS = Object.fromEntries([
   ...ids(1, 5).map((id) => [id, { id: "9", name: "Ana" }]),
-  ...ids(6, 7).map((id) => [id, { id: "10", name: "Julian" }])
+  ...ids(6, 7).map((id) => [id, { id: "10", name: "Priya" }])
 ]);
 const COMMAND_REFUSED = {
   status: 409,
@@ -308,19 +319,19 @@ test("two changes from files at once, 3 records each, count together: neither is
 });
 
 test("a many-records card says how many of the records someone else added, and who", async (context) => {
-  const julian = { id: "9", name: "Julian" };
-  const { turn } = await dataTurn(context, { csv: dealsCsv(ids(1, 8)), makers: { 2: julian, 5: julian, 7: julian, 8: { id: "10", name: "Sam" } } });
+  const priya = { id: "9", name: "Priya" };
+  const { turn } = await dataTurn(context, { csv: dealsCsv(ids(1, 8)), makers: { 2: priya, 5: priya, 7: priya, 8: { id: "10", name: "Sam" } } });
   await turn.tools.dataChangeMany.execute({ table: "deals", path: "/files/chat/deals.csv" });
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I change 8 records of Deals, 3 added by Julian and 1 by Sam: Deal 1, Deal 2, Deal 3, Deal 4, Deal 5 and 3 more?"
+    "Shall I change 8 records of Deals, 3 added by Priya and 1 by Sam: Deal 1, Deal 2, Deal 3, Deal 4, Deal 5 and 3 more?"
   ]);
 });
 
 test("a single change's card says who added its record, and the records joining it add to that", async (context) => {
-  const { turn } = await dataTurn(context, { makers: { 6: { id: "9", name: "Julian" }, 7: { id: "9", name: "Julian" } } });
+  const { turn } = await dataTurn(context, { makers: { 6: { id: "9", name: "Priya" }, 7: { id: "9", name: "Priya" } } });
   for (const id of ids(1, 8)) await turn.tools.dataMarkObsolete.execute({ table: "deals", id });
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 3 things off Deals, 2 added by Julian: Deal 6, Deal 7 and Deal 8? 5 others of Deals were changed a moment ago and stay changed."
+    "Shall I take 3 things off Deals, 2 added by Priya: Deal 6, Deal 7 and Deal 8? 5 others of Deals were changed a moment ago and stay changed."
   ]);
 });
 
@@ -338,7 +349,7 @@ test("the card of 8 put-aways at once names both people who added them and says 
   const { turn } = await dataTurn(context, { open: 8, makers: SHOPPING_MAKERS });
   await Promise.all(ids(1, 8).map((id) => turn.tools.dataMarkObsolete.execute({ table: "deals", id })));
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 8 things off Deals, 5 added by Ana and 2 by Julian: Deal 1, Deal 2, Deal 3, Deal 4, Deal 5 and 3 more, leaving it empty?"
+    "Shall I take 8 things off Deals, 5 added by Ana and 2 by Priya: Deal 1, Deal 2, Deal 3, Deal 4, Deal 5 and 3 more, leaving it empty?"
   ]);
 });
 
@@ -413,7 +424,7 @@ test("a step's sixth change whose table is read last counts with the step's othe
 
 // Emptying a list of others' things holds the step's every change of that list, not only its put-aways.
 test("a change in a step whose put-aways would empty a list of others' things isn't made either", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 2, makers: { 2: { id: "9", name: "Julian" } } });
+  const { turn, made } = await dataTurn(context, { open: 2, makers: { 2: { id: "9", name: "Priya" } } });
   await Promise.all([
     turn.tools.dataUpdate.execute({ table: "deals", id: "1", values: { amount: 1 } }),
     ...ids(1, 2).map((id) => turn.tools.dataMarkObsolete.execute({ table: "deals", id }))
@@ -436,29 +447,29 @@ test("8 put-aways at once read the gate, past each call's own table, as often as
 // ticking it is taking the thing off, as putting it away is; ticking "done" (list.finished, bought) is an ordinary change.
 const takeOff = (tools, id) => tools.dataUpdate.execute({ table: "shopping_wants", id, values: { removed: true } });
 const finish = (tools, id) => tools.dataUpdate.execute({ table: "shopping_wants", id, values: { done: true } });
-const JULIANS = (count) => Object.fromEntries(ids(1, count).map((id) => [id, { id: "10", name: "Julian" }]));
+const PRIYAS = (count) => Object.fromEntries(ids(1, count).map((id) => [id, { id: "10", name: "Priya" }]));
 
 test("8 things ticked off a shared shopping list at once change nothing and ask on one card to take them off, leaving it empty", async (context) => {
   const { turn, made } = await dataTurn(context, { open: 8, makers: SHOPPING_MAKERS, named: "Thing" });
   await Promise.all(ids(1, 8).map((id) => takeOff(turn.tools, id)));
   assert.deepEqual(made, [], "nothing is changed");
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 8 things off Shopping list, 5 added by Ana and 2 by Julian: Thing 1, Thing 2, Thing 3, Thing 4, Thing 5 and 3 more, leaving it empty?"
+    "Shall I take 8 things off Shopping list, 5 added by Ana and 2 by Priya: Thing 1, Thing 2, Thing 3, Thing 4, Thing 5 and 3 more, leaving it empty?"
   ]);
 });
 
 test("ticking off all 3 things another person put on a shared shopping list changes nothing and asks, leaving it empty", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 3, makers: JULIANS(3), named: "Thing" });
+  const { turn, made } = await dataTurn(context, { open: 3, makers: PRIYAS(3), named: "Thing" });
   const told = await Promise.all(ids(1, 3).map((id) => takeOff(turn.tools, id)));
   assert.deepEqual(made, []);
   assert.deepEqual(told[0], waitingBecause("it would empty Shopping list, a list others added to"));
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 3 things off Shopping list, 3 added by Julian: Thing 1, Thing 2 and Thing 3, leaving it empty?"
+    "Shall I take 3 things off Shopping list, 3 added by Priya: Thing 1, Thing 2 and Thing 3, leaving it empty?"
   ]);
 });
 
 test("marking 3 things another person put on a shared shopping list bought changes them without asking", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 3, makers: JULIANS(3), named: "Thing" });
+  const { turn, made } = await dataTurn(context, { open: 3, makers: PRIYAS(3), named: "Thing" });
   await Promise.all(ids(1, 3).map((id) => finish(turn.tools, id)));
   assert.deepEqual(made.map(([kind, id, , values]) => [kind, id, values]), ids(1, 3).map((id) => ["update", id, { done: true }]));
   assert.deepEqual(turn.after, []);
@@ -474,30 +485,30 @@ test("marking 6 things of a shared shopping list bought in one reply asks on the
 });
 
 test("unticking a thing's take-off field takes nothing off", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 1, makers: JULIANS(1), named: "Thing" });
+  const { turn, made } = await dataTurn(context, { open: 1, makers: PRIYAS(1), named: "Thing" });
   await turn.tools.dataUpdate.execute({ table: "shopping_wants", id: "1", values: { removed: false } });
   assert.deepEqual(made.map(([kind, id]) => [kind, id]), [["update", "1"]]);
   assert.deepEqual(turn.after, []);
 });
 
 test("ticking a yes/no field of a table that declares no take-off field takes nothing off", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 3, makers: JULIANS(3), named: "Thing" });
+  const { turn, made } = await dataTurn(context, { open: 3, makers: PRIYAS(3), named: "Thing" });
   await Promise.all(ids(1, 3).map((id) => turn.tools.dataUpdate.execute({ table: "chores", id, values: { removed: true } })));
   assert.deepEqual(made.map(([kind, id]) => [kind, id]), ids(1, 3).map((id) => ["update", id]));
   assert.deepEqual(turn.after, []);
 });
 
 test("a file's rows ticking off every thing on a shared shopping list change nothing and ask, leaving it empty", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 2, makers: JULIANS(2), named: "Thing", csv: "id,removed\n1,yes\n2,yes\n" });
+  const { turn, made } = await dataTurn(context, { open: 2, makers: PRIYAS(2), named: "Thing", csv: "id,removed\n1,yes\n2,yes\n" });
   await turn.tools.dataChangeMany.execute({ table: "shopping_wants", path: "/files/chat/deals.csv" });
   assert.deepEqual(made, []);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 2 things off Shopping list, 2 added by Julian: Thing 1 and Thing 2, leaving it empty?"
+    "Shall I take 2 things off Shopping list, 2 added by Priya: Thing 1 and Thing 2, leaving it empty?"
   ]);
 });
 
 test("a command's change ticking off every thing another person put on a shared shopping list is refused, so it can't go round the card", async (context) => {
-  const { turn, made, answers } = await dataTurn(context, { open: 3, makers: JULIANS(3), named: "Thing", commanded: "shopping_wants" });
+  const { turn, made, answers } = await dataTurn(context, { open: 3, makers: PRIYAS(3), named: "Thing", commanded: "shopping_wants" });
   await turn.tools.runCommand.execute({ why: "Clearing the shopping list", script: "id,removed\n1,yes\n2,Yes\n3,1\n", tables: true }, {});
   assert.deepEqual(answers, [{ status: 409, json: { error: COMMAND_REFUSED.json.error.replace("Deals", "Shopping list") } }]);
   assert.deepEqual(made, [], "nothing is changed");
@@ -506,19 +517,19 @@ test("a command's change ticking off every thing another person put on a shared 
 // Shopping's list is what's still to buy: a thing bought ("done") is off it as one taken off is (the app's own list,
 // done != true && removed != true), so the things bought before don't hide that a step empties it.
 test("ticking off every thing still to buy on a shared shopping list asks, leaving it empty, whatever was bought before", async (context) => {
-  const { turn, made, records } = await dataTurn(context, { open: 5, makers: JULIANS(3), named: "Thing" });
+  const { turn, made, records } = await dataTurn(context, { open: 5, makers: PRIYAS(3), named: "Thing" });
   for (const record of records.slice(3)) record.f_done = true;
   await Promise.all(ids(1, 3).map((id) => takeOff(turn.tools, id)));
   assert.deepEqual(made, []);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 3 things off Shopping list, 3 added by Julian: Thing 1, Thing 2 and Thing 3, leaving it empty?"
+    "Shall I take 3 things off Shopping list, 3 added by Priya: Thing 1, Thing 2 and Thing 3, leaving it empty?"
   ]);
 });
 
 // Only emptying the list of things others added asks: ticking again a thing someone else took off already empties
 // nobody's list.
 test("ticking off the person's own last things and again one another person took off already is made without asking", async (context) => {
-  const { turn, made, records } = await dataTurn(context, { open: 3, makers: { 3: { id: "10", name: "Julian" } }, named: "Thing" });
+  const { turn, made, records } = await dataTurn(context, { open: 3, makers: { 3: { id: "10", name: "Priya" } }, named: "Thing" });
   records[2].f_removed = true;
   await Promise.all(ids(1, 3).map((id) => takeOff(turn.tools, id)));
   assert.deepEqual(made.map(([kind, id]) => [kind, id]), ids(1, 3).map((id) => ["update", id]));
@@ -526,23 +537,54 @@ test("ticking off the person's own last things and again one another person took
 });
 
 test("ticking things off and bought at once on every thing another person put on a shared shopping list asks to take them off", async (context) => {
-  const { turn, made } = await dataTurn(context, { open: 3, makers: JULIANS(3), named: "Thing" });
+  const { turn, made } = await dataTurn(context, { open: 3, makers: PRIYAS(3), named: "Thing" });
   await Promise.all(ids(1, 3).map((id) => turn.tools.dataUpdate.execute({ table: "shopping_wants", id, values: { removed: true, done: true } })));
   assert.deepEqual(made, []);
   assert.deepEqual(turn.after.map((card) => card.body.question), [
-    "Shall I take 3 things off Shopping list, 3 added by Julian: Thing 1, Thing 2 and Thing 3, leaving it empty?"
+    "Shall I take 3 things off Shopping list, 3 added by Priya: Thing 1, Thing 2 and Thing 3, leaving it empty?"
   ]);
 });
 
-// Whether a step would leave the list empty is read once for the table, filtered in the query, however many it ticks.
-test("a step ticking things off a shared shopping list reads whether it's left empty once, for 2 things as for 5", async (context) => {
+// Whether a step would leave the list empty is read for the table in the same two reads, filtered in the query, however
+// many it ticks: what's left open beside them, then which of them are open.
+test("a step ticking things off a shared shopping list reads whether it's left empty in two reads, for 2 things as for 5", async (context) => {
   const reads = async (count) => {
-    const { turn, calls } = await dataTurn(context, { open: count, makers: JULIANS(count), named: "Thing" });
+    const { turn, calls } = await dataTurn(context, { open: count, makers: PRIYAS(count), named: "Thing" });
     await Promise.all(ids(1, count).map((id) => takeOff(turn.tools, id)));
     assert.equal(turn.after.length, 1, "it asks");
     return calls.filter((name) => name === "read").length;
   };
-  assert.deepEqual([await reads(2), await reads(5)], [1, 1]);
+  assert.deepEqual([await reads(2), await reads(5)], [2, 2]);
+});
+
+// A list emptied of more than a page of things at once is still emptied: decided in the query, never on one page.
+test("a file's rows ticking off all 55 things another person put on a shared shopping list ask, leaving it empty", async (context) => {
+  const { turn, made } = await dataTurn(context, { open: 55, makers: PRIYAS(55), named: "Thing", csv: `id,removed\n${ids(1, 55).map((id) => `${id},yes`).join("\n")}\n` });
+  await turn.tools.dataChangeMany.execute({ table: "shopping_wants", path: "/files/chat/deals.csv" });
+  assert.deepEqual(made, []);
+  assert.deepEqual(turn.after.map((card) => card.body.question), [
+    "Shall I take 55 things off Shopping list, 55 added by Priya: Thing 1, Thing 2, Thing 3, Thing 4, Thing 5 and 50 more, leaving it empty?"
+  ]);
+});
+
+// More things than one `id in` takes (100) are asked about in parts of the same two reads, never refused by the gate.
+test("a file's rows ticking off all 120 things another person put on a shared shopping list ask, leaving it empty", async (context) => {
+  const { turn, made } = await dataTurn(context, { open: 120, makers: PRIYAS(120), named: "Thing", csv: `id,removed\n${ids(1, 120).map((id) => `${id},yes`).join("\n")}\n` });
+  await turn.tools.dataChangeMany.execute({ table: "shopping_wants", path: "/files/chat/deals.csv" });
+  assert.deepEqual(made, []);
+  assert.deepEqual(turn.after.map((card) => card.body.question), [
+    "Shall I take 120 things off Shopping list, 120 added by Priya: Thing 1, Thing 2, Thing 3, Thing 4, Thing 5 and 115 more, leaving it empty?"
+  ]);
+});
+
+// More than a formula's parse takes (a few hundred ids) are asked about all the same.
+test("a file's rows ticking off all 600 things another person put on a shared shopping list ask, leaving it empty", async (context) => {
+  const { turn, made } = await dataTurn(context, { open: 600, makers: PRIYAS(600), named: "Thing", csv: `id,removed\n${ids(1, 600).map((id) => `${id},yes`).join("\n")}\n` });
+  await turn.tools.dataChangeMany.execute({ table: "shopping_wants", path: "/files/chat/deals.csv" });
+  assert.deepEqual(made, []);
+  assert.deepEqual(turn.after.map((card) => card.body.question), [
+    "Shall I take 600 things off Shopping list, 600 added by Priya: Thing 1, Thing 2, Thing 3, Thing 4, Thing 5 and 595 more, leaving it empty?"
+  ]);
 });
 
 // A fault while the card is asked (the database gone) is the server's failure: every change waiting on that card is told
@@ -755,13 +797,13 @@ test("asking about a file's records reads the gate as often for 50 records as fo
 // else that person's name, from one read of the makers however many records the page holds. A table each person has
 // their own rows of (D-145) says nobody's, and isn't asked whose.
 test("a query of a shared table says who added each record, you for the person the bot works for", async (context) => {
-  const { turn } = await dataTurn(context, { open: 3, makers: { 2: { id: "9", name: "Julian" } } });
+  const { turn } = await dataTurn(context, { open: 3, makers: { 2: { id: "9", name: "Priya" } } });
   assert.deepEqual(await turn.tools.dataQuery.execute({ table: "deals" }), {
     table: "deals",
     total: 3,
     records: dataOnly([
       { id: "1", title: "Deal 1", amount: null, added_by: "you" },
-      { id: "2", title: "Deal 2", amount: null, added_by: "Julian" },
+      { id: "2", title: "Deal 2", amount: null, added_by: "Priya" },
       { id: "3", title: "Deal 3", amount: null, added_by: "you" }
     ])
   });

@@ -184,7 +184,8 @@ right-clicks); two fingers pinch the view in and out, up to four times, around t
 watching, one finger moves a zoomed view. Once zoomed, Fit in the control pill brings the whole screen back.
 
 **A chat deleted** (`chatRemoved({ homeId, chatId, chatBotIds })`): its computer goes to sleep wherever it runs (a
-notice every server hears), every server removes its own copy of the computer's browser profile, sign-ins and all, and
+notice every server hears; one still starting puts away what its step under way opened once that step ends, and
+records no computer time), every server removes its own copy of the computer's browser profile, sign-ins and all, and
 its desktop (`.data/computers/chat-<id>`, `desktop-<id>`; the manager's `removed`, 2026-12-11: they used to stay on the
 disk of every server that ran it), and its folder, its computer's folder and its bots' command outputs go from where the
 home's files are kept; each step's failure is said and the rest go on. Every server sweeps at most hourly for computer
@@ -593,8 +594,8 @@ open), and only that world has the binding it reports through (`Runtime.addBindi
 a page's own script can't call it or see it, and events a page fakes (`el.click()`, `dispatchEvent`) aren't trusted
 and aren't reported. What the binding receives is still read as untrusted: a click, typed value or Enter keeps only
 its tag (20 characters), role (40), label (80), link (300) and, but for a click, value (200); any other field, kind or
-non-JSON is dropped, and the page's address is the server's own; recordings stop counting after 10 minutes and hold at most
-400 events. The live view's teach banner offers Start recording; while
+non-JSON is dropped, and the page's address is the server's own; recordings stop counting after 10 minutes, and keep the computer
+awake no longer, and hold at most 400 events. The live view's teach banner offers Start recording; while
 recording it shows a counting timer chip that stops it, a red outline, and an ×
 that throws the recording away and removes the banner; a live view closed while recording starts throws it away too,
 leaving nothing running. While the computer starts (D-280) the screen shows the start's real phase as its server

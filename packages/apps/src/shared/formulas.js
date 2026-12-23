@@ -4,6 +4,10 @@ import { durationText } from "./durations.js";
 import { idOfValue, isMultiple, valuesIn } from "./multiple.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** A date pattern's letters, each read whole, longest first: "MMMM" is a month's name, never "MMM" and an "M". */
+const DATE_LETTERS = /yyyy|MMMM|MMM|MM|EEEE|EEE|\bdd\b|\bd\b/gu;
 
 /** Whether a value is a moment (a date and time, "2026-12-01T18:30:00Z") rather than a plain date. */
 const isMoment = (raw) => /^\d{4}-\d{2}-\d{2}T/u.test(raw) && !Number.isNaN(Date.parse(raw));
@@ -16,8 +20,9 @@ function parseDate(text) {
   return match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
 }
 
-// A date in words ("d MMM yyyy"); a moment's time of day too ("HH:mm"), in the home's time zone. A plain date has no
-// time of day, so its "HH:mm" (and what joins it) is left out.
+// A date in words ("d MMM yyyy"; "MMMM" its month in full, "MM" its number, "EEEE" and "EEE" its weekday, "dd" its day
+// with two digits); a moment's time of day too ("HH:mm"), in the home's time zone. A plain date has no time of day, so
+// its "HH:mm" (and what joins it) is left out. The letters are read in one pass, so a name put in is never read again.
 function formatDate(text, pattern) {
   const date = parseDate(text);
   if (!date) return "";
@@ -27,10 +32,19 @@ function formatDate(text, pattern) {
     ? new Intl.DateTimeFormat("en-GB", { timeZone: homeZone(), hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(raw))
     : "";
   const timed = moment ? String(pattern).replace("HH:mm", clock) : String(pattern).replace(/[\s,]*HH:mm/u, "");
-  return timed
-    .replace("yyyy", String(date.getUTCFullYear()))
-    .replace("MMM", MONTHS[date.getUTCMonth()])
-    .replace(/\bd\b/u, String(date.getUTCDate()));
+  const day = date.getUTCDate();
+  const month = date.getUTCMonth();
+  const parts = {
+    yyyy: String(date.getUTCFullYear()),
+    MMMM: MONTH_NAMES[month],
+    MMM: MONTHS[month],
+    MM: String(month + 1).padStart(2, "0"),
+    EEEE: WEEKDAYS[date.getUTCDay()],
+    EEE: WEEKDAYS[date.getUTCDay()].slice(0, 3),
+    dd: String(day).padStart(2, "0"),
+    d: String(day)
+  };
+  return timed.replace(DATE_LETTERS, (letters) => parts[letters]);
 }
 
 function yearsSince(text) {
@@ -141,10 +155,11 @@ function dateWords(text) {
 
 /**
  * A date's band, in the order a list grouped by it shows its headings (headingOrder): before today, today, the next 6
- * days, after them, and no date. "Done" isn't a date's: it comes last for a heading such as
- * `row.done ? "Done" : dateBand(row.due)`.
+ * days, after them, and no date. "Tomorrow" and "Done" aren't bands dateBand gives: tomorrow comes after today for a
+ * heading of its own, such as Calendar's `dateWords(day) == "Tomorrow" ? "Tomorrow" : dateBand(day)`, and done last, for
+ * one such as `row.done ? "Done" : dateBand(row.due)`.
  */
-export const DATE_BANDS = Object.freeze(["Overdue", "Today", "This week", "Later", "No date", "Done"]);
+export const DATE_BANDS = Object.freeze(["Overdue", "Today", "Tomorrow", "This week", "Later", "No date", "Done"]);
 function dateBand(text) {
   const days = daysFromToday(text);
   if (days === null) return "No date";
@@ -233,6 +248,8 @@ const today = () => fixedDay() || homeDay(new Date().toISOString());
 /** Today as formulas read it (a test's fixed day, else the real one in the home's time zone): what a choice's stamp sets (D-334). */
 export const homeToday = () => today();
 const now = () => (fixedDay() ? `${fixedDay()}T12:00:00.000Z` : new Date().toISOString());
+/** The moment as formulas read it (noon on a test's fixed day, else now): what a choice's stamp sets a date and time to. */
+export const homeNow = () => now();
 
 // An empty field is neither before nor after anything (D-205, amended): `hours < 5.0` and `due < "2026-12-01"` leave a
 // record without one out, as SQL's comparison with null does, and so their negations keep it. It is still 0 or "" to

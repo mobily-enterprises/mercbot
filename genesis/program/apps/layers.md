@@ -56,12 +56,14 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   data.md), and the lock judges only live fields, so a field of the same name added after one was removed is still the
   lock's.
 - Write-through (D-253): a change, removal or new record from a form, the Data tab, a bot's record tools or a script
-  goes to Google or Outlook first, as the person who linked the calendar or book, and is saved here only once taken;
+  goes to Google or Outlook first, its values held to the gate's checks before any of it is sent, as the person who
+  linked the calendar or book, and is saved here only once taken;
   refused is 422 `apps_layer_refused`, waiting for the person's yes 409 `apps_layer_waiting`, nothing changed. Any
   member may link a calendar or address book someone else in the home connected, and its changes go by the linker's
   rules alone, as on an account of their own (D-111; the owner, 21 Dec 2026, amending D-311). An account its connector
   keeps for themselves (`onlyConnectorWrites`, the owner, 21 Dec 2026) is linked by them alone, and takes only their
-  changes: linking it as anyone else (a script's `calendars.link`, the bots' `calendars_link`, `linkCalendar`) is
+  changes: linking it as anyone else (a script's `calendars.link` or `addressBooks.link`, the bots' `calendars_link`,
+  `linkCalendar`) is
   refused before anything is made or asked (the bots' `appConnected.js` `mayChange`), the picker's calendars of it
   carrying the refusal as `keptFor` so a bot's link asks no card; and a write-through of anyone else's change, though it
   acts as the linker, is refused 422 `apps_layer_refused` in the sentence naming the connector ("Sam keeps Google
@@ -113,7 +115,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   own answer, and the list (every provider's) is read again once, when the reading stops (`layerPart.js` `showStep`,
   `readOn`) (the home's page with `?connect=<app>`). A public screen
   can't hold a Calendars or Address books part (the save check, `check.js`): their routes are for the home's people.
-- Scripts: `calendars.*`, `addressBooks.*` and `layers.refresh(kind, id?)`, which brings a sync forward to now and
+- Scripts: `calendars.*`, `addressBooks.*` (their `catchUp()` syncs the 3 linked calendars or books whose last sync
+  started longest ago, so one whose syncs never finish still gets its turn) and `layers.refresh(kind, id?)`, which
+  brings a sync forward to now and
   is one of the run's record calls (scripts.md), while `calendars.*` and `addressBooks.*` calls have an allowance of
   their own (as many as the run's record calls for calendars, 1,000 records for address books, `BOOK_RECORDS`); a public
   app's visitor is refused in words and the schedule is never asked (`scriptLayers.js`).

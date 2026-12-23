@@ -84,7 +84,7 @@ const AccountFeature = defineFeature({
   },
   /**
    * @param {object} capabilities
-   * @param {{ directory: { botOwner: (botId: string, options: object) => Promise<{ userId: string, workspaceId: string, name: string } | null> } }} capabilities.records mercbot.bots.records
+   * @param {{ directory: { botMaker: (botId: string, options: object) => Promise<{ madeBy: string | null, workspaceId: string, name: string } | null> } }} capabilities.records mercbot.bots.records
    * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} capabilities.http
    * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env

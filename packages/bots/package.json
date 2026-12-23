@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "Bots, their conversations, scripted onboarding and DeepSeek replies (D-8).",
+  "description": "Bots, their conversations, scripted onboarding and AI replies through the home's premium and economy AI (D-8, D-72).",
   "exports": {
     "./server/types": "./src/server/types.js",
     "./server/botRows": "./src/server/botRows.js",

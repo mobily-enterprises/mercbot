@@ -1296,6 +1296,102 @@
             ]
           },
           "expect": []
+        },
+        {
+          "name": "a contact of no book, beside one of a linked book",
+          "input": {
+            "id": "2"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Bo Lind"
+              },
+              {
+                "name": "Cy Moss"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "people/c2"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/work"
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a contact of a linked Outlook address book",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Cy Moss"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "AAMkAD-cy"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Outlook",
+                "account": "pat@work.example",
+                "external_id": "AAMkAD-work"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Work",
+              "provider": "Outlook",
+              "words": "Outlook Contacts"
+            }
+          ]
+        },
+        {
+          "name": "a contact whose source has no id there",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Ana Ruiz"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/work"
+              }
+            ]
+          },
+          "expect": []
         }
       ]
     }

@@ -191,8 +191,9 @@ test.describe("notifications", () => {
     const settings = await openNotifications(page);
     const api = await pushApi(page);
     cleanup.after(async () => {
-      // The fixture home's settings as the other tests find them, whatever failed here.
+      // The fixture home's settings as the other tests find them, and no device of this test's left, whatever failed here.
       await api.put("/push/settings", DEFAULT_PUSH_SETTINGS);
+      for (const device of (await api.get("/push")).devices) await api.del(`/push/devices/${device.id}`);
     });
     const on = settings.getByRole("switch", { name: "Notifications on this device" });
     await expect(on).toHaveAttribute("aria-checked", "false");

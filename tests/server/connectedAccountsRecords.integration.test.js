@@ -17,7 +17,7 @@ const NO_ONE = requestContextOptions({});
 /** The accounts' records, and a home of the test's own with the test person's accounts `rows` in it, by name. */
 async function setup(context, rows) {
   const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, userId);
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();

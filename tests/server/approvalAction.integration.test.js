@@ -12,7 +12,7 @@ import { within } from "../support/within.mjs";
 /** The test database's first person, and a bot of theirs named `name` (testBot), removed after the test. */
 async function botOfFirstUser(context, name) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name });
   context.after(async () => {

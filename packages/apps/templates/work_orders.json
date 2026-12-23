@@ -14,6 +14,12 @@
   "tables": [
     {
       "key": "work_orders",
+      "checks": [
+        {
+          "when": "=starts != \"\" && finishes != \"\" && finishes < starts",
+          "message": "A job finishes on the day it starts or after it: check its start and finish dates."
+        }
+      ],
       "fields": [
         {
           "key": "title",
@@ -76,7 +82,28 @@
               "tone": "success"
             },
             "Invoiced"
-          ]
+          ],
+          "default": "Booked",
+          "moves": {
+            "Booked": [
+              "In progress"
+            ],
+            "In progress": [
+              "Waiting for parts",
+              "Done"
+            ],
+            "Waiting for parts": [
+              "In progress",
+              "Done"
+            ],
+            "Done": [
+              "Invoiced",
+              "In progress"
+            ],
+            "Invoiced": [
+              "Done"
+            ]
+          }
         },
         {
           "key": "priority",
@@ -369,62 +396,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Start",
-                "icon": "open",
-                "showIf": "=row.status == \"\" || row.status == \"Booked\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "In progress"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Started."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as done",
-                "icon": "done",
-                "showIf": "=row.status == \"In progress\" || row.status == \"Waiting for parts\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Done: invoice it when you can."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as invoiced",
-                "icon": "money",
-                "showIf": "=row.status == \"Done\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Invoiced"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as invoiced."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "customer",
@@ -575,7 +547,7 @@
             }
           },
           {
-            "press": "Start",
+            "press": "Move to In progress",
             "expect": {
               "saved": [
                 {
@@ -658,15 +630,15 @@
               "screen": "job",
               "shows": [
                 "In progress",
-                "Mark as done"
+                "Move to Done"
               ],
               "hides": [
-                "Mark as invoiced"
+                "Move to Invoiced"
               ]
             }
           },
           {
-            "press": "Mark as done",
+            "press": "Move to Done",
             "expect": {
               "saved": [
                 {
@@ -677,12 +649,11 @@
                   }
                 }
               ],
-              "notify": "Done: invoice it when you can.",
               "shows": [
-                "Mark as invoiced"
+                "Move to Invoiced"
               ],
               "hides": [
-                "Mark as done"
+                "Move to Done"
               ]
             }
           },
@@ -724,12 +695,12 @@
             "expect": {
               "screen": "job",
               "shows": [
-                "Mark as invoiced"
+                "Move to Invoiced"
               ]
             }
           },
           {
-            "press": "Mark as invoiced",
+            "press": "Move to Invoiced",
             "expect": {
               "saved": [
                 {
@@ -740,12 +711,11 @@
                   }
                 }
               ],
-              "notify": "Marked as invoiced.",
               "shows": [
                 "Invoiced"
               ],
               "hides": [
-                "Mark as invoiced"
+                "Move to Invoiced"
               ]
             }
           },
@@ -1084,7 +1054,7 @@
           "update"
         ]
       },
-      "code": "// A job finishes on the day it starts or after it, however it's saved (a form, the Data tab, a bot): one finishing\n// before it started would show as running late before it began, its dates backwards on the calendar.\nfunction main(input) {\n  const job = input.record || {};\n  if (job.starts && job.finishes && String(job.finishes) < String(job.starts)) {\n    return { refuse: \"A job finishes on the day it starts or after it: check its start and finish dates.\" };\n  }\n  return {};\n}\n",
+      "code": "// A job finishes on the day it starts or after it, however it's saved (a form, the Data tab, a bot): one finishing\n// before it started would show as running late before it began, its dates backwards on the calendar.\n// The table's own check (D-334) holds this now, kept by the gate. This rule stays for a home whose jobs already\n// finished before they started before the rule came: an update leaves the table's check out of such a home (D-169's\n// amendment of 2026-12-22), and then only this rule would hold it.\nfunction main(input) {\n  const job = input.record || {};\n  if (job.starts && job.finishes && String(job.finishes) < String(job.starts)) {\n    return { refuse: \"A job finishes on the day it starts or after it: check its start and finish dates.\" };\n  }\n  return {};\n}\n",
       "tests": [
         {
           "name": "a job finishing before it starts is refused",

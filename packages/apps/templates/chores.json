@@ -50,7 +50,26 @@
               "value": "Approved",
               "tone": "success"
             }
-          ]
+          ],
+          "moves": {
+            "To do": [
+              "Done"
+            ],
+            "Done": [
+              "Approved",
+              "To do"
+            ],
+            "Approved": [
+              "To do",
+              "Done"
+            ],
+            "by": {
+              "Approved": [
+                "owner",
+                "admin"
+              ]
+            }
+          }
         },
         {
           "key": "repeat",
@@ -70,6 +89,12 @@
           "type": "text",
           "label": "After chore"
         }
+      ],
+      "unique": [
+        [
+          "after",
+          "due"
+        ]
       ]
     }
   ],
@@ -401,6 +426,90 @@
           }
         }
       ]
+    },
+    {
+      "key": "make_next",
+      "kind": "action",
+      "summary": "Makes the next chore of one that repeats when it is approved, once for its approval.",
+      "settings": {},
+      "code": "// The next chore of one that repeats, made once for its approval: the chore read live, and nothing made unless it is\n// approved and repeats, or when a live chore after it is there already (a second press of a page that still showed it\n// Done). Due a day or a week after its own due day, else after today. Two approvals at the same moment both find none:\n// a chore's After and Due are unique together, so the second's is refused, and finding the first's made it counts as\n// made. Answers how many it made.\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const [chore] = id ? await records.list(\"chores\", { where: \"=id in params.ids\", params: { ids: [id] }, limit: 1 }) : [];\n  if (!chore || chore.status !== \"Approved\" || (chore.repeat !== \"Every day\" && chore.repeat !== \"Every week\")) return { made: 0 };\n  const [made] = await records.list(\"chores\", { where: \"=after == params.id\", params: { id }, limit: 1 });\n  if (made) return { made: 0 };\n  const from = chore.due || today();\n  const due = new Date(Date.parse(from + \"T00:00:00Z\") + (chore.repeat === \"Every day\" ? 1 : 7) * 86400000).toISOString().slice(0, 10);\n  try {\n    await records.create(\"chores\", { task: chore.task, who: chore.who, points: chore.points, due, status: \"To do\", repeat: chore.repeat, notes: chore.notes || null, after: id });\n  } catch (error) {\n    const [other] = await records.list(\"chores\", { where: \"=after == params.id\", params: { id }, limit: 1 });\n    if (!other) throw error;\n    return { made: 0 };\n  }\n  return { made: 1 };\n}",
+      "tests": [
+        {
+          "name": "an approved daily chore makes the next, due the day after",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Approved",
+                "repeat": "Every day"
+              }
+            ]
+          },
+          "expect": {
+            "made": 1
+          }
+        },
+        {
+          "name": "a chore whose next one is made already makes none",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Approved",
+                "repeat": "Every day"
+              },
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-09",
+                "status": "To do",
+                "repeat": "Every day",
+                "after": "1"
+              }
+            ]
+          },
+          "expect": {
+            "made": 0
+          }
+        },
+        {
+          "name": "a chore done once makes none",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Approved",
+                "repeat": "Once"
+              }
+            ]
+          },
+          "expect": {
+            "made": 0
+          }
+        }
+      ]
     }
   ],
   "definition": {
@@ -518,25 +627,11 @@
                       }
                     },
                     {
-                      "if": {
-                        "when": "=row.repeat == \"Every day\" || row.repeat == \"Every week\"",
-                        "then": [
-                          {
-                            "create": {
-                              "table": "chores",
-                              "values": {
-                                "task": "=row.task",
-                                "who": "=row.who",
-                                "points": "=row.points",
-                                "due": "=addDays(row.due != \"\" ? row.due : today(), row.repeat == \"Every day\" ? 1 : 7)",
-                                "status": "To do",
-                                "repeat": "=row.repeat",
-                                "notes": "=row.notes",
-                                "after": "=row.id"
-                              }
-                            }
-                          }
-                        ]
+                      "runScript": {
+                        "script": "make_next",
+                        "input": {
+                          "id": "=row.id"
+                        }
                       }
                     },
                     {
@@ -678,25 +773,11 @@
                     }
                   },
                   {
-                    "if": {
-                      "when": "=row.repeat == \"Every day\" || row.repeat == \"Every week\"",
-                      "then": [
-                        {
-                          "create": {
-                            "table": "chores",
-                            "values": {
-                              "task": "=row.task",
-                              "who": "=row.who",
-                              "points": "=row.points",
-                              "due": "=addDays(row.due != \"\" ? row.due : today(), row.repeat == \"Every day\" ? 1 : 7)",
-                              "status": "To do",
-                              "repeat": "=row.repeat",
-                              "notes": "=row.notes",
-                              "after": "=row.id"
-                            }
-                          }
-                        }
-                      ]
+                    "runScript": {
+                      "script": "make_next",
+                      "input": {
+                        "id": "=row.id"
+                      }
                     }
                   },
                   {

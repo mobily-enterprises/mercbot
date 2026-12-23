@@ -23,8 +23,8 @@ test("A request asked for from the list names who asked for it and when", async 
 
 test("Approving a request names who approved it", async (context) => {
   const { asked, press, query, pat } = await askedFor(context, "requests-approved");
-  await press("request", "content/5/content/0/do", { id: String(asked.id) });
-  const { record } = await query("request", "item", { id: String(asked.id) });
+  await press("request", "content/5/content/1/do", { id: String(asked.id) });
+  const { record } = await query("request", "purchase_requests_record", { id: String(asked.id) });
   assert.deepEqual([record.status, record.approver, record.requested_by], ["Approved", pat, pat]);
 });
 

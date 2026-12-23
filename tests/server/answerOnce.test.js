@@ -80,11 +80,11 @@ test("a bot's one-off answer whose model call fails is empty, and the log names 
   assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [["Bot 7's description wasn't written: its model call failed (status 401): The key was refused."]]);
 });
 
-test("a bot's one-off answer that fails on Mercbot's side is empty, and logs nothing", async (context) => {
+test("a bot's one-off answer that fails on Mercbot's side is empty, and the log names the bot, what it was for and what broke", async (context) => {
   const warned = context.mock.method(console, "warn", () => {});
   const { chat } = chatOn(() => {
     throw new Error("Something of Mercbot's broke.");
   });
   assert.equal(await chat.answerOnce("7", ASKED, {}), "");
-  assert.deepEqual(warned.mock.calls, []);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [["Bot 7's description wasn't written: Something of Mercbot's broke."]]);
 });

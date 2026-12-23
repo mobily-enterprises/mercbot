@@ -64,7 +64,26 @@
               "tone": "danger",
               "colour": "red"
             }
-          ]
+          ],
+          "default": "Draft",
+          "moves": {
+            "Draft": [
+              "Ordered",
+              "Cancelled"
+            ],
+            "Ordered": [
+              "Part received",
+              "Received",
+              "Cancelled"
+            ],
+            "Part received": [
+              "Received",
+              "Cancelled"
+            ],
+            "stamp": {
+              "Ordered": "ordered_on"
+            }
+          }
         },
         {
           "key": "notes",
@@ -187,7 +206,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "supplier_orders",
-                "where": "=(status == \"Ordered\" || status == \"Part received\") && expected <= addDays(today(), 7)",
+                "where": "=(status == \"Ordered\" || status == \"Part received\") && expected != \"\" && expected <= addDays(today(), 7)",
                 "sort": "expected",
                 "label": "Arriving soon",
                 "icon": "clock",
@@ -257,45 +276,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as ordered",
-                "icon": "mail",
-                "showIf": "=row.status == \"\" || row.status == \"Draft\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Ordered",
-                        "ordered_on": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as ordered."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as received",
-                "icon": "done",
-                "showIf": "=row.status == \"Ordered\" || row.status == \"Part received\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Received"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked received."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "number",
               "supplier",
@@ -589,7 +570,7 @@
             }
           },
           {
-            "press": "Mark as received",
+            "press": "Move to Received",
             "expect": {
               "saved": [
                 {
@@ -671,12 +652,12 @@
               "screen": "order",
               "shows": [
                 "Draft",
-                "Mark as ordered"
+                "Move to Ordered"
               ]
             }
           },
           {
-            "press": "Mark as ordered",
+            "press": "Move to Ordered",
             "expect": {
               "saved": [
                 {
@@ -687,8 +668,37 @@
                     "ordered_on": "2026-06-08"
                   }
                 }
-              ],
-              "notify": "Marked as ordered."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An order with no expected date isn't arriving soon",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Bean Brothers"
+            }
+          },
+          {
+            "table": "supplier_orders",
+            "values": {
+              "number": "PO-2209",
+              "supplier": "Bean Brothers",
+              "ordered_on": "2026-06-01",
+              "status": "Ordered"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Nothing due in the next week."
+              ]
             }
           }
         ]

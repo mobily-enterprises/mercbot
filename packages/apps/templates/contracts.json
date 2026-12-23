@@ -121,7 +121,22 @@
               "value": "Ended",
               "tone": "neutral"
             }
-          ]
+          ],
+          "moves": {
+            "Draft": [
+              "Active"
+            ],
+            "Active": [
+              "Ending"
+            ],
+            "Ending": [
+              "Ended",
+              "Active"
+            ],
+            "Ended": [
+              "Active"
+            ]
+          }
         },
         {
           "key": "document",
@@ -138,7 +153,7 @@
     {
       "key": "notice_date",
       "kind": "rule",
-      "summary": "Keeps each contract's notice date, its end less its notice, and the day to act by (the notice date for one that renews by itself, else its end), as it's saved, for Ending soon to list it by.",
+      "summary": "Keeps each contract's notice date, its end less its notice, and the day to act by (the notice date for an active one that renews by itself, else its end), as it's saved, for Ending soon to list it by.",
       "settings": {
         "table": "contracts",
         "on": [
@@ -146,7 +161,7 @@
           "update"
         ]
       },
-      "code": "// A contract's notice date: its end, less its notice in whole days (none: the end itself; at most 36500 either way),\n// kept on the contract as it's saved, so Ending soon lists one that renews by itself by when notice is due, however long\n// its notice (2026-12-12). With it the day to act by, the date Ending soon's chip shows and lists by: the notice date for\n// one that renews by itself, the end for the rest. A contract with no end has neither. The update's notice-dates and\n// act-dates upgrades fill them in, alike, on the contracts made before.\nconst DAY_MS = 86400000;\nconst DAYS_MOST = 36500;\n\nfunction main(input) {\n  const contract = input.record || {};\n  if (!contract.ends) return { set: { notice_on: null, act_on: null } };\n  const days = Math.max(Math.min(Math.trunc(Number(contract.notice_days) || 0), DAYS_MOST), -DAYS_MOST);\n  const ends = String(contract.ends).slice(0, 10);\n  const notice = new Date(Date.parse(ends + \"T00:00:00Z\") - days * DAY_MS).toISOString().slice(0, 10);\n  return { set: { notice_on: notice, act_on: contract.renewal === \"Renews by itself\" ? notice : ends } };\n}",
+      "code": "// A contract's notice date: its end, less its notice in whole days (none: the end itself; at most 36500 either way),\n// kept on the contract as it's saved, so Ending soon lists one that renews by itself by when notice is due, however long\n// its notice (2026-12-12). With it the day to act by, the date Ending soon's chip shows and lists by: the notice date for\n// an active one that renews by itself, the end for the rest, one marked as ending too (its notice is given: its end is\n// all that's left). A contract with no end has neither. The update's notice-dates and\n// act-dates upgrades fill them in, alike, on the contracts made before.\nconst DAY_MS = 86400000;\nconst DAYS_MOST = 36500;\n\nfunction main(input) {\n  const contract = input.record || {};\n  if (!contract.ends) return { set: { notice_on: null, act_on: null } };\n  const days = Math.max(Math.min(Math.trunc(Number(contract.notice_days) || 0), DAYS_MOST), -DAYS_MOST);\n  const ends = String(contract.ends).slice(0, 10);\n  const notice = new Date(Date.parse(ends + \"T00:00:00Z\") - days * DAY_MS).toISOString().slice(0, 10);\n  return { set: { notice_on: notice, act_on: contract.renewal === \"Renews by itself\" && contract.status !== \"Ending\" ? notice : ends } };\n}",
       "tests": [
         {
           "name": "a contract's notice date is its end less its notice",
@@ -192,6 +207,38 @@
             "set": {
               "notice_on": "2026-12-01",
               "act_on": "2026-12-01"
+            }
+          }
+        },
+        {
+          "name": "a contract marked as ending is acted on by its end",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31",
+              "notice_days": 30,
+              "renewal": "Renews by itself",
+              "status": "Ending"
+            },
+            "previous": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31",
+              "notice_days": 30,
+              "renewal": "Renews by itself",
+              "status": "Active"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "2026-12-01",
+              "act_on": "2026-12-31"
             }
           }
         },
@@ -409,7 +456,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "contracts",
-                "where": "=status == \"Active\" && ends >= today() && act_on >= today() && act_on <= addDays(today(), 120)",
+                "where": "=ends >= today() && ((status == \"Active\" && act_on >= today() && act_on <= addDays(today(), 120)) || (status == \"Ending\" && ends <= addDays(today(), 120)))",
                 "sort": "act_on",
                 "label": "Ending soon",
                 "icon": "alert",
@@ -418,7 +465,7 @@
                 "supporting": "=row.organisation",
                 "image": "=row.title",
                 "chip": {
-                  "value": "=row.renewal == \"Renews by itself\" && row.notice_on != \"\" ? \"Notice by \" + formatDate(row.notice_on, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
+                  "value": "=row.status == \"Active\" && row.renewal == \"Renews by itself\" && row.notice_on != \"\" ? \"Notice by \" + formatDate(row.notice_on, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
                   "tone": "warning"
                 },
                 "open": "contract",
@@ -540,44 +587,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as ending",
-                "icon": "close",
-                "showIf": "=row.status == \"Active\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Ending"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as ending."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as ended",
-                "icon": "done",
-                "showIf": "=row.status == \"Ending\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Ended"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as ended."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "organisation",
@@ -865,15 +875,15 @@
               "screen": "contract",
               "shows": [
                 "Active",
-                "Mark as ending"
+                "Move to Ending"
               ],
               "hides": [
-                "Mark as ended"
+                "Move to Ended"
               ]
             }
           },
           {
-            "press": "Mark as ending",
+            "press": "Move to Ending",
             "expect": {
               "saved": [
                 {
@@ -884,10 +894,9 @@
                   }
                 }
               ],
-              "notify": "Marked as ending.",
               "shows": [
                 "Ending",
-                "Mark as ended"
+                "Move to Ended"
               ]
             }
           }
@@ -920,15 +929,15 @@
             "expect": {
               "screen": "contract",
               "shows": [
-                "Mark as ended"
+                "Move to Ended"
               ],
               "hides": [
-                "Mark as ending"
+                "Move to Ending"
               ]
             }
           },
           {
-            "press": "Mark as ended",
+            "press": "Move to Ended",
             "expect": {
               "saved": [
                 {
@@ -939,9 +948,8 @@
                   }
                 }
               ],
-              "notify": "Marked as ended.",
               "hides": [
-                "Mark as ended"
+                "Move to Ended"
               ]
             }
           }
@@ -1033,6 +1041,39 @@
               ],
               "hides": [
                 "Give notice"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A contract marked as ending is listed by its end",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Ending",
+              "ends": "2026-06-30",
+              "notice_on": "2026-05-31",
+              "act_on": "2026-05-31"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Ending soon",
+                "Ends 30 Jun"
+              ],
+              "hides": [
+                "Notice by",
+                "Nothing ends, and no notice is due, in the next four months."
               ]
             }
           }

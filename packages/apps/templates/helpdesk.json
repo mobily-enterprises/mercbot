@@ -80,7 +80,27 @@
               "tone": "success"
             }
           ],
-          "default": "New"
+          "default": "New",
+          "moves": {
+            "New": [
+              "In progress",
+              "Resolved"
+            ],
+            "In progress": [
+              "Waiting",
+              "Resolved"
+            ],
+            "Waiting": [
+              "In progress",
+              "Resolved"
+            ],
+            "Resolved": [
+              "In progress"
+            ],
+            "stamp": {
+              "Resolved": "resolved_on"
+            }
+          }
         },
         {
           "key": "assignee",
@@ -114,10 +134,10 @@
           "update"
         ]
       },
-      "code": "// A ticket's resolved day is true to its status, however the status changes (Mark as resolved, or Edit's status):\n// dated today as it becomes Resolved without one, kept while it stays Resolved, and cleared as it leaves Resolved, so\n// Summary's Resolved each week counts each resolved ticket once, by the day it was resolved, and a reopened one not at\n// all (2026-12-12).\nfunction main(input) {\n  const ticket = input.record || {};\n  if (ticket.status !== \"Resolved\") return ticket.resolved_on ? { set: { resolved_on: null } } : {};\n  return ticket.resolved_on ? {} : { set: { resolved_on: today() } };\n}",
+      "code": "// A ticket's resolved day is true to its status, however the status changes (Move to Resolved, or Edit's status): the\n// status's moves date it today as it becomes Resolved (D-334), and this clears it as it leaves Resolved, so Summary's\n// Resolved each week counts each resolved ticket once, by the day it was resolved, and a reopened one not at all\n// (2026-12-12). A ticket a person moves to In progress with nobody on it is theirs, as Take it made it before the moves.\nfunction main(input) {\n  const ticket = input.record || {};\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  const set = {};\n  if (ticket.status !== \"Resolved\" && ticket.resolved_on) set.resolved_on = null;\n  if (ticket.status === \"In progress\" && was !== \"In progress\" && !ticket.assignee && actor.type === \"person\") set.assignee = actor.id;\n  return Object.keys(set).length ? { set } : {};\n}\n",
       "tests": [
         {
-          "name": "a ticket resolved through Edit is dated today",
+          "name": "a ticket resolved through Edit is left to its status's moves to date",
           "today": "2026-06-08",
           "input": {
             "action": "update",
@@ -136,11 +156,7 @@
               "role": "owner"
             }
           },
-          "expect": {
-            "set": {
-              "resolved_on": "2026-06-08"
-            }
-          }
+          "expect": {}
         },
         {
           "name": "a resolved ticket keeps its day",
@@ -174,12 +190,14 @@
             "record": {
               "title": "Printer jammed",
               "status": "In progress",
-              "resolved_on": "2026-06-03"
+              "resolved_on": "2026-06-03",
+              "assignee": "1"
             },
             "previous": {
               "title": "Printer jammed",
               "status": "Resolved",
-              "resolved_on": "2026-06-03"
+              "resolved_on": "2026-06-03",
+              "assignee": "1"
             },
             "actor": {
               "type": "person",
@@ -211,6 +229,32 @@
             }
           },
           "expect": {}
+        },
+        {
+          "name": "a new ticket a person moves to In progress with nobody on it is theirs",
+          "today": "2026-06-08",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Printer jammed",
+              "status": "In progress"
+            },
+            "previous": {
+              "title": "Printer jammed",
+              "status": "New"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "assignee": "1"
+            }
+          }
         }
       ]
     }
@@ -323,7 +367,7 @@
           },
           "byWeek": {
             "from": "tickets",
-            "where": "=status == \"Resolved\" && resolved_on != \"\"",
+            "where": "=status == \"Resolved\" && resolved_on != \"\" && resolved_on >= addDays(startOfWeek(today()), -77)",
             "groupBy": "resolved_on",
             "by": "week"
           }
@@ -400,64 +444,7 @@
                 "icon": "picture"
               }
             ],
-            "actions": [
-              {
-                "label": "Take it",
-                "icon": "person",
-                "showIf": "=row.status == \"New\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "In progress",
-                        "assignee": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "It's yours."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as waiting",
-                "icon": "clock",
-                "showIf": "=row.status == \"In progress\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Waiting"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Waiting."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as resolved",
-                "icon": "done",
-                "showIf": "=row.status != \"Resolved\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Resolved",
-                        "resolved_on": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Resolved."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "details",
@@ -528,7 +515,7 @@
             }
           },
           {
-            "press": "Mark as resolved",
+            "press": "Move to Resolved",
             "expect": {
               "saved": [
                 {
@@ -592,15 +579,15 @@
             "expect": {
               "screen": "ticket",
               "shows": [
-                "Take it"
+                "Move to In progress"
               ],
               "hides": [
-                "Mark as waiting"
+                "Move to Waiting"
               ]
             }
           },
           {
-            "press": "Take it",
+            "press": "Move to In progress",
             "expect": {
               "saved": [
                 {
@@ -611,13 +598,12 @@
                   }
                 }
               ],
-              "notify": "It's yours.",
               "shows": [
                 "In progress",
-                "Mark as waiting"
+                "Move to Waiting"
               ],
               "hides": [
-                "Take it"
+                "Move to In progress"
               ]
             }
           }
@@ -646,15 +632,15 @@
             "expect": {
               "screen": "ticket",
               "shows": [
-                "Mark as waiting"
+                "Move to Waiting"
               ],
               "hides": [
-                "Take it"
+                "Move to In progress"
               ]
             }
           },
           {
-            "press": "Mark as waiting",
+            "press": "Move to Waiting",
             "expect": {
               "saved": [
                 {
@@ -665,9 +651,8 @@
                   }
                 }
               ],
-              "notify": "Waiting.",
               "hides": [
-                "Mark as waiting"
+                "Move to Waiting"
               ]
             }
           }

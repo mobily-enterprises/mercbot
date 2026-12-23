@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { answered, cleanupAfterEach, connectTestDb, expect, openShell, pastIntro, shell, shots, test, type Page } from "./harness";
+import { answered, cleanupAfterEach, connectTestDb, expect, openShell, pastIntro, removeHome, shell, shots, test, type Page } from "./harness";
 
 // New home (D-36, D-109, D-112) as a person meets it, on the Test Preview target. Create a home opens New home, which
 // asks only the home's name and address: no choice of who it's for or of how bots are shared, no teams, no cards,
@@ -25,14 +25,10 @@ async function openNewHome(page: Page) {
   return dialog;
 }
 
-/** Deletes the home called by `slug`, if it was made; its chats go with it (ON DELETE CASCADE). */
-async function removeHome(knex: ReturnType<typeof connectTestDb>, slug: string) {
+/** Deletes the home called by `slug`, if it was made, with everything in it (harness.ts removeHome); the page leaves first. */
+async function removeMadeHome(knex: ReturnType<typeof connectTestDb>, slug: string, page: Page) {
   const home = slug ? await knex("workspaces").where({ slug }).first() : null;
-  if (!home) return;
-  await knex("bots").where({ workspace_id: home.id }).del();
-  await knex("workspace_settings").where({ workspace_id: home.id }).del();
-  await knex("workspace_memberships").where({ workspace_id: home.id }).del();
-  await knex("workspaces").where({ id: home.id }).del();
+  if (home) await removeHome(knex, String(home.id), { page });
 }
 
 test("New home asks only the name and the address, and the new home opens on the person's welcome chat with Mercbot", async ({ page }, testInfo) => {
@@ -40,8 +36,7 @@ test("New home asks only the name and the address, and the new home opens on the
   const homeName = `Plain ${Date.now().toString(36)}`;
   let slug = "";
   cleanup.after(async () => {
-    if (page.url() !== "about:blank") await page.goto("about:blank");
-    await removeHome(knex, slug);
+    await removeMadeHome(knex, slug, page);
     await knex.destroy();
   });
   const dialog = await openNewHome(page);
@@ -153,8 +148,7 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
   const country = await knex("person_countries").where({ user_id: me }).first("country");
   const { currency_code: currency } = await knex("user_settings").where({ user_id: me }).first("currency_code");
   cleanup.after(async () => {
-    if (page.url() !== "about:blank") await page.goto("about:blank");
-    for (const slug of made) await removeHome(knex, slug);
+    for (const slug of made) await removeMadeHome(knex, slug, page);
     if (country) await knex("person_countries").where({ user_id: me }).update({ country: country.country });
     await knex("user_settings").where({ user_id: me }).update({ currency_code: currency });
     await knex.destroy();

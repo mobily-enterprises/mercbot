@@ -71,7 +71,11 @@ export function createFolderSite(folder) {
     try {
       for (const file of files) {
         const target = path.join(fresh, file.path);
-        if (!target.startsWith(`${fresh}${path.sep}`)) throw new Error(`A page's file is outside its folder: ${file.path}`);
+        if (!target.startsWith(`${fresh}${path.sep}`)) {
+          throw new WebsiteError(409, `A page names a file outside its own folder (${file.path}), so it wasn't published.`, {
+            code: "websites_file_outside", params: { path: file.path }
+          });
+        }
         await fs.mkdir(path.dirname(target), { recursive: true });
         await fs.writeFile(target, file.content);
       }

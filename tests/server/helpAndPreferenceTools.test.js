@@ -73,13 +73,13 @@ test("help_search answers with the matches, and says so when no page answers", a
   assert.deepEqual(found.matches.map((match) => match.link), ["/help/files"]);
   const none = await tools.helpSearch.execute({ question: "submarine" });
   assert.deepEqual(none.matches, []);
-  assert.match(none.status, /^No help page answers that\./u);
+  assert.equal(none.status, "No help page answers that. Say so, and answer from what you know, or point them to the help centre at /help.");
 });
 
 test("Mercbot's own help pages are read in the help centre's order and answer a real question", async () => {
   const pages = await readHelpPages();
   assert.equal(pages[0].slug, "welcome");
-  assert.ok(searchHelpPages("recurring tasks", pages).length > 0);
+  assert.deepEqual(searchHelpPages("recurring tasks", pages).slice(0, 1).map((match) => [match.link, match.title]), [["/help/skills-and-routines", "Skills, routines and watches"]]);
 });
 
 test("set_preferences changes the person's own preferences at once, says so in a line for them alone and returns what the device had", async () => {
@@ -96,8 +96,12 @@ test("set_preferences refuses in words what Settings doesn't offer, and changes 
   const set = (input) => tools.manage.execute({ action: "set_preferences", ...input });
   assert.deepEqual(await set({ theme: "purple" }), { error: "A theme is system, light or dark." });
   assert.deepEqual(await set({ accent: "pink" }), { error: "An accent is bot (the open bot's colour) or black." });
-  assert.match((await set({ timeZone: "Perth" })).error, /^"Perth" isn't a time zone/u);
-  assert.match((await set({ language: "Klingon" })).error, /^Settings offers these reply languages: /u);
+  assert.deepEqual(await set({ timeZone: "Perth" }), { error: "\"Perth\" isn't a time zone: give its region/city name, such as Australia/Perth, or auto." });
+  assert.deepEqual(await set({ language: "Klingon" }), {
+    error: "Settings offers these reply languages: Arabic, Chinese (China), Chinese (Taiwan), Czech, Danish, Dutch, English, Finnish, French, " +
+      "German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian Bokmål, Polish, Brazilian Portuguese, " +
+      "European Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian, Vietnamese, or system."
+  });
   assert.deepEqual(await set({}), { error: "Say which preference to change: theme, accent, language, timeZone or country." });
   assert.deepEqual(posted, []);
 });

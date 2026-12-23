@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "JSKIT account app with local authentication and PostgreSQL persistence",
+  "description": "Mercbot: your own copy of AI helpers (bots) that do real work for you, reached with its key (D-81).",
   "engines": {
     "node": "26.x"
   },
@@ -126,7 +126,7 @@
   },
   "devDependencies": {
     "@jskit-ai/config-eslint": "0.1.261",
-    "@jskit-ai/jskit-catalog": "0.2.241",
+    "@jskit-ai/jskit-catalog": "0.2.242",
     "@playwright/test": "1.61.1",
     "@vitejs/plugin-vue": "^6.0.9",
     "axe-core": "4.14.0",

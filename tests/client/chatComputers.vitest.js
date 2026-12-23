@@ -6,8 +6,8 @@ import { rendered, textOf } from "./ssrRendered.js";
 
 // A chat's computer (D14, D16, D-197; the owner: "The UI needs to be clear about this, and users must be able to take
 // over still"): each chat has one, "This chat's computer", run by the chat's leader bot; who can watch it and use
-// what's signed in on it; what is; Watch always, Take over while nobody has control, Hand back while you have it, and
-// whom to wait for while someone else has it. Then the live view's header and its control bar. The statuses are a
+// what's signed in on it; what is; Watch always, Take over (from whoever has it, too), Hand back while you have it or to
+// its leader while someone else has it. Then the live view's header and its control bar. The statuses are a
 // stand-in that notes each read and answers what the server would; the live view's screen stream is never opened.
 const computer = vi.hoisted(() => ({ reads: [], answers: new Map() }));
 vi.mock("../../src/components/mercbot/computerApi.js", async () => {

@@ -20,6 +20,7 @@ Your name and email address, with a button to copy the email. **Your account** o
 
 ### Appearance
 
+- **How you use Mercbot:** **Amazing!** (just talk to Mercbot; it takes you wherever the work is) or **Classic** (rooms, bots, apps and settings in the sidebar, everything in view). It's kept on this device. In Classic, the account menu's **Amazing! mode** switches to Amazing! too.
 - **Theme:** **Follow system**, **Light** or **Dark**. It's saved to your account, so it follows you to other devices.
 - **Accent:** the colour of your messages and the send button: **Bot colour** or **Black**.
 - **Language:** your bots reply in this language. The list can be searched, and shows each language in its own words with the English name beside it.
@@ -40,7 +41,7 @@ The home you're in:
 
 - **Time zone:** used for routines and the times your bots mention. The list can be searched and shows the time now in each zone.
 
-Language, accent, time zone, spell check and microphone are kept on the device you're using: set them on each computer or phone you use. The home's name and tone are kept for the whole home.
+Language, accent, time zone, spell check, microphone and how you use Mercbot are kept on the device you're using: set them on each computer or phone you use. The home's name and tone are kept for the whole home.
 
 ## Permissions
 

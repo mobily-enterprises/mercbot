@@ -70,7 +70,7 @@ test("on the test database, linking a calendar reads its events in, and a sync c
   assert.deepEqual(await events(), [["Event e1", "Confirmed"], ["Event e2", "Confirmed"]]);
 
   page = { expired: false, events: [googleEvent("e1", "v1"), googleEvent("e2", "v2", { title: "Moved" }), googleEvent("e3", "", { cancelled: true })], nextPageToken: "", syncToken: "s2" };
-  assert.deepEqual(await layer.sync(calendar.id), { changed: 2, done: true, total: 2 }, "e1 left alone; e2 changed; e3, never here, counted and skipped");
+  assert.deepEqual(await layer.sync(calendar.id), { changed: 1, done: true, total: 2 }, "e1 left alone; e2 changed; e3, never here, skipped and not counted");
   assert.deepEqual(await events(), [["Event e1", "Confirmed"], ["Moved", "Confirmed"]]);
 
   page = { expired: false, events: [googleEvent("e2", "", { cancelled: true })], nextPageToken: "", syncToken: "s3" };

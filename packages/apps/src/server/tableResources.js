@@ -152,8 +152,12 @@ export const appWatcheResource = defineTableResource({
     lastRunAt: { type: "dateTime", nullable: true },
     name: { type: "string", maxLength: 120, noTrim: true, required: true, search: true },
     on: { type: "string", maxLength: 16, noTrim: true, required: true },
-    // Why Mercbot paused it by itself (watches.js PAUSED_BECAUSE): null when it runs, or a person or its limit paused it.
-    pauseReason: { type: "string", maxLength: 32, noTrim: true, nullable: true },
+    // Why Mercbot paused it by itself (watches.js PAUSED_BECAUSE's keys, which ck_app_watches_pause_reason holds it to):
+    // null when it runs, or a person or its limit paused it.
+    pauseReason: {
+      type: "string", maxLength: 32, noTrim: true, nullable: true,
+      enum: ["table_removed", "table_private", "maker_left", "bot_archived", "chat_archived", "read_failed"]
+    },
     runsHourStart: { type: "dateTime", nullable: true },
     runsInHour: { type: "integer" },
     // Claims running whose changed records failed to be read (watches.js READ_TRIES pauses it, "read_failed").

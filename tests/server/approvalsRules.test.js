@@ -33,8 +33,8 @@ test("a rule number the matcher gives outside the person's list is dropped", asy
   assert.deepEqual(await matched("{\"matches\": [0, 1, 3, 9]}"), ["r1"]);
 });
 
-test("a matcher answer that isn't JSON matches no rule", async () => {
-  assert.deepEqual(await matched("Rule 1 applies."), []);
+test("a matcher answer that isn't JSON is refused as unreadable, not read as no rule", async () => {
+  await assert.rejects(matched("Rule 1 applies."), { message: "The approval rules' matcher answered something that isn't its JSON: Rule 1 applies." });
 });
 
 test("a command is matched against the person's rules by what it's for and how its script starts", async () => {
@@ -91,10 +91,27 @@ test("a rule's behaviour other than ask is kept as allow", async () => {
   assert.deepEqual(kept.map((rule) => rule.behaviour), ["allow", "allow", "allow", "allow", "allow"]);
 });
 
-test("when matching the rules fails, decide reads it as no rule matched", async () => {
-  const policies = { policy: async () => ({ autoReview: false, rules: [{ id: "r1", action: "send an email", behaviour: "ask" }] }) };
-  const failing = createApprovals({ policies, match: async () => { throw new Error("the model is down"); } });
-  assert.equal(await failing.decide("send the email", {}, {}), "allow", "auto-review off: allowed, as with no rule");
-  const reviewing = createApprovals({ policies: { policy: async () => ({ autoReview: true, rules: [] }) }, match: async () => { throw new Error("down"); } });
-  assert.equal(await reviewing.decide("send the email", {}, {}), "ask", "auto-review on: asks, as with no rule");
+const ASK_RULE = { id: "r1", action: "send an email", behaviour: "ask" };
+const ALLOW_RULE = { id: "r2", action: "book a table", behaviour: "allow" };
+/** Approvals whose matching always fails, over a policy with `autoReview` and `rules`. */
+const failingMatch = (autoReview, rules) =>
+  createApprovals({ policies: { policy: async () => ({ autoReview, rules }) }, match: async () => { throw new Error("the model is down"); } });
+
+test("when matching the rules fails and the person has an Always ask rule, decide asks, with auto-review off too", async () => {
+  assert.equal(await failingMatch(false, [ASK_RULE, ALLOW_RULE]).decide("send the email", {}, {}), "ask");
+});
+
+test("when matching fails on a reversible action and the person has an Always ask rule, decide asks", async () => {
+  assert.equal(await failingMatch(false, [ASK_RULE]).decide("set up a routine", { reversible: true }, {}), "ask");
+});
+
+test("when matching fails and the person has only Allow rules, decide goes by auto-review, as with no rule", async () => {
+  assert.equal(await failingMatch(false, [ALLOW_RULE]).decide("send the email", {}, {}), "allow", "auto-review off");
+  assert.equal(await failingMatch(true, [ALLOW_RULE]).decide("send the email", {}, {}), "ask", "auto-review on");
+});
+
+test("a matcher answer that isn't JSON leaves an Always ask rule asking", async () => {
+  const policies = { policy: async () => ({ autoReview: false, rules: [ASK_RULE] }) };
+  const approvals = createApprovals({ policies, match: (rules, action) => matchRules(answering("Rule 1 applies."), rules, action, meter) });
+  assert.equal(await approvals.decide("send the email", {}, {}), "ask");
 });

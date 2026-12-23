@@ -62,10 +62,10 @@ port: an absolute path in a folder that exists, else the start stops naming the 
 loopback is, for the http `APP_PUBLIC_URL` rule and a person's own copy (`checkSingleUserHost`), whose gate then
 checks a request's Host against `PORT`, the port in front (`singleUserServer`). Unset, nothing changes. `npm run develop` (`bin/develop.js`, `server/lib/develop.js`), the Preview, runs with
 `APP_ENV=development` whatever `.env` says (a `PORT`, the shell's or else `.env`'s, that isn't a port stops it: "PORT must be a port number from 1 to
-65535; it is <value>.", exit 1), empties every credential-shaped setting, and every live payment key whatever its name, but a payment provider's test-mode
-key (`sk_test_…`, `rk_test_…`, which can't move money, D-116) and the AI keys (`aiKeysOf`, D-118), so its bots use
+65535; it is <value>.", exit 1), empties every credential-shaped setting, and every live provider key whatever its name, but a provider's test-mode key
+that can't move money (`sk_test_…`, `rk_test_…`, D-116) and the AI keys (`aiKeysOf`, D-118), so its bots use
 their providers; a kind of AI without a key runs on the stand-in model (`tools/previewAi.mjs`, D-83). No other
-outside service gets a key from a Preview, and payments can be tried there. It starts only on loopback and its HTTP server is the single-user gate
+outside service gets a key from a Preview. It starts only on loopback and its HTTP server is the single-user gate
 (`genesis/program/single-user/single-user.md`), unless a copy built on Mercbot that serves many people passes
 `gate: false` to `serve`, `startServer` or `develop`. `serve` and `startServer` also take the server's `role` (D-131), and a
 start without one, or with one there isn't, stops, naming them: `"web"` serves the pages and the API and runs every

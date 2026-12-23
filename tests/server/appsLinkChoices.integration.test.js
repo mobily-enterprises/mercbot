@@ -22,7 +22,7 @@ const { tenantOf } = anyapiTestables;
  */
 async function linksHome(context, prefix, name, env = testServerEnv()) {
   const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const slug = `${prefix}-${Date.now()}`;
   const [home] = await knex("workspaces").insert({ slug, name, owner_user_id: userId, is_personal: false }).returning("id");
   const workspaceId = String(home.id);
@@ -178,4 +178,19 @@ test("a link field's choices read the same statements for a table of 3 records a
   const many = await counted();
   assert.deepEqual([few["table choices"], few["list choices"], many["table choices"], many["list choices"]], [3, 3, 100, 100]);
   assert.deepEqual({ table: many.table, list: many.list }, { table: few.table, list: few.list });
+});
+
+// A table with no text field has no title to search: its picker offers its first 100, each by its number, whatever
+// was typed.
+test("a link field to a table without a title answers its records by number, whatever was typed", async (context) => {
+  const { registry, gate, apps, runtime, member, person, ctx } = await linksHome(context, "apps-link-untitled", "Untitled links test");
+  await registry.createTable(person, { key: "scores", fields: [{ key: "points", type: "number" }] }, member);
+  await registry.createTable(person, { key: "games", fields: [{ key: "name", type: "text", required: true }, { key: "score", type: "link", target: "scores" }] }, member);
+  const made = [await gate.create(ctx, "scores", { points: 3 }), await gate.create(ctx, "scores", { points: 5 })];
+  await apps.createApp(person, { name: "Games" }, member);
+  const form = { type: "form", table: "games", fields: ["name", "score"], buttons: [] };
+  assert.deepEqual((await apps.saveDraft(person, "games", { home: "play", screens: { play: { content: [form] } } }, "v1", member)).errors, []);
+  await apps.publish(person, "games", {}, member);
+  const { items } = await runtime.linkChoices(ctx, { slug: "games", version: "live", screen: "play", path: "content/0", field: "score", search: "x" });
+  assert.deepEqual(items.sort((a, b) => Number(a.value) - Number(b.value)), made.map((row) => ({ value: String(row.id), title: `#${row.id}` })));
 });

@@ -34,6 +34,14 @@ const siteOf = (address) => {
   }
 };
 
+// A step that signs in, and the words of a step that does something final besides (sends, buys, books, posts, removes,
+// or a form's own Submit, Confirm, Reply or Sign up): signing in is never a step to approve, but a final step that also
+// names a sign-in still is. A word too many only asks once more.
+const SIGN_IN = /\b(log ?in|sign ?in|login|signin)\b/iu;
+const FINAL_WORDS = new RegExp(String.raw`\b(send|buy|book|post|delete|remove|save|pay|order|purchase|checkout|check out|publish|share|` +
+  String.raw`transfer|cancel|submit|confirm|reply|comment|sign ?up|register|subscribe|unsubscribe|accept|approve|decline|apply|` +
+  String.raw`donate|place|invite)\b`, "iu");
+
 // The search engines whose results pages are only a way to a source, never one (Google's in any country).
 const SEARCH_SITES = /(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com)$/u;
 /** Whether an address is a search engine's results page: its /search, or a `q` query (DuckDuckGo's /?q=…). */
@@ -282,8 +290,8 @@ export function buildWebTools({
     if (/^\/files\/bot(\/|$)/u.test(file)) {
       return { error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then upload it from there." };
     }
-    // Signing in is never a step to approve.
-    const final = flagged && !/\b(log ?in|sign ?in|login|signin)\b/iu.test(instruction);
+    // Signing in is never a step to approve; a step that does something final besides is.
+    const final = flagged && !(SIGN_IN.test(instruction) && !FINAL_WORDS.test(instruction));
     // A password is only typed when the person the turn works for gave it in this chat, never one read on a page or
     // written by someone else; otherwise the vault or the secure form does it. Text typed exactly into a password box is
     // one too.

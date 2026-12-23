@@ -85,7 +85,9 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122).
 - The home's pins (D-35, amended 2026-12-07): one ordered list a home, the same for everyone in it (`home_app_pins`,
   `homeAppPinResource`; `app_pins`, each person's before, kept and no longer read), up to 8 live apps (the live ones of
-  the first 8 ids asked, cut before they're read), pins of removed apps kept after them (D-149). `PUT …/apps/pins` is
+  the first 8 ids asked, cut before they're read, `MOST_PINS`), pins of removed apps kept after them (D-149); a pin
+  past the 8th, from an app's details or a BotApp Center tile, says "<name> isn't pinned: the sidebar holds 8 pinned
+  apps, so unpin one first." (`pinLimit.js`). `PUT …/apps/pins` is
   for those who may install apps (`canManage`); a member's is refused (403 `apps_pins_forbidden`). `GET …/apps` answers the pins and `canManage` to everyone.
 - The home's news that its apps changed (`appsNews.js` `tellAppsChanged`, in each change's transaction): a notice on
   `home-apps` keyed by the home, `{ type: "apps", slug, liveVersionId }` (nulls for the pins), sent by createApp,
@@ -116,7 +118,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   `removeField` marks the field obsolete (data kept), gives each affected app a new version
   without it (drafts rewritten), audits it once, then retires the field in AnyAPI. Without it means everywhere
   (2026-12-11): steps lose it wherever they sit (a list's tick, button, menu and open, a card's click, a record page's
-  actions), a record page's Edit and a form's fields drop it, a form's send using it goes (`send`), a list whose tick
+  actions; a create's values and preset and an update's set lose only that field, the step kept), a record page's Edit and a form's fields drop it, a form's send using it goes (`send`), a list whose tick
   reads it loses only the tick (`tick`, D-35 amended 2026-12-12), and any part whose other settings still read it goes,
   each named.
 - Routes under `/api/w/:workspaceSlug/apps` (list with pins and Builder, `pins`, `builder`,
@@ -143,7 +145,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   (`appIcon.js` `set`, `PUT …/apps/:slug/icon`: 400 `apps_icon_unknown`, `apps_color_invalid`, `apps_icon_nothing`;
   audited as `changes.icon`); or `apps.picture`, a bot's picture kept with the home's Database files
   (`putPicture`: a PNG, JPEG, GIF or WebP by its bytes, else 400 `apps_icon_not_picture`, and a colour given with it
-  in the same change; the one it replaces removed), set by the Builder's `app_set_icon` and taken away when a set
+  in the same change; the one it replaces removed, and the new file removed when the tile can't be saved), set by the Builder's `app_set_icon` and taken away when a set
   picture is chosen. `AppTile.vue` draws every tile; a public app's visitors see its set picture, since a bot's
   picture is the home's file. `AppIconPicker.vue` (16 `APP_COLOURS`, pictures by group with search, Ask the Builder
   to draw one) opens from the app's details and each tile's menu; on a tile with a bot's picture no set picture is
@@ -156,7 +158,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 
 - **Every app has a bot to talk to (D-147):** its own (`apps.bot_id`, D-144) while it's in the home and not archived,
   else the home's main bot (`appBots.js` `appBotOf`). Each version keeps its **app guide** (`app_versions.guide`,
-  `shared/appGuide.js`: plain labelled text from the app itself, no AI, no clock, sorted keys, at most 40,000
+  `shared/appGuide.js`: plain labelled text from the app itself, no AI, no clock, sorted keys, at most 48,000
   characters), written as a draft is saved and again as it's published; a version without one gets it the first time its
   bot needs it. The definition's `brief` (at most 1,000 characters) and `suggestions` (`{ "<screen>": [...] }`, at most
   4 a screen of 80 characters) are checked on save (`shared/botBrief.js`); an app without a brief gets one from its name

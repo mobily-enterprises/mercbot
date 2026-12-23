@@ -119,7 +119,7 @@ onMounted(start);
 .mb-country-ask__title {
   margin: 0;
   font-size: 24px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 30px;
 }
 

@@ -37,7 +37,9 @@ test("books put down or finished over a year ago wait under Put down or read ear
   await gate.create(ctx, "books", { title: "Beloved", status: "Finished", finished: day(-30) });
   await gate.create(ctx, "books", { title: "Ulysses", status: "Finished", finished: day(-400) });
   await gate.create(ctx, "books", { title: "Moby-Dick", status: "Gave up" });
-  await gate.create(ctx, "books", { title: "Middlemarch", status: "Finished" });
+  // Reaching Finished stamps today (its moves, D-334), so the day is cleared after, as a book finished before then has none.
+  const middlemarch = await gate.create(ctx, "books", { title: "Middlemarch", status: "Finished" });
+  await gate.update(ctx, "books", middlemarch.id, { finished: null });
   assert.deepEqual(await shown("shelf", "books_shown", "title"), ["Dune"]);
   assert.deepEqual(await shown("shelf", "books_shown_3", "title"), ["Beloved"]);
   assert.deepEqual(await shown("shelf", "books_shown_4", "title"), ["Middlemarch", "Moby-Dick", "Ulysses"]);

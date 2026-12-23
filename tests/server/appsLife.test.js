@@ -99,7 +99,7 @@ test("the app guide says what an item's indicator shows and that its button can 
   const guide = appGuide({ name: "Kitchen", definition: app(list({ life, trailing: { button } })), tables });
   const item = [
     "- list of =data.food, each item =row.name, a page at a time with Show more at its end",
-    '  - its life indicator: =row.used of its life used (its arc), coloured by its days left (green, amber from 3 days, red on the last 2, a red disc past it), with its words =row.used >= 1.0 ? "Use today" : "Fine"',
+    '  - its life indicator: =row.used of its life used (its arc), coloured by the share of its life used (green under half, amber from half, red from three quarters, a red disc once all of it is used), with its words =row.used >= 1.0 ? "Use today" : "Fine"',
     "  - on each item, button Opened: says Opened (shown when =!row.open); its Undo says Not opened",
     ""
   ];

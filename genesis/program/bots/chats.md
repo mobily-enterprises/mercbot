@@ -138,7 +138,7 @@ without a reload):
   the same order (the first page with the count): what the sidebar's Archived chats reads when it opens and on its
   "N more" (`useArchivedChats.js`); with `&q=`, those whose title has its letters in order, in any case (the search
   palette's), and with `&ids=<id,…>` (up to 100), those of these chats (which drafts' chats are archived,
-  `useDrafts.js`). Each chat is one `ChatView` (`types.js`):
+  `useDrafts.js`, asking about every unlisted draft 100 at a time and keeping them all when a request fails). Each chat is one `ChatView` (`types.js`):
   its kind, title, everyone, direct bot, the other person of a chat between two (`directPerson`), app, maker, onboarding step, archived time, latest activity, people
   (`{ userId, name }`), bots (`{ chatBotId, botId, name, color, shape, archived, waitingTask }`), the person's place
   (`{ readUpTo, unread, mentioned, pinPosition, sectionId, hidden, muted }`, null when they aren't in it) and its latest
@@ -232,8 +232,9 @@ without a reload):
   section (from a chat, directly above it, holding it), `PATCH …/chat-sections/:id {name?, collapsed?}`, `POST
   …/move {direction}` and `DELETE` (its chats go back to the list's main part). Each answers only what it changed,
   never a page of the list, which would drop the hidden chats and those past its first page the page has: the pins
-  `{ pins }` (their ids in order), a section made `{ sections, chat? }` (the chat it holds), a move or delete
-  `{ sections }`; the page takes those into the list it has (`useSidebarCommands.js`). A section is
+  `{ pins }` (their ids in order), a section made `{ sections, chat? }` (the chat it holds), a move `{ sections }`, a
+  delete `{ sections, chatIds }` (the ids of every chat it held, archived ones too, which the page may not have read,
+  so Undo makes the section again with all of them); the page takes those into the list it has (`useSidebarCommands.js`). A section is
   its person's own in its home: another person's, one in another home, or an id that is none is 404
   `bots_section_not_found` and stays as it was.
 - `POST …/bots/:botId/direct`: the person's direct chat with a bot, Private and readable only from itself (D-117),

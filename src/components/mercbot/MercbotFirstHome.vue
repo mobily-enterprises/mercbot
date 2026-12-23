@@ -259,7 +259,7 @@ async function make() {
 .mb-first-home__title {
   margin: 0;
   font-size: 24px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 30px;
 }
 

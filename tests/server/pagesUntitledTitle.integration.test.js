@@ -19,7 +19,7 @@ const UNTITLED = "<!DOCTYPE html><html><head></head><body><p>Just a list.</p></b
 async function untitledPage(context, name) {
   const knex = await connectTestDatabase();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-untitled-page-test-"));
-  const userId = String((await knex("users").first())?.id);
+  const userId = String((await knex("users").orderBy("id").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `untitled-${Date.now().toString(36)}`, name: "untitled", owner_user_id: userId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");

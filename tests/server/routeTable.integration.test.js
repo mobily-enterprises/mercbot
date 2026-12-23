@@ -129,6 +129,12 @@ test("every route in a home asks for someone signed in, and is answered in the h
   assert.deepEqual(inHome.filter((route) => route.contextPolicy !== "required").map(label), HOME_READ_BY_ITSELF);
 });
 
+test("the files routes read a place's folders one at a time, never its whole tree at once", () => {
+  const files = routes().map(label).filter((each) => each.startsWith("GET /api/w/:workspaceSlug/files"));
+  assert.deepEqual(files.filter((each) => each.endsWith("/files/folders")), []);
+  assert.ok(files.includes("GET /api/w/:workspaceSlug/files"), "the listing of one folder is there");
+});
+
 const NEEDS_SESSION = Object.freeze([401, "auth.session.required", "Authentication required."]);
 const NEEDS_KEY = Object.freeze([401, "auth.serviceKey.required",
   "This route takes a service key or a user key: send Authorization: Bearer <key>, and with a service key Act-As-User: <user id or email>."]);

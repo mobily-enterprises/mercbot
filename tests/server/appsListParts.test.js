@@ -224,17 +224,19 @@ test("a step that would change a script's row itself is refused, saying to run a
 });
 
 // A checkbox's Undo by default (D-173): its own undo steps, else setting back the one field its tick sets to true, which
-// its box reads, by names or by ids; any other tick has none.
+// its box reads, by names or by ids; any other tick has none, a tick that also sets another field included (setting
+// back only the box's field would leave the other one, say the day it was done, as the tick set it).
 test("a checkbox is unticked by its undo, else by setting back the field its tick set", () => {
   const undo = [{ update: { record: "=row", set: { done: false } } }];
   assert.equal(checkboxUndo({ checked: "=row.done", do: [{ notify: "x" }], undo }), undo);
-  assert.deepEqual(checkboxUndo({ checked: "=row.done", do: [{ update: { record: "=row", set: { done: true, done_on: "=today()" } } }, { notify: "=row.name + \" done\"" }] }), undo);
+  assert.deepEqual(checkboxUndo({ checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }, { notify: "=row.name + \" done\"" }] }), undo);
   assert.deepEqual(checkboxUndo({ checked: "=row.f_done == true", do: [{ update: { record: "=row", set: { f_done: "=true" } } }] }), [{ update: { record: "=row", set: { f_done: false } } }]);
   for (const checkbox of [
     { checked: "=row.done", do: [{ runScript: { script: "bought", input: { id: "=row.id" } } }] },
     { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }, { create: { table: "log", values: { text: "Done" } } }] },
     { checked: "=row.done", do: [{ update: { record: "=data.item", set: { done: true } } }] },
     { checked: "=row.done", do: [{ update: { record: "=row", set: { note: "Seen" } } }] },
+    { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true, done_on: "=today()" } } }] },
     { checked: "=row.left > 0.0", do: [{ update: { record: "=row", set: { left: 1.0 } } }] }
   ]) assert.equal(checkboxUndo(checkbox), null, JSON.stringify(checkbox));
 });

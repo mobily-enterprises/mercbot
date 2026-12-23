@@ -48,6 +48,8 @@ async function underPolicy(page: Page, policy: string) {
 // Each test walks one part of Mercbot's screens under the policy, and they share nothing, so they spread over the workers
 // (test pass, 2026-12-12: all of them in one test took 24 s beside eight other specs, and twice that in a busier run).
 test.describe.configure({ mode: "parallel" });
+// Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
+test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 
 let policy = "";

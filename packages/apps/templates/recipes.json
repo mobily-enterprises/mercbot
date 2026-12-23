@@ -262,44 +262,6 @@
                 "label": "Tags"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as favourite",
-                "icon": "star",
-                "showIf": "=row.favourite != true",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "favourite": true
-                      }
-                    }
-                  },
-                  {
-                    "notify": "A favourite now."
-                  }
-                ]
-              },
-              {
-                "label": "Remove from favourites",
-                "icon": "close",
-                "showIf": "=row.favourite == true",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "favourite": false
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Not a favourite."
-                  }
-                ]
-              }
-            ],
             "edit": [
               "name",
               "course",
@@ -314,7 +276,8 @@
               "source",
               "tags",
               "photo",
-              "rating"
+              "rating",
+              "favourite"
             ],
             "remove": true
           }
@@ -388,7 +351,13 @@
             }
           },
           {
-            "press": "Mark as favourite",
+            "press": "Edit"
+          },
+          {
+            "press": "Save",
+            "values": {
+              "favourite": true
+            },
             "expect": {
               "saved": [
                 {
@@ -398,7 +367,8 @@
                     "favourite": true
                   }
                 }
-              ]
+              ],
+              "notify": "Saved."
             }
           }
         ]
@@ -456,12 +426,18 @@
               "screen": "recipe",
               "shows": [
                 "Favourite",
-                "Remove from favourites"
+                "Edit"
               ]
             }
           },
           {
-            "press": "Remove from favourites",
+            "press": "Edit"
+          },
+          {
+            "press": "Save",
+            "values": {
+              "favourite": false
+            },
             "expect": {
               "saved": [
                 {
@@ -472,7 +448,7 @@
                   }
                 }
               ],
-              "notify": "Not a favourite."
+              "notify": "Saved."
             }
           },
           {

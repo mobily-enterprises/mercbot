@@ -142,8 +142,9 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   Every way a bot is made on one (adding from a template, New bot, Change template, teams and suggestions) makes its
   tables once the bot is made, as the person adding it (`templateTables`; a failure is logged and the bot kept).
   A bot that comes with an app (D-148) keeps its records in that app's tables (the review's Q19): it declares the
-  app's tables it works in, their stored fields exactly as the app has them and labelled by their names in the home
-  ("Chores", "Habit checks"), so either side makes them and the other reuses them, and a table of its own only for what
+  app's tables it works in, their stored fields exactly as the app has them, a choice's moves included, and labelled by
+  their names in the home ("Chores", "Habit checks"), and, for a table it writes, every table its required links
+  need (Pantry's Shopping items, which it adds a new thing to before its list row), so either side makes them and the other reuses them, and a table of its own only for what
   its app has no place for (Nest Egg's Savings goals, Docket's Receipts, Shortlist's Job openings); its words name each
   (`templateChecks.test.js`, `KEPT_IN`). A bot that moves on the dates its app's tick moves on (Joist's Done, Billfold's
   Paid) keeps the dates it replaces where the tick's Undo reads them (Done before, Paid before, Due before), so the

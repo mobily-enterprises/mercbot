@@ -21,11 +21,15 @@ import { AppConnectedError } from "./appConnected.js";
 export function createAppMessages({ records, integrations, env, systemContext, notices }) {
   /** The home's connected mailboxes an app may send from, as its owners and admins choose one: { id, app, address }. */
   async function mailboxes(call) {
-    const accounts = await integrations.reachableAccounts(call, { pluginIds: Object.keys(MAIL) });
-    return accounts
-      .filter((account) => account.status === "connected")
-      .map((account) => ({ id: String(account.id), app: account.pluginId, address: account.label || account.name || "" }));
+    const accounts = await integrations.reachableAccounts(call, { pluginIds: Object.keys(MAIL), status: "connected" });
+    return accounts.map((account) => ({ id: String(account.id), app: account.pluginId, address: account.label || account.name || "" }));
   }
+
+  /** The one account `account` names, as the call reaches it, or null when the home has none by that id. */
+  const accountNamed = (account, call) => integrations.reachableAccount(String(account), call).catch((error) => {
+    if (error?.statusCode === 404) return null;
+    throw error;
+  });
 
   /** The home's members now, whom a notice may reach. */
   const members = (call) => records.chats.everyoneIn(call);
@@ -76,9 +80,9 @@ export function createAppMessages({ records, integrations, env, systemContext, n
    * keptFrom): anyone else's is refused in the sentence naming the connector, before anything is sent.
    */
   async function sendEmail(call, { account, to, subject, text, writer = "" }) {
-    const accounts = await integrations.reachableAccounts(call, { pluginIds: Object.keys(MAIL) });
-    const entry = accounts.find((each) => String(each.id) === String(account));
-    if (!entry || entry.status !== "connected") {
+    // The one mailbox it names, read alone, never the home's every account.
+    const entry = await accountNamed(account, call);
+    if (!entry || !MAIL[entry.pluginId] || entry.status !== "connected") {
       throw new AppConnectedError("The mailbox chosen for this app isn't connected any more: an owner or admin chooses another in the app's Logic tab.", "apps_email_mailbox_gone");
     }
     if (keptFrom(entry, String(writer || ""))) {

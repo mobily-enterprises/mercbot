@@ -361,7 +361,8 @@ built on Mercbot that leaves that package out may name its own. Without it, nobo
 choose a folder.
 
 The AI providers' failures: `keepingErrors` in `meter.js` wraps each kind's fetch and, inside tracked work, hands every
-request that throws (unless its caller stopped it; one that ran out of its own time counts) or gets an error status to
+request that throws (unless its caller stopped it, one that ran out of its own time counting, or its recorder refused
+it, `refusalOf`: nothing reached the provider, or its limit cut the reply) or gets an error status to
 the meter's `recordError`, without waiting on it: the kind, provider, status and the provider's words up to 300
 characters, `withoutSecrets` (the key, any word holding 8 of its characters in a row and any long token taken out). The
 account feature's `recordError` is the `record` of `mercbot.provider-failures` when a feature provides it (an optional
@@ -623,7 +624,8 @@ Try again. Its rules and
   it, a use whose cost it didn't report shown as unknown ("$1.20 + unknown", or "Unknown", `spentWords`, in the
   account menu, this month's figure, the report's total and kinds and each recurring task's cost), with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
   spending can't be read it says "This month's use couldn't be read." with Try again (`MercbotSettingsUsage.vue`), and a report that fails says "The spending report didn't load." (or
-  the server's refusal) with Try again, showing no other period's figures under its name.
+  the server's refusal) with Try again, showing no other period's figures under its name; of reads that overlap, only
+  the latest one's answer, failure and end of loading count.
 - **About:** the version, which updates itself.
 - Sections a copy built on Mercbot adds (`extensions.js` `settingsSections`, each `{ value, title, icon, component,
   after, visible }`): one whose `value` is one of Mercbot's own sections takes that section's place (Mercbot's own

@@ -33,13 +33,14 @@ test("This week adds up each person's hours since Monday, with everyone's total"
 
 test("Hours each week adds up the hours of each week of the last twelve", async (context) => {
   const { gate, ctx, query } = await timesheets(context, "timesheets-by-week");
-  for (const [worked_on, hours] of [["2026-06-17", 2], ["2026-06-15", 3], ["2026-06-10", 4], ["2026-03-25", 1], ["2026-03-24", 6]]) {
+  for (const [worked_on, hours] of [["2026-06-17", 2], ["2026-06-15", 3], ["2026-06-10", 4], ["2026-03-30", 7], ["2026-03-25", 1], ["2026-03-24", 6]]) {
     await gate.create(ctx, "time_entries", entry({ worked_on, hours }));
   }
 
-  // 84 days back is Wednesday 25 March: its week counts from that day, and the day before it is left out.
+  // The twelve weeks shown start on Monday 30 March, eleven before this one's: 24 and 25 March, of a week only part of
+  // which would be shown, are left out.
   const { totals } = await query("week", "byWeek");
-  assert.deepEqual(totals.map((row) => [row.key, row.total]), [["2026-03-23", 1], ["2026-06-08", 4], ["2026-06-15", 5]]);
+  assert.deepEqual(totals.map((row) => [row.key, row.total]), [["2026-03-30", 7], ["2026-06-08", 4], ["2026-06-15", 5]]);
 });
 
 test("By client adds up this month's billable work by client, each entry worth its hours times its rate", async (context) => {

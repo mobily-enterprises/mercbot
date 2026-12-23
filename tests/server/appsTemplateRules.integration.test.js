@@ -69,9 +69,8 @@ test("the Habit tracker ticks another habit the same day, and a tick's note chan
 });
 
 // Two ticks of one habit at the same moment (a double tap, two devices) both pass the rule's read, made before either is
-// saved: here they're held together once both have, as they'd be at the same moment. The rule fills the tick's habit and
-// day as one value (Habit and day) no two ticks share, so the gate, checking it under its lock, saves one and refuses the
-// other.
+// saved: here they're held together once both have, as they'd be at the same moment. The table holds a tick's Habit and
+// Day unique together (D-334), so the gate, checking them under its lock, saves one and refuses the other.
 test("the Habit tracker saves one of two ticks of a habit made at the same moment, and refuses the other", async () => {
   const { home, gate, ctx } = homes.habits;
   const walk = await gate.create(ctx, "habits", { name: "Walk", active: true });
@@ -89,7 +88,7 @@ test("the Habit tracker saves one of two ticks of a habit made at the same momen
   const ticks = await Promise.allSettled([1, 2].map(() => together.create(ctx, "habit_checks", { habit: walk.id, day: "2026-06-08" })));
   assert.deepEqual(ticks.map((tick) => tick.status).sort(), ["fulfilled", "rejected"]);
   const refused = ticks.find((tick) => tick.status === "rejected").reason;
-  assert.deepEqual([refused.status, refused.code, refused.message], [409, "apps_value_unique_taken", "Habit and day: another record already has that, and each record's must be different."]);
+  assert.deepEqual([refused.status, refused.code, refused.message], [409, "apps_unique_together_taken", "Habit and Day: another record already has these together, and each record's must be different."]);
   // The ticks of this test's own habit: one.
   assert.equal((await valuesOf(home, ctx, "habit_checks", ["habit"])).filter(([habit]) => String(habit?.id) === String(walk.id)).length, 1);
 });

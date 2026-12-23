@@ -3,7 +3,8 @@ import test from "node:test";
 import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 
 // Workouts' This week pane, its Weeks charts and a workout's pace, read as their person reads them on a fresh install, on
-// Wednesday 17 June 2026: the week started on Monday 15 June, and twelve weeks back is Wednesday 25 March.
+// Wednesday 17 June 2026: the week started on Monday 15 June, and the twelve weeks shown start on Monday 30 March, so
+// Tuesday 24 and Wednesday 25 March, of a week only part shown, are left out.
 
 /** Workouts on a fresh install on that Wednesday, with `rows` logged: each `[on, kind, minutes, km or null]`. */
 async function logged(context, slug, rows) {
@@ -21,6 +22,7 @@ const WEEKS = [
   ["2026-06-16", "Swim", 40, null],
   ["2026-06-15", "Run", 25, 4],
   ["2026-06-14", "Cycle", 60, 20],
+  ["2026-03-30", "Walk", 45, 6],
   ["2026-03-25", "Walk", 50, 3],
   ["2026-03-24", "Run", 90, 15]
 ];
@@ -35,13 +37,13 @@ test("This week adds up the minutes of each kind since Monday, with the week's t
 test("Weeks adds up the minutes of each of the last twelve weeks", async (context) => {
   const { query } = await logged(context, "workouts-week-minutes", WEEKS);
   const { totals } = await query("weeks", "minutes");
-  assert.deepEqual(totals.map((row) => [row.key, row.total]), [["2026-03-23", 50], ["2026-06-08", 60], ["2026-06-15", 95]]);
+  assert.deepEqual(totals.map((row) => [row.key, row.total]), [["2026-03-30", 45], ["2026-06-08", 60], ["2026-06-15", 95]]);
 });
 
 test("Weeks adds up the kilometres of each of the last twelve weeks", async (context) => {
   const { query } = await logged(context, "workouts-week-km", WEEKS);
   const { totals } = await query("weeks", "km");
-  assert.deepEqual(totals.map((row) => [row.key, row.total]), [["2026-03-23", 3], ["2026-06-08", 20], ["2026-06-15", 9]]);
+  assert.deepEqual(totals.map((row) => [row.key, row.total]), [["2026-03-30", 6], ["2026-06-08", 20], ["2026-06-15", 9]]);
 });
 
 test("Weeks counts the sessions of each kind in the last twelve weeks", async (context) => {

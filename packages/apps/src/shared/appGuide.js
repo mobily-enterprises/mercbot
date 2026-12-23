@@ -1,7 +1,7 @@
 import { formFieldKey, isFormHeading, openedDialog } from "./definitions.js";
 import { runningScreen } from "./library.js";
 import { stepWords } from "./appTests.js";
-import { checkboxUndo } from "./listParts.js";
+import { CARD_BUTTONS_MOST, checkboxUndo } from "./listParts.js";
 import { barPlaces } from "./screenShape.js";
 import { REPEAT_UNITS, repeatByNames } from "./repeats.js";
 import { accessOf } from "./tableAccess.js";
@@ -12,8 +12,12 @@ import { togetherWords, uniqueTogetherOf } from "./uniqueTogether.js";
 // keys sorted, as the database keeps them in its own order). Made once per version as it's saved or published, and read
 // in the cached start of the bot's prompt (apps.js, botAgent.js), never per turn.
 
-/** The longest guide; past it the screens' details go first, then the end is cut, saying so. */
-export const GUIDE_LIMIT = 40000;
+/**
+ * The longest guide; past it the screens' details go first, then the end is cut, saying so. 48,000 since the guide
+ * names cards, galleries, feeds and a record page's parts (D-147, amended 2026-12-22): Learn to program's, the longest
+ * template's, stays whole.
+ */
+export const GUIDE_LIMIT = 48000;
 // The longest a formula or a text is quoted in the guide.
 const QUOTE = 160;
 
@@ -184,10 +188,28 @@ const SHOWS = {
   chart: (node) => `${node.kind || "bar"} chart ${said(node.label ?? "")} of ${said(node.rows)}`,
   progress: (node) => `progress bar ${said(node.label ?? "")}: ${said(node.value)} of ${said(node.max ?? 100)}`,
   // A timer (D-334): the moment it counts up from or down to, and its stop.
-  timer: (node) => `timer ${said(node.label ?? "")}: ${node.to === undefined ? `counts up from ${said(node.from)}` : `counts down to ${said(node.to)}`}${node.stop === undefined ? "" : `, stops at ${said(node.stop)}`}`
+  timer: (node) => `timer ${said(node.label ?? "")}: ${node.to === undefined ? `counts up from ${said(node.from)}` : `counts down to ${said(node.to)}`}${node.stop === undefined ? "" : `, stops at ${said(node.stop)}`}`,
+  // A record page's head, focal value and notices (D-177, library.js recordParts).
+  header: (node) => `header: ${said(node.title ?? "")}${node.subtitle === undefined ? "" : `, under it ${said(node.subtitle)}`}`,
+  focus: (node) => `focal value ${said(node.label ?? "")}: ${said(node.value)}`,
+  notice: (node) => `${typeof node.tone === "string" && !node.tone.startsWith("=") ? node.tone : "primary"} notice${node.title === undefined ? "" : ` ${said(node.title)}`}: ${said(node.text)}`
 };
 const columnName = (column) => (typeof column === "string" ? column : column?.label || column?.field || column?.value);
 const cards = (node) => `${node.type} of ${said(node.rows)}${node.groupBy ? ` by ${node.groupBy}` : ""}${node.move ? ", cards move their records" : ""}`;
+/**
+ * Cards, a gallery or a feed (D-177): each record's lines, what tapping one does, and a card's buttons (D-328), the
+ * first `onCard` of them (all, up to five, when it doesn't say) on the card and the rest in its ⋮ menu.
+ */
+const shownRecords = (node, scriptOf) => {
+  const actions = [].concat(node.actions || []).filter((action) => action && typeof action === "object");
+  const onCard = Number.isInteger(node.onCard) ? node.onCard : Math.min(actions.length, CARD_BUTTONS_MOST);
+  const undo = (action) => (action.undo ? `; its Undo ${stepsWords(action.undo, scriptOf)}` : "");
+  return [
+    `${node.type} of ${said(node.rows)}, each ${said(node.title ?? "")}${node.supporting ? ` over ${said(node.supporting)}` : ""}${node.type === "feed" ? `, newest first by ${node.time}, its words ${said(node.text ?? "")}` : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${shownWhen(node)}`,
+    ...(node.onOpen ? [`tapping one ${stepsWords(node.onOpen, scriptOf)}`] : []),
+    ...actions.map((action, index) => `${index < onCard ? "on each card" : "in each card's menu"}, ${buttonLine(action, scriptOf)}${undo(action)}`)
+  ];
+};
 // What a part that acts or lists says, kept in a shortened guide, then the lines under it.
 const ACTS = {
   button: (node, scriptOf) => buttonLine(node, scriptOf),
@@ -225,7 +247,8 @@ const ACTS = {
       ...(node.onOpen ? [`tapping an item ${stepsWords(node.onOpen, scriptOf)}`] : []),
       ...(checkbox ? [`its checkbox, ticked when ${said(checkbox.checked)}: ticking it ${stepsWords(checkbox.do, scriptOf)}${untick ? `; unticking it ${stepsWords(untick, scriptOf)}` : ""}`] : []),
       // An item's life indicator (D-171), and a trailing button the snackbar's Undo undoes.
-      ...(node.life ? [`its life indicator: ${said(node.life.used ?? "")} of its life used (its arc), coloured by its days left${node.life.days !== undefined ? ` ${said(node.life.days)}` : ""} (green, amber from 3 days, red on the last 2, a red disc past it), with its words ${said(node.life.label ?? "")}`] : []),
+      // Its colour follows its days left when it has them, else the share used (appLife.js lifeBand).
+      ...(node.life ? [`its life indicator: ${said(node.life.used ?? "")} of its life used (its arc), coloured by ${node.life.days !== undefined ? `its days left ${said(node.life.days)} (green, amber from 3 days, red on the last 2, a red disc past it)` : "the share of its life used (green under half, amber from half, red from three quarters, a red disc once all of it is used)"}, with its words ${said(node.life.label ?? "")}`] : []),
       ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}${trailing.button.undo ? `; its Undo ${stepsWords(trailing.button.undo, scriptOf)}` : ""}`] : []),
       ...[].concat(trailing.menu || []).map((item) => `in each item's menu, ${buttonLine(item, scriptOf)}`),
       // An on/off setting at each item's end, saved at once with Undo.
@@ -240,7 +263,10 @@ const ACTS = {
   view: (node) => `the view ${node.view}${node.copy ? " (the app's own copy)" : ""}`,
   board: cards,
   calendar: cards,
-  timeline: cards
+  timeline: cards,
+  cards: shownRecords,
+  gallery: shownRecords,
+  feed: shownRecords
 };
 
 /** One screen: its title and key, how it opens, what it reads and what it shows. */

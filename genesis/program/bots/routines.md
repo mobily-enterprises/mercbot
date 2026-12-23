@@ -79,7 +79,8 @@ a run that works, a resume, or a run whose work was refused (D-73) sets the coun
 working line (D-172, `genesis/program/bots/turns.md`'s agent loop) marks the run (`run_stop_asked_at`), which the server
 holding it reads at its next heartbeat, at once on the server the Stop reaches: the run ends there, unfailed, with a
 "Stopped" line and nothing it would have posted, and the routine runs again at its next time. A one-off is deleted after
-its run with a "Routine finished and removed" line. In a paused home the bot starts nothing new and says why once; a
+its run with a "Routine finished and removed" line; one whose run failed, with a "Routine removed" line, its bot
+saying it won't run again and to ask for it again. In a paused home the bot starts nothing new and says why once; a
 one-off that comes due then stays, and runs once the home is resumed.
 
 **Who it runs as** (R4): only its maker. One whose maker can no longer open its chat (they left it, or the home) or

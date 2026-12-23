@@ -119,13 +119,13 @@ test("a Test Preview's environment empties every outside setting .env names, cre
   await writeFile(envFile, [
     "DB_HOST=db.from-file", "TEST_DB_NAME=node_test", "BROWSER_TEST_DB_NAME=browser", "APP_ENV=development", "NODE_ENV=development",
     "MERCBOT_TOOLS_DIR=/opt/tools", "SOME_SERVICE_URL=https://service.example", "AI_PREMIUM_PROVIDER=deepinfra",
-    "MERCBOT_OPERATORS=owner@example.test", "STRIPE_SECRET_KEY=sk_test_file", ""
+    "SOME_SERVICE_REGION=eu-west", "STRIPE_SECRET_KEY=sk_test_file", ""
   ].join("\n"));
   const from = { PATH: "/bin", DB_HOST: "db.test", APP_ENV: "development", NODE_ENV: "development", MERCBOT_TOOLS_DIR: "/opt/tools", SOME_SERVICE_URL: "https://service.example", STRIPE_SECRET_KEY: "sk_test_file" };
   assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from, envFile }), {
     SOME_SERVICE_URL: "",
     AI_PREMIUM_PROVIDER: "",
-    MERCBOT_OPERATORS: "",
+    SOME_SERVICE_REGION: "",
     DB_HOST: "db.test",
     DB_NAME: "browser_1",
     TEST_DB_NAME: "browser_1",

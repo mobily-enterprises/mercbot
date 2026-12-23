@@ -51,13 +51,13 @@ What these waited for has happened, so nothing stops them now.
   - [ ] An upload that started just before a move and is still writing after the move's last check (15 s of settling,
     then the copy and three checks) can be missed by the copy; nothing tracks a request's writes in the database
     (D-80, D-15).
-  - [ ] A person can still disconnect their Google Drive in Connect apps while a home keeps its files there:
+  - [ ] A person can still disconnect their Google Drive in Connect accounts while a home keeps its files there:
     the home then says the account was removed, and the person switches storage without the files, which stay in
     that Drive (D-80).
   - [ ] During a move the Files page says the files are read-only, but its new-folder and upload buttons stay
     enabled: what they try is refused with the move's reason (D-80).
   - [ ] Once a home's files are in a Google Drive, Settings → Files offers no link to connect another one: the
-    person connects it in Connect apps first (D-80).
+    person connects it in Connect accounts first (D-80).
   - [ ] A Drive connected through a hub whose renewal the hub refuses should say "Sign in again" too (D-80, D-31).
   - [ ] Deleting a file kept in Google Drive (or Nextcloud) puts it in that storage's bin, as help/files.md says, but
     the Files page's delete dialog says "It's gone for good" (D-80).

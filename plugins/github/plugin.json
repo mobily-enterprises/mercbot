@@ -6,21 +6,11 @@
   "description": "Track issues and pull requests across your repositories.",
   "color": "#181717",
   "icon": "code",
-  "recommended": false,
-  "connectors": [
-    "github"
-  ],
-  "skills": [
-    {
-      "name": "triage-issues",
-      "description": "Label and summarise new issues"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Read and change your repositories, issues and pull requests as you; changes ask first unless you asked for exactly that, and issue and pull request comments always do",
     "developer": "GitHub",
-    "website": null,
-    "availability": "Not connected yet: sign-in isn't set up"
+    "website": null
   },
   "oauth": {
     "provider": "github",

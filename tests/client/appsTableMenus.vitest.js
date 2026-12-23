@@ -15,7 +15,7 @@ vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default:
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/RecordDialog.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/FieldRemoval.vue", () => ({ default: { render: () => null } }));
-const ORDERS = { id: "t2", key: "orders", label: "Orders", fields: [{ id: "o1", key: "o1", label: "Name", type: "text" }] };
+const ORDERS = { id: "t2", key: "orders", label: "Orders", titleFieldId: "o1", fields: [{ id: "o1", key: "o1", label: "Name", type: "text" }] };
 vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   errorText: (await original()).errorText,
   appsApi: {
@@ -53,13 +53,19 @@ describe("a table's Export", () => {
 });
 
 describe("a record's ⋮", () => {
-  it("opens a menu named Record menu of Edit, History and Mark obsolete, each a menu item", async () => {
+  it("opens a menu named by its record, of Edit, History and Mark obsolete, each a menu item", async () => {
     const { html } = await orders([{ id: "r1", o1: "First" }]);
     expect(menusIn(html)[1]).toEqual({
-      name: "Record menu",
+      name: "More actions for First",
       opener: ["menu", "false"],
       items: [["menuitem", "Edit"], ["menuitem", "History"], ["menuitem", "Mark obsolete"]]
     });
+  });
+
+  // A record whose title is blank is named by its number, as its dialog names it (RecordDialog.vue), never by nothing.
+  it("is named by its record's number when its title is blank", async () => {
+    const { html } = await orders([{ id: "r1", o1: "" }]);
+    expect(menusIn(html)[1].name).toBe("More actions for #r1");
   });
 
   it("offers History and Restore, each a menu item, for an obsolete record", async () => {

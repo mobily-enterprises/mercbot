@@ -168,6 +168,19 @@ test("planned again, a kept lesson still waiting for Coach is sent to be written
   ]);
 });
 
+test("build_course gives a kept unit the plan's new description", async () => {
+  // Change the course can describe a unit anew under the same title; later lessons and plans are written from it.
+  const { writes } = await run("build_course", {
+    input: changed("plan"),
+    records: {
+      prog_courses: [{ goal: "Games", language: "Python", status: "Planning", plan: "COURSE: 🎮 Games\nUNIT: 🧱 Basics | Lists and loops\nLESSON: 👋 Hello | write greet(name)" }],
+      prog_units: [{ course: "1", title: "Basics", about: "Values", position: 1 }],
+      prog_lessons: [{ course: "1", unit: "1", title: "Hello", position: 101, status: "Ready", fixes: 0 }]
+    }
+  });
+  assert.deepEqual(writes.filter(([, table]) => table === "prog_units"), [["update", "prog_units", "1", { position: 1, about: "Lists and loops" }]]);
+});
+
 test("a model whose training can't run on the computer shows the problem, saying why, so Train my model can try again", async () => {
   // No computer answer: computer.run refuses, as it does when the computer is busy or the server is shutting down.
   const { value, writes } = await run("llm_train", {

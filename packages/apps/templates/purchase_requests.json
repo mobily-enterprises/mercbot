@@ -91,7 +91,19 @@
               "colour": "red"
             }
           ],
-          "default": "Requested"
+          "default": "Requested",
+          "moves": {
+            "Requested": [
+              "Approved",
+              "Declined"
+            ],
+            "Approved": [
+              "Ordered"
+            ],
+            "Ordered": [
+              "Received"
+            ]
+          }
         },
         {
           "key": "approver",
@@ -280,12 +292,6 @@
           }
         },
         "parent": "requests",
-        "data": {
-          "item": {
-            "record": "purchase_requests",
-            "id": "=params.id"
-          }
-        },
         "content": [
           {
             "type": "record",
@@ -341,63 +347,7 @@
                 "icon": "document"
               }
             ],
-            "actions": [
-              {
-                "label": "Approve",
-                "icon": "done",
-                "showIf": "=row.status == \"\" || row.status == \"Requested\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Approved",
-                        "approver": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Approved."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as ordered",
-                "icon": "open",
-                "showIf": "=row.status == \"Approved\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Ordered"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Ordered."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as received",
-                "icon": "box",
-                "showIf": "=row.status == \"Ordered\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Received"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Received."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "item",
               "supplier",
@@ -415,32 +365,6 @@
               "status"
             ],
             "remove": true
-          },
-          {
-            "type": "row",
-            "showIf": "=data.item.status == \"\" || data.item.status == \"Requested\"",
-            "content": [
-              {
-                "type": "button",
-                "label": "Decline",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Decline this request?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Declined"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Declined."
-                  }
-                ]
-              }
-            ]
           }
         ]
       }
@@ -517,7 +441,7 @@
             }
           },
           {
-            "press": "Approve",
+            "press": "Move to Approved",
             "expect": {
               "saved": [
                 {
@@ -616,12 +540,12 @@
             "expect": {
               "screen": "request",
               "shows": [
-                "Mark as ordered"
+                "Move to Ordered"
               ]
             }
           },
           {
-            "press": "Mark as ordered",
+            "press": "Move to Ordered",
             "expect": {
               "saved": [
                 {
@@ -631,8 +555,7 @@
                     "status": "Ordered"
                   }
                 }
-              ],
-              "notify": "Ordered."
+              ]
             }
           }
         ]
@@ -660,12 +583,12 @@
             "expect": {
               "screen": "request",
               "shows": [
-                "Mark as received"
+                "Move to Received"
               ]
             }
           },
           {
-            "press": "Mark as received",
+            "press": "Move to Received",
             "expect": {
               "saved": [
                 {
@@ -675,8 +598,7 @@
                     "status": "Received"
                   }
                 }
-              ],
-              "notify": "Received."
+              ]
             }
           }
         ]
@@ -705,12 +627,12 @@
             "expect": {
               "screen": "request",
               "shows": [
-                "Decline"
+                "Move to Declined"
               ]
             }
           },
           {
-            "press": "Decline",
+            "press": "Move to Declined",
             "expect": {
               "saved": [
                 {
@@ -720,8 +642,7 @@
                     "status": "Declined"
                   }
                 }
-              ],
-              "notify": "Declined."
+              ]
             }
           },
           {
@@ -840,6 +761,92 @@
             "field": "status",
             "value": "Requested"
           }
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "approved_by",
+      "kind": "rule",
+      "summary": "Whoever approves a request is its approver",
+      "settings": {
+        "table": "purchase_requests",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// Whoever approves a request is its approver: a person moving it to Approved (its status's moves offer it) is named on\n// it, as Approve named them before the moves did. A bot or a job names nobody.\nfunction main(input) {\n  const request = input.record || {};\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  if (request.status !== \"Approved\" || was === \"Approved\" || actor.type !== \"person\") return {};\n  return { set: { approver: actor.id } };\n}\n",
+      "tests": [
+        {
+          "name": "a person approving a request is its approver",
+          "input": {
+            "action": "update",
+            "record": {
+              "item": "Desk",
+              "status": "Approved"
+            },
+            "previous": {
+              "item": "Desk",
+              "status": "Requested"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "approver": "1"
+            }
+          }
+        },
+        {
+          "name": "an approved request saved again keeps its approver",
+          "input": {
+            "action": "update",
+            "record": {
+              "item": "Desk",
+              "status": "Approved",
+              "approver": "2"
+            },
+            "previous": {
+              "item": "Desk",
+              "status": "Approved",
+              "approver": "2"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a bot approving names nobody",
+          "input": {
+            "action": "update",
+            "record": {
+              "item": "Desk",
+              "status": "Approved"
+            },
+            "previous": {
+              "item": "Desk",
+              "status": "Requested"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Tally",
+              "role": "bot"
+            }
+          },
+          "expect": {}
         }
       ]
     }

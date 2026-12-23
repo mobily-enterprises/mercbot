@@ -65,7 +65,7 @@ function dispatcher() {
     openRoomCard: (tab = "people") => did.push(`room card ${tab}`),
     cards,
     show: { menu: () => did.push("menu"), rooms: () => did.push("rooms"), accounts: () => did.push("accounts"), files: (id) => did.push(`files on the stage ${id}`) },
-    memberCards: { openBotCard: (id) => did.push(`bot card ${id}`), openPersonCard: (id) => did.push(`person card ${id}`) },
+    memberCards: { openBotCard: (id) => did.push(`bot card ${id}`), openPersonCard: (id, name) => did.push(`person card ${id} ${name}`) },
     askLeave: () => did.push("leave"),
     // The home's bots as the Team list has them: Penny the person may change.
     bots: () => [{ id: "7", name: "Penny", canArchive: true }],
@@ -86,7 +86,7 @@ describe("a room's things, tapped", () => {
     for (const [thing, action] of [["door", "own"], ["screen", "watch"], ["remote", "takeover"], ["cabinet", "files"], ["clock", "tasks"], ["lamp", "mute"], ["sign", "thisroom"], ["plus", "invite"]]) {
       run({ thing, action, place: here });
     }
-    run({ thing, action: "pinned", place: here });
+    run({ thing: "board", action: "pinned", place: here });
     expect([did, cards.pinned]).toEqual([[
       "own chat", "computer 9", "computer 9 taken over", "files on the stage 9", "room card tasks", "mute {\"chatId\":\"9\"}", "room card people", "invite"
     ], true]);
@@ -99,8 +99,6 @@ describe("a room's things, tapped", () => {
   });
 });
 
-const thing = "board";
-
 describe("someone standing in a room, tapped", () => {
   it("opens a bot's or a person's card, and a message with them", () => {
     const { run, did } = dispatcher();
@@ -108,7 +106,7 @@ describe("someone standing in a room, tapped", () => {
     run({ thing: "figure", action: "card", place: here, member: ANNA });
     run({ thing: "figure", action: "message", place: here, member: PENNY });
     run({ thing: "figure", action: "message", place: here, member: ANNA });
-    expect(did).toEqual(["bot card 7", "person card 3", "select bot:7", "select person:3"]);
+    expect(did).toEqual(["bot card 7", "person card 3 Anna", "select bot:7", "select person:3"]);
   });
 
   it("stops a bot's work, makes one leader and takes one out straight away", () => {
@@ -140,6 +138,15 @@ describe("the cards the things open", () => {
     useMemberCards().closeMemberCard();
     const bot = drawn.find((each) => each.name === "MercbotBotCard");
     expect([bot.props.open, bot.props.botId, told]).toEqual([true, "7", [{ name: "removePerson", args: { chatId: "9", userId: "3" } }]]);
+  });
+
+  // Someone who left the home but still stands in a room: their card is given the name the room knows them by.
+  it("gives a person's card the name the page knows them by", async () => {
+    useMemberCards().openPersonCard("3", "Ben");
+    const { drawn } = await renderedWithPresses(MercbotAmazingCards, { cards: { confirm: null }, close: () => {}, people: [] });
+    useMemberCards().closeMemberCard();
+    const person = drawn.find((each) => each.name === "MercbotPersonCard");
+    expect([person.props.open, person.props.userId, person.attrs.name]).toEqual([true, "3", "Ben"]);
   });
 });
 
@@ -233,9 +240,10 @@ describe("the things' tiles in Mercbot's menu", () => {
     const drawn = [];
     for (const kind of ["files", "watch", "tasks", "pinned"]) {
       const { html } = await rendered(MercbotMenuArt, { kind });
-      drawn.push(`${kind}: ${(html.match(/<(rect|circle|path|ellipse)\b/gu) || []).length > 2 ? "drawing" : "empty"}`);
+      drawn.push([kind, (html.match(/<(rect|circle|path|ellipse)\b/gu) || []).length]);
     }
-    expect(drawn).toEqual(["files: drawing", "watch: drawing", "tasks: drawing", "pinned: drawing"]);
+    // Each drawing's shapes, as MercbotMenuArt.vue draws them.
+    expect(drawn).toEqual([["files", 4], ["watch", 5], ["tasks", 4], ["pinned", 7]]);
   });
 });
 

@@ -3,7 +3,7 @@ import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { asOwner } from "../support/templateTests.mjs";
 
-// Daily takings: This month by till, from the 1st, and Takings each week over the last 182 days.
+// Daily takings: This month by till, from the 1st, and Takings each week over the last 26 weeks, this one last.
 
 /**
  * `key` installed afresh in a home of its own and published by its owner (Pat), on 8 June 2026 at noon, which stands
@@ -31,14 +31,16 @@ test("This month adds up each till's takings from the 1st, and all of them", asy
   assert.equal(thisMonth.grandTotal.total, 7500);
 });
 
-test("Takings each week adds up each week's takings over the last 182 days", async (context) => {
+test("Takings each week adds up each week's takings over the last 26 whole weeks, from a Monday", async (context) => {
   const { gate, ctx, read } = await installed(context, "takings-weeks", "takings");
   await gate.create(ctx, "takings", { day: "2025-12-07", till: "Main till", cash: 700 });
   await gate.create(ctx, "takings", { day: "2025-12-08", till: "Main till", cash: 800 });
+  await gate.create(ctx, "takings", { day: "2025-12-15", till: "Main till", cash: 600 });
   await gate.create(ctx, "takings", { day: "2026-05-31", till: "Main till", cash: 900 });
   await gate.create(ctx, "takings", { day: "2026-06-01", till: "Main till", cash: 1000 });
   await gate.create(ctx, "takings", { day: "2026-06-05", till: "Web shop", card: 2000 });
   const { totals } = await read("trend", "byWeek");
-  // 7 December 2025 is 183 days before 8 June 2026; 31 May is a Sunday, the week before 1 June's.
-  assert.deepEqual(totals.map((group) => [group.key, group.total]), [["2025-12-08", 800], ["2026-05-25", 900], ["2026-06-01", 3000]]);
+  // The 26 weeks shown start on Monday 15 December 2025, 25 weeks before 8 June 2026's; 31 May is a Sunday, the week
+  // before 1 June's.
+  assert.deepEqual(totals.map((group) => [group.key, group.total]), [["2025-12-15", 600], ["2026-05-25", 900], ["2026-06-01", 3000]]);
 });

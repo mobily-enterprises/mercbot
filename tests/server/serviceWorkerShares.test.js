@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { SHARED_CACHE, SHARED_FOR_MS } from "../../src/components/mercbot/sharedIn.js";
 
 // What another app shares into Mercbot (src/public/sw.js, D-133), the worker run as the browser runs it around a stand-in
 // of its caches, beside serviceWorker.test.js: a share whose announced size is far past the cap is refused before its
 // body is read, and shares left unchosen for more than an hour are dropped as the next share arrives, on a clock the test
-// moves. JSKIT's worker, which it loads first, is serviceWorker.test.js's subject; here it loads nothing.
+// moves; and its shares' cache and hour are the page's (src/components/mercbot/sharedIn.js). JSKIT's worker, which it
+// loads first, is serviceWorker.test.js's subject; here it loads nothing.
 
 const ORIGIN = "https://mercbot.example.test";
 const source = await readFile(new URL("../../src/public/sw.js", import.meta.url), "utf8");
@@ -60,7 +62,9 @@ function startWorker() {
     return answer;
   }
   const shared = () => [...(stores.get("mercbot-shared")?.keys() || [])].map((url) => new URL(url).pathname);
-  return { share, shared };
+  /** A value of the worker's own, by its name (a constant it declares). */
+  const own = (name) => vm.runInContext(name, context);
+  return { share, shared, own };
 }
 
 /** A share's POST of `title` and one small file, as another app's share sheet sends it. */
@@ -73,6 +77,12 @@ function shareOf(title) {
 
 /** The one-time key a kept share opens the app with. */
 const keyOf = (answer) => new URL(answer.headers.get("location"), ORIGIN).searchParams.get("key");
+
+// The worker can't import the page's module, so each keeps its own copy of the two: they stay alike.
+test("the worker keeps shares in the cache the page reads them from, for as long as the page takes them", () => {
+  const worker = startWorker();
+  assert.deepEqual([worker.own("SHARED_CACHE"), worker.own("SHARED_FOR_MS")], [SHARED_CACHE, SHARED_FOR_MS]);
+});
 
 test("a share announcing more than 100 MB and the form's room is refused before its body is read, and nothing is kept", async () => {
   const worker = startWorker();

@@ -6,7 +6,7 @@ import { HOME, cleanupAfterEach, connectTestDb, expect, homeApi, openShell, seed
 // On the Test Preview target, in its fixture home's published Contacts app, whose bot is the home's main bot, Mercbot:
 // the card is seeded in the person's own chat with it, for the person. The sign-in window is the app's own page, so it's
 // only recorded here. The test deletes the card, the account it made and Google Drive, when it wasn't installed before.
-// Run with: vibe64-helper playwright suite mercbot-e2e tests/e2e/app-chat-connect.spec.ts
+// Run with: vibe64-helper playwright --target test-app test tests/e2e/app-chat-connect.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
@@ -29,15 +29,17 @@ test("signing in from a connect card in an app's chat marks it for the bot to ca
   const { chat, bot } = await api.post("/apps/contacts/bot-chat");
   const knex = connectTestDb();
   let card = "";
-  let added = "";
+  let homeId = "";
   cleanup.after(async () => {
     await page.goto("about:blank");
     if (card) await knex("messages").where({ id: card }).del();
-    if (added) await knex("plugin_accounts").where({ id: added }).del();
+    // The account the card's step makes, by its label, so it goes even when the test fails before reading it.
+    if (homeId) await knex("plugin_accounts").where({ workspace_id: homeId, plugin_id: "google-drive", name: "App card" }).del();
     await knex.destroy();
     if (!wasInstalled) await api.answer("DELETE", "/plugins/google-drive");
   });
-  const { workspace_id: homeId, made_by: madeBy } = await knex("conversations").where({ id: chat.id }).first("workspace_id", "made_by");
+  const { workspace_id: chatHome, made_by: madeBy } = await knex("conversations").where({ id: chat.id }).first("workspace_id", "made_by");
+  homeId = String(chatHome);
   const person = { id: String(madeBy), name: String((await knex("users").where({ id: madeBy }).first()).display_name) };
   card = await seedMessage(knex, {
     homeId,
@@ -68,7 +70,7 @@ test("signing in from a connect card in an app's chat marks it for the bot to ca
   // The account made, the home's, labelled as asked; its sign-in opens in a window of its own, at Connect's page for it
   // in this home (pluginsApi.js openSignIn).
   const account = await knex("plugin_accounts").where({ workspace_id: homeId, plugin_id: "google-drive", name: "App card" }).first();
-  added = String(account.id);
+  const added = String(account.id);
   const opened = await page.evaluate(() => (window as unknown as { openedSignIns: string[] }).openedSignIns);
   expect(opened).toEqual([`/account/connect?${new URLSearchParams({ plugin: "google-drive", home: HOME.slice("/w/".length), account: added })}`]);
 });

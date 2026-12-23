@@ -9,7 +9,10 @@ import { currentHome } from "./homeApi.js";
 // readable-check: allow module-state - shared resource: the page is in one home, whose block list every screen showing a person or their messages reads
 const state = reactive({ home: "", ids: [], loading: null });
 
-/** Reads the home's list when it hasn't been read for the home the page is in. A failed read leaves it empty. */
+/**
+ * Reads the home's list when it hasn't been read for the home the page is in. A failed read leaves it empty, and the
+ * next screen that asks reads it again.
+ */
 function ensureRead() {
   const home = currentHome();
   if (!home || state.home === home) return state.loading;
@@ -19,7 +22,10 @@ function ensureRead() {
     .then((answer) => {
       if (state.home === home) state.ids = answer.blocked;
     })
-    .catch((error) => console.warn("The people you blocked couldn't be read; their messages show until the page reads them again.", error))
+    .catch((error) => {
+      if (state.home === home) state.home = "";
+      console.warn("The people you blocked couldn't be read; their messages show until the page reads them again.", error);
+    })
     .finally(() => {
       state.loading = null;
     });

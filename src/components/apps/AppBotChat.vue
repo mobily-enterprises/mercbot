@@ -197,7 +197,7 @@ async function start() {
     markRead();
     listen();
   } catch (error) {
-    if (current()) problem.value = errorText(error, "The chat couldn't open. Try again.");
+    if (current()) problem.value = errorText(error, "The chat couldn't open.");
   }
 }
 start();

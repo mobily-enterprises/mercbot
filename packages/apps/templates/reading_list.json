@@ -30,7 +30,32 @@
             "Reading",
             "Finished",
             "Gave up"
-          ]
+          ],
+          "moves": {
+            "": [
+              "Want to read",
+              "Reading",
+              "Finished",
+              "Gave up"
+            ],
+            "Want to read": [
+              "Reading"
+            ],
+            "Reading": [
+              "Finished",
+              "Gave up"
+            ],
+            "Gave up": [
+              "Reading"
+            ],
+            "Finished": [
+              "Reading"
+            ],
+            "stamp": {
+              "Reading": "started",
+              "Finished": "finished"
+            }
+          }
         },
         {
           "key": "started",
@@ -279,64 +304,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Start reading",
-                "icon": "open",
-                "showIf": "=row.status == \"\" || row.status == \"Want to read\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Reading",
-                        "started": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Enjoy it!"
-                  }
-                ]
-              },
-              {
-                "label": "Mark as finished",
-                "icon": "done",
-                "showIf": "=row.status == \"Reading\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Finished",
-                        "finished": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Finished: give it a rating if you like."
-                  }
-                ]
-              },
-              {
-                "label": "Put it down",
-                "icon": "close",
-                "showIf": "=row.status == \"Reading\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Gave up"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Put down."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "title",
               "author",
@@ -437,7 +405,7 @@
             }
           },
           {
-            "press": "Start reading",
+            "press": "Move to Reading",
             "expect": {
               "saved": [
                 {
@@ -513,12 +481,12 @@
             "expect": {
               "screen": "book",
               "shows": [
-                "Mark as finished"
+                "Move to Finished"
               ]
             }
           },
           {
-            "press": "Mark as finished",
+            "press": "Move to Finished",
             "expect": {
               "saved": [
                 {
@@ -529,8 +497,7 @@
                     "finished": "2026-06-08"
                   }
                 }
-              ],
-              "notify": "Finished: give it a rating if you like."
+              ]
             }
           },
           {
@@ -570,12 +537,12 @@
             "expect": {
               "screen": "book",
               "shows": [
-                "Put it down"
+                "Move to Gave up"
               ]
             }
           },
           {
-            "press": "Put it down",
+            "press": "Move to Gave up",
             "expect": {
               "saved": [
                 {
@@ -585,8 +552,7 @@
                     "status": "Gave up"
                   }
                 }
-              ],
-              "notify": "Put down."
+              ]
             }
           },
           {

@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Entering a room (plan item 14): the doors and the picture first, the chat behind them. A chat's first read that comes
 // back while a move plays (Mercbot's flight into the room, morph.js) is put on the page once the move has landed
@@ -22,6 +22,12 @@ const PAGE = { messages: [{ id: 1, body: { text: "Balloons in the hall?" } }], c
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe("a chat's first read", () => {
+  // Nothing is moving at each test's start, whatever the last one left.
+  afterEach(() => {
+    moves.playing = false;
+    moves.land = null;
+  });
+
   it("is put on the page only once the move playing as it comes back has landed", async () => {
     const store = useChatMessages({ chats: ref([]), currentChatId: () => "4" });
     const loading = store.loadMessages("4");
@@ -33,7 +39,6 @@ describe("a chat's first read", () => {
     moves.land?.();
     await loading;
     expect([midFlight, store.messagesByChat.value["4"].map((message) => message.id)]).toEqual([undefined, [1]]);
-    moves.playing = false;
   });
 
   it("is put on the page at once when nothing is moving", async () => {

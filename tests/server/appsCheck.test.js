@@ -785,9 +785,9 @@ test("a set step's value and a celebration name their fields by id when stored, 
   assert.deepEqual([shownSet.set.value, shownCelebrate.celebrate], ["=data.person.full_name", '="Welcome " + form.full_name']);
 });
 
-// Cards, a gallery or a feed on a public screen (D-177's shown records): opening one runs steps as a visitor, which the save
-// check holds to a public screen's steps as it holds a table's row click (Program public.md: never a bot, never obsolete).
-test("a public screen's cards never wake a bot or mark records obsolete when one is opened", () => {
+// Cards, a gallery or a feed on a public screen (D-177's shown records) are refused, as a list is: their buttons and
+// opens act on a home's records as its people do, and a visitor reads a table.
+test("a public screen's cards are refused, whatever opening one does", () => {
   const definition = {
     home: "join",
     public: { home: "join", tables: { users: { can: ["list"], rows: "all", read: ["name"] } } },
@@ -805,10 +805,8 @@ test("a public screen's cards never wake a bot or mark records obsolete when one
       }
     }
   };
-  const never = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, open an address, copy, share, or save a form; never ask a bot or mark records obsolete.";
-  assert.deepEqual(checkApp(definition, tables, { bots: ["Otto"] }).filter((error) => error.path.includes(".onOpen")), [
-    { path: "screens.join.content[0].onOpen[0]", message: never },
-    { path: "screens.join.content[0].onOpen[1]", message: never }
+  assert.deepEqual(checkApp(definition, tables, { bots: ["Otto"] }), [
+    { path: "screens.join.content[0]", message: "a cards part is for the home's people: a public screen can't have one yet; use a table." }
   ]);
 });
 
@@ -832,3 +830,37 @@ test("a card's buttons are checked: their words, steps and showIf, and how many 
   ]);
 });
 
+
+// Every step a public screen may run reads as a visitor (D-334's showing steps): what it copies, shares, opens,
+// celebrates or sets is held to visitor access as a notify is, so a field visitors can't read is refused, not
+// silently sent empty.
+const S = "=data.person.status";
+const address = `="https://example.com/" + ${S.slice(1)}`;
+const SHOWING = [
+  ["copy", { copy: S }],
+  ["share.text", { share: { text: S } }],
+  ["share.url", { share: { text: "Look", url: address } }],
+  ["open", { open: address }],
+  ["celebrate", { celebrate: S }],
+  ["set.value", { set: { state: "seen", value: S } }]
+];
+for (const [place, step] of SHOWING) {
+  test(`a public screen's ${place} can't read past visitor access`, () => {
+    const definition = {
+      home: "card",
+      public: { home: "card", tables: { users: { can: ["get"], rows: "all", read: ["name"] } } },
+      screens: {
+        card: {
+          public: true,
+          params: { id: { type: "string" } },
+          state: { seen: { type: "string", default: "" } },
+          data: { person: { record: "users", id: "=params.id" } },
+          content: [{ type: "button", label: "Pass it on", do: [step] }]
+        }
+      }
+    };
+    assert.deepEqual(checkApp(definition, tables).map((error) => `${error.path}: ${error.message}`), [
+      `screens.card.content[0].do[0].${place}: visitors can't read users.status: add "status" to public.tables.users.read.`
+    ]);
+  });
+}

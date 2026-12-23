@@ -124,7 +124,7 @@ test("an invoice number already used before the newest hundred makes no invoice,
   const quote = await gate.create(ctx, "quotes", { number: "Q-0800", title: "Signs", issued: "2026-06-01", status: "Accepted" });
   await gate.create(ctx, "quote_lines", { quote: quote.id, item: "Sign", quantity: 1, unit_price: 5000 });
 
-  const pressed = await runtime.action(ctx, { slug: app.slug, version: "live", screen: "quote", path: "content/6/content/2/do", params: { id: String(quote.id) } });
+  const pressed = await runtime.action(ctx, { slug: app.slug, version: "live", screen: "quote", path: "content/7/do", params: { id: String(quote.id) } });
   assert.deepEqual(pressed.effects, [{ notify: "INV-2100 is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no invoice has." }]);
   assert.equal((await gate.read(ctx, "invoices", { where: null })).total, 101, "no invoice made");
   assert.equal((await gate.read(ctx, "invoice_lines", { where: null })).total, 0, "no line made");

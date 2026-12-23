@@ -4,6 +4,7 @@ import https from "node:https";
 import { isIP } from "node:net";
 import path from "node:path";
 import { isPrivateAddress, publicLookup } from "@local/account/public-address";
+import { FilesError } from "./fileStore.js";
 import { cssAddresses, pageAddresses, pageNames, rewriteCss, visitLoads } from "./pageDocument.js";
 
 // Nothing from outside (D-74): on save, everything a page would load from anywhere but its own folder
@@ -157,6 +158,9 @@ async function fetchOutside(address, { insecure, redirects = LIMITS.redirects, m
   });
 }
 
+/** What one standalone copy has so far (asDataAddress): nothing made, looked up or carried yet. */
+const newCopy = () => ({ made: new Map(), known: new Map(), total: 0 });
+
 /**
  * @param {object} dependencies
  * @param {import("./types.js").FileStore} dependencies.store
@@ -293,15 +297,17 @@ export function createPageFiles({ store, insecure = false }) {
 
   /**
    * A page's own file as data: for a standalone copy, which carries everything inside it. A style
-   * sheet's own addresses are inlined as well. `made` holds what one copy has made so far, by file: each file is read
-   * once, and a style sheet named inside itself, or inside one it names, is none there (null while it's being made), so
-   * sheets that name each other end. `known` holds the files already looked up (asDataAddresses), by path; any other
-   * is looked up alone.
-   * @param {Map<string, string | null>} [made]
-   * @param {Map<string, object | null>} [known]
+   * sheet's own addresses are inlined as well. `copy` is what one copy has so far: `made`, what it has made, by file:
+   * each file is read once, and a style sheet named inside itself, or inside one it names, is none there (null while
+   * it's being made), so sheets that name each other end; `known`, the files already looked up (asDataAddresses), by
+   * path, any other being looked up alone; and `total`, the bytes it carries. Only the page's folder is read, each file
+   * up to LIMITS.fileBytes (a larger one is none there), and past LIMITS.totalBytes in all the copy is refused, saying
+   * why, as publishing is, since the folder's files may come from a command or an upload at any size.
+   * @param {{ made: Map<string, string | null>, known: Map<string, object | null>, total: number }} [copy]
    * @returns {Promise<string | null | undefined>}
    */
-  async function asDataAddress(place, pagePath, address, made = new Map(), known = new Map()) {
+  async function asDataAddress(place, pagePath, address, copy = newCopy()) {
+    const { made, known } = copy;
     const { folder } = pageNames(pagePath);
     const pageDir = path.posix.dirname(pagePath);
     const value = String(address || "").trim();
@@ -312,17 +318,24 @@ export function createPageFiles({ store, insecure = false }) {
     } catch {
       return null;
     }
+    if (!virtualPath.startsWith(`${path.posix.join(pageDir, folder)}/`)) return null;
     if (made.has(virtualPath)) return made.get(virtualPath);
     made.set(virtualPath, null);
     const ext = extensionIn(virtualPath);
     const lookUp = () => (known.has(virtualPath) ? known.get(virtualPath) : store.existingFile(place, virtualPath).catch(() => null));
     const file = ext ? await lookUp() : null;
     if (!file) return null;
-    let data = (await store.readFound(place, file)).bytes;
+    let data = (await store.readFound(place, file, { most: LIMITS.fileBytes })).bytes;
+    if (!data) return null;
+    copy.total += data.length;
+    if (copy.total > LIMITS.totalBytes) {
+      throw new FilesError(413, `This page's folder holds more than a copy can carry: at most ${LIMITS.totalBytes / 1048576} MB in all. ` +
+        "Ask its bot for fewer or smaller files, then download it again.", { code: "files_page_too_big" });
+    }
     if (ext === "css") {
       const inner = new Map();
       for (const { url } of cssAddresses(data.toString("utf8"))) {
-        if (!inner.has(url)) inner.set(url, await asDataAddress(place, pagePath, `${folder}/${url}`, made, known));
+        if (!inner.has(url)) inner.set(url, await asDataAddress(place, pagePath, `${folder}/${url}`, copy));
       }
       data = Buffer.from(rewriteCss(data.toString("utf8"), (url, kind) => (kind === "style" ? null : inner.get(url))), "utf8");
     }
@@ -354,15 +367,14 @@ export function createPageFiles({ store, insecure = false }) {
         // An address that doesn't decode is none of the folder's files (asDataAddress).
       }
     }
-    const known = new Map();
+    // Each of the folder's files is read once for the whole copy, however many addresses name it.
+    const copy = newCopy();
     // Where the files can't be looked up together now, each is looked up alone, as asDataAddress does.
     const found = named.size ? await store.existingFiles(place, [...named]).catch(() => []) : [];
-    for (const { path: virtualPath, file } of found) known.set(virtualPath, file ?? null);
-    // Each of the folder's files is read once for the whole copy, however many addresses name it.
-    const made = new Map();
+    for (const { path: virtualPath, file } of found) copy.known.set(virtualPath, file ?? null);
     const answers = new Map();
     for (const address of addresses) {
-      if (!answers.has(address)) answers.set(address, await asDataAddress(place, pagePath, address, made, known));
+      if (!answers.has(address)) answers.set(address, await asDataAddress(place, pagePath, address, copy));
     }
     return answers;
   }

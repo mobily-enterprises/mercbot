@@ -177,7 +177,7 @@ describe("Learn to program, as a person uses it once it's published with AI allo
       const fixPrompt = prompts.find((entry) => entry.system.includes("didn't work on the computer"));
       assert.match(fixPrompt.item, /The solution didn't pass the tests:\\n❌ greets ada: greet\(\\"Ada\\"\) should be \\"Hello, Ada!\\"\\n\\n0 of 1 tests passed\./u, "a failing lesson goes back with what the computer said");
       assert.equal(greet.solution, "def greet(name):\n    return \"Hello, \" + name + \"!\"", "and comes back fixed");
-      assert.deepEqual((await rows("quiz", "answers", { lesson: doubles.id, id: "0" })).length, 0);
+      assert.deepEqual(await rows("quiz", "answers", { lesson: doubles.id }), [], "no answers before the quiz is taken");
     });
 
     test("an answer is checked on the computer from the lesson's starting code: a failure explained by Coach, a pass celebrated", async () => {

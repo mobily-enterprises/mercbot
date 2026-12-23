@@ -124,10 +124,10 @@ describe("opening a bot's or a person's card", () => {
     const cards = useMemberCards();
     cards.openBotCard(7);
     const bot = cards.shown.value;
-    useMemberCards().openPersonCard("2");
+    useMemberCards().openPersonCard("2", "Anna Rossi");
     const person = cards.shown.value;
     cards.closeMemberCard();
-    expect([bot, person, cards.shown.value]).toEqual([{ kind: "bot", id: "7" }, { kind: "person", id: "2" }, null]);
+    expect([bot, person, cards.shown.value]).toEqual([{ kind: "bot", id: "7" }, { kind: "person", id: "2", name: "Anna Rossi" }, null]);
   });
 });
 

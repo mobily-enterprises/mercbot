@@ -49,7 +49,7 @@ async function connectApps(knex, context) {
  */
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   const [lee] = await knex("users").insert({
     auth_provider: "test", auth_provider_user_sid: `lee-${stamp}`, email: `lee-${stamp}@example.com`, username: `lee${stamp.replace("-", "")}`, display_name: ""

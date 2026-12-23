@@ -27,7 +27,7 @@ function inHome(userId, homeId, { manages = false } = {}) {
 
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
+  const pat = String((await knex("users").orderBy("id").first()).id);
   const stamp = Date.now();
   const person = async (name) => String((await knex("users").insert({
     auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name
@@ -139,7 +139,7 @@ test("an app whose API credentials are the home's keeps one unlabelled account a
   assert.deepEqual([account.name, account.addedByYou], ["", true]);
   await assert.rejects(integrations.addAccount("sedna", "", admin), { statusCode: 400, code: "integrations_account_label_missing" });
   // The database holds it to one too, as two owners adding it at once would make.
-  await assert.rejects(knex("plugin_accounts").insert({ user_id: (await knex("users").first()).id, workspace_id: homeId, plugin_id: "sedna", name: "" }), /ix_plugin_accounts_home_app_unlabelled/u);
+  await assert.rejects(knex("plugin_accounts").insert({ user_id: (await knex("users").orderBy("id").first()).id, workspace_id: homeId, plugin_id: "sedna", name: "" }), /ix_plugin_accounts_home_app_unlabelled/u);
   // Its bin forgets it, with its people matches; the next unlabelled one may then be added.
   await integrations.removeAccount(account.id, admin);
   const { accountId } = await integrations.addAccount("sedna", "", admin);

@@ -23,23 +23,24 @@ test("a decision reads the latest messages under their authors' names, its own a
   assert.equal(lines[0], "The conversation, oldest first. Decide on the message marked \">>\"; anything after it was said since.");
   assert.equal(lines.length, DECIDED_MESSAGES + 1, "only the latest");
   assert.equal(lines.at(-3), "[Ada (you)]: Question 4 of 6. What must never appear on the artwork?", "its own words");
-  assert.ok(lines.at(-2).startsWith(">> [Kim]: @Bo, long long"), "the message decided on");
-  assert.equal(lines.at(-2).length, ">> [Kim]: ".length + DECIDED_CHARACTERS, "each clipped");
+  assert.equal(lines.at(-2), `>> [Kim]: ${`@Bo, ${"long ".repeat(200)}`.slice(0, DECIDED_CHARACTERS)}`, "the message decided on, clipped");
   assert.equal(lines.at(-1), "[Someone]: who's free on Saturday?", "said since; spaces folded; no name is Someone");
 });
 
 // The same instructions for every bot of every home (D-274): which bot decides, and its job, start its message.
 test("a decision's instructions are the same for every bot, the deciding bot's name and job in its first message", () => {
   const instructions = decidingInstructions();
-  assert.ok(instructions.startsWith(`${DECIDING}\nThe first message says which of its bots you are, and your job.\n`));
+  assert.deepEqual(instructions.split("\n"), [
+    DECIDING,
+    "The first message says which of its bots you are, and your job.",
+    "You read every message here, also the ones that don't call you by name, so people can carry on with you without naming you every time.",
+    "Reply when you have something useful to say: an answer, a correction, or something that settles one of your own open questions. Above all, reply when the message answers a question you asked or carries on what you were doing with its writer: that is how your work goes on.",
+    // A question to the bots in general is theirs (D-316), said before the reasons to pass.
+    "A question or request to the bots in general, or to whoever can help (\"guys, are you there?\", \"can anyone check this?\"), is for you too: reply, unless another bot has already answered it.",
+    "Pass when you'd add nothing: people talking to each other, chatting, thanking, agreeing or saying goodbye, something another bot is doing or has already answered, or a reply that would only repeat what's been said.",
+    "Answer with one word: REPLY or PASS."
+  ]);
   assert.equal(decidingBot({ name: "Ada", job: "Plans trips." }), "You are Ada, one of the bots in it. Your job: Plans trips.");
-  assert.match(instructions, /Above all, reply when the message answers a question you asked/u);
-  assert.match(instructions, /Pass when you'd add nothing: people talking to each other/u);
-  // A question to the bots in general is theirs (D-316), said before the reasons to pass.
-  const general = instructions.indexOf("A question or request to the bots in general, or to whoever can help (");
-  assert.match(instructions, /A question or request to the bots in general, or to whoever can help \(.*\), is for you too: reply, unless another bot has already answered it\./u);
-  assert.ok(general > 0 && general < instructions.indexOf("Pass when you'd add nothing"), "before the reasons to pass");
-  assert.match(instructions, /Answer with one word: REPLY or PASS\.$/u);
 });
 
 test("a discussion's tokens: every turn reads the chat and all said before it, and writes at most a turn's output", () => {

@@ -20,7 +20,7 @@ const shareCard = (to, more = {}) => ({
 
 test("a reply's share card closes the bot's open share cards for the same page in its chat, and no others", async (context) => {
   const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const [home] = await knex("workspaces")
     .insert({ slug: `share-cards-${randomBytes(6).toString("hex")}`, name: "Share cards", owner_user_id: userId, is_personal: false })
     .returning("id");

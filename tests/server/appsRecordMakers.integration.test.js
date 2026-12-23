@@ -14,18 +14,18 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // for 50 records as for one. A bot's step that passes 5 records of a shared table changes none of them on the database,
 // and the card's yes makes them all (D-311, bug 64).
 
-/** A home whose owner is its member, Pat, and whose other member is Julian, another person of the test database, with Shopping. */
+/** A home whose owner is its member, Pat, and whose other member is Priya, another person of the test database, with Shopping. */
 async function home(context, slug) {
   const h = await appsHome(context, { slug });
-  const julian = String((await h.knex("users").whereNot({ id: h.userId }).orderBy("id").first("id"))?.id ?? "");
-  assert.ok(julian, "the test database needs a second user row");
+  const priya = String((await h.knex("users").whereNot({ id: h.userId }).orderBy("id").first("id"))?.id ?? "");
+  assert.ok(priya, "the test database needs a second user row");
   await h.knex("workspace_memberships").insert([
     { workspace_id: h.workspaceId, user_id: h.userId, role_sid: "owner", status: "active" },
-    { workspace_id: h.workspaceId, user_id: julian, role_sid: "member", status: "active" }
+    { workspace_id: h.workspaceId, user_id: priya, role_sid: "member", status: "active" }
   ]);
   const pat = { type: "person", id: h.userId, name: "Pat" };
   await h.apps.registry.createTable(pat, { key: "shopping", fields: [{ key: "item", type: "text" }] }, h.options);
-  return { ...h, pat, julian };
+  return { ...h, pat, priya };
 }
 
 const nameOf = async (h, id) => {
@@ -35,17 +35,17 @@ const nameOf = async (h, id) => {
 
 test("who added each record is the person who made it, or the one a bot made it for, and none for a bot's own", async (context) => {
   const h = await home(context, "apps-record-makers");
-  // A bot working for Julian (his call), and one a home's job runs for nobody.
-  const forJulian = { options: h.memberOptions(h.julian, h.workspace), actor: { type: "bot", id: "3", name: "Ada" }, via: { kind: "chat", botId: "3" } };
+  // A bot working for Priya (her call), and one a home's job runs for nobody.
+  const forPriya = { options: h.memberOptions(h.priya, h.workspace), actor: { type: "bot", id: "3", name: "Ada" }, via: { kind: "chat", botId: "3" } };
   const forNobody = { options: h.job, actor: { type: "bot", id: "3", name: "Ada" }, via: { kind: "watch", botId: "3" } };
   const milk = await h.apps.gate.create(h.ctx(h.pat), "shopping", { item: "Milk" });
-  const eggs = await h.apps.gate.create(forJulian, "shopping", { item: "Eggs" });
+  const eggs = await h.apps.gate.create(forPriya, "shopping", { item: "Eggs" });
   const tea = await h.apps.gate.create(forNobody, "shopping", { item: "Tea" });
-  await h.apps.gate.update(forJulian, "shopping", milk.id, { item: "Oat milk" });
+  await h.apps.gate.update(forPriya, "shopping", milk.id, { item: "Oat milk" });
   const makers = await h.apps.gate.makers(h.ctx(h.pat), "shopping", [milk.id, eggs.id, tea.id]);
   assert.deepEqual(Object.fromEntries(makers), {
     [milk.id]: { id: h.userId, name: await nameOf(h, h.userId) },
-    [eggs.id]: { id: h.julian, name: await nameOf(h, h.julian) }
+    [eggs.id]: { id: h.priya, name: await nameOf(h, h.priya) }
   });
 });
 
@@ -132,7 +132,7 @@ test("the card of a bot's step of 6 changes makes all six on the database once t
  */
 async function cardOfEight(context, name) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name });
   context.after(async () => {
@@ -172,11 +172,11 @@ test("the person's Go ahead on a many-records card puts away every record it lis
 
 /**
  * The catalog's shopping list (shopping_wants, whose take-off field is "removed" and finished field "done", D-311) with
- * 4 things Julian added: 2 still to buy (Milk ticked no, Eggs never ticked either way), Tea bought ("done" ticked) and
+ * 4 things Priya added: 2 still to buy (Milk ticked no, Eggs never ticked either way), Tea bought ("done" ticked) and
  * Jam he took off already.
  */
-async function julianList(h) {
-  const julian = { options: h.memberOptions(h.julian, h.workspace), actor: { type: "bot", id: "3", name: "Ada" }, via: { kind: "chat", botId: "3" } };
+async function priyaList(h) {
+  const priya = { options: h.memberOptions(h.priya, h.workspace), actor: { type: "bot", id: "3", name: "Ada" }, via: { kind: "chat", botId: "3" } };
   await h.apps.registry.createTable(h.pat, {
     key: "shopping_wants",
     label: "Shopping list",
@@ -184,13 +184,13 @@ async function julianList(h) {
   }, h.options);
   const things = [{ name: "Milk", removed: false }, { name: "Eggs" }, { name: "Tea", done: true }, { name: "Jam", removed: true }];
   const made = [];
-  for (const values of things) made.push(await h.apps.gate.create(julian, "shopping_wants", values));
+  for (const values of things) made.push(await h.apps.gate.create(priya, "shopping_wants", values));
   return made.map((record) => record.id);
 }
 
-test("a bot's step ticking off every thing on Julian's shopping list changes none of them on the database and asks", async (context) => {
+test("a bot's step ticking off every thing on Priya's shopping list changes none of them on the database and asks", async (context) => {
   const h = await home(context, "apps-many-take-off");
-  const [milk, eggs, tea, jam] = await julianList(h);
+  const [milk, eggs, tea, jam] = await priyaList(h);
   const { tools, after } = botTools(h);
   await Promise.all([milk, eggs, tea].map((id) => tools.dataUpdate.execute({ table: "shopping_wants", id, values: { removed: true } })));
   const { table } = await h.apps.gate.tableFor("shopping_wants", h.options);
@@ -198,24 +198,24 @@ test("a bot's step ticking off every thing on Julian's shopping list changes non
   const now = await Promise.all([milk, eggs, tea, jam].map((id) => h.apps.gate.get(h.ctx(h.pat), "shopping_wants", id)));
   assert.deepEqual(now.map((record) => record[removed] ?? null), [false, null, null, true]);
   assert.deepEqual(after.map((card) => card.body.question), [
-    `Shall I take 3 things off Shopping list, 3 added by ${await nameOf(h, h.julian)}: Milk, Eggs and Tea, leaving it empty?`
+    `Shall I take 3 things off Shopping list, 3 added by ${await nameOf(h, h.priya)}: Milk, Eggs and Tea, leaving it empty?`
   ]);
 });
 
-test("a bot's step ticking off the things still to buy on Julian's shopping list asks, as the bought ones are off it too", async (context) => {
+test("a bot's step ticking off the things still to buy on Priya's shopping list asks, as the bought ones are off it too", async (context) => {
   const h = await home(context, "apps-many-take-off-bought");
-  const [milk, eggs] = await julianList(h);
+  const [milk, eggs] = await priyaList(h);
   const { tools, after } = botTools(h);
   const told = await Promise.all([milk, eggs].map((id) => tools.dataUpdate.execute({ table: "shopping_wants", id, values: { removed: true } })));
   assert.deepEqual(told.map((answer) => answer.status), ["waiting_for_approval", "waiting_for_approval"]);
   assert.deepEqual(after.map((card) => card.body.question), [
-    `Shall I take 2 things off Shopping list, 2 added by ${await nameOf(h, h.julian)}: Milk and Eggs, leaving it empty?`
+    `Shall I take 2 things off Shopping list, 2 added by ${await nameOf(h, h.priya)}: Milk and Eggs, leaving it empty?`
   ]);
 });
 
 test("a thing whose take-off field was never ticked either way is still on the list, so ticking off the rest doesn't ask", async (context) => {
   const h = await home(context, "apps-many-take-off-open");
-  const [milk, , tea] = await julianList(h);
+  const [milk, , tea] = await priyaList(h);
   const { tools, after } = botTools(h);
   const told = await Promise.all([milk, tea].map((id) => tools.dataUpdate.execute({ table: "shopping_wants", id, values: { removed: true } })));
   assert.deepEqual(told.map((answer) => answer.status), ["changed", "changed"]);

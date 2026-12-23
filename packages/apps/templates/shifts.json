@@ -12,6 +12,12 @@
   "tables": [
     {
       "key": "shifts",
+      "checks": [
+        {
+          "when": "=starts != \"\" && ends != \"\" && ends <= starts",
+          "message": "A shift ends after it starts: for a night shift, set its end on the next day."
+        }
+      ],
       "fields": [
         {
           "key": "who",
@@ -82,7 +88,30 @@
               "value": "Off sick",
               "tone": "danger"
             }
-          ]
+          ],
+          "moves": {
+            "": [
+              "Planned",
+              "Confirmed",
+              "Swapped",
+              "Off sick"
+            ],
+            "Planned": [
+              "Confirmed",
+              "Swapped",
+              "Off sick"
+            ],
+            "Confirmed": [
+              "Swapped",
+              "Off sick"
+            ],
+            "Swapped": [
+              "Confirmed"
+            ],
+            "Off sick": [
+              "Confirmed"
+            ]
+          }
         },
         {
           "key": "notes",
@@ -237,44 +266,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Confirm",
-                "icon": "done",
-                "showIf": "=row.status == \"\" || row.status == \"Planned\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Confirmed"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Confirmed."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as off sick",
-                "icon": "alert",
-                "showIf": "=row.status != \"Off sick\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Off sick"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked off sick."
-                  }
-                ]
-              }
-            ],
+            "moves": "status",
             "edit": [
               "who",
               "role",
@@ -384,7 +376,7 @@
             }
           },
           {
-            "press": "Mark as off sick",
+            "press": "Move to Off sick",
             "expect": {
               "saved": [
                 {
@@ -423,12 +415,12 @@
             "expect": {
               "screen": "shift",
               "shows": [
-                "Confirm"
+                "Move to Confirmed"
               ]
             }
           },
           {
-            "press": "Confirm",
+            "press": "Move to Confirmed",
             "expect": {
               "saved": [
                 {
@@ -438,8 +430,7 @@
                     "status": "Confirmed"
                   }
                 }
-              ],
-              "notify": "Confirmed."
+              ]
             }
           }
         ]
@@ -467,12 +458,12 @@
             "expect": {
               "screen": "shift",
               "shows": [
-                "Confirm"
+                "Move to Confirmed"
               ]
             }
           },
           {
-            "press": "Confirm",
+            "press": "Move to Confirmed",
             "expect": {
               "saved": [
                 {
@@ -482,8 +473,7 @@
                     "status": "Confirmed"
                   }
                 }
-              ],
-              "notify": "Confirmed."
+              ]
             }
           }
         ]
@@ -565,7 +555,7 @@
           "update"
         ]
       },
-      "code": "// A shift ends after it starts, however it's saved (a form, the calendar, the Data tab, a bot). Its start and end are\n// dates and times, so a night shift from 22:00 to 06:00 ends on the next day: one ending at 06:00 on the day it starts\n// is refused with words that say so, as it would never be listed (Shifts keeps the shifts that haven't ended).\nfunction main(input) {\n  const record = input.record || {};\n  if (!record.starts || !record.ends) return {};\n  if (Date.parse(record.ends) <= Date.parse(record.starts)) return { refuse: \"A shift ends after it starts: for a night shift, set its end on the next day.\" };\n  return {};\n}\n",
+      "code": "// A shift ends after it starts, however it's saved (a form, the calendar, the Data tab, a bot). Its start and end are\n// dates and times, so a night shift from 22:00 to 06:00 ends on the next day: one ending at 06:00 on the day it starts\n// is refused with words that say so, as it would never be listed (Shifts keeps the shifts that haven't ended).\n// The table's own check (D-334) holds this now, kept by the gate. This rule stays for a home whose shifts already ended\n// before they started before the rule came: an update leaves the table's check out of such a home (D-169's amendment of\n// 2026-12-22), and then only this rule would hold it.\nfunction main(input) {\n  const record = input.record || {};\n  if (!record.starts || !record.ends) return {};\n  if (Date.parse(record.ends) <= Date.parse(record.starts)) return { refuse: \"A shift ends after it starts: for a night shift, set its end on the next day.\" };\n  return {};\n}\n",
       "tests": [
         {
           "name": "a night shift ending on the day it starts is refused",

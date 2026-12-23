@@ -196,7 +196,10 @@ test("Gentle and Fast still space requests by their own shares of the app's limi
 const ORDINARY_STEP = 10;
 test("an ordinary step of 10 requests never waits at the default pace, for any app, unless its published limit is that low", async (context) => {
   const apps = await pacedApps();
-  assert.ok(apps.length >= 11, "every paced app is checked");
+  assert.deepEqual(apps.map((plugin) => plugin.id).sort(), [
+    "caldav", "calendly", "carddav", "compas", "github", "gmail", "google-calendar", "google-contacts", "google-drive", "ics-feed",
+    "notion", "onedrive", "outlook", "sedna", "todoist", "vibe64"
+  ], "every paced app is checked");
   const waits = [];
   for (const plugin of apps) {
     const { burst, everyMs } = spacing(plugin.limits, DEFAULT_PACE);

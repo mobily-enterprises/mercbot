@@ -43,6 +43,8 @@ function providers() {
   return {
     asked,
     usable: () => true,
+    // Every account here is one anyone may change: none is kept by its connector (appConnected.js mayChange).
+    mayChange: async () => {},
     choices: async () => [],
     actions: async () => [],
     writes,
@@ -265,6 +267,16 @@ test("the Address books part reads a whole address book into the home's contacts
       google.writeAnswer = null;
     }
     assert.equal((await all("contacts")).find((contact) => contact.id === synced.id).phone, "+34 600");
+  });
+
+  // The gate's checks of the values come first, as a new contact's do: only what it accepts goes to Google.
+  await context.test("a linked contact's change with a value the gate refuses is its 400, and nothing goes to Google", async () => {
+    const sent = google.writes.length;
+    await assert.rejects(through.update(ctx, "contacts", synced.id, { email: "pat at work" }), { statusCode: 400, code: "apps_value_email_invalid" });
+    await assert.rejects(through.updateMany(ctx, "contacts", [{ id: synced.id, values: { email: "pat at work" } }]), {
+      statusCode: 400, code: "apps_value_email_invalid"
+    });
+    assert.equal(google.writes.length, sent, "nothing was sent to Google");
   });
 
   await context.test("a linked contact put away is deleted in Google first, then put away here", async () => {

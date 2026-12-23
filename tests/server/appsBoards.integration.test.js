@@ -56,17 +56,27 @@ test("cards move their records through the gate and its rules; a part that doesn
   const move = (path, row, to) => runtime.move(ctx, { slug: appId, version: "live", screen: "plan", path, row, to });
   const deal = async (id) => (await runtime.query(ctx, { slug: appId, version: "live", screen: "plan", query: "deals" })).records.find((record) => record.id === id);
 
-  assert.deepEqual(await move("content/0", acme.id, "Won"), { moved: true });
-  assert.equal((await deal(acme.id)).stage, "Won", "the board's card took the column's choice");
-  await assert.rejects(move("content/0", bolt.id, "Won"), { message: "A won deal needs its amount.", code: "apps_rule_refused" }, "the table's rule refuses, with its reason");
-  assert.equal((await deal(bolt.id)).stage, "Open", "and the card stays where it was");
-  await assert.rejects(move("content/0", bolt.id, "Gone"), { code: "apps_move_invalid" });
-
-  await move("content/1", acme.id, 3);
-  assert.equal(new Date((await deal(acme.id)).visit).toISOString(), "2026-11-30T09:30:00.000Z", "the calendar's card three days on, at its time");
-  await move("content/2", acme.id, -2);
-  assert.deepEqual([(await deal(acme.id)).starts, (await deal(acme.id)).ends], ["2026-11-25", "2026-11-28"], "the bar's start and end two days back");
-
-  await assert.rejects(move("content/3", acme.id, "Lost"), { code: "apps_move_not_found" }, "a board that doesn't move");
-  await assert.rejects(move("content/9", acme.id, "Lost"), { code: "apps_move_not_found" }, "not a part");
+  await context.test("a board's card takes the column's choice", async () => {
+    assert.deepEqual(await move("content/0", acme.id, "Won"), { moved: true });
+    assert.equal((await deal(acme.id)).stage, "Won", "the board's card took the column's choice");
+  });
+  await context.test("the table's rule refuses a move with its reason, and the card stays where it was", async () => {
+    await assert.rejects(move("content/0", bolt.id, "Won"), { message: "A won deal needs its amount.", code: "apps_rule_refused" }, "the table's rule refuses, with its reason");
+    assert.equal((await deal(bolt.id)).stage, "Open", "and the card stays where it was");
+  });
+  await context.test("a move to a column that isn't a choice is refused", async () => {
+    await assert.rejects(move("content/0", bolt.id, "Gone"), { code: "apps_move_invalid" });
+  });
+  await context.test("a calendar's card moves days on, at its time", async () => {
+    await move("content/1", acme.id, 3);
+    assert.equal(new Date((await deal(acme.id)).visit).toISOString(), "2026-11-30T09:30:00.000Z", "the calendar's card three days on, at its time");
+  });
+  await context.test("a timeline's bar moves its start and end together", async () => {
+    await move("content/2", acme.id, -2);
+    assert.deepEqual([(await deal(acme.id)).starts, (await deal(acme.id)).ends], ["2026-11-25", "2026-11-28"], "the bar's start and end two days back");
+  });
+  await context.test("a board that doesn't move, and a part that isn't there, refuse", async () => {
+    await assert.rejects(move("content/3", acme.id, "Lost"), { code: "apps_move_not_found" }, "a board that doesn't move");
+    await assert.rejects(move("content/9", acme.id, "Lost"), { code: "apps_move_not_found" }, "not a part");
+  });
 });

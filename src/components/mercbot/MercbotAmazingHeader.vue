@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
   right: 30px;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 34px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   opacity: 0;
   pointer-events: none;
@@ -908,7 +908,7 @@ onBeforeUnmount(() => {
   display: block;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 16px;
 }
 

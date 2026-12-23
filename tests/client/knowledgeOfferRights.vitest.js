@@ -65,7 +65,7 @@ describe("a file uploaded for a bot's knowledge that the server refuses", () => 
     });
     const failures = [];
     const knowledge = useBotKnowledge({ bot: () => ({ id: "7", name: "Chef" }), tab: computed(() => ""), onFailure: (error) => failures.push(error.message) });
-    await knowledge.addFiles([new File(["%PDF"], "prices.pdf")]);
+    expect(await knowledge.addFiles([new File(["%PDF"], "prices.pdf")])).toBe(0);
     expect(calls).toEqual([
       ["POST", "/api/w/casa/files/upload?folder=%2Ffiles%2Fbot%2FKnowledge&bot=7"],
       ["POST", "/api/w/casa/bots/7/knowledge"],

@@ -11,7 +11,7 @@ import AppSettingsPage from "../../src/components/apps/AppSettingsPage.vue";
 import AppMoreMenu from "../../src/components/apps/AppMoreMenu.vue";
 import AppDialog from "../../src/components/apps/AppDialog.vue";
 import { listPaneOf, platformEntries } from "../../src/components/apps/appPanes.js";
-import { SETTINGS, belowTop, destinationOf, returnsToTop, sameScreenStep } from "../../src/components/apps/appNavigation.js";
+import { SETTINGS, belowTop, destinationOf, returnsToTop, sameScreenStep, screenAt } from "../../src/components/apps/appNavigation.js";
 
 // An app's navigation is the platform's, chosen by the window (D-168): Material 3's navigation bar on a phone, on the
 // main screens only, and its navigation rail wider, with the app's Settings page as the rail's last destination.
@@ -237,5 +237,15 @@ describe("a button's go through the screen on show", () => {
     expect(sameScreenStep("quiz", "quiz")).toBe(true);
     expect(sameScreenStep("lesson", "quiz")).toBe(false);
     expect(sameScreenStep("", "quiz")).toBe(false);
+  });
+});
+
+describe("the screen an address shows", () => {
+  const base = "/w/h/apps/a";
+  it("is the first step after the app's address, decoded, its first screen's at the app's own, and none outside it", () => {
+    expect([screenAt(`${base}/my%20lessons/7?x=1`, base), screenAt(base, base), screenAt("/w/h/apps/b/lesson", base)]).toEqual(["my lessons", "", null]);
+  });
+  it("names the raw step when it can't be decoded, so it is no screen of the app rather than a thrown error", () => {
+    expect(screenAt(`${base}/%E0%A4`, base)).toBe("%E0%A4");
   });
 });

@@ -66,5 +66,5 @@ test("read_further_back is offered the same in every chat, read whole or from a 
   assert.ok(whole.some((tool) => tool.key === "readFurtherBack"), "a person's own turn has it, even where the bot reads the whole chat");
   assert.equal(JSON.stringify(late), JSON.stringify(whole), "every tool, its words and its input, the same in both chats");
   const { schema } = whole.find((tool) => tool.key === "readFurtherBack");
-  assert.match(schema.properties.messages.description, /100 if left out.*greater than or equal to 1, lower than or equal to 200/su);
+  assert.equal(schema.properties.messages.description, "How many earlier messages (100 if left out)\nconstraints: greater than or equal to 1, lower than or equal to 200");
 });

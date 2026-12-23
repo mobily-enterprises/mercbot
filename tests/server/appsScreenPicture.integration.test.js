@@ -143,7 +143,7 @@ after(async () => {
 const pageOf = (screen, ticket) => `/w/${home.slug}/apps/notes/${screen}?version=draft&in=picture&draft=${probe.draft}&ticket=${ticket}`;
 const ticketFor = (person, screen) => probe.apps.screenPictures.tickets.issue({ cookie: person.cookie(), path: `/w/${home.slug}/apps/notes/${screen}`, draft: probe.draft });
 
-test("a member of the home gets their draft screen as a PNG at a phone's width", { skip, timeout: 30_000 }, async () => {
+test("a member of the home gets their draft screen as a PNG at a phone's width", { skip }, async () => {
   const answered = await pat.call("POST", `${home.url}/apps/notes/screen-picture`, { screen: "main", width: 390 });
   assert.equal(answered.status, 200, String(answered.body));
   assert.equal(answered.headers["content-type"], "image/png");
@@ -206,7 +206,50 @@ async function recordingSite(context, page) {
   return { asked, origin: `http://127.0.0.1:${site.address().port}` };
 }
 
-test("the picture's page loads only from its own address", { skip, timeout: 30_000 }, async (context) => {
+// An app's page says it is still opening, and each list still reading its rows, by aria-busy (AppOpening.vue, AppList.vue):
+// the picture waits for that to end, so a look describes the screen, never its loading bones. The page here opens a
+// second after its network has gone quiet, then grows to 1200 pixels.
+test("a picture waits for the page to stop saying it is busy", { skip }, async (context) => {
+  const opening = await recordingSite(context, () => "<!doctype html><title>Page</title><body style=\"margin:0\">" +
+    "<div id=\"bones\" aria-busy=\"true\">Opening the app…</div>" +
+    "<script>setTimeout(() => { document.getElementById(\"bones\").remove(); document.body.style.height = \"1200px\"; }, 1000);</script>");
+  const pictures = createScreenPictures({ env: { PATH: `${bin}:${process.env.PATH}` } });
+  const png = await pictures.draw({ url: `${opening.origin}/page`, width: 390 });
+  assert.deepEqual(sizeOf(png), { width: 390, height: 1200 });
+});
+
+/** The colours at a picture's points, "r,g,b", read by drawing it in a browser. */
+async function coloursAt(png, points) {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    return await page.evaluate(async ({ src, at }) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+      const drawn = canvas.getContext("2d");
+      drawn.drawImage(image, 0, 0);
+      return at.map(([x, y]) => Array.from(drawn.getImageData(x, y, 1, 1).data.slice(0, 3)).join(","));
+    }, { src: `data:image/png;base64,${png.toString("base64")}`, at: points });
+  } finally {
+    await browser.close();
+  }
+}
+
+// A long page's bar fixed to the screen's bottom (an app's bottom navigation) is drawn at the picture's bottom, where a
+// person sees it, never across the page's middle at a phone screen's height.
+test("a long page's bottom bar is drawn at the picture's bottom", { skip }, async (context) => {
+  const long = await recordingSite(context, () => "<!doctype html><title>Page</title>" +
+    "<body style=\"margin:0;background:#fff\"><div style=\"height:2000px\">A long page</div>" +
+    "<nav style=\"position:fixed;left:0;right:0;bottom:0;height:60px;background:#f00\"></nav>");
+  const pictures = createScreenPictures({ env: { PATH: `${bin}:${process.env.PATH}` } });
+  const png = await pictures.draw({ url: `${long.origin}/page`, width: 390 });
+  assert.deepEqual(sizeOf(png), { width: 390, height: 2000 });
+  assert.deepEqual(await coloursAt(png, [[195, 1970], [195, 814]]), ["255,0,0", "255,255,255"], "the bar at the bottom, the page where a phone's screen ends");
+});
+
+test("the picture's page loads only from its own address", { skip }, async (context) => {
   const far = await recordingSite(context, () => "");
   const own = await recordingSite(context, () => "<!doctype html><title>Page</title><p>Own page</p>" +
     `<img src="/own.png"><img src="${far.origin}/far.png"><img src="http://198.51.100.7/outside.png">` +

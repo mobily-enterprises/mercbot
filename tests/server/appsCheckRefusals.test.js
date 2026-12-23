@@ -216,3 +216,33 @@ test("31 named formulas are refused", () => {
 test("a named formula naming a parameter twice is refused", () => {
   assert.deepEqual(problems(one({ content: [text] }, { formulas: { twice: { params: ["a", "a"], formula: "=a" } } })), [["formulas.twice.params", "names each parameter once."]]);
 });
+
+// A screen is named by the app's own screens, never by what every object inherits.
+test("a first screen named after an inherited property is refused", () => {
+  assert.deepEqual(problems(one({ content: [text] }, { home: "constructor" })), [["home", '"constructor" must name one of the screens: a.']]);
+});
+
+test("a navigation item naming an inherited property is refused", () => {
+  const navigation = { items: [{ screen: "a", label: "A", icon: "check" }, { screen: "toString", label: "B", icon: "check" }] };
+  assert.deepEqual(problems(one({ content: [text] }, { navigation })), [["navigation.items[1].screen", 'screen "toString" doesn\'t exist.']]);
+});
+
+// Cards, a gallery and a feed are for the home's people, as a list is: on a public screen they are refused.
+const pictured = [{ id: "t_events", key: "events", label: "Events", obsolete: false, fields: [field("e_name", "name", "text"), field("e_photo", "photo", "image"), field("e_at", "at", "datetime")] }];
+const PUBLIC_PARTS = [
+  ["cards", { title: "=row.name" }],
+  ["gallery", { title: "=row.name", image: "=row.photo" }],
+  ["feed", { title: "=row.name", text: "=row.name", time: "at" }]
+];
+for (const [type, settings] of PUBLIC_PARTS) {
+  test(`a ${type} part on a public screen is refused`, () => {
+    const part = { type, rows: "=data.all", empty: "None yet.", ...settings };
+    const definition = {
+      home: "a",
+      public: { home: "a", tables: { events: { can: ["list"], rows: "all", read: ["name", "photo", "at"] } } },
+      screens: { a: { public: true, data: { all: { from: "events" } }, content: [part] } }
+    };
+    const refused = checkApp(definition, pictured).map((error) => [error.path, error.message]);
+    assert.deepEqual(refused, [["screens.a.content[0]", `a ${type} part is for the home's people: a public screen can't have one yet; use a table.`]]);
+  });
+}

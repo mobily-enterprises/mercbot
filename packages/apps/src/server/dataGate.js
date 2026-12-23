@@ -675,8 +675,13 @@ export function createDataGate({
   /** One figure across a table's matching records, whatever the groups: how many, and the sum or average. */
   async function grandTotal(ctx, tableIdOrKey, { where = null, measure = "count", field = null } = {}) {
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
-    await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), measure === "count" ? null : field]);
-    where = bothWhere(fencedWhere(ctx, table, where, [measure === "count" ? null : field]), await guard.mineWhere(ctx, table));
+    const measured = measure === "count" ? null : field;
+    const asked = [...planFields(where?.plan), measured];
+    await guard.refuseHidden(ctx, table, tables, asked);
+    // A lookup or a day roll-up is worked out as records are read, and this runs in the database, where neither is.
+    refuseLookups(table, asked);
+    refuseDayRollups(tables, table, asked);
+    where = bothWhere(fencedWhere(ctx, table, where, [measured]), await guard.mineWhere(ctx, table));
     const api = await apiFor(ctx, tables, table);
     if (measure !== "count" && isCalculated(table.fields.find((entry) => entry.id === field))) {
       const [all = { count: 0 }] = await calculatedMeasure(api, table, where, measure, field, null);

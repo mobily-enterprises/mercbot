@@ -46,7 +46,7 @@ test("Takings each month adds up the last two years of cash-ups, never every one
 
 // A till is cashed up once a day (one_cash_up_a_day, as Habit tracker's one tick a day): a second cash-up of a till on a
 // day it's cashed up was kept, and the day's takings, This month and the charts counted it twice. The rule refuses it in
-// one read; each cash-up keeps its till and day as one value no two share (Till and day), so two sent at the same moment,
+// one read; the table's till and day are unique together (D-334), held under a lock, so two sent at the same moment,
 // which both pass the read, keep one: here they're held together once both have, as they'd be at the same moment.
 test("Daily takings refuses a second cash-up of a till on a day it's cashed up, and keeps another till's", async (context) => {
   holdToday(context);
@@ -77,6 +77,6 @@ test("Daily takings refuses a second cash-up of a till on a day it's cashed up, 
   const both = await Promise.allSettled([1, 2].map((cash) => together.create(ctx, "takings", { day: day(-5), till: "Second till", cash })));
   assert.deepEqual(both.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"], JSON.stringify(both));
   const refused = both.find((outcome) => outcome.status === "rejected").reason;
-  assert.deepEqual([refused.status, refused.code, refused.message], [409, "apps_value_unique_taken", "Till and day: another record already has that, and each record's must be different."]);
+  assert.deepEqual([refused.status, refused.code, refused.message], [409, "apps_unique_together_taken", "Till and Date: another record already has these together, and each record's must be different."]);
   assert.equal((await gate.read(ctx, "takings")).records.length, 4);
 });

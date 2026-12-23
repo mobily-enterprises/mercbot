@@ -146,6 +146,32 @@ test("a final step waits on a card asking to go ahead, for the request it works 
   assert.deepEqual([screenshots, acted], [[{ name: "shot.jpg", caption: "Ready to go ahead" }], []]);
 });
 
+test("a final step whose instruction also names a sign-in still waits on a card", async () => {
+  const acted = [];
+  const { useWebPage, after } = tools({ decide: "ask", computer: { act: async (...args) => acted.push(args) } });
+  assert.deepEqual(await useWebPage.execute({ instruction: "Click Place order next to Sign in", final: true }), {
+    status: "waiting_for_approval",
+    note: "Nothing has been submitted. Summarise exactly what's filled in and say it's waiting for their OK on the card below."
+  });
+  assert.deepEqual([after.map((card) => card.body.action.id), acted], [["use_web_page"], []]);
+});
+
+// A form's own final buttons (Submit, Confirm, Reply, Sign up, Place…) beside a sign-in are as final as the words above.
+for (const instruction of ["Click Submit next to Sign in", "Click Confirm under Log in", "Click Reply as the login shown", "Click Sign up below Sign in"]) {
+  test(`a final step "${instruction}" still waits on a card`, async () => {
+    const acted = [];
+    const { useWebPage, after } = tools({ decide: "ask", computer: { act: async (...args) => acted.push(args) } });
+    assert.equal((await useWebPage.execute({ instruction, final: true })).status, "waiting_for_approval");
+    assert.deepEqual([after.map((card) => card.body.action.id), acted], [["use_web_page"], []]);
+  });
+}
+
+test("a final step that only signs in asks nothing: signing in is never a step to approve", async () => {
+  const { useWebPage, after, decided } = tools({ decide: "ask" });
+  await useWebPage.execute({ instruction: "Click Sign in", final: true });
+  assert.deepEqual([decided, after], [[], []]);
+});
+
 test("a second final step while one waits for its OK asks nothing more and stops", async () => {
   const { useWebPage, after, decided } = tools({ decide: "ask" });
   await useWebPage.execute({ instruction: "Click Post", final: true });

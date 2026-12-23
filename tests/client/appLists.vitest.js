@@ -77,13 +77,13 @@ describe("an app's Settings", () => {
 
 // How often (D-164) answers at most 100 groups, the soonest due first: a list of them past that says so, never silently.
 describe("a list of how often things run out", () => {
-  async function render(capped) {
+  async function render(capped, node = { type: "table", rows: "=data.often", columns: [] }, query = { from: "buys", groupBy: "item", every: { date: "bought_on" } }) {
     const runtime = {
       data: { often: [] },
       loading: new Set(),
       attention: {},
       lists: { often: { page: 1, sort: "", search: "", total: null, capped } },
-      screen: { data: { often: { from: "buys", groupBy: "item", every: { date: "bought_on" } } } },
+      screen: { data: { often: query } },
       busy: { value: false },
       // No screen value narrows its query: an empty list says its own words.
       filtering: () => [],
@@ -91,11 +91,18 @@ describe("a list of how often things run out", () => {
       evaluate: (value) => String(value).replace(/^=/u, ""),
       queryTable: () => null
     };
-    return (await rendered(AppNode, { node: { type: "table", rows: "=data.often", columns: [] }, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: runtime } })).html;
+    return (await rendered(AppNode, { node, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: runtime } })).html;
   }
 
   it("says when there were more groups than it shows", async () => {
     expect(await render(true)).toContain("Only the 100 soonest are shown.");
     expect(await render(false)).not.toContain("Only the 100 soonest are shown.");
+  });
+
+  // A list's rows may be a totals query's groups: capped, it says how many of which are shown, as a table does.
+  it("a list of a totals query's groups says the largest are shown, never the soonest", async () => {
+    const html = await render(true, { type: "list", rows: "=data.often", title: "=row.key" }, { from: "buys", groupBy: "item" });
+    expect(html).toContain("There are more. Only the 100 largest are shown.");
+    expect(html).not.toContain("soonest");
   });
 });

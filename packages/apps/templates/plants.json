@@ -531,12 +531,8 @@
                     }
                   }
                 ],
-                "showIf": "=row.last_watered != today()"
-              },
-              {
-                "label": "Undo watering",
-                "icon": "back",
-                "do": [
+                "showIf": "=row.last_watered != today()",
+                "undo": [
                   {
                     "runScript": {
                       "script": "not_watered",
@@ -545,8 +541,7 @@
                       }
                     }
                   }
-                ],
-                "showIf": "=row.last_watered == today()"
+                ]
               }
             ],
             "edit": [
@@ -629,7 +624,7 @@
         }
       },
       {
-        "name": "Ticking a thirsty plant waters it, and its page takes it back",
+        "name": "Ticking a thirsty plant waters it",
         "today": "2026-06-08",
         "given": [
           {
@@ -668,9 +663,26 @@
                 "Water in 7 days"
               ]
             }
-          },
+          }
+        ]
+      },
+      {
+        "name": "Watering a plant from its page, its Undo takes it back",
+        "today": "2026-06-08",
+        "given": [
           {
-            "press": "content/1/content/1/onOpen",
+            "table": "plants",
+            "values": {
+              "name": "Fern",
+              "water_every_days": 7,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
             "row": {
               "name": "Fern"
             },
@@ -679,7 +691,30 @@
             }
           },
           {
-            "press": "Undo watering",
+            "press": "Mark as watered",
+            "expect": {
+              "saved": [
+                {
+                  "table": "plant_waterings",
+                  "action": "create"
+                },
+                {
+                  "table": "plants",
+                  "action": "update",
+                  "values": {
+                    "last_watered": "2026-06-08",
+                    "next_water": "2026-06-15"
+                  }
+                }
+              ],
+              "notify": "Watered Fern.",
+              "hides": [
+                "Mark as watered"
+              ]
+            }
+          },
+          {
+            "press": "Mark as watered (Undo)",
             "expect": {
               "saved": [
                 {

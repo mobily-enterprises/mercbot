@@ -72,12 +72,25 @@
               "value": "Cancelled",
               "tone": "danger"
             }
-          ]
+          ],
+          "moves": {
+            "Active": [
+              "Lapsed",
+              "Cancelled"
+            ],
+            "Lapsed": [
+              "Active",
+              "Cancelled"
+            ],
+            "Cancelled": [
+              "Active"
+            ]
+          }
         },
         {
           "key": "renews_soon",
           "type": "yesno",
-          "formula": "=renews != \"\" && renews <= addDays(today(), 30)"
+          "formula": "=plan != \"Life\" && renews != \"\" && renews <= addDays(today(), 30)"
         },
         {
           "key": "member_number",
@@ -156,7 +169,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "members",
-                "where": "=status == \"Active\" && renews != \"\" && renews <= addDays(today(), 30)",
+                "where": "=status == \"Active\" && plan != \"Life\" && renews != \"\" && renews <= addDays(today(), 30)",
                 "sort": "renews",
                 "label": "Renewing soon",
                 "icon": "clock",
@@ -261,11 +274,12 @@
                 "label": "Notes"
               }
             ],
+            "moves": "status",
             "actions": [
               {
                 "label": "Renew",
                 "icon": "done",
-                "showIf": "=row.status == \"Active\" || row.status == \"Lapsed\"",
+                "showIf": "=row.status == \"Lapsed\" || (row.status == \"Active\" && ((row.renews == \"\" && row.plan != \"Life\") || row.renews_soon))",
                 "do": [
                   {
                     "update": {
@@ -278,42 +292,6 @@
                   },
                   {
                     "notify": "Renewed."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as lapsed",
-                "icon": "alert",
-                "showIf": "=row.status == \"Active\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Lapsed"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as lapsed."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as cancelled",
-                "icon": "close",
-                "showIf": "=row.status == \"Active\" || row.status == \"Lapsed\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Cancelled"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as cancelled."
                   }
                 ]
               }
@@ -703,7 +681,7 @@
             }
           },
           {
-            "press": "Mark as lapsed",
+            "press": "Move to Lapsed",
             "expect": {
               "saved": [
                 {
@@ -713,8 +691,7 @@
                     "status": "Lapsed"
                   }
                 }
-              ],
-              "notify": "Marked as lapsed."
+              ]
             }
           }
         ]
@@ -744,7 +721,7 @@
             }
           },
           {
-            "press": "Mark as cancelled",
+            "press": "Move to Cancelled",
             "expect": {
               "saved": [
                 {
@@ -754,8 +731,7 @@
                     "status": "Cancelled"
                   }
                 }
-              ],
-              "notify": "Marked as cancelled."
+              ]
             }
           }
         ]
@@ -780,6 +756,33 @@
             "expect": {
               "shows": [
                 "Omar Haddad",
+                "68 days late"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A life member is never in Renewing soon",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "members",
+            "values": {
+              "name": "Rosa Lind",
+              "plan": "Life",
+              "renews": "2026-04-01",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Rosa Lind"
+              ],
+              "hides": [
                 "68 days late"
               ]
             }

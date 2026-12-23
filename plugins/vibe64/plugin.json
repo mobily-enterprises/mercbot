@@ -8,10 +8,6 @@
   "description": "Follow and steer your Vibe64 sessions: what each is doing, its questions, its messages and your releases.",
   "color": "#4C1D95",
   "icon": "code",
-  "recommended": false,
-  "connectors": [
-    "vibe64"
-  ],
   "skills": [
     {
       "name": "vibe64-sessions",
@@ -21,8 +17,7 @@
   "info": {
     "capabilities": "Follow your sessions and answer, message or stop them as you; a change asks first unless you asked for exactly that and it can't do lasting harm",
     "developer": "Vibe64",
-    "website": null,
-    "availability": "Sign in with your Vibe64 workspace"
+    "website": null
   },
   "mcp": {
     "address": {

@@ -38,6 +38,6 @@ describe("an app's API credentials", () => {
   it("say Save credentials, beside Cancel", async () => {
     const plugin = { id: "sedna", name: "Sedna", credentials: { fields: [{ id: "key", label: "API key" }] } };
     const { html } = await rendered(MercbotCredentialsForm, { plugin, account: { id: "4" } });
-    expect([...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => inside.replace(/<[^>]*>/gu, "").trim())).toEqual(["Save credentials", "Cancel"]);
+    expect([...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => inside.replace(/<[^>]*>/gu, "").trim())).toEqual(["Cancel", "Save credentials"]);
   });
 });

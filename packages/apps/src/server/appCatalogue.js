@@ -103,6 +103,9 @@ export const problemInWords = ({ where, message }) => (where === THE_APP ? messa
 /** Whether an app has what every check reads: a key by KEY's rule, a name, a definition and its tables. */
 const isWhole = (template) => KEY.test(String(template?.key || "")) && Boolean(String(template.name || "").trim()) && Boolean(template.definition) && Array.isArray(template.tables);
 
+/** Whether an app's shared tables (its `uses`, none when absent) are a list of keys. */
+const usesKeys = (template) => template.uses === undefined || (Array.isArray(template.uses) && template.uses.every((key) => typeof key === "string"));
+
 /**
  * What's wrong with one app, each problem in words with where it is: none when it is whole, no larger than
  * MOST_FILE_BYTES, passes the save check on its own tables, has sound upgrades, names its bots well, a sample with dates
@@ -118,6 +121,8 @@ export async function templateProblems(template, { checkScript, runTests }, { li
   if (!isWhole(template)) {
     return [atApp("an app has a key (a–z, 0–9 and _), a name, a definition and its tables")];
   }
+  // Every check below reads the shared tables it uses, so those are a list of keys first.
+  if (!usesKeys(template)) return [atApp("its shared tables (uses) are a list of the shared tables' keys")];
   const problems = [];
   if (Buffer.byteLength(JSON.stringify(template), "utf8") > MOST_FILE_BYTES) problems.push(atApp(`it's larger than ${MOST_FILE_BYTES / 1024} KB`));
   const botProblems = botsProblems(template);
@@ -126,6 +131,8 @@ export async function templateProblems(template, { checkScript, runTests }, { li
     const knows = typeof libraryBots === "function" ? libraryBots : (slug) => libraryBots.has(slug);
     problems.push(...botsOf(template).filter((slug) => !knows(slug)).map((slug) => atApp(`its bot "${slug}" isn't in the library`)));
   }
+  // Each shared table it uses is one of the catalog's, as installing the app would refuse any other.
+  problems.push(...(template.uses ?? []).filter((key) => !CATALOG.has(key)).map((key) => atApp(`it uses "${key}", which isn't one of the shared tables`)));
   // Each choice's look is one the platform draws (D-334), as installing the app would refuse it.
   for (const table of template.tables) {
     for (const field of Array.isArray(table?.fields) ? table.fields : []) {
@@ -345,9 +352,11 @@ export function createAppCatalogue({
       const listed = await read(`https://api.github.com/repos/${repository.owner}/${repository.name}/contents/templates?ref=${encodeURIComponent(repository.ref)}`);
       const keys = (Array.isArray(listed) ? listed : [])
         .map((entry) => /^([a-z][a-z0-9_]{1,39})\.json$/u.exec(String(entry?.name || ""))?.[1])
-        .filter(Boolean)
-        .slice(0, MOST_APPS);
-      await freshen(keys);
+        .filter(Boolean);
+      if (keys.length > MOST_APPS) {
+        warn("The ready-made apps' list has more apps than Mercbot reads", { listed: keys.length, read: MOST_APPS });
+      }
+      await freshen(keys.slice(0, MOST_APPS));
     } catch (error) {
       warn("The ready-made apps' list couldn't be read", { error: String(error.message || error) });
     }

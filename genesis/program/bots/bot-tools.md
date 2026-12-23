@@ -238,7 +238,8 @@ memo is still on its way. Try again in a moment." and plays nothing.
 
 **Web work on the chat's computer** (D14, D-197, `webTools.js`, the leader's alone; the computer is
 `genesis/program/computer/bot-computer.md`):
-`open_web_page`, `use_web_page` (an irreversible step asks first), `ask_for_help` (hands the screen to the person with
+`open_web_page`, `use_web_page` (an irreversible step asks first, even one that also names a sign-in; only a step
+that just signs in goes ahead), `ask_for_help` (hands the screen to the person with
 a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153; the bot is told
 the site and path its screen is on, to say which page the card shows, never that another one is open), `open_on_screen`
 (one of the chat's files in its office app on the screen, as Edit on computer opens it, for the person to work in after
@@ -374,7 +375,8 @@ linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 **CalDAV calendars** (D-258): `caldavApps.js` in `CALENDARS` answers every calendar tool's call for an iCloud,
 Fastmail, Nextcloud or other CalDAV account, only at its own server's addresses; an event added with no calendar named
 goes in the account's first calendar, and a read cut at its most dates says it is incomplete; invitations and one date
-of a repeating event are done in the person's calendar app, said in words. Working out a repeating rule's dates has a
+of a repeating event are done in the person's calendar app, said in words (an add or a change that invites guests is
+refused so). Working out a repeating rule's dates has a
 fixed number of steps (10,000 a series, 50,000 a read; `caldavApps.js` `ruleBudget`, wrapping ical.js's
 `RecurIterator` while a read runs), so a rule that never comes can't hold the server: a series cut at its steps covers
 only to its last date found, and the read says it is incomplete (D-258, amended 2026-12-06).
@@ -422,7 +424,9 @@ sender's words, information only, as search_email marks its sender, subject and 
 `find_contact`; `save_to_drive`, `list_drive_files`, `create_drive_document`, `bin_drive_file`, `drive_find`,
 `drive_read` (a copy into `/files/chat/Drive`), `drive_change` and `drive_comments` (Google Drive, OneDrive); `github_search`,
 `github_read`, `github_activity`, `github_comment`, `github_code`, `github_pulls`, `github_issues`, `github_find`,
-`github_discussions` and `github_change`; and for apps that host their own connection point (D-34)
+`github_discussions` and `github_change` (`github_read` and `github_search` mark other people's titles, text,
+comments and reviews as information only; a commit or range past 50 changed files, or a discussion past its newest 30
+comments, says how many there are); and for apps that host their own connection point (D-34)
 `connected_app_actions` and `use_connected_app`. `connectedApps.js` picks the accounts (all of them unless one is
 named) with a key from `connections.accessToken`. The calendar tools read and book in one time zone, the person's
 (`calendarTools.js` `zoneFor`, D-42 amended 2026-12-12): the primary calendar's zone of their own Google calendar (the
@@ -444,7 +448,8 @@ where each tool picks its account: `appFor` marks a send or change (`botActions.
 `show_draft`, `create_drive_document`, `bin_drive_file` and `save_to_drive`, which write without one), and
 `connectedApps.js` `connectedAccounts` leaves such an account out for anyone else when another fits, else refuses
 (`keptByConnector`); a connector app learns only after picking its account that an action changes something, so its
-`use_connected_app` checks then (`mustBeConnector`). Searching and reading it stay everyone's, and its calendars list
+`use_connected_app` checks then (`mustBeConnector`), and an approved `connected_app_change` checks again as it runs, so a
+switch turned on after its card was asked holds. Searching and reading it stay everyone's, and its calendars list
 with `keptFor`, so a bot never links one to the home (`calendars_link`). A calendar's card, and the event line after the change
 (`botActions.js` `calendarLine`), name the calendar in words (2026-12-20): "your calendar, which the home
 shares" (bug 106), or "the home's Google Calendar Sam connected", with what tells it apart ("(work)",
@@ -519,7 +524,7 @@ reads the person's events page by page until past the period, saying when GitHub
 latest events cut it short, and a `since` that isn't a date is refused saying to give one ("2026-10-20")
 (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
 (`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. Its Via row names the mailbox in
-words: "your Gmail, which the home shares" ("Pat's Gmail, …" to anyone else in the chat), or "the home's Gmail Tony
+words: "your Gmail, which the home shares" ("Pat's Gmail, …" to anyone else in the chat), or "the home's Gmail Ben
 connected", with `tellApart` in brackets only when that person connected two of that app (2026-12-20). A reply's subject taken from an email
 in a mailbox someone else connected is the one with its sign-in codes and links hidden (`draftTools.js`). So is a saved
 draft's subject naming it on `mail_drafts`' card to update, delete or send it, in its event line and in its result; it

@@ -59,7 +59,7 @@ onBeforeUnmount(() => clearTimeout(resetting));
 .app-code__language {
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 400;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 .app-code__block {

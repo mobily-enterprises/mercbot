@@ -10,7 +10,7 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // checkbox's own input stayed ticked while the row showed Eggs unticked, and the tap on Eggs only unticked the input.
 // The app is installed from the template and published, and given a shop, three things on the list and their places at
 // the shop; it and everything it brought are taken away when the file ends (tests/support/homeAdditions.mjs).
-// Runs on mercbot's Test Preview target: vibe64-helper playwright suite mercbot-e2e tests/e2e/app-list-quick-ticks.spec.ts
+// Runs on mercbot's Test Preview target: vibe64-helper playwright --target test-app test tests/e2e/app-list-quick-ticks.spec.ts
 test.use({ apiGuard: true });
 
 let knex: Knex;

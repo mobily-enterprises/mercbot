@@ -295,9 +295,14 @@ export function createContactsSync({
     return true;
   }
 
-  /** Every linked book kept current (each 15 minutes): the ones synced longest ago first, at most `most` a run. */
+  /**
+   * Every linked book kept current (each 15 minutes): the ones whose last sync started longest ago first, at most `most`
+   * a run, as calendars catch up (calendarSync.js). By when a sync started, which each sets at once, not when one
+   * finished: a book whose reads never end (its first whole read still going, or its provider refusing) has no finish to
+   * sort by, and would sort last for good, or, put first, keep the others waiting for good.
+   */
   async function catchUp({ most = 3 } = {}) {
-    const linked = await rec("list", "address_books", { ...LINKED_WHERE, sort: "synced", limit: most });
+    const linked = await rec("list", "address_books", { ...LINKED_WHERE, sort: "sync_started", limit: most });
     for (const book of linked) await sync(book.id);
     return { synced: linked.map((book) => book.id) };
   }

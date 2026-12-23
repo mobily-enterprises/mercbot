@@ -186,7 +186,7 @@ function choose(tile) {
   width: 40px;
   height: 32px;
   border-radius: 0 0 6px 6px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .mb-pocket__home-name {

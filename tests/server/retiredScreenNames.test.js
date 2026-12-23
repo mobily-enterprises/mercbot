@@ -43,7 +43,9 @@ function readableFiles() {
     // What the bots read: their templates, Mercbot's skills, and each plugin's tools and skill.
     ...filesUnder(path.join(ROOT, "bot-templates"), (name) => name.endsWith(".json")),
     ...packages.flatMap((name) => filesUnder(path.join(ROOT, "packages", name, "skills"), (file) => file.endsWith(".md"))),
-    ...plugins.flatMap((name) => filesUnder(path.join(ROOT, "plugins", name), (file) => file === "plugin.json" || file === "skill.md"))
+    ...plugins.flatMap((name) => filesUnder(path.join(ROOT, "plugins", name), (file) => file === "plugin.json" || file === "skill.md")),
+    // Colleague's guides: Colleague reads these and repeats them to people.
+    ...filesUnder(path.join(ROOT, "docs/colleague-usage"), (name) => name.endsWith(".md"))
   ].map((file) => ({ file: path.relative(ROOT, file), source: readFileSync(file, "utf8") }));
 }
 
@@ -70,4 +72,9 @@ test("separate strings stay separate pieces, and an allowed piece is kept", () =
   const source = 'const words = ["Connect", "apps"];\nconst kept = "Connect apps";\n';
   const allowed = [["a.js", null, "a fixture", /^Connect apps$/u]];
   assert.deepEqual(findRetired([{ file: "a.js", source }], allowed), []);
+});
+
+test("a block comment never closed is left out to the end of the file", () => {
+  const source = 'const x = "Connect apps"; /* Connect apps never closed';
+  assert.deepEqual(findRetired([{ file: "a.js", source }]), ['a.js:1 "Connect apps": use Connect accounts']);
 });

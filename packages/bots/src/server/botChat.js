@@ -291,7 +291,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * One answer a bot writes in its own voice to `question`, kept nowhere, for a feature that shows it somewhere else
    * (`purpose` says what it is, in the log). It knows its template, as in its chats (botTurns.js): a bot told only its
    * name describes itself as a general helper. Refused (meter.js refuseWork), it's the refusal (D-73); any other failure
-   * answers "", and a model call's failure is logged in one line.
+   * answers "", logged in one line naming the bot, what the answer was for and what broke.
    */
   async function answerOnce(botId, { question, purpose }, options) {
     const row = await records.bots.get(String(botId), options);
@@ -299,7 +299,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     // A copy may ask outside tracked work; then the answer charges no home.
     return untracked("bots.answer-once", () => answerAsBot(model, bot, question)).catch((error) => {
       if (refusalOf(error)) throw error;
-      if (isModelFailure(error)) console.warn(`Bot ${bot.id}'s ${purpose} wasn't written: ${modelFailure(error)}`);
+      const why = isModelFailure(error) ? modelFailure(error) : error?.message || String(error);
+      console.warn(`Bot ${bot.id}'s ${purpose} wasn't written: ${why}`);
       return "";
     });
   }

@@ -86,7 +86,7 @@ async function startFiles({ knex, cleanup }, { role, s3, vault = randomBytes(32)
       "mercbot.account.sweeps": { useFilesSync() {} },
       "mercbot.apps": { useRecordFiles() {}, useComputer() {} },
       // A copy that checks pictures and videos (D-90), so there are media checks to sweep.
-      "mercbot.media-check": { check: async () => ({ verdict: "allowed" }) }
+      "mercbot.media-check": { check: async () => ({ verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) }
     }
   });
   let stopping = null;

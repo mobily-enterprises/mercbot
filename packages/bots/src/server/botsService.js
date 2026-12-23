@@ -188,7 +188,7 @@ export function createBotsService({
   const library = createBotLibrary({ records, apps, files });
   // Add bots' suggestions (D-109): what the home has, and the chat model's plan.
   const plans = createBotPlans({ records, workspaces, meter, write: writePlan });
-  // A template drafted from a bot reads the newest summary of a chat it's in that the person may read.
+  // A template drafted from a bot reads the newest summary of the person's own direct chat with it (never a chat with others).
   const drafts = createTemplateDrafts({ records, meter, summaryOf: turns.summaryOf, write: writeTemplate });
   // Continue with others (D-114): the hand-over note a direct chat's bot writes for the new chat.
   const notes = createHandOverNotes({ records, meter, write: writeNote });

@@ -67,14 +67,13 @@
             "name": "lead",
             "title": "=row.contact",
             "image": "=row.contact",
-            "colour": "=lead_colour(row.stage)",
+            "colour": "=row.stage",
             "open": "lead",
             "sort": "stage",
             "groupBy": "=row.stage == \"\" ? \"Lead\" : row.stage",
             "supporting": "=row.next_step != \"\" ? row.next_step : row.source",
             "chip": {
-              "value": "=money(row.value)",
-              "tone": "=lead_tone(row.stage)"
+              "value": "=money(row.value)"
             },
             "preset": {
               "stage": "Lead"
@@ -149,10 +148,9 @@
             "title": "=row.title",
             "overline": "=row.organisation",
             "image": "=row.title",
-            "colour": "=deal_colour(row.stage)",
+            "colour": "=row.stage",
             "chip": {
-              "value": "=money(row.amount)",
-              "tone": "=deal_tone(row.stage)"
+              "value": "=money(row.amount)"
             },
             "open": "deal",
             "sort": "closes",
@@ -283,15 +281,14 @@
             "name": "lead",
             "title": "=row.contact",
             "image": "=row.contact",
-            "colour": "=lead_colour(row.stage)",
+            "colour": "=row.stage",
             "open": "lead",
             "sort": "stage",
             "label": "In the pipeline",
             "icon": "chart",
             "supporting": "=row.next_step",
             "chip": {
-              "value": "=row.stage",
-              "tone": "=lead_tone(row.stage)"
+              "value": "=row.stage"
             },
             "preset": {
               "contact": "=params.id",
@@ -321,10 +318,9 @@
             "title": "=row.title",
             "overline": "=row.organisation",
             "image": "=row.title",
-            "colour": "=deal_colour(row.stage)",
+            "colour": "=row.stage",
             "chip": {
-              "value": "=money(row.amount)",
-              "tone": "=deal_tone(row.stage)"
+              "value": "=money(row.amount)"
             },
             "open": "deal",
             "sort": "-amount",
@@ -394,62 +390,7 @@
                 "icon": "open"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as qualified",
-                "icon": "done",
-                "showIf": "=row.stage == \"\" || row.stage == \"Lead\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Qualified"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Qualified."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as customer",
-                "icon": "star",
-                "showIf": "=row.stage == \"Qualified\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Customer"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "A customer!"
-                  }
-                ]
-              },
-              {
-                "label": "Mark as lost",
-                "icon": "close",
-                "showIf": "=row.stage != \"Lost\" && row.stage != \"Customer\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Lost"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked lost."
-                  }
-                ]
-              }
-            ],
+            "moves": "stage",
             "edit": [
               "contact",
               "stage",
@@ -489,8 +430,7 @@
             },
             "chips": [
               {
-                "value": "=row.stage == \"\" ? \"New\" : row.stage",
-                "tone": "=deal_tone(row.stage)"
+                "value": "=row.stage"
               }
             ],
             "fields": [
@@ -505,62 +445,7 @@
                 "icon": "person"
               }
             ],
-            "actions": [
-              {
-                "label": "Mark as proposal sent",
-                "icon": "mail",
-                "showIf": "=row.stage == \"\" || row.stage == \"New\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Proposal"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Proposal sent."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as won",
-                "icon": "star",
-                "showIf": "=row.stage == \"Proposal\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Won"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Won!"
-                  }
-                ]
-              },
-              {
-                "label": "Mark as lost",
-                "icon": "close",
-                "showIf": "=row.stage == \"\" || row.stage == \"New\" || row.stage == \"Proposal\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Lost"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Lost."
-                  }
-                ]
-              }
-            ],
+            "moves": "stage",
             "edit": [
               "title",
               "contact",
@@ -588,30 +473,6 @@
           "d"
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
-      },
-      "lead_colour": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"Lead\" ? \"grey\" : stage == \"Qualified\" ? \"blue\" : stage == \"Customer\" ? \"green\" : stage == \"Lost\" ? \"red\" : \"grey\""
-      },
-      "deal_colour": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"New\" ? \"grey\" : stage == \"Proposal\" ? \"blue\" : stage == \"Won\" ? \"green\" : stage == \"Lost\" ? \"red\" : \"grey\""
-      },
-      "lead_tone": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"Qualified\" ? \"primary\" : stage == \"Customer\" ? \"success\" : stage == \"Lost\" ? \"danger\" : \"neutral\""
-      },
-      "deal_tone": {
-        "params": [
-          "stage"
-        ],
-        "formula": "=stage == \"Proposal\" ? \"primary\" : stage == \"Won\" ? \"success\" : stage == \"Lost\" ? \"danger\" : \"neutral\""
       }
     },
     "tests": [
@@ -689,7 +550,7 @@
             }
           },
           {
-            "press": "Mark as won",
+            "press": "Move to Won",
             "expect": {
               "saved": [
                 {
@@ -799,13 +660,13 @@
               "screen": "deal",
               "shows": [
                 "New",
-                "Mark as proposal sent",
-                "Mark as lost"
+                "Move to Proposal",
+                "Move to Lost"
               ]
             }
           },
           {
-            "press": "Mark as lost",
+            "press": "Move to Lost",
             "expect": {
               "saved": [
                 {
@@ -815,8 +676,7 @@
                     "stage": "Lost"
                   }
                 }
-              ],
-              "notify": "Lost."
+              ]
             }
           }
         ]
@@ -914,15 +774,15 @@
             "expect": {
               "screen": "lead",
               "shows": [
-                "Mark as qualified"
+                "Move to Qualified"
               ],
               "hides": [
-                "Mark as customer"
+                "Move to Customer"
               ]
             }
           },
           {
-            "press": "Mark as qualified",
+            "press": "Move to Qualified",
             "expect": {
               "saved": [
                 {
@@ -933,9 +793,8 @@
                   }
                 }
               ],
-              "notify": "Qualified.",
               "shows": [
-                "Mark as customer"
+                "Move to Customer"
               ]
             }
           }
@@ -971,15 +830,15 @@
             "expect": {
               "screen": "lead",
               "shows": [
-                "Mark as customer"
+                "Move to Customer"
               ],
               "hides": [
-                "Mark as qualified"
+                "Move to Qualified"
               ]
             }
           },
           {
-            "press": "Mark as customer",
+            "press": "Move to Customer",
             "expect": {
               "saved": [
                 {
@@ -990,10 +849,9 @@
                   }
                 }
               ],
-              "notify": "A customer!",
               "hides": [
-                "Mark as customer",
-                "Mark as lost"
+                "Move to Customer",
+                "Move to Lost"
               ]
             }
           }
@@ -1029,12 +887,12 @@
             "expect": {
               "screen": "lead",
               "shows": [
-                "Mark as lost"
+                "Move to Lost"
               ]
             }
           },
           {
-            "press": "Mark as lost",
+            "press": "Move to Lost",
             "expect": {
               "saved": [
                 {
@@ -1044,8 +902,7 @@
                     "stage": "Lost"
                   }
                 }
-              ],
-              "notify": "Marked lost."
+              ]
             }
           },
           {
@@ -1084,15 +941,15 @@
             "expect": {
               "screen": "deal",
               "shows": [
-                "Mark as proposal sent"
+                "Move to Proposal"
               ],
               "hides": [
-                "Mark as won"
+                "Move to Won"
               ]
             }
           },
           {
-            "press": "Mark as proposal sent",
+            "press": "Move to Proposal",
             "expect": {
               "saved": [
                 {
@@ -1103,9 +960,8 @@
                   }
                 }
               ],
-              "notify": "Proposal sent.",
               "shows": [
-                "Mark as won"
+                "Move to Won"
               ]
             }
           }

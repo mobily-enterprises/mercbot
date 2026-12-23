@@ -43,6 +43,11 @@ const countedPage = (name, rows, page, size, total) => ({
 const pageQuery = (page, size) => ({ per_page: String(size), page: String(pageOf(page)) });
 // A file a commit or a comparison changed.
 const changedFile = (file) => ({ file: file.filename, status: file.status, added: file.additions, removed: file.deletions });
+/** A commit's or a range's first 50 changed files; one with more says how many it changed (`whose`: "commit", "range"). */
+const changedFiles = (files = [], whose) => ({
+  files: files.slice(0, 50).map(changedFile),
+  ...(files.length > 50 ? { filesMore: `The ${whose} changed ${files.length} files; these are its first 50.` } : {})
+});
 export const need = (args, ...names) => {
   const missing = names.filter((name) => args[name] === undefined || args[name] === "");
   if (missing.length) throw new ConnectedAppError(`Give ${missing.join(" and ")}.`);
@@ -108,7 +113,7 @@ export const READS = {
         message: short(commit.commit?.message),
         author: commit.author?.login,
         date: commit.commit?.author?.date,
-        files: (commit.files || []).slice(0, 50).map(changedFile),
+        ...changedFiles(commit.files, "commit"),
         link: commit.html_url
       };
     },
@@ -126,7 +131,7 @@ export const READS = {
         ...(total > commits.length
           ? { more: `The range has ${total} commits; these are its newest ${commits.length}, and the ${total - commits.length} before them aren't listed.` }
           : {}),
-        files: (found.files || []).slice(0, 50).map(changedFile),
+        ...changedFiles(found.files, "range"),
         link: found.html_url
       };
     },
@@ -359,22 +364,24 @@ export const READS = {
       const [owner, name] = args.repo.split("/");
       const data = await graphql(
         key,
-        "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){discussion(number:$number){title body author{login} url answer{id} comments(last:30){nodes{id body author{login} createdAt isAnswer}}}}}",
+        "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){discussion(number:$number){title body author{login} url answer{id} comments(last:30){totalCount nodes{id body author{login} createdAt isAnswer}}}}}",
         { owner, name, number: Number(args.number) }
       );
       const found = data.repository.discussion;
+      const { totalCount, nodes } = found.comments;
       return {
         title: found.title,
         author: found.author?.login,
         text: short(found.body, 20000),
         link: found.url,
-        comments: found.comments.nodes.map((comment) => ({
+        comments: nodes.map((comment) => ({
           id: comment.id,
           author: comment.author?.login,
           date: comment.createdAt,
           text: short(comment.body),
           ...(comment.isAnswer ? { answer: true } : {})
-        }))
+        })),
+        ...(totalCount > nodes.length ? { more: `The discussion has ${totalCount} comments; these are its newest ${nodes.length}.` } : {})
       };
     }
   }

@@ -41,16 +41,16 @@ test("a page whose new copy can't be swapped in keeps its old copy at its addres
   assert.deepEqual(await folder.read("party"), { exists: true, marker: "m-1" });
 });
 
-test("a page's file whose path leaves its folder is refused, and nothing is written outside it", async (context) => {
+test("a page's file whose path leaves its folder is refused in words naming that file, and nothing is written outside it", async (context) => {
   const site = await tempFolder(context, "mb-site-outside-");
   const folder = createFolderSite(site);
   await folder.put("party", [markerFile("m-1"), index("first")]);
   const failed = await folder.put("party", [markerFile("m-1"), { path: "../escaped.html", type: "text/html", content: Buffer.from("x") }, index("second")])
     .then(() => null, (error) => error);
   assert.deepEqual(refusal(failed), [
-    409, "websites_folder_failed",
-    `Writing in ${site} failed (an unknown error). Check the website's folder in Settings → Website and that its disk has room, then try again.`,
-    { folder: site }
+    409, "websites_file_outside",
+    "A page names a file outside its own folder (../escaped.html), so it wasn't published.",
+    { path: "../escaped.html" }
   ]);
   assert.deepEqual(await fs.readdir(site), ["party"], "nothing was written beside the page");
   assert.equal(await fs.readFile(path.join(site, "party", "index.html"), "utf8"), "first", "the page was never swapped");

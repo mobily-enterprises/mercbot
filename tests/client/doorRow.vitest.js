@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
 import { bareMount, bareMountChild } from "./bareMount.js";
-import { DOOR_TINTS, STILL_AFTER_MS, RETURN_DOOR_MS, doorName, doorTint, doorsFor, keptOrder, returnDoorAfter } from "../../src/components/mercbot/doorRow.js";
+import { STILL_AFTER_MS, RETURN_DOOR_MS, doorName, doorTint, doorsFor, keptOrder, returnDoorAfter } from "../../src/components/mercbot/doorRow.js";
 import { nextWaiting } from "../../src/components/mercbot/waitingMarks.js";
 
 // Doors under Mercbot (amazing mode, plan item 11, P19): the three rooms the person most likely wants, then All rooms,
@@ -71,15 +71,13 @@ describe("which doors show, and in what order", () => {
 });
 
 describe("tints", () => {
-  it("tints a studio from its id, one of six, so neighbouring doors differ; other scenes keep their colours", () => {
-    const tints = ["2", "3", "4", "5", "6", "9"].map(doorTint);
-    expect(tints.every((tint) => DOOR_TINTS.includes(tint))).toBe(true);
-    expect(new Set(tints).size).toBeGreaterThan(3);
+  it("tints a studio from its id, the same room always the same, one of six; other scenes keep their colours", () => {
+    expect(["2", "3", "4", "5", "6", "9"].map(doorTint)).toEqual([95, 150, 210, 290, 0, 150]);
     expect(doorTint("2")).toBe(doorTint("2"));
     const doors = doorsFor({ chats: [room("2", "Kitchen"), room("3", "Planning")], marks: {}, me: ME, mainBotId: MAIN, openId: "" });
     const [kitchen, studio] = ["2", "3"].map((id) => doors.find((door) => door.id === id));
     expect(kitchen.tint).toBe(0);
-    expect(studio.tint).toBe(doorTint("3"));
+    expect(studio.tint).toBe(150);
   });
 });
 

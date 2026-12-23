@@ -31,7 +31,7 @@ Preview, what it needs first, opening it, publishing to staging, and what to do 
    chat, but have no computer, command line or office apps.
 3. **Optional settings** in Env: `AI_IMAGES_PROVIDER=gemini` with `AI_IMAGES_API_KEY` (pictures;
    without them bots say pictures aren't set up), and the Google, Microsoft and GitHub app keys
-   (Connect apps) or `MERCBOT_HUB_URL`, and a GitHub App's (`GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
+   (Connect accounts) or `MERCBOT_HUB_URL`, and a GitHub App's (`GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
    `GITHUB_APP_PRIVATE_KEY`) so bots' commands can push (D-128). A Preview keeps its AI keys, pictures' included
    (D-118, `tools/previewAi.mjs` `aiKeysOf`), and settings that are no credential, such as `MERCBOT_HUB_URL`,
    `GITHUB_APP_ID` and `GITHUB_APP_SLUG`; it empties every other key (the apps' client IDs and secrets,

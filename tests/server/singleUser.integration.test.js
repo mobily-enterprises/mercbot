@@ -146,7 +146,10 @@ before(async () => {
     SERVER_SURFACE: "all",
     PORT: "0",
     MERCBOT_DATA_DIR: dataDir,
-    HOST: "127.0.0.1"
+    HOST: "127.0.0.1",
+    // The file's tests share the copy's one person, signed in by its key 11 times in all within a few seconds: past
+    // JSKIT's 10 sign-ins an account may make in 15 minutes, which no single test comes near.
+    AUTH_LOCAL_SIGN_IN_ATTEMPTS_PER_ACCOUNT: "20"
   });
   for (const kind of Object.values(AI_KINDS)) Object.assign(env, { [kind.providerSetting]: Object.keys(kind.types)[0], [kind.keySetting]: "no-ai-in-this-test" });
   copy = await startCopy(env);
@@ -306,6 +309,15 @@ test("a session that ran out: the key's cookie alone signs the person in again, 
   const again = await send(copy.port, { url: "/api/session", headers: { cookie: `mercbot_key=${key}` } });
   assert.equal(JSON.parse(again.body).authenticated, true);
   assert.deepEqual(Object.keys(cookiesOf(again)).sort(), ["_csrf", "jskit_local_access_token", "jskit_local_refresh_token"], "with new session cookies and CSRF secret");
+
+  // That session ended on the server (revoked, or past its time) while the browser kept its refresh cookie: the request
+  // has a session cookie but no session, and the key's cookie signs the person in again all the same. (One sign-in more,
+  // not a test of its own: it takes the file's sign-ins to 11, which the limit set in its `before` allows.)
+  const { jskit_local_refresh_token: refresh } = cookiesOf(again);
+  await knex("auth_local_sessions").whereNull("revoked_at").update({ revoked_at: new Date() });
+  const ended = await send(copy.port, { url: "/api/session", headers: { cookie: cookieHeader({ mercbot_key: key, jskit_local_refresh_token: refresh }) } });
+  assert.equal(JSON.parse(ended.body).authenticated, true, "a session ended on the server");
+  assert.notEqual(cookiesOf(ended).jskit_local_refresh_token, refresh, "with a new session");
 });
 
 test("requests sent together with the key's cookie alone sign the person in once: one session for all of them", async () => {

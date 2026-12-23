@@ -24,6 +24,21 @@ test("an app on the old Asset register takes the new template and keeps every re
   assert.deepEqual(await shown("assets", "assets_shown_2", "name"), ["Laptop"]);
 });
 
+// The review (2026-12-22): an asset saved without a status read In use while offering Move to In use. The update's
+// upgrade (status-in-use) gives each such asset the status it was shown with, and leaves every other status as it was.
+test("an asset the old Asset register saved without a status is In use after the update", async (context) => {
+  const { home, ctx, takeUpdate, records } = await oldTemplateApp(context, { key: "assets", slug: "assets-status", before: BEFORE });
+  const { gate } = home.apps;
+  await gate.create(ctx, "assets", { name: "Spare monitor", kind: "Other" });
+  await gate.create(ctx, "assets", { name: "Old chair", kind: "Furniture", status: "Retired" });
+
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  const fields = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "assets").fields;
+  const [name, status] = ["name", "status"].map((key) => fields.find((field) => field.key === key).id);
+  const statuses = Object.fromEntries((await records(["assets"])).assets.map((row) => [row[name], row[status]]));
+  assert.deepEqual(statuses, { "Spare monitor": "In use", "Old chair": "Retired" });
+});
+
 // The review (2026-12-11): Warranty ending listed a retired asset whose warranty was ending, beside Retired, as if it
 // still needed seeing to.
 test("Warranty ending lists the assets in use whose warranty ends in the next three months, never a retired one", async (context) => {

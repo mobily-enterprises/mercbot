@@ -135,14 +135,21 @@ export function destinationOf(definition, screenKey, trail = []) {
 
 /**
  * The screen an address of the app at `base` (`/w/<home>/apps/<slug>`) shows: the first step after it, its first
- * screen's when there is none (""), and null for an address outside the app.
+ * screen's when there is none (""), and null for an address outside the app. A step that can't be decoded (a broken
+ * escape the router kept as typed) is answered as it is, so it names no screen of the app rather than throwing.
  * @param {string} path
  * @param {string} base
  */
 export function screenAt(path, base) {
   const bare = String(path || "").split(/[?#]/u)[0];
   if (bare === base) return "";
-  return bare.startsWith(`${base}/`) ? decodeURIComponent(bare.slice(base.length + 1).split("/")[0]) : null;
+  if (!bare.startsWith(`${base}/`)) return null;
+  const step = bare.slice(base.length + 1).split("/")[0];
+  try {
+    return decodeURIComponent(step);
+  } catch {
+    return step;
+  }
 }
 
 /**

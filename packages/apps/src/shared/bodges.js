@@ -22,12 +22,22 @@ const WORDS = 'works out a date\'s words against today() by hand: use dateWords(
 const BAND = 'sorts dates into bands against today() by hand: use dateBand(<date>), which is "Overdue", "Today", "This week", "Later" or "No date", and a groupBy of it heads the rows in the bands\' order.';
 
 /**
+ * A formula with every value it compares to taken out (`x == "overdue"`, `"a" != x`, `x in ["a", "b"]`): what a screen
+ * value or a field holds, never words a person reads.
+ */
+const withoutCompared = (formula) => String(formula)
+  .replace(/(?:==|!=)\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/gu, " ")
+  .replace(/(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*(?:==|!=)/gu, " ")
+  .replace(/\bin\s*\[[^\]]*\]/gu, " ");
+
+/**
  * Why a formula is a date's words or band worked out by hand (it compares to today() and writes a day's or a band's
- * words), or null: a grouping of it, or one writing a band's words, is dateBand's.
+ * words), or null: a grouping of it, or one writing a band's words, is dateBand's. The words it only compares (a filter
+ * chip's "overdue") are none it writes.
  */
 export function handMadeDates(formula, { grouping = false } = {}) {
   if (typeof formula !== "string" || !formula.startsWith("=") || !TODAY.test(formula)) return null;
-  const words = literalsOf(formula);
+  const words = literalsOf(withoutCompared(formula));
   const band = words.some((word) => BAND_WORDS.test(word.trim()));
   if (!band && !words.some((word) => DAY_WORDS.test(word))) return null;
   return grouping || band ? BAND : WORDS;

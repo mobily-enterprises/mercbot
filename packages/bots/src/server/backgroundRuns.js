@@ -125,6 +125,8 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
       let mine = true;
       // Whether it only said why it can't run (a paused home, or work refused, D-73): that isn't a run, so a one-off stays.
       let paused = false;
+      // Whether the run failed: a one-off that failed has no next time, so it says it won't run again.
+      let failed = false;
       try {
         if (held?.givenUp) throw givenUpError();
         appended = await respond(seat, {
@@ -148,6 +150,7 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
           appended = [];
         } else {
           console.error(`Routine ${routine.id} ("${routine.name}") failed: ${isModelFailure(error) ? modelFailure(error) : scrubbedStack(error?.stack)}`);
+          failed = true;
           appended = await records.chats.withTransaction(call, async (txOptions) => {
             const ending = held ? await held.end({ failed: true }, txOptions) : { paused: false, messages: [] };
             mine = Boolean(ending);
@@ -160,9 +163,11 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
                       kind: "text",
                       role: "bot",
                       body: {
-                        text:
-                          `I couldn't finish my routine "${routine.name}" this time, because something went ` +
-                          `wrong on my side. I'll try again at the next scheduled time.`
+                        text: routine.once
+                          ? `I couldn't do my one-off routine "${routine.name}", because something went wrong on my ` +
+                            `side, so it won't run again: ask me to set it up again if you still need it.`
+                          : `I couldn't finish my routine "${routine.name}" this time, because something went ` +
+                            `wrong on my side. I'll try again at the next scheduled time.`
                       }
                     }
                   ]),
@@ -180,10 +185,12 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
               kind: "event",
               role: "system",
               body: {
-                text: "Routine finished and removed",
+                text: failed ? "Routine removed" : "Routine finished and removed",
                 icon: "routine",
                 name: routine.name,
-                detail: `The one-off routine "${routine.name}" ran and was removed.`
+                detail: failed
+                  ? `The one-off routine "${routine.name}" didn't finish and was removed.`
+                  : `The one-off routine "${routine.name}" ran and was removed.`
               }
             }
           ], call))

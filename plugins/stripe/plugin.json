@@ -6,16 +6,7 @@
   "description": "Check payments, invoices and payouts.",
   "color": "#635BFF",
   "icon": "finance",
-  "recommended": false,
-  "connectors": [
-    "stripe"
-  ],
-  "skills": [
-    {
-      "name": "chase-invoices",
-      "description": "List overdue invoices and draft reminders"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Check payments, invoices and payouts, and draft reminders for overdue invoices",
     "developer": "Stripe",

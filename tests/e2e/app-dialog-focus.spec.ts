@@ -14,14 +14,15 @@ test("a calendar's Add a plan opens its form from the keyboard, and closing it g
   const additions = await homeAdditions(knex);
   cleanup.after(async () => {
     // Off the app first, so its open page isn't left reading an app that's gone (an add form's link field searches 300 ms
-    // after it's filled; To-dos brings no bot, whose deleteBot would leave the page).
+    // after it's filled), before the bot the calendar's install brought is deleted.
     if (page.url() !== "about:blank") await page.goto("about:blank");
     for (const id of (await additions.made(knex)).bots) await deleteBot(page, id);
     await additions.remove(knex);
   });
-  // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
-  const { app, published } = await (await homeApi(page)).post("/apps-templates/family_calendar/install", { again: true });
-  await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
+  // Installed, it is published at once (D-293), its own tests passing, and opens live.
+  const { app, published, publishError } = await (await homeApi(page)).post("/apps-templates/family_calendar/install", { again: true });
+  expect(published, publishError).toBe(true);
+  await page.goto(`${HOME}/apps/${app.slug}`);
   const add = page.getByRole("button", { name: "Add a plan" });
   await expect(add).toBeVisible();
   await add.focus();
@@ -48,14 +49,20 @@ test("an open add form keeps what was typed as the window crosses a phone's widt
     await additions.remove(knex);
   });
   await page.setViewportSize({ width: 1280, height: 800 });
-  // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
-  const { app, published } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
-  await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
+  // Installed, it is published at once (D-293), its own tests passing, and opens live.
+  const { app, published, publishError } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
+  expect(published, publishError).toBe(true);
+  await page.goto(`${HOME}/apps/${app.slug}`);
   await page.getByRole("button", { name: "Add a to-do" }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Add a to-do" });
+  // The dialog's card: the element with its role spans the overlay.
+  const width = () => dialog.locator(".v-card").first().evaluate((element) => Math.round(element.getBoundingClientRect().width));
   await dialog.getByLabel("Title").fill("Buy compost");
+  await expect.poll(width, "the basic dialog, at most 560 wide").toBe(560);
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(width, "a long form fills the phone's screen").toBe(390);
   await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
   await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(width, "the basic dialog again").toBe(560);
   await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
 });

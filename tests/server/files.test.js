@@ -359,7 +359,7 @@ test("a deleted chat's folder and its bots' command outputs are removed, and not
 test("the file browser reads one folder at a time, so a folder's old files show however many newer ones the rest has", async (context) => {
   const { dir, store } = await tempStore(context);
   const place = at(3, 12, 7);
-  const { bot, shared } = await store.prepare(place);
+  const { shared } = await store.prepare(place);
   const stamp = async (file, minutesAgo) => {
     await fs.writeFile(file, "x");
     const time = new Date(Date.UTC(2026, 0, 1) - minutesAgo * 60000);
@@ -394,11 +394,6 @@ test("the file browser reads one folder at a time, so a folder's old files show 
   await fs.symlink(dir, path.join(shared, "Elsewhere"));
   assert.deepEqual((await store.listFolder(place, "/files/shared/Elsewhere")).entries, []);
   assert.ok(!(await store.listFolder(place, "/files/shared")).entries.some((entry) => entry.path === "/files/shared/Elsewhere"));
-
-  // Every folder, for Move to…: the chat's only when the place is a chat's.
-  await fs.mkdir(path.join(bot, "Invoices"));
-  assert.deepEqual(await store.folderTree(place), { chat: [], bot: ["/files/bot/Invoices"], shared: ["/files/shared/Old", "/files/shared/Old/Deeper"] });
-  assert.deepEqual(await store.folderTree(store.botPlace({ homeId: 3, botId: 7 })), { bot: ["/files/bot/Invoices"], shared: ["/files/shared/Old", "/files/shared/Old/Deeper"] });
 });
 
 test("a folder with more than 300 files lists its newest 300 and says how many are left out", async (context) => {

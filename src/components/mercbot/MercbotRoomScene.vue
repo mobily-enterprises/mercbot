@@ -946,7 +946,7 @@ const TILES = Object.freeze(Array.from({ length: 4 }, (_, row) => Array.from({ l
   background: rgb(var(--v-theme-primary-container));
   color: rgb(var(--v-theme-on-primary-container));
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -975,7 +975,7 @@ const TILES = Object.freeze(Array.from({ length: 4 }, (_, row) => Array.from({ l
   background: rgba(var(--v-theme-surface), 0.7);
   color: rgb(var(--v-theme-on-surface));
   font-size: 28px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* Mercbot doesn't step in with the others: it flies in from where it was (mercbotFlight.js), over the doors, walking

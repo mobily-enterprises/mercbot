@@ -22,12 +22,14 @@ export async function matchRules(model, rules, action, meter) {
   const prompt = `Action: ${action}\nRules:\n${listed}`;
   const text = await meter.track({ purpose: "approval_rules" }, () =>
     sendingFixedStart("approval-rules", () => generateOnce({ model, system: RULE_MATCHER, messages: [{ role: "user", content: prompt }] })));
+  let parsed;
   try {
-    const parsed = JSON.parse(String(text || "").replace(/^```(json)?|```$/gu, "").trim());
-    return (parsed.matches || []).map((number) => rules[Number(number) - 1]).filter(Boolean);
+    parsed = JSON.parse(String(text || "").replace(/^```(json)?|```$/gu, "").trim());
   } catch {
-    return [];
+    // Not read as "no rule applies": an answer nobody can read decides nothing (decide asks when a rule may ask).
+    throw new Error(`The approval rules' matcher answered something that isn't its JSON: ${String(text || "").slice(0, 200)}`);
   }
+  return (parsed?.matches || []).map((number) => rules[Number(number) - 1]).filter(Boolean);
 }
 
 /**
@@ -36,7 +38,8 @@ export async function matchRules(model, rules, action, meter) {
  * Asking first (docs/architecture.md §3.7). Every write action goes through decide():
  * a matching "ask" rule always wins; a matching "allow" rule lets it run; otherwise
  * auto-review decides (on by default, which asks). Reversible actions, like setting up a
- * routine, only ask when a rule says so.
+ * routine, only ask when a rule says so. When which rules apply can't be decided (the matcher's call refused or
+ * failed, or its answer unreadable), an "ask" rule the person has asks: a yes it may demand is never skipped.
  * The person is the call's: the signed-in user, or the one a background turn works for.
  * @param {object} dependencies
  * @param {import("./types.js").PolicyRepository} dependencies.policies
@@ -86,7 +89,8 @@ export function createApprovals({ policies, match }) {
     try {
       matched = await match(rules, action);
     } catch {
-      matched = [];
+      // Undecided: an Always ask rule may be the one that applies, so it asks; with none, as when no rule matched.
+      if (rules.some((rule) => rule.behaviour === "ask")) return "ask";
     }
     if (matched.some((rule) => rule.behaviour === "ask")) return "ask";
     if (matched.some((rule) => rule.behaviour === "allow")) return "allow";

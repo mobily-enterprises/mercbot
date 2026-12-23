@@ -76,6 +76,22 @@ test("a lines part with its record, table, link and fields passes the save check
   assert.deepEqual(checkApp(app(), tables), []);
 });
 
+// Beside line items, a record page's action keeps its Undo (D-334): writing the lines out leaves the screen's other parts
+// as the record piece made them, so the check still knows the bar's Undo for the one a record page makes.
+test("a record page's action with its Undo passes the save check beside a lines part", () => {
+  const record = {
+    type: "record",
+    from: "invoices",
+    name: "invoice",
+    title: "=row.number",
+    edit: false,
+    actions: [{ label: "Clear client", icon: "close", do: [{ update: { record: "=row", set: { client: "" } } }], undo: [{ update: { record: "=row", set: { client: "Acme" } } }] }]
+  };
+  const definition = app(lines({ record: "=data.invoice" }));
+  definition.screens.invoice.content.unshift(record);
+  assert.deepEqual(checkApp(definition, tables), []);
+});
+
 test("a lines part's wrong record, link, fields or table is refused, saying what it needs", () => {
   assert.deepEqual(errors(app(lines({ record: "=data.nope" }))), [
     [`${at}.record`, 'must be "=data.<query>" naming one of this screen\'s single-record queries, such as one with "id": "=params.id".'],

@@ -65,3 +65,14 @@ test("a Google Sheet or Slides never has its contents replaced with text", async
   await assert.rejects(google.updateFile(appKey("k"), "k1", { text: "Slide one" }), toldTheBot(said));
   assert.deepEqual(calls, fieldsRead("s1", "k1"));
 });
+
+test("a Drive download Google first refuses is never kept as the file, even when asking again is answered", async () => {
+  const answers = [
+    () => Response.json({ id: "t1", name: "notes.txt", mimeType: "text/plain" }),
+    () => new Response("conflict", { status: 409 }),
+    () => Response.json({})
+  ];
+  const key = { token: "t", fetch: async () => answers.shift()() };
+  await assert.rejects(google.downloadFile(key, "t1"), toldTheBot("Google answered 409."));
+  assert.equal(answers.length, 0, "the refusal was asked again once, to say it in words");
+});

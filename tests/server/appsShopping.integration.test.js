@@ -459,26 +459,35 @@ test("Shopping at a home's size: all that's running low, added in runs, and the 
     const toBuy = async () => JSON.parse((await bot.appCall.execute({ tool: "to_buy", input: {} }, {})).result.split("\n")[1]);
     const more = { item: null, amount: null, unit: "", why: "More running low", when: "More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show." };
     assert.deepEqual([(await query("list", "more")).records, (await toBuy()).at(-1).why], [[], "On the list"], "100 or fewer: nothing more to say");
-    // 56 more things running out today: 101 due, one past what the query works out.
-    await gate.importRecords(ctx, "shopping_items", Array.from({ length: 56 }, (_, index) => ({ [ids["shopping_items.name"]]: `Other ${index}` })));
-    const others = [];
-    for (let number = 1; number <= 2; number += 1) {
-      others.push(...(await gate.read(ctx, "shopping_items", { page: { size: 100, number } })).records.filter((record) => String(record[ids["shopping_items.name"]]).startsWith("Other ")).map((record) => record.id));
-    }
-    assert.equal(others.length, 56);
-    for (const day of [daysFrom(-20), daysFrom(-10)]) {
-      await gate.importRecords(ctx, "shopping_purchases", others.map((id) => ({
-        [ids["shopping_purchases.item"]]: String(id), [ids["shopping_purchases.amount"]]: "1", [ids["shopping_purchases.bought_on"]]: day
-      })));
-    }
+    // `count` more things, named `Other <from>` on, each bought ten days apart, the last ten days ago: each runs out today.
+    const runningOut = async (from, count) => {
+      const names = new Set(Array.from({ length: count }, (_, index) => `Other ${from + index}`));
+      await gate.importRecords(ctx, "shopping_items", [...names].map((name) => ({ [ids["shopping_items.name"]]: name })));
+      const added = [];
+      for (let number = 1; number <= 3; number += 1) {
+        added.push(...(await gate.read(ctx, "shopping_items", { page: { size: 100, number } })).records.filter((record) => names.has(String(record[ids["shopping_items.name"]]))).map((record) => record.id));
+      }
+      assert.equal(added.length, count);
+      for (const day of [daysFrom(-20), daysFrom(-10)]) {
+        await gate.importRecords(ctx, "shopping_purchases", added.map((id) => ({
+          [ids["shopping_purchases.item"]]: String(id), [ids["shopping_purchases.amount"]]: "1", [ids["shopping_purchases.bought_on"]]: day
+        })));
+      }
+    };
+    // 56 running out today beside the 45 on the list, which take none of the 100 the query works out: all 56 show.
+    await runningOut(0, 56);
+    const low = (await query("list", "low")).records;
+    assert.deepEqual([low.length, low.every((row) => row.item.startsWith("Other ")), (await query("list", "more")).records], [56, true, []]);
+    // 45 more: 101 due and not on the list, one past what the query works out.
+    await runningOut(56, 45);
     assert.deepEqual((await query("list", "more")).records, [{ text: more.when }]);
     assert.deepEqual((await toBuy()).at(-1), more);
   });
 
   await context.test("things long stopped, among the soonest due, never hide what's running low behind them", async () => {
     const before = (await query("list", "low")).records;
-    // The 56 others above, each running out today, among the 100 soonest due beside the 45 already on the list.
-    assert.deepEqual([before.length, before.every((row) => row.item.startsWith("Other ") && row.when === "Runs out today")], [55, true]);
+    // The 100 soonest due of the 101 others above, each running out today; the 45 on the list are never among them.
+    assert.deepEqual([before.length, before.every((row) => row.item.startsWith("Other ") && row.when === "Runs out today")], [100, true]);
     // 150 things bought twice a week apart, over a year ago: each taken as stopped, and due long before the rest.
     await gate.importRecords(ctx, "shopping_items", Array.from({ length: 150 }, (_, index) => ({ [ids["shopping_items.name"]]: `Stopped ${index}` })));
     const stopped = [];

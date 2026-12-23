@@ -6,14 +6,11 @@
   "description": "Read, sort, draft and send email from any mailbox, such as iCloud, Fastmail, Yahoo or Gmail, with an app password.",
   "color": "#3F51B5",
   "icon": "email",
-  "recommended": false,
-  "connectors": [],
   "skills": [],
   "info": {
     "capabilities": "Read, sort and draft mail, and send from your own mail server; sending and forwarding ask first unless you asked for exactly that",
     "developer": "Your email provider",
-    "website": null,
-    "availability": "You enter your email address and an app password"
+    "website": null
   },
   "credentials": {
     "kind": "email",

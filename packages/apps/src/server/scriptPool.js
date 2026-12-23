@@ -21,7 +21,7 @@ export const IDLE_MS = 10 * 60 * 1000;
  * top-level runs at a time per server, the rest wait their turn. A run started while another
  * script's call is being answered (a rule checking that script's write) is nested: it skips the
  * queue, so runs can't wait on each other forever. A watchdog ends a run that outlives its wall
- * time by terminating its worker; the next run gets a fresh one.
+ * time by terminating its worker, and a worker that doesn't start within it; the next run gets a fresh one.
  * @param {{ warm?: number, size?: number }} [options]
  */
 export function createScriptPool({ warm = 2, size = 4 } = {}) {
@@ -41,13 +41,26 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
     cooling.unref();
   }
 
-  const spawn = () => new Promise((resolve, reject) => {
+  // A worker's start is bounded by its run's wall time: one that never says it's ready (its thread starved) would
+  // otherwise hold the run's place for ever, and once every place held one, no script of the server ran again.
+  const spawn = (wallMs) => new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./scriptWorker.js", import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 64 } });
-    worker.once("message", () => resolve(worker));
-    worker.once("error", reject);
+    const late = setTimeout(() => {
+      worker.removeAllListeners("message");
+      worker.terminate();
+      reject(new ScriptError(`the sandbox didn't start within ${wallWords(wallMs)}`));
+    }, wallMs);
+    worker.once("message", () => {
+      clearTimeout(late);
+      resolve(worker);
+    });
+    worker.once("error", (error) => {
+      clearTimeout(late);
+      reject(error);
+    });
   });
 
-  async function take(nested) {
+  async function take(nested, wallMs) {
     if (closed) throw new ScriptError("scripts are stopping on this server");
     if (!nested) {
       if (active >= size) await new Promise((resolve) => waiting.push(resolve));
@@ -59,7 +72,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
       }
     }
     try {
-      return idle.pop() || (await spawn());
+      return idle.pop() || (await spawn(wallMs));
     } catch (error) {
       if (!nested) give(null, false, false);
       throw error;
@@ -91,7 +104,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
   async function run({ code, input, cpuMs, memory, host, call, wallMs, today = null, timeZone = "UTC" }) {
     const nested = Boolean(inScript.getStore());
     const inRun = AsyncLocalStorage.snapshot();
-    const worker = await take(nested);
+    const worker = await take(nested, wallMs);
     return new Promise((resolve, reject) => {
       let over = false;
       const end = (healthy) => {

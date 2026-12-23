@@ -11,7 +11,7 @@ import { startBotRecordsForChecks } from "../support/botRecords.mjs";
 
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const [home] = await knex("workspaces")
     .insert({ slug: `around-${randomBytes(6).toString("hex")}`, name: "Around test", owner_user_id: userId, is_personal: false })
     .returning("id");

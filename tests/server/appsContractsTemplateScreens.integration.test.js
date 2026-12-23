@@ -3,7 +3,7 @@ import test from "node:test";
 import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 import { day } from "../support/templateTests.mjs";
 
-// Contracts and renewals' totals and timeline, read as the owner reads them on a fresh install.
+// Contracts and renewals' totals, timeline and Ending soon, read as the owner reads them on a fresh install.
 
 test("Active, worth a year adds up the active contracts' value a year by kind, with a grand total", async (context) => {
   const { gate, ctx, query } = await freshTemplateApp(context, "contracts", "contracts-worth");
@@ -27,4 +27,13 @@ test("Timeline shows the contracts that ended in the last 90 days or end later, 
   await gate.create(ctx, "contracts", { title: "Open-ended", kind: "Other", starts: day(-30), status: "Active" });
 
   assert.deepEqual((await shown("timeline", "contracts_shown", "title")).sort(), ["Cloud hosting", "Old cleaning"]);
+});
+
+// A contract marked as ending asks only for its end: Ending soon lists it by that, as its chip says, never by a notice
+// date already given, so a contract ending sooner comes first.
+test("Ending soon lists a contract marked as ending by its end, after one acted on sooner", async (context) => {
+  const { gate, ctx, shown } = await freshTemplateApp(context, "contracts", "contracts-ending-soon");
+  await gate.create(ctx, "contracts", { title: "Paper", kind: "Supplier", ends: day(60), renewal: "Ends", status: "Active" });
+  await gate.create(ctx, "contracts", { title: "Office cleaning", kind: "Supplier", ends: day(100), renewal: "Renews by itself", notice_days: 90, status: "Ending" });
+  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Paper", "Office cleaning"]);
 });

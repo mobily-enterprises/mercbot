@@ -6,14 +6,11 @@
   "description": "Your calendars on iCloud, Fastmail, Nextcloud or any CalDAV server, with an app password.",
   "color": "#00695C",
   "icon": "calendar",
-  "recommended": false,
-  "connectors": [],
   "skills": [],
   "info": {
     "capabilities": "Read your calendars and add, move and remove events; removing one asks first unless you asked for exactly that",
     "developer": "Your calendar provider",
-    "website": null,
-    "availability": "You enter your calendar server, username and an app password"
+    "website": null
   },
   "credentials": {
     "kind": "caldav",

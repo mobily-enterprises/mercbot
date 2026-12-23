@@ -158,7 +158,7 @@ export function checkAppWithIds(definition, tables, options = {}) {
   const screenKeys = Object.keys(screens);
   if (screenKeys.length > LIMITS.screens) report("screens", `At most ${LIMITS.screens} screens.`);
   for (const key of screenKeys) if (!KEY.test(key)) report(`screens.${key}`, "Screen names use a–z, 0–9, _ and -, starting with a letter.");
-  if (!screens[definition.home]) report("home", `"${definition.home ?? ""}" must name one of the screens: ${screenKeys.join(", ")}.`);
+  if (!(Object.hasOwn(screens, definition.home) && isObject(screens[definition.home]))) report("home", `"${definition.home ?? ""}" must name one of the screens: ${screenKeys.join(", ")}.`);
   if (screens[definition.home]?.copiedFrom) report("home", "a copy of a view can't be the app's first screen.");
   // The platform's Settings page has the address /apps/<app>/settings (D-168): no screen of the app's own takes it.
   if (Object.hasOwn(screens, "settings")) report("screens.settings", SETTINGS_SCREEN);
@@ -326,7 +326,9 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed, rules })
       return steps(`${at}.onSave`, node.onSave, form);
     }
     if (node?.type === "view") report(at, "a public screen can't show a view yet.");
-    if (node?.type === "list" || node?.type === "chips") return report(at, `a ${node.type === "list" ? "list" : "chips"} part is for the home's people: a public screen can't have one yet; use a table.`);
+    // A list, chips, cards, a gallery and a feed show and act on a home's records as its people do (D-177): a visitor
+    // reads a table, as records pieces of those kinds are refused too.
+    if (["list", "chips", "cards", "gallery", "feed"].includes(node?.type)) return report(at, `a ${node.type} part is for the home's people: a public screen can't have one yet; use a table.`);
     // The layers' parts link the home's own calendars and books, as a member (D-246, D-249): a visitor can't use them.
     if (LAYER_PARTS[node?.type]) return report(at, `a ${LAYER_PARTS[node.type]} part is for the home's people: a public screen can't have one.`);
     steps(`${at}.do`, node?.do, form);

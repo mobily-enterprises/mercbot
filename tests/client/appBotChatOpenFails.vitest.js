@@ -35,7 +35,7 @@ async function open(refusals) {
 
 describe("an app's chat that couldn't open", () => {
   it("says so in its place, with Try again", async () => {
-    expect(wordsIn((await open([new Error("")])).html, /role="alert"/u)).toEqual(["The chat couldn't open. Try again. Try again"]);
+    expect(wordsIn((await open([new Error("")])).html, /role="alert"/u)).toEqual(["The chat couldn't open. Try again"]);
   });
 
   it("says the server's words when it refused", async () => {

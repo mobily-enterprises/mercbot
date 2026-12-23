@@ -186,8 +186,9 @@ export const computerDayResource = defineTableResource({
 });
 
 /** usage_jobs
- * A background job every web server runs, claimed by one server at a time: archiving a month of daily totals, with
- * what it found, or an hour's upkeep of the homes' Vault keys (`vault-keys`, vaultKeys.js).
+ * A background job every web server runs, claimed by one server at a time: archiving a month of daily totals
+ * (`archive`), with what it found, an hour's upkeep of the homes' Vault keys (`vault-keys`, vaultKeys.js) and of the
+ * other sealed values (`sealed-values`, sealedUpkeep.js), and a provider's warm-up turn (`warm-up`, warmUpLedger.js).
  */
 const usageJobSchema = Object.freeze({
   claimedAt: { type: "dateTime" },

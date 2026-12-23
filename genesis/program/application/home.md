@@ -96,7 +96,7 @@ shell-web's Up arrow first in their own top bar, which an app makes its close (D
 or a page's close (`useShellPageClose`) where it has one, as an app's.
 In-app links are resolved by `usePaths().page()`. The switcher at
 the top of the sidebar lists the person's homes, each with their role only when their roles differ between homes (`switcherRole`), and Create a home opens New home
-(`MercbotNewHomeDialog.vue`): only its name (D-109), and it opens on the person's welcome chat there. A person with
+(`MercbotNewHomeDialog.vue`): its name and its address, for good (D-109, D-295), and it opens on the person's welcome chat there. A person with
 no chats in a home sees the intro slides (each said to a screen reader as it comes, "Slide 2 of 3: …"; Previous on the way back to the first gives
 its focus to Next; fitted to a phone) and a short transition while their welcome chat is made
 (`genesis/program/bots/onboarding.md`), unless a copy built on Mercbot has first-run screens of its own

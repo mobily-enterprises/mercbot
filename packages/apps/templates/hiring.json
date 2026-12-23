@@ -124,7 +124,21 @@
               "colour": "red"
             }
           ],
-          "default": "Applied"
+          "default": "Applied",
+          "moves": {
+            "Applied": [
+              "Interview",
+              "Rejected"
+            ],
+            "Interview": [
+              "Offer",
+              "Rejected"
+            ],
+            "Offer": [
+              "Hired",
+              "Rejected"
+            ]
+          }
         },
         {
           "key": "applied",
@@ -285,62 +299,7 @@
                 "label": "Notes"
               }
             ],
-            "actions": [
-              {
-                "label": "Move to interview",
-                "icon": "calendar",
-                "showIf": "=row.stage == \"Applied\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Interview"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "On to interview."
-                  }
-                ]
-              },
-              {
-                "label": "Make an offer",
-                "icon": "mail",
-                "showIf": "=row.stage == \"Interview\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Offer"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Offer made."
-                  }
-                ]
-              },
-              {
-                "label": "Mark as hired",
-                "icon": "done",
-                "showIf": "=row.stage == \"Offer\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "stage": "Hired"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Hired!"
-                  }
-                ]
-              }
-            ],
+            "moves": "stage",
             "edit": [
               "name",
               "email",
@@ -357,40 +316,8 @@
               "stage"
             ],
             "remove": true
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "button",
-                "label": "Mark as rejected",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Mark this candidate as rejected?",
-                "showIf": "=data.item.stage != \"Hired\" && data.item.stage != \"Rejected\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "stage": "Rejected"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Marked as rejected."
-                  }
-                ]
-              }
-            ]
           }
-        ],
-        "data": {
-          "item": {
-            "record": "candidates",
-            "id": "=params.id"
-          }
-        }
+        ]
       },
       "roles": {
         "content": [
@@ -620,7 +547,7 @@
             }
           },
           {
-            "press": "Move to interview",
+            "press": "Move to Interview",
             "expect": {
               "saved": [
                 {
@@ -755,15 +682,15 @@
             "expect": {
               "screen": "candidate",
               "shows": [
-                "Make an offer"
+                "Move to Offer"
               ],
               "hides": [
-                "Mark as hired"
+                "Move to Hired"
               ]
             }
           },
           {
-            "press": "Make an offer",
+            "press": "Move to Offer",
             "expect": {
               "saved": [
                 {
@@ -774,12 +701,11 @@
                   }
                 }
               ],
-              "notify": "Offer made.",
               "shows": [
-                "Mark as hired"
+                "Move to Hired"
               ],
               "hides": [
-                "Make an offer"
+                "Move to Offer"
               ]
             }
           }
@@ -816,7 +742,7 @@
             }
           },
           {
-            "press": "Mark as hired",
+            "press": "Move to Hired",
             "expect": {
               "saved": [
                 {
@@ -827,10 +753,9 @@
                   }
                 }
               ],
-              "notify": "Hired!",
               "hides": [
-                "Mark as hired",
-                "Mark as rejected"
+                "Move to Hired",
+                "Move to Rejected"
               ]
             }
           },
@@ -878,7 +803,7 @@
             }
           },
           {
-            "press": "Mark as rejected",
+            "press": "Move to Rejected",
             "expect": {
               "saved": [
                 {
@@ -889,9 +814,8 @@
                   }
                 }
               ],
-              "notify": "Marked as rejected.",
               "hides": [
-                "Mark as rejected"
+                "Move to Rejected"
               ]
             }
           },

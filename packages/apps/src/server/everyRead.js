@@ -1,5 +1,7 @@
 import { isCalculated } from "../shared/calculated.js";
 import { EVERY_GROUPS } from "../shared/rhythm.js";
+import { refuseDayRollups } from "./dayRollups.js";
+import { refuseLookups } from "./lookupReads.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError } from "./validate.js";
 
@@ -20,8 +22,12 @@ import { GateError } from "./validate.js";
 export function createEveryRead({ guard, fencedWhere, apiFor, anyapi, planFields }) {
   return async function every(ctx, tableIdOrKey, { where = null, groupBy, date, amount = null }) {
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
+    const asked = [...planFields(where?.plan), groupBy, date, amount];
     // Nothing it can't see answers by its values (D-138): a roll-up over a private table, or what's worked out from one.
-    await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), groupBy, date, amount]);
+    await guard.refuseHidden(ctx, table, tables, asked);
+    // A lookup or a day roll-up is worked out as records are read, and this runs in the database, where neither is.
+    refuseLookups(table, asked);
+    refuseDayRollups(tables, table, asked);
     const stored = (id, types = null) =>
       table.fields.some((field) => field.id === id && !field.obsolete && !isCalculated(field) && (!types || types.includes(field.type)));
     if (!stored(groupBy) || !stored(date, ["date"]) || (amount && !stored(amount, ["number", "money"]))) {

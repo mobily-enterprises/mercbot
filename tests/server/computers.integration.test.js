@@ -181,7 +181,7 @@ const filesWithoutShell = (store) => ({ store, media: NO_CHECKS, shell: { availa
 
 /** The test database's first user, who makes each test's bots. */
 async function firstUser(knex) {
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   return userId;
 }

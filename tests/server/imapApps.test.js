@@ -423,7 +423,7 @@ test("a mail server that turns the password down or can't be reached says so, ne
   context.mock.method(console, "warn", () => {});
   const { key, mailbox } = account();
   mailbox.failing = { command: "connect", error: imapError("Command failed", { authenticationFailed: true, responseText: "Invalid credentials (Failure)", serverResponseCode: "AUTHENTICATIONFAILED" }) };
-  // The account is signed out, so Connect apps asks for its details again (connectedApps.js `refused`, 2026-12-06).
+  // The account is signed out, so Connect accounts asks for its details again (connectedApps.js `refused`, 2026-12-06).
   const refused = [];
   key.refused = async () => refused.push("refused");
   await assert.rejects(email.searchEmail(key, ""), { message: PASSWORD("mail.shop.example") });

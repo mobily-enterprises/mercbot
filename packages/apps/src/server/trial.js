@@ -3,7 +3,7 @@ import { COLOUR_NAMES, isMultiple, isSequence, valueHref, withNamedFormulas } fr
 import { DATA_REFERENCE, dialogRows, formFieldKey, openedDialog } from "../shared/definitions.js";
 import { freeFormTable, isFreeForm } from "../shared/freeForms.js";
 import { SHOWN_RECORDS, fromScript, pickedAnswer, rowControlName, rowStepPlaces, shownRowButtons, steppedValue } from "../shared/listParts.js";
-import { buttonsOf, listNames, onList, placeLabel, pressWords, stepPresses } from "../shared/presses.js";
+import { buttonsOf, labelled, listNames, onList, placeLabel, stepPresses } from "../shared/presses.js";
 import { SELECTED_MOST, selectActions } from "../shared/selectMany.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard } from "../shared/boards.js";
@@ -161,7 +161,7 @@ function buttonNamed(screen, press, list = null) {
   }
   const byPath = buttons.find((button) => button.press === press);
   if (byPath) return byPath;
-  const named = buttons.filter((button) => pressWords(button.label) === pressWords(press));
+  const named = buttons.filter((button) => labelled(button, press));
   if (named.length === 1) return named[0];
   const shown = buttons.map((button) => `"${button.label}" (${button.press})`).join(", ") || "none";
   const where = list === null ? "this screen" : `the list "${list}"`;
@@ -654,7 +654,13 @@ export function createTrial({ apps, runtime, scripts }) {
       const rows = rowsOf(all);
       const count = all.total ?? rows.length;
       const shown = rows.slice(0, 5).map((entry) => JSON.stringify(Object.fromEntries(Object.keys(row).map((key) => [key, entry?.[key] ?? null])))).join(", ");
-      throw new GateError(400, `No row with ${JSON.stringify(row)} in ${name}'s rows (${count}${rows.length ? `, such as ${shown}` : ""}).`, {
+      // A value none of its rows has (a "name" on rows titled by their number) is said, with the values one of them has.
+      const absent = rows.length ? Object.keys(row).filter((key) => !rows.some((entry) => entry && typeof entry === "object" && Object.hasOwn(entry, key))) : [];
+      const has = absent.length ? Object.fromEntries(Object.entries(rows[0]).filter(([key, value]) => !["id", "obsolete"].includes(key) && value !== null && typeof value !== "object").slice(0, 4)) : {};
+      const instead = absent.length
+        ? ` Its rows have no value ${absent.map((key) => `"${key}"`).join(" or ")}: name a row by values they have${Object.keys(has).length ? `, such as ${JSON.stringify(has)}` : ""}.`
+        : "";
+      throw new GateError(400, `No row with ${JSON.stringify(row)} in ${name}'s rows (${count}${rows.length ? `, such as ${shown}` : ""}).${instead}`, {
         code: "apps_try_row_missing",
         params: { query: name }
       });

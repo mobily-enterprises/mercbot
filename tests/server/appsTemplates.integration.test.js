@@ -105,7 +105,13 @@ test("installing ready-made apps", async (context) => {
     // Sample records that don't fit an existing table are skipped, not fatal.
     await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
     const hiring = await install("hiring", { sample: true });
-    assert.deepEqual([hiring.errors.length, hiring.skipped], [0, 2], "both sample candidates have a stage this table doesn't offer");
+    assert.equal(hiring.skipped, 2, "both sample candidates have a stage this table doesn't offer");
+    // The template's stage moves name values this stage hasn't, so they never come (D-169's amendment of 2026-12-22), and
+    // the install says what of the app doesn't fit: a candidate's page offers no moves, and the tests that press them.
+    assert.deepEqual(hiring.errors, [
+      ...[[1, "Interview"], [4, "Offer"], [5, "Hired"], [6, "Rejected"]].map(([at, value]) => ({ path: `tests[${at}].steps[1].press`, message: `no screen has a button "Move to ${value}".` })),
+      { path: "screens.candidate.content[0].moves", message: "is the choice field whose moves each record offers: stage has no moves (give it them with field_checks), and candidates has none." }
+    ]);
   });
 
   await context.test("a clash with an existing field of another type is reported, not forced", async () => {
@@ -174,11 +180,11 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   assert.deepEqual(await query("to-dos", "todo_list", "todos_shown_2", { params: { id: general.id } }), ["Book a room"], "and what's done");
   assert.deepEqual(await query("to-dos", "task", "todos_shown", { params: { id: call.id } }), ["Find her number"]);
 
-  // Its quick status: Done, with when: the moment it was pressed, on a clock that stands still.
+  // Its page's Move to Done (the status's moves, D-334) stamps when: the moment it was pressed, on a clock that stands still.
   const pressedAt = Date.now();
   context.mock.timers.enable({ apis: ["Date"], now: pressedAt });
   try {
-    await runtime.action(ctx, { slug: "to-dos", screen: "task", path: "content/5/content/1/do", params: { id: call.id } });
+    await runtime.action(ctx, { slug: "to-dos", screen: "task", path: "content/5/content/3/do", params: { id: call.id } });
   } finally {
     context.mock.timers.reset();
   }

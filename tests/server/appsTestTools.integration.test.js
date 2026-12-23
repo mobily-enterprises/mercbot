@@ -162,3 +162,26 @@ test("the Builder's test tools", async (context) => {
     assert.deepEqual(await state(), [["old-pantry", null, true], ["pantry", 1, false]]);
   });
 });
+
+// A records piece's own buttons (its Add, its dialog's form) are the ones its screen runs with (library.js expandApp):
+// app_test_save checks a test's presses on the screen as it runs, as the save check and the run do.
+test("app_test_save presses a records piece's own Add and its dialog's button", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const records = await startBotRecords(knex, cleanup);
+  const { apps, userId, workspaceId: homeId, options: call } = await appsHome(cleanup, { slug: "apps-test-tools-piece", knex, records });
+  const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Tess", color: "#1E86FC" }).returning("id");
+  cleanup.after(() => knex("bots").where({ id: bot.id }).del());
+  const builder = buildAppTools({ apps, directory: records.directory, call, botId: bot.id, conversationId: null, chatBotId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  const run = (tool, input) => tool.execute(input, {});
+  const shelf = { home: "list", screens: { list: { content: [{ type: "records", kind: "list", from: "items", name: "item", sort: "name", title: "=row.name", open: false, empty: "No items yet." }] } } };
+  assert.equal((await run(builder.tableCreate, { key: "items", fields: [{ key: "name", type: "text", required: true }] })).status, "created");
+  assert.equal((await run(builder.appCreate, { name: "Shelf" })).slug, "shelf");
+  const made = await run(builder.appSaveDraft, { slug: "shelf", definition: shelf, summary: "A shelf" });
+  assert.deepEqual([made.status, made.errors], ["draft saved", undefined]);
+
+  const steps = [{ press: "Add an item" }, { press: "Add", values: { name: "Jam" }, expect: { saved: [{ table: "items", action: "create", values: { name: "Jam" } }] } }];
+  const kept = await run(builder.appTestSave, { slug: "shelf", name: "Adding jam keeps it", steps, expect: { shows: ["Jam"] } });
+  assert.deepEqual([kept.status, kept.errors, kept.failure], ["test saved", undefined, undefined]);
+});

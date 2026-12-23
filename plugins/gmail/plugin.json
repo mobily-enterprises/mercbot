@@ -6,25 +6,11 @@
   "description": "Read, sort and draft email in your Gmail inbox.",
   "color": "#EA4335",
   "icon": "email",
-  "recommended": true,
-  "connectors": [
-    "gmail"
-  ],
-  "skills": [
-    {
-      "name": "triage-inbox",
-      "description": "Sort new mail into what needs you and what doesn't"
-    },
-    {
-      "name": "draft-replies",
-      "description": "Draft replies in your voice for you to check"
-    }
-  ],
+  "skills": [],
   "info": {
     "capabilities": "Read, sort, draft and send mail in your Gmail; sending and forwarding ask first unless you asked for exactly that, sorting only if a rule says so",
     "developer": "Google",
-    "website": null,
-    "availability": "Not connected yet: sign-in isn't set up"
+    "website": null
   },
   "oauth": {
     "provider": "google",

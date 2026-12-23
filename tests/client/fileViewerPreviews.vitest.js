@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fileUrl } from "../../src/components/mercbot/filesApi.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { elements, rendered, textOf, wordsIn } from "./ssrRendered.js";
 
 // What the file viewer (MercbotFileViewer.vue, D-20) shows of each kind of file once its preview came: a spreadsheet as a
 // table per sheet, its sheets as tabs, its columns lettered as a spreadsheet's (Z, then AA), an empty sheet said, and
 // what the preview left out pointed to the download; Markdown formatted, its task items as read-only boxes, with Source
-// to read it as written; plain text as written; documents as pictures of their pages. The preview route is a stand-in
+// to read it as written; plain text as written; documents as pictures of their pages; a sound as a player. The preview route is a stand-in
 // `fetch` answering what each test gives it.
 vi.mock("../../src/components/mercbot/useViewerFocus.js", () => ({ useViewerFocus: () => {} }));
 const { default: MercbotFileViewer } = await import("../../src/components/mercbot/MercbotFileViewer.vue");
@@ -98,5 +99,14 @@ describe("other files in the file viewer", () => {
     expect([elements(html, /class="mb-viewer__page"/u).map((page) => [page.src, page.alt]), wordsIn(html, /class="mb-viewer__more"/u)]).toEqual([
       [["/p/1.png", "Page 1"], ["/p/2.png", "Page 2"]], ["Download the file to see the rest."]
     ]);
+  });
+});
+
+describe("a sound in the file viewer", () => {
+  it("plays in a player named for the file, never shown as a picture", async () => {
+    const html = await viewer("memo.wav", { kind: "sound" });
+    const players = elements(html, /<audio/u);
+    expect([players.map((player) => [player.src?.replaceAll("&amp;", "&"), player["aria-label"], "controls" in player]), html.includes("<img")])
+      .toEqual([[[fileUrl(undefined, "/files/chat/memo.wav", { download: false, chat: "5" }), "memo.wav", true]], false]);
   });
 });

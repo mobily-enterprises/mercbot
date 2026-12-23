@@ -90,13 +90,13 @@ test("a file asked for with download is downloaded, even one a page could show",
     [200, "application/octet-stream", "attachment; filename*=UTF-8''photo.png", "nosniff"]);
 });
 
-test("a picture or a sound previews as itself", async (context) => {
+test("a picture previews as a picture, and a sound as a sound", async (context) => {
   const { shared, call } = await homeFolder(context, { apps: { pagesOf: async () => assert.fail("a picture has no pages to make") } });
   await fs.writeFile(path.join(shared, "photo.jpg"), "jpg");
   await fs.writeFile(path.join(shared, "memo.wav"), "wav");
   const picture = await call("GET", "/preview", { query: { path: "/files/shared/photo.jpg" } });
   const sound = await call("GET", "/preview", { query: { path: "/files/shared/memo.wav" } });
-  assert.deepEqual([picture.status, picture.body, sound.status, sound.body], [200, { kind: "image" }, 200, { kind: "image" }]);
+  assert.deepEqual([picture.status, picture.body, sound.status, sound.body], [200, { kind: "image" }, 200, { kind: "sound" }]);
 });
 
 test("any other file previews as pictures of its pages, saying whether it has more", async (context) => {

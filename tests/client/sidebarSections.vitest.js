@@ -95,9 +95,10 @@ describe("the section and pin commands", () => {
     expect([chats.value.length, sections.value.map((section) => section.id)]).toEqual([130, ["4", "3"]]);
   });
 
+  // The answer names every chat the section held, 900 an archived one the page hasn't read: it isn't added to the list.
   it("put a deleted section's chats back in the list's main part, keeping every chat listed", async () => {
     const { chats, sections, reportFailure, runCommand, placeOf } = sidebar();
-    route.answer = { sections: [{ id: "4", name: "Home", collapsed: false }] };
+    route.answer = { sections: [{ id: "4", name: "Home", collapsed: false }], chatIds: ["13", "14", "900"] };
     await runCommand({ name: "deleteSection", args: { sectionId: "3" } });
     expect(reportFailure).not.toHaveBeenCalled();
     expect([chats.value.length, sections.value.map((section) => section.id)]).toEqual([130, ["4"]]);

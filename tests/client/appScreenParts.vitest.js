@@ -177,6 +177,20 @@ describe("a notice part", () => {
     });
   }
 
+  it("takes its tone from a formula, a danger one announced as an alert", async () => {
+    const html = await notice("=var.tone");
+    expect(html).toContain('class="app-notice app-notice--danger"');
+    expect(html).toContain('role="alert"');
+  });
+
+  it("for neutral is a surface container with the notes icon, announced as a status", async () => {
+    const html = await notice("neutral");
+    expect(html).toContain('class="app-notice app-notice--neutral"');
+    expect(html).toContain('role="status"');
+    expect(drawings(html)).toEqual([await glyph("notes")]);
+    expect(rule(stylesOf("components/apps/AppNotice.vue"), ".app-notice--neutral")).toEqual({ background: role("surface-container-high"), color: role("on-surface") });
+  });
+
   it("shows its title above its text, both worked out as other parts do", async () => {
     const html = await notice("success", { title: "=var.say", text: "=var.first" });
     expect(words(html)).toBe("Water it Basil Plant");
@@ -259,6 +273,12 @@ describe("a header part", () => {
   });
 });
 
+describe("a callout part", () => {
+  it("takes its tone from a formula", async () => {
+    expect(await part({ type: "callout", tone: "=var.tone", value: "Shut on Sundays" })).toContain('class="app-callout app-callout--danger"');
+  });
+});
+
 describe("a focus part", () => {
   const focus = (extra = {}) => part({ type: "focus", value: "12", label: "Plants due", ...extra });
 
@@ -288,6 +308,14 @@ describe("a focus part", () => {
     const html = await focus({ tone: "=var.tone" });
     expect(html).toContain("app-focus--danger");
     expect(drawings(html)).toEqual([await glyph("alert")]);
+  });
+
+  it("shows a check before the value for the success tone, in the success container", async () => {
+    const html = await focus({ tone: "success" });
+    expect(html).toContain('class="app-focus app-focus--success"');
+    expect(drawings(html)).toEqual([await glyph("check")]);
+    expect(html.indexOf("<svg")).toBeLessThan(html.indexOf("12"));
+    expect(rule(stylesOf("components/apps/AppFocus.vue"), ".app-focus--success")).toEqual({ background: role("success-container"), color: role("on-success-container") });
   });
 
   it("is neutral without an icon, and falls back to primary for a tone it doesn't know", async () => {

@@ -130,7 +130,6 @@ test("someone who can't open a private chat reaches its files by no route", asyn
   const picked = "/files/chat/Uploads/list.md";
   const routes = [
     ["GET", "", { folder: "/files/chat/Uploads" }, undefined, "the listing"],
-    ["GET", "/folders", {}, undefined, "the folders"],
     ["GET", "/preview", { path: picked }, undefined, "the viewer's preview"],
     ["GET", "/content", { path: picked }, undefined, "the file"],
     ["GET", "/content", { path: picked, download: "1" }, undefined, "its download"],

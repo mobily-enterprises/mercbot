@@ -192,7 +192,7 @@ test("a private table's records reach only whom its owners chose, every way in",
 
 // A table the person a bot helps can't open is named to it as closed to them (D-138, amended 2026-12-18), with whom it's
 // kept for, so the bot says so and suggests asking the home's owner instead of offering to make it again ("The bills are
-// private to the home's owners and admins. Ask Tony."): a shared table closed to them is never one to add.
+// private to the home's owners and admins. Ask Ben."): a shared table closed to them is never one to add.
 test("a member's bot lists a shared table only owners and admins may open as closed to them, and never as one to add", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-private-closed" });

@@ -76,10 +76,10 @@ export const botsApi = {
   // fullName, chatBotId, expiresAt }] }; removing one answers the list left.
   githubRepos: (botId) => request(`/bots/${botId}/github-repos`),
   removeGithubRepo: (botId, id) => remove(`/bots/${botId}/github-repos/${id}`),
-  // The home's common knowledge, which people asked a bot to tell every bot (D-113), newest first a page at a time:
-  // { entries, next }.
   // How much common knowledge the home has, as a bot card counts it: { count, more }, `more` past 50.
   commonKnowledgeCount: () => request("/common-knowledge/count"),
+  // The home's common knowledge, which people asked a bot to tell every bot (D-113), newest first a page at a time:
+  // { entries, next }.
   commonKnowledge: (after = null) => request(after ? `/common-knowledge?${new URLSearchParams({ after: String(after) })}` : "/common-knowledge"),
   // An entry removed by its author or the home's owners and admins: { removed }.
   removeCommonKnowledge: (entryId) => remove(`/common-knowledge/${entryId}`),
